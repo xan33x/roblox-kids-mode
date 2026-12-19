@@ -656,7 +656,7 @@ local GESTURES: { [string]: Gesture } = {
 			local w = smooth(0, HUG_IN, t) * (1 - smooth(leave, leave + 0.5, t))
 			local k = sin((t - HUG_IN) * 3.1) * smooth(HUG_IN * 0.6, HUG_IN + 0.5, t) * w
 			local near, far = sides(side)
-			both(out, "Shoulder", 6 * w, 22 * w, 0)
+			both(out, "Shoulder", 4 * w, 16 * w, 0)
 			reach(out, near, w, 0.06, 1.6, 0.7)
 			reach(out, far, w, 0.1, 1.4, 0.76)
 			both(out, "Hand", 14 * w, 0, 0)
@@ -705,8 +705,8 @@ local GESTURES: { [string]: Gesture } = {
 			local k = sin(t / 0.62 * 2 * pi)
 			for _, name in { "L", "R" } do
 				put(out, "Shoulder" .. name, w, 14, 0, 0)
-				put(out, "Arm" .. name, w, 4, 42, 126 + 14 * k)
-				put(out, "Fore" .. name, w, 34 - 14 * k, 30, 0)
+				put(out, "Arm" .. name, w, 2, 36, 120 + 12 * k)
+				put(out, "Fore" .. name, w, 22 - 10 * k, 40, 0)
 			end
 			dip(out, posture, low * 0.9 * w)
 			add(out, "Root", 0, 0, 0, 0, (if posture == "stand" then 0.5 else 0.14) * up * w, 0)
@@ -727,10 +727,10 @@ local GESTURES: { [string]: Gesture } = {
 			local w = envelope(t, duration, 0.9, 0.7)
 			local k = sin(t * 2.4)
 			both(out, "Shoulder", 16 * w, 0, 0)
-			put(out, "ArmL", w, 2, 42, 130 + 8 * k)
-			put(out, "ArmR", w, 2, 42, 130 - 8 * k)
-			put(out, "ForeL", w, 52 - 18 * k, 0, 0)
-			put(out, "ForeR", w, 52 + 18 * k, 0, 0)
+			put(out, "ArmL", w, 0, 30, 128 + 7 * k)
+			put(out, "ArmR", w, 0, 30, 128 - 7 * k)
+			put(out, "ForeL", w, 16 - 10 * k, 40, 0)
+			put(out, "ForeR", w, 16 + 10 * k, 40, 0)
 			torso(out, posture, 11 * w, 0, 4 * w * k)
 			add(out, "Head", 10 * w, 0, 6 * w * k)
 			both(out, "Ear", -8 * w, 0, 0)
@@ -766,8 +766,8 @@ local GESTURES: { [string]: Gesture } = {
 				foot.up = 0.1 * up * groove
 				foot.pitch = -26 * up * groove
 				put(out, "Shoulder" .. name, groove, 14 + 8 * late * m, 0, 0)
-				put(out, "Arm" .. name, groove, 5, 42, 126 - 20 * late * m)
-				put(out, "Fore" .. name, groove, 40 + 22 * late * m, 30, 0)
+				put(out, "Arm" .. name, groove, 3, 38, 118 - 18 * late * m)
+				put(out, "Fore" .. name, groove, 28 + 16 * late * m, 35, 0)
 				-- Оборот: лапки в стороны, как у балерины.
 				put(out, "Arm" .. name, spin, 14, 40, 84)
 				put(out, "Fore" .. name, spin, 24, 0, 0)

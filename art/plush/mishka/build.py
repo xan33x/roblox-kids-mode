@@ -7,6 +7,7 @@ SKIP_RENDER=1 — только модель, без рендеров.
 Голова лепится в своём масштабе, тело — в размерах игры (P), в конце всё приводит F.
 """
 
+import json
 import math
 import os
 
@@ -233,10 +234,28 @@ def smooth(a, b, x):
     return t * t * (3 - 2 * t)
 
 
-def bind(o, weights):
-    """Привязка к костям: weights(точка) -> {кость: вес}, не больше 4 костей на вершину."""
-    for v in o.data.vertices:
-        top = sorted(weights(v.co).items(), key=lambda kv: -kv[1])[:4]
+def bind(o, weights, soften=0):
+    """Привязка к костям: weights(точка) -> {кость: вес}, не больше 4 костей на вершину.
+
+    soften — сколько раз усреднить веса с соседями, чтобы ни одна вершина не выбивалась.
+    """
+    every = [weights(v.co) for v in o.data.vertices]
+    around = [[] for _ in every]
+    for edge in o.data.edges:
+        a, b = edge.vertices
+        around[a].append(b)
+        around[b].append(a)
+    for _ in range(soften):
+        mixed = []
+        for own, near in zip(every, around):
+            total = {bone: w * 0.5 for bone, w in own.items()}
+            for i in near:
+                for bone, w in every[i].items():
+                    total[bone] = total.get(bone, 0) + w * 0.5 / len(near)
+            mixed.append(total)
+        every = mixed
+    for v, own in zip(o.data.vertices, every):
+        top = sorted(own.items(), key=lambda kv: -kv[1])[:4]
         top = [(bone, w) for bone, w in top if w > 0.02]
         total = sum(w for _, w in top)
         for bone, w in top:
@@ -252,6 +271,31 @@ def hair_weights(p):
 # --- Тело: простые формы сливаются в одну мягкую фигуру ---------------------
 def blob(center, scale, rot=None):
     ellipsoid("_part", P(*center), [c / K for c in scale], "Main", rot, 40, 24)
+
+
+def toe_blobs(center, rot, reach, size):
+    """Три пухлых пальчика по краю лапки."""
+    for angle in (-38, 0, 38):
+        a = math.radians(angle)
+        at = center + (rot.col[0] * math.sin(a) * 0.85 + rot.col[1] * math.cos(a)) * reach
+        blob(at, (size, size, size * 0.95), rot)
+
+
+def carve_toes(center, rot, start, depth):
+    """Две ложбинки между пальчиками вдавлены прямо в лапку."""
+    for v in body.data.vertices:
+        q = F(v.co) - center
+        if q.length > 0.6:
+            continue
+        x, y = q.dot(rot.col[0]), q.dot(rot.col[1])
+        push = 0
+        for angle in (-19, 19):
+            a = math.radians(angle)
+            along = x * math.sin(a) + y * math.cos(a)
+            off = x * math.cos(a) - y * math.sin(a)
+            push += math.exp(-((off / 0.032) ** 2)) * smooth(start, start + 0.12, along)
+        if push > 0.01:
+            v.co -= q.normalized() * depth * min(push, 1) / K
 
 
 BELLY, BELLY_R = Vector((0, 0.0, 1.18)), Vector((0.7, 0.62, 0.56))
@@ -274,6 +318,7 @@ for s, side in ((-1, "R"), (1, "L")):
     foot_rot = basis(-Z, toes)  # наружу — подошва
     foot = ankle + toes * 0.15 + Vector((0, 0, -0.02))
     blob(foot, (0.3, 0.4, 0.22), foot_rot)
+    toe_blobs(foot, foot_rot, 0.3, 0.14)
     FEET[side] = (P(*foot), foot_rot)
 
     shoulder = Vector((s * 0.47, 0.04, 1.8))
@@ -287,6 +332,7 @@ for s, side in ((-1, "R"), (1, "L")):
     hand_rot = basis(palm, along)
     hand = wrist + along * 0.13
     blob(hand, (0.24, 0.25, 0.18), hand_rot)
+    toe_blobs(hand, hand_rot, 0.17, 0.105)
     HANDS[side] = (P(*hand), hand_rot)
     JOINTS[side] = {"arm": [shoulder, elbow, wrist, hand + along * 0.2]}
     JOINTS[side] |= {"leg": [hip, knee, ankle, ankle - Z * 0.2], "foot": foot, "hand": hand}
@@ -295,15 +341,58 @@ body = join([o for o in scene.objects if o.name.startswith("_part")], "Body")
 for kind, opts in (
     ("REMESH", {"mode": "VOXEL", "voxel_size": 0.035, "use_smooth_shade": True}),
     ("SMOOTH", {"factor": 0.5, "iterations": 10}),
-    ("DECIMATE", {"ratio": 0.1}),
+    ("DECIMATE", {"ratio": 0.158, "vertex_group": "plain", "vertex_group_factor": 1.0}),
 ):
     if kind == "DECIMATE":  # плоская подошва, чтобы мишка твёрдо стоял
         for v in body.data.vertices:
             v.co.z = max(v.co.z, Z0)
+        for side in "RL":
+            carve_toes(F(FEET[side][0]), FEET[side][1], 0.16, 0.065)
+            carve_toes(F(HANDS[side][0]), HANDS[side][1], 0.07, 0.05)
+        # Лапкам оставляем больше деталей, чем гладкому туловищу.
+        plain = body.vertex_groups.new(name="plain")
+        paws = [F(center) for center, _ in (*FEET.values(), *HANDS.values())]
+        for v in body.data.vertices:
+            near = min((F(v.co) - center).length for center in paws)
+            plain.add([v.index], smooth(0.2, 0.5, near) * 0.5 + 0.5, "REPLACE")
     mod = body.modifiers.new(kind, kind)
     for key, value in opts.items():
         setattr(mod, key, value)
     bpy.ops.object.modifier_apply(modifier=mod.name)
+body.vertex_groups.clear()
+
+
+def creased(bm):
+    """Треугольники, которые при упрощении сетки вывернулись против соседей."""
+    bm.normal_update()
+    return [f for f in bm.faces if min(f.normal.dot(v.normal) for v in f.verts) < 0.35]
+
+
+# Вывернутый треугольник виден на гладкой лапке как тёмная крошка: стягиваем его в точку.
+bm = bmesh.new()
+bm.from_mesh(body.data)
+mended = []
+for _ in range(40):
+    bad = creased(bm)
+    if not bad:
+        break
+    edge = min(bad[0].edges, key=lambda e: e.calc_length())
+    spot = (edge.verts[0].co + edge.verts[1].co) / 2
+    mended.append(spot)
+    bmesh.ops.collapse(bm, edges=[edge])
+    bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 3])
+    if abs(spot.x) > 1.1:  # на гладкой руке убираем и след починки
+        near = [v for v in bm.verts if (v.co - spot).length < 0.13]
+        for _ in range(4):
+            bmesh.ops.smooth_vert(
+                bm, verts=near, factor=0.5, use_axis_x=True, use_axis_y=True, use_axis_z=True
+            )
+left = creased(bm)
+print("MENDED", [tuple(round(x, 2) for x in spot) for spot in mended])
+print("CREASED", len(left), [tuple(round(x, 2) for x in f.calc_center_median()) for f in left])
+assert not left, "в сетке остались вывернутые треугольники"
+bm.to_mesh(body.data)
+bm.free()
 body.data.polygons.foreach_set("use_smooth", [True] * len(body.data.polygons))
 skin = bvh(body)
 
@@ -461,22 +550,13 @@ for i in range(count):
 for name, bits in confetti.items():
     join(bits, name)
 
-# --- Лапки: большое сердечко и 5 коготков -----------------------------------
-for limb, paws, k, size, lean in (("Foot", FEET, 0.95, 0.25, 0.0), ("Hand", HANDS, 0.75, 0.19, 0.15)):
+# --- Лапки: сердечки на ладошках и ступнях -------------------------------------
+for limb, paws, size in (("Foot", FEET, 0.24), ("Hand", HANDS, 0.18)):
     for side, (center, rot) in paws.items():
-        at = center - rot.col[1] * 0.03  # верхушка сердечка смотрит на коготки
+        at = center - rot.col[1] * (0.1 if limb == "Foot" else 0.06)
         pad = [p * size for p in heart]
-        puff(limb + "Heart" + side, skin, at, rot, pad, 0.045 if limb == "Hand" else 0.02, "Light", 4, 0.3)
-        claws = []
-        for i in range(5):
-            a = math.radians(90 + (i - 2) * 27)
-            d = rot.col[0] * math.cos(a) + rot.col[1] * math.sin(a)
-            d = (d + rot.col[2] * lean).normalized()
-            hit = skin.ray_cast(center + d * 1.2, -d)[0]
-            claw_rot = basis(d, rot.col[2])
-            size3 = (0.052 * k, 0.05 * k, 0.072 * k)
-            claws.append(ellipsoid("_claw", hit + d * 0.02, size3, "Claw", claw_rot, 7, 5))
-        join(claws, limb + "Claws" + side)
+        height = 0.045 if limb == "Hand" else 0.02
+        puff(limb + "Heart" + side, skin, at, rot, pad, height, "Light", 4, 0.3)
 
 # --- Мордочка ---------------------------------------------------------------
 muzzle = ellipsoid("Muzzle", (0, -0.8, 1.98), (0.44, 0.3, 0.32), "Light", seg=28, rings=14)
@@ -608,27 +688,30 @@ def skin_weights(raw):
     for side in "RL":
         for limb, split in (("Arm", arm_weights), ("Leg", leg_weights)):
             whole = weights.pop(limb + side)
-            if limb == "Arm":  # плечо перетекает в руку плавно, иначе мнётся при взмахе
+            if limb == "Arm":
+                # Всё, что лежит на самом туловище, за рукой не тянется: ни бок, ни грудь.
                 shoulder, elbow = JOINTS[side]["arm"][:2]
-                k = smooth(-0.14, 0.34, (p - shoulder).dot((elbow - shoulder).normalized()))
                 whole += weights["Shoulder" + side]
-                weights["Shoulder" + side] = whole * (1 - k)
-                whole *= k
+                kept = whole * smooth(0.0, 0.14, near["Body"])
+                weights["Body"] += whole - kept
+                k = smooth(-0.12, 0.2, (p - shoulder).dot((elbow - shoulder).normalized()))
+                weights["Shoulder" + side] = kept * (1 - k)
+                whole = kept * k
             weights |= {bone: w * whole for bone, w in split(raw, side).items()}
     torso = weights.pop("Body")
     for bone, w in torso_weights(raw).items():
         weights[bone] = weights.get(bone, 0) + w * torso
-    return weights
+    total = sum(weights.values())
+    return {bone: w / total for bone, w in weights.items()}
 
 
-bind(body, skin_weights)
+bind(body, skin_weights, 2)
 bind(glaze, hair_weights)
 bind(bpy.data.objects["BellyHeart"], torso_weights)
 RIGID = {"Tail": "Tail", "EarInnerR": "EarR", "EarInnerL": "EarL"}
 RIGID |= {name: "Head" for name in ("Muzzle", "Nose", "Mouth", "Eyes", "EyeShine")}
 for side in "RL":
-    RIGID |= {"HandClaws" + side: "Hand" + side, "HandHeart" + side: "Hand" + side}
-    RIGID |= {"FootClaws" + side: "Foot" + side, "FootHeart" + side: "Foot" + side}
+    RIGID |= {"HandHeart" + side: "Hand" + side, "FootHeart" + side: "Foot" + side}
     RIGID |= {"Lid" + side: "Lid" + side, "Lash" + side: "Lid" + side}
 for name, bone in RIGID.items():
     bind(bpy.data.objects[name], lambda _, bone=bone: {bone: 1})
@@ -790,6 +873,27 @@ scene.cycles.use_denoising = True
 scene.render.resolution_x = scene.render.resolution_y = 720
 scene.view_settings.view_transform = "Standard"
 target = Vector((0, 0, 1.9))
+if os.environ.get("POSES"):  # позы, снятые с игры: {имя: {кость: 12 чисел в осях модели}}
+    axes = Matrix(((-1, 0, 0), (0, 0, 1), (0, 1, 0)))
+    scene.render.resolution_x = scene.render.resolution_y = 520
+    with open(os.environ["POSES"]) as f:
+        tests = json.load(f)
+    for shot, (yaw, bones) in tests.items():
+        for pb in rig.pose.bones:
+            pb.matrix_basis = Matrix.Identity(4)
+        for name, n in bones.items():
+            pb = rig.pose.bones[name]
+            turn = axes.transposed() @ Matrix((n[3:6], n[6:9], n[9:12])) @ axes
+            move = (Matrix.Translation(axes.transposed() @ Vector(n[:3])) @ turn.to_4x4())
+            rest = pb.bone.matrix_local.to_3x3().to_4x4()
+            pb.matrix_basis = rest.inverted() @ move @ rest
+        y = math.radians(yaw)
+        d = Vector((math.sin(y), -math.cos(y), 0.1)).normalized()
+        cam.location = Vector((0, 0, 1.95)) + d * 10
+        cam.rotation_euler = (-d).to_track_quat("-Z", "Y").to_euler()
+        scene.render.filepath = os.path.join(os.path.dirname(os.environ["POSES"]), f"p_{shot}.png")
+        bpy.ops.render.render(write_still=True)
+    raise SystemExit(0)
 views = {"front": (0, 8), "three_quarter": (35, 14), "side": (90, 8), "back": (155, 14)}
 shots = [(view, *angles, COLORS["Glaze"]) for view, angles in views.items()]
 shots += [("glaze_" + name, 20, 12, color) for name, color in GLAZE_VARIANTS.items()]

@@ -646,6 +646,7 @@ function Bear.step(bear: Bear, senses: Senses, frameTime: number): Pose
 	Rig.lerp(bear.from, target, smooth(0, 1, bear.fade), bear.base)
 	Rig.copy(bear.base, bear.pose)
 	overlays(bear, senses, dt)
+	Rig.clearFace(bear.pose)
 	Rig.ground(bear.pose)
 	bear.pose[Rig.INDEX.Root + 2] += math.deg(bear.yaw)
 	return bear.pose

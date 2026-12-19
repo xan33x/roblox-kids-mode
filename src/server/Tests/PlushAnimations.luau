@@ -14,7 +14,16 @@ return function(plush: Instance): { [string]: any }
 
 	local problems: { string } = {}
 	local counts: { [string]: number } = {}
-	local worst = { turn = 0, turnAt = "", shift = 0, shiftAt = "", low = 0, lowAt = "" }
+	local worst = {
+		turn = 0,
+		turnAt = "",
+		shift = 0,
+		shiftAt = "",
+		low = 0,
+		lowAt = "",
+		face = 1,
+		faceAt = "",
+	}
 	local runs = 0
 
 	local function fail(text: string)
@@ -88,6 +97,15 @@ return function(plush: Instance): { [string]: any }
 						end
 					end
 				end
+			end
+		end
+		for _, side in { "L", "R" } do
+			local gap = Rig.faceGap(pose, side)
+			if gap < worst.face then
+				worst.face, worst.faceAt = gap, side .. " " .. label
+			end
+			if gap < -0.06 then
+				fail(string.format("Лапка %s в голове (%.2f): %s", side, gap, label))
 			end
 		end
 		local low = Rig.lowestPoint(pose)

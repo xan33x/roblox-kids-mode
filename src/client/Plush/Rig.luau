@@ -318,6 +318,59 @@ function Rig.ground(pose: Pose)
 	pose[INDEX.Body + 5] -= Rig.lowestPoint(pose)
 end
 
+-- Цепочки костей от таза до ладони и до головы (начала костей в стоящей модели).
+local NECK = CFrame.new(0, 0.76, 0)
+local HEAD = Vector3.new(0, 0.61, -0.058) -- середина головы от шеи
+local HEAD_SIZE = Vector3.new(0.755, 0.647, 0.647)
+local MUZZLE = Vector3.new(0, 0.44, -0.636)
+local MUZZLE_SIZE = Vector3.new(0.34, 0.25, 0.23)
+local PALM = 0.19 -- толщина лапки
+
+local function outside(p: Vector3, size: Vector3): number
+	local near = (p / size).Magnitude
+	return near * (near - 1) / math.max((p / (size * size)).Magnitude, 1e-4)
+end
+
+-- Зазор между лапкой и головой: меньше нуля — лапка вошла в голову.
+function Rig.faceGap(pose: Pose, side: string): number
+	local l = if side == "L" then LEFT else RIGHT
+	local shoulder = CFrame.new(0.14 * l.m, 0.42, 0.02)
+		* limbDelta(pose, INDEX["Shoulder" .. side], "Shoulder", l)
+		* CFrame.new(0.33 * l.m, 0, 0)
+		* limbDelta(pose, INDEX["Arm" .. side], "Arm", l)
+	local elbow = shoulder
+		* CFrame.new(l.along * 0.4)
+		* limbDelta(pose, INDEX["Fore" .. side], "Fore", l)
+	local wrist = elbow
+		* CFrame.new(l.along * 0.32)
+		* limbDelta(pose, INDEX["Hand" .. side], "Hand", l)
+	local neck = NECK * coreDelta(pose, INDEX.Head)
+	local gap = math.huge
+	for _, point in { wrist * (l.along * 0.16), elbow * (l.along * 0.2) } do
+		local p = neck:PointToObjectSpace(point)
+		gap = math.min(gap, outside(p - HEAD, HEAD_SIZE), outside(p - MUZZLE, MUZZLE_SIZE))
+	end
+	return gap - PALM
+end
+
+-- Поднятая лапка обходит голову, как бы та ни наклонилась.
+function Rig.clearFace(pose: Pose)
+	for _, side in { "L", "R" } do
+		local at = INDEX["Arm" .. side] + 3
+		for _ = 1, 4 do
+			local raised = math.clamp((pose[at] - 70) / 20, 0, 1)
+			if raised == 0 then
+				break
+			end
+			local gap = Rig.faceGap(pose, side) - 0.03
+			if gap >= 0 then
+				break
+			end
+			pose[at] += deg(gap / 0.75) * raised
+		end
+	end
+end
+
 -- Находит кости модели. nil — модель ещё не догрузилась или у неё другой скелет.
 function Rig.bind(root: BasePart): Bones?
 	local found: { [string]: Bone } = {}
