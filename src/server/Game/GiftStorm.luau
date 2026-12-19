@@ -113,7 +113,7 @@ function GiftStorm.odds(): { { text: string, percent: number } }
 	for _, content in settings.Contents do
 		local rarity = content.rarity
 		local text = if content.kind == "plush" and rarity
-			then string.lower(Config.Rarities[rarity].name) .. " плюш"
+			then Config.Rarities[rarity].name .. " плюш"
 			else string.format("%d–%d монет", settings.Coins.Min, settings.Coins.Max)
 		table.insert(list, { text = text, percent = content.weight / totalWeight * 100 })
 	end
