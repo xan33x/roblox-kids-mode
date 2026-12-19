@@ -16,7 +16,7 @@ local Rarities: { [string]: Types.Rarity } = {
 
 -- Только оригинальные персонажи. income — монет в секунду на полке.
 local Plushes: { Types.Plush } = {
-	{ id = "hrum", name = "Хрум-Бутерброд", rarity = "common", income = 1 },
+	{ id = "glazurka", name = "Мишка-Глазурька", rarity = "common", income = 1 },
 	{ id = "nosok", name = "Носок-Бродяга", rarity = "common", income = 1 },
 	{ id = "chainik", name = "Чайник-Топотун", rarity = "common", income = 2 },
 	{ id = "keks", name = "Кекс-Ворчун", rarity = "common", income = 2 },
@@ -119,7 +119,7 @@ return table.freeze({
 		Count = 8, -- баз на сервере = максимум игроков
 		SlotCount = 8, -- полок на базе
 		Spacing = 30,
-		StarterPlush = "hrum",
+		StarterPlush = "glazurka",
 	},
 
 	Wild = {

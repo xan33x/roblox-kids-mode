@@ -17,3 +17,9 @@ globalTypes.d.luau
 # ОС
 .DS_Store
 Thumbs.db
+
+# Отдельные кадры рендеров (в репозитории только сводные листы и видео)
+art/**/renders/*.png
+!art/**/renders/sheet.png
+!art/**/renders/glazes.png
+!art/**/renders/poses.png
