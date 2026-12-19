@@ -17,6 +17,7 @@ local Duel = require(GameFolder.Duel)
 local FreezeRepeat = require(GameFolder.FreezeRepeat)
 local Save = require(GameFolder.Save)
 local PlushModel = require(GameFolder.PlushModel)
+local GiftStorm = require(GameFolder.GiftStorm)
 
 type PlayerState = Types.PlayerState
 type ShelfEntry = Types.ShelfEntry
@@ -161,6 +162,17 @@ local function shelfCFrame(state: PlayerState, slot: number): CFrame
 	return CFrame.lookAt(position, position + outward)
 end
 
+-- Поднять деталь над головой игрока: плюш или коробку-подарок.
+local function holdOverHead(head: BasePart, part: BasePart)
+	part.Massless = true
+	part.CFrame = head.CFrame * CFrame.new(0, 2.8, 0)
+	-- В мир плюш попадает закреплённым: так модель встаёт на шар, а не шар на модель.
+	part.Anchored = true
+	part.Parent = worldFolder
+	create("WeldConstraint", { Part0 = head, Part1 = part, Parent = part })
+	part.Anchored = false
+end
+
 -- Плюш над головой: вор или игрок, подобравший дикого плюша.
 local function attachCarry(
 	state: PlayerState,
@@ -175,12 +187,7 @@ local function attachCarry(
 	end
 	local part = makePlushPart(plushId, variant, false)
 	part:SetAttribute("Mode", if from then "stolen" else "carried")
-	part.Massless = true
-	part.CFrame = head.CFrame * CFrame.new(0, 2.8, 0)
-	-- В мир плюш попадает закреплённым: так модель встаёт на шар, а не шар на модель.
-	part.Parent = worldFolder
-	create("WeldConstraint", { Part0 = head, Part1 = part, Parent = part })
-	part.Anchored = false
+	holdOverHead(head, part)
 	state.carrying = {
 		plushId = plushId,
 		variant = variant,
@@ -316,6 +323,30 @@ end
 
 -- Дикие плюши в зонах --------------------------------------------------------
 
+-- Можно ли сейчас подобрать что-то в этой зоне: руки свободны и хватает скорости.
+local function canPickUp(state: PlayerState, zc: Types.ZoneConfig): boolean
+	if state.carrying then
+		toast(
+			state.player,
+			"Руки заняты: сначала отнеси плюша на базу",
+			"info"
+		)
+		return false
+	end
+	if state.speedLevel < zc.minSpeedLevel then
+		toast(
+			state.player,
+			string.format(
+				"Нужна скорость %d: прокачай её кнопкой слева",
+				zc.minSpeedLevel
+			),
+			"info"
+		)
+		return false
+	end
+	return true
+end
+
 local function pickPlush(weights: { [string]: number }): string
 	local total = 0
 	local adjusted: { [string]: number } = {}
@@ -374,26 +405,7 @@ local function spawnWild(zone: ZoneInfo)
 
 	prompt.Triggered:Connect(function(player: Player)
 		local state = states[player]
-		if gone or not state then
-			return
-		end
-		if state.carrying then
-			toast(
-				player,
-				"Руки заняты: сначала отнеси плюша на базу",
-				"info"
-			)
-			return
-		end
-		if state.speedLevel < zc.minSpeedLevel then
-			toast(
-				player,
-				string.format(
-					"Нужна скорость %d: прокачай её кнопкой слева",
-					zc.minSpeedLevel
-				),
-				"info"
-			)
+		if gone or not state or not canPickUp(state, zc) then
 			return
 		end
 		if attachCarry(state, plushId, variant, nil, nil) then
@@ -404,9 +416,65 @@ local function spawnWild(zone: ZoneInfo)
 	task.delay(Config.Wild.LifetimeSeconds, remove)
 end
 
+-- Подарко-шторм ---------------------------------------------------------------
+
+-- Игрок подбирает коробку. Её несут как дикого плюша: from = nil, поэтому
+-- догонялка и дуэль её не касаются, а украсть можно только с полки.
+local function carryGift(player: Player, box: Part, zone: ZoneInfo): boolean
+	local state = states[player]
+	if not state or not canPickUp(state, zone.config) then
+		return false
+	end
+	local head = partOf(player, "Head")
+	if not head then
+		return false
+	end
+	holdOverHead(head, box)
+	state.carrying = {
+		plushId = "",
+		variant = 1,
+		part = box,
+		from = nil,
+		fromSlot = nil,
+		immuneFrom = nil,
+		gift = true,
+	}
+	toast(player, "Неси подарок на базу!", "info")
+	return true
+end
+
+-- Коробка открывается сразу на базе. Что внутри, решает только сервер.
+local function openGift(state: PlayerState)
+	local slot = freeSlot(state)
+	local reward = GiftStorm.roll(slot ~= nil)
+	local plushId = reward.plushId
+	if plushId and slot then
+		placeOnShelf(state, slot, plushId, PlushModel.rollVariant(plushId))
+		toast(state.player, "ПОДАРОК: " .. Config.PlushById[plushId].name .. "!", "big")
+		return
+	end
+	state.coins += reward.coins
+	syncStats(state)
+	if reward.shelvesFull then
+		toast(
+			state.player,
+			string.format("ПОДАРОК: +%d монет (полки заняты)", reward.coins),
+			"big"
+		)
+	else
+		toast(state.player, string.format("ПОДАРОК: +%d монет!", reward.coins), "big")
+	end
+end
+
 -- Доставка на базу -----------------------------------------------------------
 
 local function deliver(state: PlayerState)
+	local carryingGift = state.carrying
+	if carryingGift and carryingGift.gift then
+		clearCarry(state)
+		openGift(state)
+		return
+	end
 	local slot = freeSlot(state)
 	if not slot then
 		if os.clock() - state.lastFullToast > 3 then
@@ -750,11 +818,22 @@ local function stormLoop()
 	local lastFreeze = 0
 	while true do
 		local active = isStormTime()
+		-- В новогодний сезон шторм — Подарко-шторм; клиент берёт баннер из StormKind.
+		local kind = if active and GiftStorm.isSeason() then "gift" else "plush"
+		if ReplicatedStorage:GetAttribute("StormKind") ~= kind then
+			ReplicatedStorage:SetAttribute("StormKind", kind)
+		end
 		if active ~= eventActive then
 			eventActive = active
 			ReplicatedStorage:SetAttribute("StormActive", active)
 			for player in states do
-				if active then
+				if active and kind == "gift" then
+					toast(
+						player,
+						"ПОДАРКО-ШТОРМ! Лови подарки и неси на базу",
+						"big"
+					)
+				elseif active then
 					toast(
 						player,
 						"ПЛЮШ-ШТОРМ! Редкие плюши повсюду",
@@ -763,7 +842,7 @@ local function stormLoop()
 				else
 					toast(
 						player,
-						"Плюш-шторм закончился. До следующей субботы!",
+						"Шторм закончился. До следующей субботы!",
 						"info"
 					)
 				end
@@ -777,7 +856,12 @@ local function stormLoop()
 			and os.clock() - lastFreeze >= Config.Event.FreezeEverySeconds
 		then
 			lastFreeze = os.clock()
-			task.spawn(FreezeRepeat.run, canPlayFreeze, rewardFreezeWinner)
+			task.spawn(
+				FreezeRepeat.run,
+				canPlayFreeze,
+				rewardFreezeWinner,
+				if kind == "gift" then GiftStorm.pickFreezePose else nil
+			)
 		end
 		task.wait(2)
 	end
@@ -791,6 +875,7 @@ function PlushGame.start()
 		wildCount[index] = 0
 	end
 	ReplicatedStorage:SetAttribute("StormActive", false)
+	ReplicatedStorage:SetAttribute("StormKind", "plush")
 
 	for _, base in bases do
 		base.pad.Touched:Connect(function(hit: BasePart)
@@ -848,6 +933,15 @@ function PlushGame.start()
 			task.wait(0.1)
 		end
 	end)
+
+	task.spawn(GiftStorm.start, {
+		folder = worldFolder,
+		zones = zones,
+		isStormActive = function(): boolean
+			return eventActive
+		end,
+		tryCarry = carryGift,
+	})
 end
 
 return PlushGame

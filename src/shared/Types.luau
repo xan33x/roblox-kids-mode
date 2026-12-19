@@ -25,6 +25,9 @@ export type Plush = {
 
 export type Pose = { id: string, name: string, symbol: string }
 
+-- Что может лежать в коробке Подарко-шторма. kind: "coins" или "plush" (тогда нужна rarity).
+export type GiftContent = { kind: string, rarity: string?, weight: number }
+
 export type ZoneConfig = {
 	name: string,
 	minSpeedLevel: number,
@@ -64,6 +67,7 @@ export type Carrying = {
 	from: Player?, -- у кого украден; nil — дикий плюш из зоны
 	fromSlot: number?,
 	immuneFrom: Player?, -- вор уже выиграл дуэль у этого хозяина
+	gift: boolean?, -- это коробка Подарко-шторма, а не плюш: открывается на базе
 }
 
 export type PlayerState = {

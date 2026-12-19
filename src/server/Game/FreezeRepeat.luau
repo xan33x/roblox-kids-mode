@@ -29,7 +29,12 @@ function FreezeRepeat.isRunning(): boolean
 	return running
 end
 
-function FreezeRepeat.run(canPlay: (Player) -> boolean, onWinner: (Player) -> ())
+-- pickPose — свой выбор позы раунда (Подарко-шторм чаще даёт «Подарок»); без него — любая поровну.
+function FreezeRepeat.run(
+	canPlay: (Player) -> boolean,
+	onWinner: (Player) -> (),
+	pickPose: (() -> string)?
+)
 	if running then
 		return
 	end
@@ -60,7 +65,7 @@ function FreezeRepeat.run(canPlay: (Player) -> boolean, onWinner: (Player) -> ()
 			break
 		end
 		roundId += 1
-		local poseId = Config.Poses[math.random(#Config.Poses)].id
+		local poseId = if pickPose then pickPose() else Config.Poses[math.random(#Config.Poses)].id
 		answers = {}
 		open = true
 		for player in alive do

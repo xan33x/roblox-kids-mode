@@ -177,5 +177,25 @@ return table.freeze({
 		FreezeReward = 150,
 		-- В Studio шторм идёт по кругу, чтобы его можно было проверить: 3 минуты из каждых 7.
 		StudioTest = { Enabled = true, CycleSeconds = 420, ActiveSeconds = 180 },
+
+		-- Новогодний «Подарко-шторм»: в эти даты (ММ-ДД по UTC) во время шторма в зонах
+		-- появляются коробки-подарки. Подарки только за игру, купить их нельзя.
+		GiftStorm = {
+			From = "12-20",
+			To = "01-10",
+			StudioAlways = true, -- в Studio сезон включён всегда, чтобы шторм можно было проверить
+			MaxBoxesPerZone = 2,
+			BoxSpawnInterval = 10, -- секунд между волнами коробок
+			BoxLifetimeSeconds = 90, -- неподобранная коробка исчезает
+			Coins = { Min = 50, Max = 200 },
+			-- Что внутри: шансы пропорциональны weight и показаны на табличке в лобби.
+			-- Если выпал плюш, а свободной полки нет, игрок получает монеты.
+			Contents = {
+				{ kind = "coins", weight = 60 },
+				{ kind = "plush", rarity = "common", weight = 30 },
+				{ kind = "plush", rarity = "rare", weight = 10 },
+			} :: { Types.GiftContent },
+			GiftPoseWeight = 3, -- поза «Подарок» в турнире выпадает в 3 раза чаще любой другой
+		},
 	},
 })
