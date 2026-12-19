@@ -12,6 +12,8 @@
 | `research/tiktok_reels_kids_trends.md` | Заметки: мемы и тренды детей в TikTok и Reels (декабрь 2026) |
 | `research/roblox_trends_2026.md` | Заметки: топ игр и механик Roblox в 2026 году |
 | `research/meme_to_roblox_playbook.md` | Заметки: как мемы превращают в хиты Roblox, правила для детских игр, IP-риски |
+| `src/` | Код режима на Luau (Rojo): `shared` — общие типы и настройки, `server` — серверные системы, `client` — клиентские контроллеры |
+| `media/` | Видео с разбором идей и его сценарий |
 | `CLAUDE.md` | Контекст проекта для Claude Code |
 
 Исследование проведено в декабре 2026 года по сводкам поисковой выдачи (полные страницы источников были недоступны). Сроки и бюджеты в отчёте — оценки.
@@ -25,3 +27,20 @@
 3. Попросите Claude закоммитить и запушить изменения. Перед началом работы пусть он подтянет свежую версию (`git pull`), чтобы не затереть правки другого.
 
 Чтобы партнёр мог пушить, владелец репозитория добавляет его в **Settings → Collaborators** на GitHub.
+
+## Разработка
+
+Код синхронизируется с Roblox Studio через [Rojo](https://rojo.space). Версии инструментов закреплены в `rokit.toml`.
+
+1. Установите [Rokit](https://github.com/rojo-rbx/rokit) и выполните в папке репозитория `rokit install`. Поставятся Rojo, Wally, Selene, StyLua и luau-lsp.
+2. Запустите `rojo serve`.
+3. В Roblox Studio установите плагин Rojo и нажмите **Connect**. Код из `src/` появится в игре:
+   - `src/shared` → `ReplicatedStorage/Shared`
+   - `src/server` → `ServerScriptService/Server`
+   - `src/client` → `StarterPlayer/StarterPlayerScripts/Client`
+
+Новые серверные системы кладутся модулями в `src/server/Systems`, клиентские — в `src/client/Controllers`. У модуля могут быть функции `init()` и `start()`: точки входа сначала вызывают `init()` у всех модулей, потом `start()`.
+
+### Проверки
+
+Перед пушем запускайте `scripts/check.sh`. Скрипт проверяет формат (StyLua), прогоняет линтер (Selene), собирает проект Rojo и делает строгую проверку типов (luau-lsp). Те же проверки выполняет GitHub Actions на каждый пуш в `main`. Исправить формат автоматически: `stylua src`.

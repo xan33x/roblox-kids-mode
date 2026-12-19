@@ -1,0 +1,19 @@
+# Сборки Roblox
+*.rbxl
+*.rbxlx
+*.rbxl.lock
+*.rbxlx.lock
+
+# Wally
+Packages/
+ServerPackages/
+DevPackages/
+
+# Генерируемые файлы инструментов
+sourcemap.json
+roblox.yml
+globalTypes.d.luau
+
+# ОС
+.DS_Store
+Thumbs.db

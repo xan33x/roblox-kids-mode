@@ -1,0 +1,13 @@
+[package]
+name = "xan33x/roblox-kids-mode"
+version = "0.1.0"
+registry = "https://github.com/UpliftGames/wally-index"
+realm = "shared"
+
+[dependencies]
+# Добавляем пакеты, только когда они реально понадобятся. Примеры:
+# Promise = "evaera/promise@4"
+# Trove = "sleitnick/trove@1"
+
+[server-dependencies]
+# ProfileStore = "loleris/profilestore@1"

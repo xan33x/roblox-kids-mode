@@ -1,0 +1,20 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install toolchain (rokit.toml)
+        uses: CompeyDev/setup-rokit@v0.2.2
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Format, lint, build, type check
+        run: scripts/check.sh
