@@ -135,13 +135,16 @@ local function makePlushPart(plushId: string, variant: number, ghost: boolean): 
 		Transparency = if ghost then 0.65 else 0,
 	})
 	local hasModel = PlushModel.attach(part, plushId, variant, ghost)
-	local income = if ghost
-		then math.floor(plush.income * Config.Protection.GhostIncomeShare)
-		else plush.income
+	-- Тень приносит долю дохода без округления, как в incomeLoop, поэтому и подпись
+	-- показывает дробь: «+0,5/с», а не «+0/с».
+	local income = if ghost then plush.income * Config.Protection.GhostIncomeShare else plush.income
+	local incomeText = if income == math.floor(income)
+		then string.format("%d", income)
+		else (string.gsub(string.format("%.1f", income), "%.", ","))
 	local title = if ghost then plush.name .. " (тень)" else plush.name
 	World.label(
 		part,
-		string.format("%s\n%s · +%d/с", title, rarity.name, income),
+		string.format("%s\n%s · +%s/с", title, rarity.name, incomeText),
 		if hasModel then 3.9 else 3.2,
 		rarity.color
 	)
