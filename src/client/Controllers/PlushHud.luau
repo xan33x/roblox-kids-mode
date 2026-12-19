@@ -139,6 +139,57 @@ function PlushHud.start()
 	end
 	refreshHud()
 
+	-- Эмоции без чата -------------------------------------------------------------
+	-- Кнопка под панелью монет открывает ряд поз. Выбранная поза на 3 секунды
+	-- появляется значком над головой игрока, её видят все рядом (сервер: Systems/Emotes).
+
+	local emoteRemote = remotesFolder:WaitForChild("Emote") :: RemoteEvent
+	local emoteBar = new("Frame", {
+		Position = UDim2.fromOffset(12, 60 + 118 + 8),
+		Size = UDim2.fromOffset(56 + (56 + 8) * #Config.Poses, 56),
+		BackgroundTransparency = 1,
+		Parent = gui,
+	})
+	scaled(emoteBar)
+	new("UIListLayout", {
+		FillDirection = Enum.FillDirection.Horizontal,
+		Padding = UDim.new(0, 8),
+		Parent = emoteBar,
+	})
+	local function emoteButton(text: string, color: Color3): TextButton
+		local button = new("TextButton", {
+			Size = UDim2.fromOffset(56, 56),
+			BackgroundColor3 = color,
+			BackgroundTransparency = 0.15,
+			Font = Enum.Font.GothamBlack,
+			TextScaled = true,
+			TextColor3 = WHITE,
+			Text = text,
+			Parent = emoteBar,
+		})
+		corner(button, 14)
+		return button
+	end
+	local toggle = emoteButton("😊", Color3.fromRGB(35, 30, 55))
+	local emoteChoices: { TextButton } = {}
+	local function setEmotesOpen(open: boolean)
+		for _, button in emoteChoices do
+			button.Visible = open
+		end
+	end
+	for _, pose in Config.Poses do
+		local button = emoteButton(pose.symbol, Color3.fromRGB(90, 70, 150))
+		button.Visible = false
+		button.Activated:Connect(function()
+			emoteRemote:FireServer(pose.id)
+			setEmotesOpen(false)
+		end)
+		table.insert(emoteChoices, button)
+	end
+	toggle.Activated:Connect(function()
+		setEmotesOpen(not emoteChoices[1].Visible)
+	end)
+
 	-- Баннер шторма --------------------------------------------------------------
 
 	local stormBanner = new("TextLabel", {
@@ -244,6 +295,8 @@ function PlushHud.start()
 	-- На время дуэли и турнира панель монет прячем: на телефоне ей не хватает места.
 	panel:GetPropertyChangedSignal("Visible"):Connect(function()
 		hud.Visible = not panel.Visible
+		emoteBar.Visible = not panel.Visible
+		setEmotesOpen(false)
 	end)
 	local panelTitle = new("TextLabel", {
 		Position = UDim2.fromOffset(16, 10),
