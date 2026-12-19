@@ -2,9 +2,12 @@
 -- Общие типы. Всё, что передаётся между клиентом и сервером (данные remotes,
 -- схема профиля игрока), описываем здесь, чтобы обе стороны совпадали.
 
+-- Что сохраняется в DataStore (src/server/Game/Save.luau). Ключ полки — номер строкой.
 export type PlayerProfile = {
 	version: number,
 	coins: number,
+	speedLevel: number,
+	shelves: { [string]: { id: string, variant: number } },
 }
 
 -- Справочники из Config -------------------------------------------------------
@@ -76,6 +79,8 @@ export type PlayerState = {
 	boostUntil: number,
 	inDuel: boolean,
 	lastFullToast: number,
+	-- false, если прогресс не удалось загрузить: тогда его и не сохраняем, чтобы не затереть.
+	saveEnabled: boolean,
 	coinsValue: IntValue,
 	plushValue: IntValue,
 }

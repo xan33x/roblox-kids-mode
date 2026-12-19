@@ -15,6 +15,7 @@ local World = require(GameFolder.World)
 local Remotes = require(GameFolder.Remotes)
 local Duel = require(GameFolder.Duel)
 local FreezeRepeat = require(GameFolder.FreezeRepeat)
+local Save = require(GameFolder.Save)
 local PlushModel = require(GameFolder.PlushModel)
 
 type PlayerState = Types.PlayerState
@@ -521,6 +522,49 @@ local function onCharacter(state: PlayerState, character: Model)
 	end)
 end
 
+-- Сохранение ------------------------------------------------------------------
+
+local function snapshot(state: PlayerState): Types.PlayerProfile
+	local shelves: { [string]: { id: string, variant: number } } = {}
+	for slot, entry in state.shelves do
+		if not entry.ghostUntil then
+			shelves[tostring(slot)] = { id = entry.plushId, variant = entry.variant }
+		end
+	end
+	return {
+		version = Save.VERSION,
+		coins = math.floor(state.coins),
+		speedLevel = state.speedLevel,
+		shelves = shelves,
+	}
+end
+
+local function saveState(state: PlayerState)
+	if state.saveEnabled then
+		Save.save(state.player.UserId, snapshot(state))
+	end
+end
+
+-- Возвращает true, если у игрока был сохранённый прогресс хотя бы с одним плюшем.
+-- Плюши, которых больше нет в Config (например, переименованные), пропускаются.
+local function restoreProfile(state: PlayerState, profile: Types.PlayerProfile?): boolean
+	if not profile then
+		return false
+	end
+	state.coins = profile.coins
+	state.speedLevel = math.clamp(profile.speedLevel, 0, Config.Speed.MaxLevel)
+	local restored = 0
+	for key, entry in profile.shelves do
+		local slot = tonumber(key)
+		if slot and slot >= 1 and slot <= Config.Base.SlotCount and Config.PlushById[entry.id] then
+			placeOnShelf(state, slot, entry.id, entry.variant)
+			restored += 1
+		end
+	end
+	syncStats(state)
+	return restored > 0
+end
+
 local function onPlayerAdded(player: Player)
 	local baseIndex: number? = nil
 	for i = 1, #bases do
@@ -537,6 +581,14 @@ local function onPlayerAdded(player: Player)
 	local base = bases[baseIndex]
 	base.sign.Text = "База " .. player.DisplayName
 
+	local saveOk, profile = Save.load(player.UserId)
+	if not player.Parent then
+		-- Ушёл, пока грузился прогресс.
+		baseOwner[baseIndex] = nil
+		base.sign.Text = "Свободная база"
+		return
+	end
+
 	local leaderstats = create("Folder", { Name = "leaderstats", Parent = player })
 	local state: PlayerState = {
 		player = player,
@@ -550,12 +602,22 @@ local function onPlayerAdded(player: Player)
 		boostUntil = 0,
 		inDuel = false,
 		lastFullToast = 0,
+		saveEnabled = saveOk,
 		coinsValue = create("IntValue", { Name = "Монеты", Parent = leaderstats }),
 		plushValue = create("IntValue", { Name = "Плюши", Parent = leaderstats }),
 	}
 	states[player] = state
-	local starter = Config.Base.StarterPlush
-	placeOnShelf(state, 1, starter, PlushModel.rollVariant(starter))
+	if not restoreProfile(state, profile) then
+		local starter = Config.Base.StarterPlush
+		placeOnShelf(state, 1, starter, PlushModel.rollVariant(starter))
+	end
+	if not saveOk then
+		toast(
+			player,
+			"Сохранение сейчас недоступно: прогресс этой игры не запишется",
+			"bad"
+		)
+	end
 
 	player.CharacterAdded:Connect(function(character: Model)
 		onCharacter(state, character)
@@ -572,6 +634,8 @@ local function onPlayerRemoving(player: Player)
 		return
 	end
 	states[player] = nil
+	-- Снимок до того, как полки уберутся с карты; запись идёт в фоне.
+	task.spawn(saveState, state)
 	local carrying = clearCarry(state)
 	if carrying and carrying.from then
 		returnToOwner(carrying)
@@ -760,6 +824,30 @@ function PlushGame.start()
 	task.spawn(incomeLoop)
 	task.spawn(spawnLoop)
 	task.spawn(stormLoop)
+
+	-- Автосохранение раз в Config.AUTOSAVE_INTERVAL секунд и при закрытии сервера.
+	task.spawn(function()
+		while true do
+			task.wait(Config.AUTOSAVE_INTERVAL)
+			for _, state in states do
+				task.spawn(saveState, state)
+			end
+		end
+	end)
+	game:BindToClose(function()
+		local pending = 0
+		for _, state in states do
+			pending += 1
+			task.spawn(function()
+				saveState(state)
+				pending -= 1
+			end)
+		end
+		local deadline = os.clock() + 25
+		while pending > 0 and os.clock() < deadline do
+			task.wait(0.1)
+		end
+	end)
 end
 
 return PlushGame
