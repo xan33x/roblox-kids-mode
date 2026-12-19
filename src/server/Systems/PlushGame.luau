@@ -113,13 +113,21 @@ end
 
 -- Плюши ----------------------------------------------------------------------
 
+-- Диаметр шара-основы. Модель плюша стоит на нижней точке шара, поэтому центр
+-- шара ставим на радиус выше поверхности: так плюш стоит на полке и на земле, а не висит.
+local PLUSH_SIZE = 2.6
+
+local function restHeight(surface: BasePart): number
+	return surface.Position.Y + surface.Size.Y / 2 + PLUSH_SIZE / 2
+end
+
 local function makePlushPart(plushId: string, variant: number, ghost: boolean): Part
 	local plush = Config.PlushById[plushId]
 	local rarity = Config.Rarities[plush.rarity]
 	local part: Part = create("Part", {
 		Name = "Plush_" .. plushId,
 		Shape = Enum.PartType.Ball,
-		Size = Vector3.new(2.6, 2.6, 2.6),
+		Size = Vector3.new(PLUSH_SIZE, PLUSH_SIZE, PLUSH_SIZE),
 		Color = rarity.color,
 		Material = Enum.Material.Fabric,
 		Anchored = true,
@@ -142,7 +150,8 @@ end
 
 -- Полки стоят по кругу, плюши на них смотрят наружу, к гостям базы.
 local function shelfCFrame(state: PlayerState, slot: number): CFrame
-	local position = state.base.slots[slot].Position + Vector3.new(0, 2.3, 0)
+	local shelf = state.base.slots[slot]
+	local position = Vector3.new(shelf.Position.X, restHeight(shelf), shelf.Position.Z)
 	local outward = (position - state.base.pad.Position) * Vector3.new(1, 0, 1)
 	return CFrame.lookAt(position, position + outward)
 end
@@ -328,12 +337,11 @@ local function spawnWild(zone: ZoneInfo)
 	local variant = PlushModel.rollVariant(plushId)
 	local part = makePlushPart(plushId, variant, false)
 	local half = zone.size / 2
-	local position = zone.center
-		+ Vector3.new(
-			(math.random() * 2 - 1) * (half.X - 4),
-			1.6,
-			(math.random() * 2 - 1) * (half.Z - 4)
-		)
+	local position = Vector3.new(
+		zone.center.X + (math.random() * 2 - 1) * (half.X - 4),
+		zone.center.Y + half.Y + PLUSH_SIZE / 2,
+		zone.center.Z + (math.random() * 2 - 1) * (half.Z - 4)
+	)
 	part.CFrame = CFrame.new(position) * CFrame.Angles(0, math.random() * 2 * math.pi, 0)
 	local prompt: ProximityPrompt = create("ProximityPrompt", {
 		ActionText = "Подобрать",
