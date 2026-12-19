@@ -57,6 +57,28 @@ function PlushHud.start()
 		Parent = player:WaitForChild("PlayerGui"),
 	})
 
+	-- Масштаб под экран ---------------------------------------------------------
+	-- Размеры ниже заданы для экрана высотой от 560 точек. На телефоне в альбомной
+	-- ориентации (около 390 точек) всё уменьшается, но не меньше 0,6, чтобы кнопки
+	-- поз оставались удобными для пальца.
+
+	local camera = workspace.CurrentCamera
+	local scales: { UIScale } = {}
+	local uiScale = 1
+	local function scaled(parent: GuiObject): UIScale
+		local s = new("UIScale", { Parent = parent })
+		table.insert(scales, s)
+		return s
+	end
+	local function refreshScale()
+		local height = camera.ViewportSize.Y
+		uiScale = math.clamp(height / 560, 0.6, 1)
+		for _, s in scales do
+			s.Scale = uiScale
+		end
+	end
+	camera:GetPropertyChangedSignal("ViewportSize"):Connect(refreshScale)
+
 	-- Монеты и скорость ----------------------------------------------------------
 
 	local hud = new("Frame", {
@@ -67,6 +89,7 @@ function PlushHud.start()
 		Parent = gui,
 	})
 	corner(hud, 14)
+	scaled(hud)
 	local coinsLabel = new("TextLabel", {
 		Position = UDim2.fromOffset(14, 8),
 		Size = UDim2.new(1, -28, 0, 34),
@@ -131,24 +154,48 @@ function PlushHud.start()
 		Parent = gui,
 	})
 	corner(stormBanner, 12)
+	scaled(stormBanner)
+	local STORM_LOOK = {
+		plush = {
+			text = "🌪 ПЛЮШ-ШТОРМ: редкие плюши повсюду!",
+			color = Color3.fromRGB(255, 90, 160),
+		},
+		gift = {
+			text = "🎁 ПОДАРКО-ШТОРМ: лови подарки!",
+			color = Color3.fromRGB(70, 185, 110),
+		},
+	}
 	local function refreshStorm()
 		stormBanner.Visible = ReplicatedStorage:GetAttribute("StormActive") == true
+		local look = STORM_LOOK[ReplicatedStorage:GetAttribute("StormKind")] or STORM_LOOK.plush
+		stormBanner.Text = look.text
+		stormBanner.BackgroundColor3 = look.color
 	end
 	ReplicatedStorage:GetAttributeChangedSignal("StormActive"):Connect(refreshStorm)
+	ReplicatedStorage:GetAttributeChangedSignal("StormKind"):Connect(refreshStorm)
 	refreshStorm()
 
 	-- Крупные надписи ------------------------------------------------------------
 
-	local toastLabel = new("TextLabel", {
+	-- Рамка-держатель масштабируется под экран, а своя UIScale надписи даёт «выпрыгивание».
+	local toastHolder = new("Frame", {
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.28),
+		Size = UDim2.fromOffset(760, 96),
+		BackgroundTransparency = 1,
+		Parent = gui,
+	})
+	scaled(toastHolder)
+	local toastLabel = new("TextLabel", {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
 		Size = UDim2.fromOffset(760, 48),
 		BackgroundTransparency = 1,
 		Font = Enum.Font.GothamBlack,
 		TextScaled = true,
 		TextStrokeTransparency = 0,
 		Visible = false,
-		Parent = gui,
+		Parent = toastHolder,
 	})
 	local toastScale = new("UIScale", { Parent = toastLabel })
 	local TOAST_STYLE = {
@@ -193,6 +240,11 @@ function PlushHud.start()
 		Parent = gui,
 	})
 	corner(panel, 18)
+	scaled(panel)
+	-- На время дуэли и турнира панель монет прячем: на телефоне ей не хватает места.
+	panel:GetPropertyChangedSignal("Visible"):Connect(function()
+		hud.Visible = not panel.Visible
+	end)
 	local panelTitle = new("TextLabel", {
 		Position = UDim2.fromOffset(16, 10),
 		Size = UDim2.new(1, -32, 0, 32),
@@ -246,7 +298,22 @@ function PlushHud.start()
 		Parent = buttonRow,
 	})
 
-	local KEYS = { Enum.KeyCode.One, Enum.KeyCode.Two, Enum.KeyCode.Three, Enum.KeyCode.Four }
+	local KEYS = {
+		Enum.KeyCode.One,
+		Enum.KeyCode.Two,
+		Enum.KeyCode.Three,
+		Enum.KeyCode.Four,
+		Enum.KeyCode.Five,
+		Enum.KeyCode.Six,
+		Enum.KeyCode.Seven,
+		Enum.KeyCode.Eight,
+		Enum.KeyCode.Nine,
+	}
+	-- Кнопок столько, сколько поз в Config (до 9), и все они помещаются в ряд панели.
+	local buttonCount = math.min(#Config.Poses, #KEYS)
+	local ROW_WIDTH, GAP = 508, 10
+	local buttonWidth =
+		math.min(116, math.floor((ROW_WIDTH - GAP * (buttonCount - 1)) / buttonCount))
 	local buttons: { TextButton } = {}
 	local slotPose: { [number]: string } = {} -- [номер кнопки] = id позы; порядок перемешивается на каждой позе
 	local current: PoseAnswer? = nil
@@ -260,9 +327,9 @@ function PlushHud.start()
 		poseText.Text = "Принято: " .. Config.PoseById[poseId].name
 	end
 
-	for i = 1, #KEYS do
+	for i = 1, buttonCount do
 		local button = new("TextButton", {
-			Size = UDim2.fromOffset(116, 84),
+			Size = UDim2.fromOffset(buttonWidth, 84),
 			BackgroundColor3 = Color3.fromRGB(90, 70, 150),
 			Font = Enum.Font.GothamBold,
 			TextScaled = true,
@@ -290,7 +357,10 @@ function PlushHud.start()
 		for i, button in buttons do
 			local pose = Config.PoseById[ids[i]]
 			slotPose[i] = ids[i]
-			button.Text = string.format("%s\n[%d] %s", pose.symbol, i, pose.name)
+			-- Номер клавиши подсказываем только тем, у кого есть клавиатура.
+			button.Text = if UserInputService.KeyboardEnabled
+				then string.format("%s\n[%d] %s", pose.symbol, i, pose.name)
+				else string.format("%s\n%s", pose.symbol, pose.name)
 		end
 	end
 
@@ -318,6 +388,8 @@ function PlushHud.start()
 		poseText.Text = text
 		timerFill.Size = UDim2.fromScale(0, 1)
 	end
+
+	refreshScale()
 
 	UserInputService.InputBegan:Connect(function(input, processed)
 		if processed then
