@@ -1,0 +1,438 @@
+--!strict
+-- Клиентский контроллер «Плюш-Похитителей»: монеты и скорость, крупные надписи для клипов,
+-- панель дуэли и «Замри-Повтори». Позы выбираются клавишами 1–4 или кнопками.
+-- Клиент только показывает и присылает выбор: всё решает сервер.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+
+local PlushHud = {}
+
+type PoseAnswer = { onAnswer: (string) -> (), answered: boolean }
+
+local function new(className: string, props: { [string]: any }): any
+	local inst: any = Instance.new(className :: any)
+	for key, value in props do
+		if key ~= "Parent" then
+			inst[key] = value
+		end
+	end
+	if props.Parent then
+		inst.Parent = props.Parent
+	end
+	return inst
+end
+
+local function corner(parent: Instance, radius: number)
+	new("UICorner", { CornerRadius = UDim.new(0, radius), Parent = parent })
+end
+
+function PlushHud.start()
+	local player = Players.LocalPlayer
+	local remotesFolder = ReplicatedStorage:WaitForChild("Remotes")
+	local function remote(name: string): RemoteEvent
+		return remotesFolder:WaitForChild(name) :: RemoteEvent
+	end
+	local Remotes = {
+		Toast = remote("Toast"),
+		BuySpeed = remote("BuySpeed"),
+		DuelStart = remote("DuelStart"),
+		DuelPose = remote("DuelPose"),
+		DuelInput = remote("DuelInput"),
+		DuelEnd = remote("DuelEnd"),
+		FreezeState = remote("FreezeState"),
+		FreezeRound = remote("FreezeRound"),
+		FreezeInput = remote("FreezeInput"),
+	}
+
+	local WHITE = Color3.new(1, 1, 1)
+	local gui = new("ScreenGui", {
+		Name = "PlushHUD",
+		ResetOnSpawn = false,
+		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+		Parent = player:WaitForChild("PlayerGui"),
+	})
+
+	-- Монеты и скорость ----------------------------------------------------------
+
+	local hud = new("Frame", {
+		Position = UDim2.fromOffset(12, 60),
+		Size = UDim2.fromOffset(270, 118),
+		BackgroundColor3 = Color3.fromRGB(35, 30, 55),
+		BackgroundTransparency = 0.2,
+		Parent = gui,
+	})
+	corner(hud, 14)
+	local coinsLabel = new("TextLabel", {
+		Position = UDim2.fromOffset(14, 8),
+		Size = UDim2.new(1, -28, 0, 34),
+		BackgroundTransparency = 1,
+		Font = Enum.Font.GothamBlack,
+		TextScaled = true,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextColor3 = Color3.fromRGB(255, 220, 90),
+		Parent = hud,
+	})
+	local speedLabel = new("TextLabel", {
+		Position = UDim2.fromOffset(14, 44),
+		Size = UDim2.new(1, -28, 0, 22),
+		BackgroundTransparency = 1,
+		Font = Enum.Font.GothamBold,
+		TextScaled = true,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextColor3 = WHITE,
+		Parent = hud,
+	})
+	local speedButton = new("TextButton", {
+		Position = UDim2.fromOffset(14, 72),
+		Size = UDim2.new(1, -28, 0, 36),
+		BackgroundColor3 = Color3.fromRGB(90, 200, 120),
+		Font = Enum.Font.GothamBlack,
+		TextScaled = true,
+		TextColor3 = WHITE,
+		Parent = hud,
+	})
+	corner(speedButton, 10)
+	speedButton.Activated:Connect(function()
+		Remotes.BuySpeed:FireServer()
+	end)
+
+	local function refreshHud()
+		coinsLabel.Text = "🪙 " .. tostring(player:GetAttribute("Coins") or 0)
+		speedLabel.Text = "Скорость: " .. tostring(player:GetAttribute("SpeedLevel") or 0)
+		local cost = player:GetAttribute("SpeedCost")
+		if typeof(cost) ~= "number" or cost < 0 then
+			speedButton.Text = "Скорость на максимуме"
+		else
+			speedButton.Text = "Скорость +1 · " .. cost .. " 🪙"
+		end
+	end
+	for _, name in { "Coins", "SpeedLevel", "SpeedCost" } do
+		player:GetAttributeChangedSignal(name):Connect(refreshHud)
+	end
+	refreshHud()
+
+	-- Баннер шторма --------------------------------------------------------------
+
+	local stormBanner = new("TextLabel", {
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 0, 56),
+		Size = UDim2.fromOffset(460, 44),
+		BackgroundColor3 = Color3.fromRGB(255, 90, 160),
+		Font = Enum.Font.GothamBlack,
+		TextScaled = true,
+		TextColor3 = WHITE,
+		Text = "🌪 ПЛЮШ-ШТОРМ: редкие плюши повсюду!",
+		Visible = false,
+		Parent = gui,
+	})
+	corner(stormBanner, 12)
+	local function refreshStorm()
+		stormBanner.Visible = ReplicatedStorage:GetAttribute("StormActive") == true
+	end
+	ReplicatedStorage:GetAttributeChangedSignal("StormActive"):Connect(refreshStorm)
+	refreshStorm()
+
+	-- Крупные надписи ------------------------------------------------------------
+
+	local toastLabel = new("TextLabel", {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.28),
+		Size = UDim2.fromOffset(760, 48),
+		BackgroundTransparency = 1,
+		Font = Enum.Font.GothamBlack,
+		TextScaled = true,
+		TextStrokeTransparency = 0,
+		Visible = false,
+		Parent = gui,
+	})
+	local toastScale = new("UIScale", { Parent = toastLabel })
+	local TOAST_STYLE = {
+		big = { color = Color3.fromRGB(255, 220, 60), height = 96, seconds = 2.2 },
+		good = { color = Color3.fromRGB(130, 255, 150), height = 48, seconds = 2.5 },
+		bad = { color = Color3.fromRGB(255, 150, 150), height = 44, seconds = 4 },
+		info = { color = WHITE, height = 40, seconds = 2.5 },
+	}
+	local toastToken = 0
+	Remotes.Toast.OnClientEvent:Connect(function(text, kind)
+		local style = TOAST_STYLE[kind] or TOAST_STYLE.info
+		toastToken += 1
+		local token = toastToken
+		toastLabel.Text = text
+		toastLabel.TextColor3 = style.color
+		toastLabel.Size = UDim2.fromOffset(760, style.height)
+		toastLabel.Visible = true
+		toastScale.Scale = if kind == "big" then 0.4 else 1
+		if kind == "big" then
+			TweenService:Create(
+				toastScale,
+				TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
+				{ Scale = 1 }
+			):Play()
+		end
+		task.delay(style.seconds, function()
+			if token == toastToken then
+				toastLabel.Visible = false
+			end
+		end)
+	end)
+
+	-- Панель поз (дуэль и «Замри-Повтори») ---------------------------------------
+
+	local panel = new("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.6),
+		Size = UDim2.fromOffset(540, 300),
+		BackgroundColor3 = Color3.fromRGB(45, 30, 80),
+		BackgroundTransparency = 0.08,
+		Visible = false,
+		Parent = gui,
+	})
+	corner(panel, 18)
+	local panelTitle = new("TextLabel", {
+		Position = UDim2.fromOffset(16, 10),
+		Size = UDim2.new(1, -32, 0, 32),
+		BackgroundTransparency = 1,
+		Font = Enum.Font.GothamBlack,
+		TextScaled = true,
+		TextColor3 = Color3.fromRGB(255, 220, 90),
+		Parent = panel,
+	})
+	local poseSymbol = new("TextLabel", {
+		Position = UDim2.fromOffset(16, 46),
+		Size = UDim2.new(1, -32, 0, 96),
+		BackgroundTransparency = 1,
+		Font = Enum.Font.GothamBlack,
+		TextScaled = true,
+		TextColor3 = WHITE,
+		Parent = panel,
+	})
+	local poseText = new("TextLabel", {
+		Position = UDim2.fromOffset(16, 144),
+		Size = UDim2.new(1, -32, 0, 30),
+		BackgroundTransparency = 1,
+		Font = Enum.Font.GothamBold,
+		TextScaled = true,
+		TextColor3 = WHITE,
+		Parent = panel,
+	})
+	local timerBack = new("Frame", {
+		Position = UDim2.fromOffset(16, 182),
+		Size = UDim2.new(1, -32, 0, 10),
+		BackgroundColor3 = Color3.fromRGB(20, 15, 40),
+		Parent = panel,
+	})
+	corner(timerBack, 5)
+	local timerFill = new("Frame", {
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = Color3.fromRGB(255, 200, 60),
+		Parent = timerBack,
+	})
+	corner(timerFill, 5)
+	local buttonRow = new("Frame", {
+		Position = UDim2.fromOffset(16, 204),
+		Size = UDim2.new(1, -32, 0, 84),
+		BackgroundTransparency = 1,
+		Parent = panel,
+	})
+	new("UIListLayout", {
+		FillDirection = Enum.FillDirection.Horizontal,
+		HorizontalAlignment = Enum.HorizontalAlignment.Center,
+		Padding = UDim.new(0, 10),
+		Parent = buttonRow,
+	})
+
+	local KEYS = { Enum.KeyCode.One, Enum.KeyCode.Two, Enum.KeyCode.Three, Enum.KeyCode.Four }
+	local buttons: { TextButton } = {}
+	local slotPose: { [number]: string } = {} -- [номер кнопки] = id позы; порядок перемешивается на каждой позе
+	local current: PoseAnswer? = nil
+
+	local function answer(poseId: string)
+		if not current or current.answered then
+			return
+		end
+		current.answered = true
+		current.onAnswer(poseId)
+		poseText.Text = "Принято: " .. Config.PoseById[poseId].name
+	end
+
+	for i = 1, #KEYS do
+		local button = new("TextButton", {
+			Size = UDim2.fromOffset(116, 84),
+			BackgroundColor3 = Color3.fromRGB(90, 70, 150),
+			Font = Enum.Font.GothamBold,
+			TextScaled = true,
+			TextColor3 = WHITE,
+			Parent = buttonRow,
+		})
+		corner(button, 12)
+		button.Activated:Connect(function()
+			if slotPose[i] then
+				answer(slotPose[i])
+			end
+		end)
+		buttons[i] = button
+	end
+
+	local function shuffleButtons()
+		local ids = {}
+		for _, pose in Config.Poses do
+			table.insert(ids, pose.id)
+		end
+		for i = #ids, 2, -1 do
+			local j = math.random(i)
+			ids[i], ids[j] = ids[j], ids[i]
+		end
+		for i, button in buttons do
+			local pose = Config.PoseById[ids[i]]
+			slotPose[i] = ids[i]
+			button.Text = string.format("%s\n[%d] %s", pose.symbol, i, pose.name)
+		end
+	end
+
+	local function showPose(title: string, poseId: string, window: number, onAnswer: (string) -> ())
+		local pose = Config.PoseById[poseId]
+		shuffleButtons()
+		panel.Visible = true
+		panelTitle.Text = title
+		poseSymbol.Text = pose.symbol
+		poseText.Text = "Повтори позу!"
+		timerFill.Size = UDim2.fromScale(1, 1)
+		TweenService:Create(
+			timerFill,
+			TweenInfo.new(window, Enum.EasingStyle.Linear),
+			{ Size = UDim2.fromScale(0, 1) }
+		):Play()
+		current = { onAnswer = onAnswer, answered = false }
+	end
+
+	local function showMessage(title: string, symbol: string, text: string)
+		current = nil
+		panel.Visible = true
+		panelTitle.Text = title
+		poseSymbol.Text = symbol
+		poseText.Text = text
+		timerFill.Size = UDim2.fromScale(0, 1)
+	end
+
+	UserInputService.InputBegan:Connect(function(input, processed)
+		if processed then
+			return
+		end
+		for i, key in KEYS do
+			if input.KeyCode == key and slotPose[i] then
+				answer(slotPose[i])
+			end
+		end
+	end)
+
+	local duelId: number? = nil
+	local freezeShown = false
+
+	local function hideLater(seconds: number)
+		task.delay(seconds, function()
+			if duelId == nil and not freezeShown then
+				panel.Visible = false
+			end
+		end)
+	end
+
+	Remotes.DuelStart.OnClientEvent:Connect(function(id, opponentName, role)
+		duelId = id
+		local text = if role == "owner"
+			then "Ты поймал вора! Повтори позы быстрее"
+			else "Тебя поймали! Повтори позы быстрее хозяина"
+		showMessage("ДУЭЛЬ с " .. opponentName, "⚔️", text)
+	end)
+
+	Remotes.DuelPose.OnClientEvent:Connect(function(id, index, total, poseId, window)
+		if id ~= duelId then
+			return
+		end
+		showPose(
+			string.format("ДУЭЛЬ · поза %d из %d", index, total),
+			poseId,
+			window,
+			function(choice)
+				Remotes.DuelInput:FireServer(id, index, choice)
+			end
+		)
+	end)
+
+	Remotes.DuelEnd.OnClientEvent:Connect(function(id, won, myScore, theirScore)
+		if id ~= duelId then
+			return
+		end
+		duelId = nil
+		showMessage(
+			if won then "ПОБЕДА!" else "ПОРАЖЕНИЕ",
+			if won then "🏆" else "💨",
+			string.format("Счёт %d : %d", myScore, theirScore)
+		)
+		hideLater(1.6)
+	end)
+
+	Remotes.FreezeState.OnClientEvent:Connect(function(stateName, info)
+		if duelId ~= nil then
+			return
+		end
+		if stateName == "start" then
+			freezeShown = true
+			showMessage(
+				"ЗАМРИ-ПОВТОРИ!",
+				"🧸",
+				string.format(
+					"Турнир на %d раундов: повтори позу маскота",
+					info
+				)
+			)
+		elseif stateName == "out" then
+			showMessage(
+				"ЗАМРИ-ПОВТОРИ",
+				"😅",
+				"Ты выбыл. Досмотри до конца!"
+			)
+		elseif stateName == "end" then
+			freezeShown = false
+			local text = if info ~= ""
+				then "Короли позы: " .. info
+				else "Без победителя"
+			showMessage("ТУРНИР ОКОНЧЕН", "👑", text)
+			hideLater(3)
+		end
+	end)
+
+	Remotes.FreezeRound.OnClientEvent:Connect(function(id, number, poseId, window)
+		if duelId ~= nil then
+			return
+		end
+		freezeShown = true
+		showPose(
+			string.format("ЗАМРИ-ПОВТОРИ · раунд %d", number),
+			poseId,
+			window,
+			function(choice)
+				Remotes.FreezeInput:FireServer(id, choice)
+			end
+		)
+	end)
+
+	-- Свои плюши украсть нельзя: прячем подсказку «Украсть» на своей базе.
+
+	local world = workspace:WaitForChild("PlushWorld")
+	local function hideOwnPrompt(inst: Instance)
+		if inst:IsA("ProximityPrompt") and inst:GetAttribute("OwnerUserId") == player.UserId then
+			inst.Enabled = false
+		end
+	end
+	world.DescendantAdded:Connect(hideOwnPrompt)
+	for _, inst in world:GetDescendants() do
+		hideOwnPrompt(inst)
+	end
+end
+
+return PlushHud

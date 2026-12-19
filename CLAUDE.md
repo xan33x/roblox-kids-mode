@@ -11,6 +11,8 @@
 - `docs/report.md` — итоговый отчёт. Рекомендуемая идея: «Плюш-Похитители: танцуй или отдай».
 - `research/` — исходные заметки исследования (декабрь 2026), с источниками.
 - Код режима — в `src/`, на Luau, проект Rojo (`default.project.json`). Все файлы начинаются с `--!strict`. Серверные системы — модули в `src/server/Systems`, клиентские контроллеры — в `src/client/Controllers`, общие типы и настройки — в `src/shared`.
+- `docs/prototype.md` — что умеет прототип «Плюш-Похитителей» и что делать дальше. Игровые числа, плюши и позы — в `src/shared/Config.luau`; главная система — `src/server/Systems/PlushGame.luau`, её модули — в `src/server/Game`, интерфейс — `src/client/Controllers/PlushHud.luau`.
+- `ideas/daily/` — ежедневные предложения обновлений по мемам. Это только предложения: в игру их добавляют по решению участников.
 - Инструменты и их версии — в `rokit.toml`, проверки — `scripts/check.sh`, CI — `.github/workflows/ci.yml`.
 
 ## Правила проекта

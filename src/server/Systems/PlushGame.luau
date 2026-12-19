@@ -1,0 +1,716 @@
+--!strict
+-- Серверная система «Плюш-Похитители: танцуй или отдай».
+-- Цикл: подбери плюша в зоне → принеси на свою базу → плюши на полках приносят монеты →
+-- укради чужого → хозяин догнал вора → дуэль «повтори позу» решает, чей плюш.
+-- Всё считается на сервере: клиент только просит купить скорость и присылает выбранные позы.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local Types = require(ReplicatedStorage.Shared.Types)
+local GameFolder = script.Parent.Parent.Game
+local World = require(GameFolder.World)
+local Remotes = require(GameFolder.Remotes)
+local Duel = require(GameFolder.Duel)
+local FreezeRepeat = require(GameFolder.FreezeRepeat)
+
+type PlayerState = Types.PlayerState
+type ShelfEntry = Types.ShelfEntry
+type Carrying = Types.Carrying
+type ZoneInfo = Types.ZoneInfo
+
+local create = World.create
+
+local PlushGame = {}
+
+local bases: { Types.BaseInfo } = {}
+local zones: { ZoneInfo } = {}
+local worldFolder: Folder = nil :: any
+local states: { [Player]: PlayerState } = {}
+local baseOwner: { [number]: Player } = {}
+local wildCount: { [number]: number } = {}
+local eventActive = false
+
+-- Общие помощники ------------------------------------------------------------
+
+local function toast(player: Player?, text: string, kind: string?)
+	if player and player.Parent then
+		Remotes.Toast:FireClient(player, text, kind or "info")
+	end
+end
+
+local function humanoidOf(player: Player): Humanoid?
+	local character = player.Character
+	return if character then character:FindFirstChildOfClass("Humanoid") else nil
+end
+
+local function partOf(player: Player, name: string): BasePart?
+	local character = player.Character
+	local part = if character then character:FindFirstChild(name) else nil
+	return if part and part:IsA("BasePart") then part else nil
+end
+
+local function applySpeed(state: PlayerState)
+	local humanoid = humanoidOf(state.player)
+	if not humanoid then
+		return
+	end
+	if state.inDuel then
+		humanoid.WalkSpeed = 0
+		return
+	end
+	local speed = Config.walkSpeed(state.speedLevel)
+	if os.clock() < state.boostUntil then
+		speed += Config.Duel.WinnerBoostSpeed
+	end
+	humanoid.WalkSpeed = speed
+end
+
+local function setFrozen(state: PlayerState, frozen: boolean)
+	state.inDuel = frozen
+	local humanoid = humanoidOf(state.player)
+	if humanoid then
+		humanoid.JumpPower = if frozen then 0 else 50
+		humanoid.JumpHeight = if frozen then 0 else 7.2
+	end
+	applySpeed(state)
+end
+
+local function plushCount(state: PlayerState): number
+	local count = 0
+	for _, entry in state.shelves do
+		if not entry.ghostUntil then
+			count += 1
+		end
+	end
+	return count
+end
+
+local function syncStats(state: PlayerState)
+	local player = state.player
+	local coins = math.floor(state.coins)
+	player:SetAttribute("Coins", coins)
+	player:SetAttribute("SpeedLevel", state.speedLevel)
+	player:SetAttribute(
+		"SpeedCost",
+		if state.speedLevel >= Config.Speed.MaxLevel then -1 else Config.speedCost(state.speedLevel)
+	)
+	state.coinsValue.Value = coins
+	state.plushValue.Value = plushCount(state)
+end
+
+local function freeSlot(state: PlayerState): number?
+	for slot = 1, Config.Base.SlotCount do
+		if not state.shelves[slot] then
+			return slot
+		end
+	end
+	return nil
+end
+
+-- Плюши ----------------------------------------------------------------------
+
+local function makePlushPart(plushId: string, ghost: boolean): Part
+	local plush = Config.PlushById[plushId]
+	local rarity = Config.Rarities[plush.rarity]
+	local part: Part = create("Part", {
+		Name = "Plush_" .. plushId,
+		Shape = Enum.PartType.Ball,
+		Size = Vector3.new(2.6, 2.6, 2.6),
+		Color = rarity.color,
+		Material = Enum.Material.Fabric,
+		Anchored = true,
+		CanCollide = false,
+		Transparency = if ghost then 0.65 else 0,
+	})
+	local income = if ghost
+		then math.floor(plush.income * Config.Protection.GhostIncomeShare)
+		else plush.income
+	local title = if ghost then plush.name .. " (тень)" else plush.name
+	World.label(
+		part,
+		string.format("%s\n%s · +%d/с", title, rarity.name, income),
+		3.2,
+		rarity.color
+	)
+	return part
+end
+
+local function shelfPosition(state: PlayerState, slot: number): Vector3
+	return state.base.slots[slot].Position + Vector3.new(0, 2.3, 0)
+end
+
+-- Плюш над головой: вор или игрок, подобравший дикого плюша.
+local function attachCarry(
+	state: PlayerState,
+	plushId: string,
+	from: Player?,
+	fromSlot: number?
+): boolean
+	local head = partOf(state.player, "Head")
+	if not head then
+		return false
+	end
+	local part = makePlushPart(plushId, false)
+	part.Anchored = false
+	part.Massless = true
+	part.CFrame = head.CFrame * CFrame.new(0, 2.8, 0)
+	create("WeldConstraint", { Part0 = head, Part1 = part, Parent = part })
+	part.Parent = worldFolder
+	state.carrying =
+		{ plushId = plushId, part = part, from = from, fromSlot = fromSlot, immuneFrom = nil }
+	return true
+end
+
+local function clearCarry(state: PlayerState): Carrying?
+	local carrying = state.carrying
+	if not carrying then
+		return nil
+	end
+	state.carrying = nil
+	carrying.part:Destroy()
+	return carrying
+end
+
+local function onStealPrompt(
+	ownerState: PlayerState,
+	slot: number,
+	entry: ShelfEntry,
+	thief: Player
+)
+	local thiefState = states[thief]
+	local owner = ownerState.player
+	if not thiefState or thief == owner or ownerState.shelves[slot] ~= entry then
+		return
+	end
+	if FreezeRepeat.isRunning() then
+		toast(
+			thief,
+			"Сейчас турнир «Замри-Повтори»! Кражи на паузе",
+			"info"
+		)
+		return
+	end
+	if thiefState.carrying then
+		toast(
+			thief,
+			"Руки заняты: сначала отнеси плюша на базу",
+			"info"
+		)
+		return
+	end
+	if thiefState.inDuel or ownerState.inDuel then
+		return
+	end
+	if os.clock() < ownerState.shieldUntil then
+		toast(thief, "Эта база под щитом, загляни позже", "info")
+		return
+	end
+	if not attachCarry(thiefState, entry.plushId, owner, slot) then
+		return
+	end
+	ownerState.shelves[slot] = nil
+	entry.part:Destroy()
+	syncStats(ownerState)
+	toast(thief, "Беги на свою базу!", "info")
+	toast(
+		owner,
+		thief.DisplayName .. " несёт твоего плюша! Догони вора!",
+		"bad"
+	)
+end
+
+local function placeOnShelf(state: PlayerState, slot: number, plushId: string)
+	local part = makePlushPart(plushId, false)
+	part.Position = shelfPosition(state, slot)
+	local prompt: ProximityPrompt = create("ProximityPrompt", {
+		ActionText = "Украсть",
+		ObjectText = Config.PlushById[plushId].name,
+		HoldDuration = 0.8,
+		MaxActivationDistance = 8,
+		RequiresLineOfSight = false,
+	})
+	-- Клиент хозяина прячет эту подсказку на своих плюшах.
+	prompt:SetAttribute("OwnerUserId", state.player.UserId)
+	prompt.Parent = part
+	local entry: ShelfEntry = { plushId = plushId, part = part, ghostUntil = nil }
+	state.shelves[slot] = entry
+	prompt.Triggered:Connect(function(thief: Player)
+		onStealPrompt(state, slot, entry, thief)
+	end)
+	part.Parent = worldFolder
+	syncStats(state)
+end
+
+local function placeGhost(state: PlayerState, slot: number, plushId: string)
+	local part = makePlushPart(plushId, true)
+	part.Position = shelfPosition(state, slot)
+	part.Parent = worldFolder
+	state.shelves[slot] = {
+		plushId = plushId,
+		part = part,
+		ghostUntil = os.clock() + Config.Protection.GhostSeconds,
+	}
+	syncStats(state)
+end
+
+local function returnToOwner(carrying: Carrying)
+	local owner = carrying.from
+	local ownerState = if owner then states[owner] else nil
+	if not ownerState then
+		return
+	end
+	local fromSlot = carrying.fromSlot
+	local slot = if fromSlot and not ownerState.shelves[fromSlot]
+		then fromSlot
+		else freeSlot(ownerState)
+	if slot then
+		placeOnShelf(ownerState, slot, carrying.plushId)
+	end
+end
+
+-- Дикие плюши в зонах --------------------------------------------------------
+
+local function pickPlush(weights: { [string]: number }): string
+	local total = 0
+	local adjusted: { [string]: number } = {}
+	for rarity, weight in weights do
+		local boost = if eventActive and Config.Rarities[rarity].order >= 3
+			then Config.Event.RareBoost
+			else 1
+		adjusted[rarity] = weight * boost
+		total += weight * boost
+	end
+	local roll = math.random() * total
+	local chosen = "common"
+	for rarity, weight in adjusted do
+		chosen = rarity
+		roll -= weight
+		if roll <= 0 then
+			break
+		end
+	end
+	local list = Config.PlushesByRarity[chosen]
+	return list[math.random(#list)].id
+end
+
+local function spawnWild(zone: ZoneInfo)
+	local zc = zone.config
+	local plushId = pickPlush(zc.weights)
+	local part = makePlushPart(plushId, false)
+	local half = zone.size / 2
+	part.Position = zone.center
+		+ Vector3.new(
+			(math.random() * 2 - 1) * (half.X - 4),
+			1.6,
+			(math.random() * 2 - 1) * (half.Z - 4)
+		)
+	local prompt: ProximityPrompt = create("ProximityPrompt", {
+		ActionText = "Подобрать",
+		ObjectText = Config.PlushById[plushId].name,
+		HoldDuration = 0.3,
+		MaxActivationDistance = 8,
+		RequiresLineOfSight = false,
+		Parent = part,
+	})
+	part.Parent = worldFolder
+	wildCount[zone.index] += 1
+
+	local gone = false
+	local function remove()
+		if not gone then
+			gone = true
+			wildCount[zone.index] -= 1
+			part:Destroy()
+		end
+	end
+
+	prompt.Triggered:Connect(function(player: Player)
+		local state = states[player]
+		if gone or not state then
+			return
+		end
+		if state.carrying then
+			toast(
+				player,
+				"Руки заняты: сначала отнеси плюша на базу",
+				"info"
+			)
+			return
+		end
+		if state.speedLevel < zc.minSpeedLevel then
+			toast(
+				player,
+				string.format(
+					"Нужна скорость %d: прокачай её кнопкой слева",
+					zc.minSpeedLevel
+				),
+				"info"
+			)
+			return
+		end
+		if attachCarry(state, plushId, nil, nil) then
+			remove()
+			toast(player, "Неси на свою базу!", "info")
+		end
+	end)
+	task.delay(Config.Wild.LifetimeSeconds, remove)
+end
+
+-- Доставка на базу -----------------------------------------------------------
+
+local function deliver(state: PlayerState)
+	local slot = freeSlot(state)
+	if not slot then
+		if os.clock() - state.lastFullToast > 3 then
+			state.lastFullToast = os.clock()
+			toast(state.player, "Все полки заняты", "info")
+		end
+		return
+	end
+	local carrying = clearCarry(state)
+	if not carrying then
+		return
+	end
+	placeOnShelf(state, slot, carrying.plushId)
+
+	local plush = Config.PlushById[carrying.plushId]
+	local victim = carrying.from
+	local victimState = if victim then states[victim] else nil
+	if victimState then
+		toast(state.player, "УКРАДЕНО!", "big")
+		local fromSlot = carrying.fromSlot
+		local ghostSlot = if fromSlot and not victimState.shelves[fromSlot]
+			then fromSlot
+			else freeSlot(victimState)
+		if ghostSlot then
+			placeGhost(victimState, ghostSlot, carrying.plushId)
+		end
+		victimState.shieldUntil = os.clock() + Config.Protection.ShieldSeconds
+		toast(
+			victim,
+			"Плюша унесли. Его тень 10 минут приносит половину монет, а база 3 минуты под щитом",
+			"bad"
+		)
+	elseif Config.Rarities[plush.rarity].order >= 4 then
+		toast(state.player, "ЛЕГЕНДАРКА!", "big")
+	else
+		toast(state.player, plush.name .. " на полке!", "good")
+	end
+end
+
+-- Дуэль ----------------------------------------------------------------------
+
+local function startDuel(ownerState: PlayerState, thiefState: PlayerState)
+	setFrozen(ownerState, true)
+	setFrozen(thiefState, true)
+	local owner, thief = ownerState.player, thiefState.player
+	Duel.start(owner, thief, function(winner: Player)
+		setFrozen(ownerState, false)
+		setFrozen(thiefState, false)
+		local carrying = thiefState.carrying
+		if winner == owner then
+			if carrying and carrying.from == owner then
+				clearCarry(thiefState)
+				returnToOwner(carrying)
+			end
+			toast(owner, "ПОВТОРИЛ! Плюш спасён", "big")
+			toast(thief, "Почти! Плюш вернулся к хозяину", "bad")
+		else
+			if carrying then
+				carrying.immuneFrom = owner
+			end
+			thiefState.boostUntil = os.clock() + Config.Duel.WinnerBoostSeconds
+			applySpeed(thiefState)
+			task.delay(Config.Duel.WinnerBoostSeconds + 0.05, applySpeed, thiefState)
+			toast(thief, "ПОВТОРИЛ! Беги на базу!", "big")
+			toast(owner, "Вор оказался ловчее и убегает!", "bad")
+		end
+	end)
+end
+
+local function checkCatches()
+	if FreezeRepeat.isRunning() then
+		return
+	end
+	for thief, thiefState in states do
+		local carrying = thiefState.carrying
+		local owner = if carrying then carrying.from else nil
+		local ownerState = if owner then states[owner] else nil
+		if carrying and owner and ownerState and carrying.immuneFrom ~= owner then
+			if not thiefState.inDuel and not ownerState.inDuel then
+				local thiefRoot = partOf(thief, "HumanoidRootPart")
+				local ownerRoot = partOf(owner, "HumanoidRootPart")
+				if
+					thiefRoot
+					and ownerRoot
+					and (thiefRoot.Position - ownerRoot.Position).Magnitude
+						<= Config.Duel.CatchDistance
+				then
+					startDuel(ownerState, thiefState)
+				end
+			end
+		end
+	end
+end
+
+-- Игроки ---------------------------------------------------------------------
+
+local function onCharacter(state: PlayerState, character: Model)
+	local humanoid = character:WaitForChild("Humanoid") :: Humanoid
+	character:WaitForChild("HumanoidRootPart")
+	task.defer(function()
+		character:PivotTo(CFrame.new(state.base.pad.Position + Vector3.new(0, 4, 5)))
+	end)
+	state.inDuel = false
+	applySpeed(state)
+	humanoid.Died:Connect(function()
+		local carrying = clearCarry(state)
+		if carrying and carrying.from then
+			returnToOwner(carrying)
+		end
+	end)
+end
+
+local function onPlayerAdded(player: Player)
+	local baseIndex: number? = nil
+	for i = 1, #bases do
+		if not baseOwner[i] then
+			baseIndex = i
+			break
+		end
+	end
+	if not baseIndex then
+		player:Kick("Сервер заполнен, попробуй другой")
+		return
+	end
+	baseOwner[baseIndex] = player
+	local base = bases[baseIndex]
+	base.sign.Text = "База " .. player.DisplayName
+
+	local leaderstats = create("Folder", { Name = "leaderstats", Parent = player })
+	local state: PlayerState = {
+		player = player,
+		base = base,
+		coins = 0,
+		speedLevel = 0,
+		shelves = {},
+		carrying = nil,
+		shieldUntil = 0,
+		boostUntil = 0,
+		inDuel = false,
+		lastFullToast = 0,
+		coinsValue = create("IntValue", { Name = "Монеты", Parent = leaderstats }),
+		plushValue = create("IntValue", { Name = "Плюши", Parent = leaderstats }),
+	}
+	states[player] = state
+	placeOnShelf(state, 1, Config.Base.StarterPlush)
+
+	player.CharacterAdded:Connect(function(character: Model)
+		onCharacter(state, character)
+	end)
+	local character = player.Character
+	if character then
+		task.spawn(onCharacter, state, character)
+	end
+end
+
+local function onPlayerRemoving(player: Player)
+	local state = states[player]
+	if not state then
+		return
+	end
+	states[player] = nil
+	local carrying = clearCarry(state)
+	if carrying and carrying.from then
+		returnToOwner(carrying)
+	end
+	-- Плюши, которые несут с базы ушедшего игрока, остаются у тех, кто их несёт.
+	for _, other in states do
+		local otherCarrying = other.carrying
+		if otherCarrying and otherCarrying.from == player then
+			otherCarrying.from = nil
+		end
+	end
+	for _, entry in state.shelves do
+		entry.part:Destroy()
+	end
+	baseOwner[state.base.index] = nil
+	state.base.sign.Text = "Свободная база"
+end
+
+local function onBuySpeed(player: Player)
+	local state = states[player]
+	if not state or state.speedLevel >= Config.Speed.MaxLevel then
+		return
+	end
+	local cost = Config.speedCost(state.speedLevel)
+	if state.coins < cost then
+		toast(player, "Не хватает монет", "info")
+		return
+	end
+	state.coins -= cost
+	state.speedLevel += 1
+	applySpeed(state)
+	syncStats(state)
+	toast(player, "Скорость " .. state.speedLevel .. "!", "good")
+end
+
+-- Шторм ----------------------------------------------------------------------
+
+local function isStormTime(): boolean
+	local event = Config.Event
+	if RunService:IsStudio() and event.StudioTest.Enabled then
+		return os.time() % event.StudioTest.CycleSeconds < event.StudioTest.ActiveSeconds
+	end
+	local now = os.date("!*t")
+	if now.wday ~= event.WeekdayUTC then
+		return false
+	end
+	local minutes = now.hour * 60 + now.min - event.StartHourUTC * 60
+	return minutes >= 0 and minutes < event.DurationMinutes
+end
+
+local function rewardFreezeWinner(player: Player)
+	local state = states[player]
+	if state then
+		state.coins += Config.Event.FreezeReward
+		syncStats(state)
+		toast(
+			player,
+			string.format("КОРОЛЬ ПОЗЫ! +%d монет", Config.Event.FreezeReward),
+			"big"
+		)
+	end
+end
+
+local function canPlayFreeze(player: Player): boolean
+	local state = states[player]
+	return state ~= nil and not state.inDuel
+end
+
+-- Циклы ----------------------------------------------------------------------
+
+local function incomeLoop()
+	while true do
+		task.wait(1)
+		local now = os.clock()
+		for _, state in states do
+			local income = 0
+			for slot, entry in state.shelves do
+				local plush = Config.PlushById[entry.plushId]
+				local ghostUntil = entry.ghostUntil
+				if ghostUntil then
+					if now >= ghostUntil then
+						entry.part:Destroy()
+						state.shelves[slot] = nil
+					else
+						income += plush.income * Config.Protection.GhostIncomeShare
+					end
+				else
+					income += plush.income
+				end
+			end
+			state.coins += income
+			syncStats(state)
+		end
+	end
+end
+
+local function spawnLoop()
+	while true do
+		task.wait(
+			Config.Wild.SpawnInterval / (if eventActive then Config.Event.SpawnMultiplier else 1)
+		)
+		local maxPerZone = Config.Wild.MaxPerZone * (if eventActive then 2 else 1)
+		for _, zone in zones do
+			if wildCount[zone.index] < maxPerZone then
+				spawnWild(zone)
+			end
+		end
+	end
+end
+
+local function stormLoop()
+	local lastFreeze = 0
+	while true do
+		local active = isStormTime()
+		if active ~= eventActive then
+			eventActive = active
+			ReplicatedStorage:SetAttribute("StormActive", active)
+			for player in states do
+				if active then
+					toast(
+						player,
+						"ПЛЮШ-ШТОРМ! Редкие плюши повсюду",
+						"big"
+					)
+				else
+					toast(
+						player,
+						"Плюш-шторм закончился. До следующей субботы!",
+						"info"
+					)
+				end
+			end
+			-- Первый турнир — через 15 секунд после начала шторма.
+			lastFreeze = os.clock() - Config.Event.FreezeEverySeconds + 15
+		end
+		if
+			eventActive
+			and not FreezeRepeat.isRunning()
+			and os.clock() - lastFreeze >= Config.Event.FreezeEverySeconds
+		then
+			lastFreeze = os.clock()
+			task.spawn(FreezeRepeat.run, canPlayFreeze, rewardFreezeWinner)
+		end
+		task.wait(2)
+	end
+end
+
+-- Запуск ---------------------------------------------------------------------
+
+function PlushGame.start()
+	bases, zones, worldFolder = World.build()
+	for index in zones do
+		wildCount[index] = 0
+	end
+	ReplicatedStorage:SetAttribute("StormActive", false)
+
+	for _, base in bases do
+		base.pad.Touched:Connect(function(hit: BasePart)
+			local character = hit.Parent
+			local player = if character and character:IsA("Model")
+				then Players:GetPlayerFromCharacter(character)
+				else nil
+			local state = if player then states[player] else nil
+			if state and state.base == base and state.carrying and not state.inDuel then
+				deliver(state)
+			end
+		end)
+	end
+
+	Players.PlayerAdded:Connect(onPlayerAdded)
+	Players.PlayerRemoving:Connect(onPlayerRemoving)
+	for _, player in Players:GetPlayers() do
+		task.spawn(onPlayerAdded, player)
+	end
+	Remotes.BuySpeed.OnServerEvent:Connect(onBuySpeed)
+
+	local sinceCheck = 0
+	RunService.Heartbeat:Connect(function(dt: number)
+		sinceCheck += dt
+		if sinceCheck >= 0.15 then
+			sinceCheck = 0
+			checkCatches()
+		end
+	end)
+
+	task.spawn(incomeLoop)
+	task.spawn(spawnLoop)
+	task.spawn(stormLoop)
+end
+
+return PlushGame

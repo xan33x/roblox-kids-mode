@@ -1,0 +1,109 @@
+--!strict
+-- Турнир «Замри-Повтори» во время субботнего «Плюш-шторма».
+-- Маскот «падает» в позу, у игроков 3 секунды повторить. Ошибся — выбыл.
+-- Если ошиблись все, раунд переигрывается без выбывших.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local Remotes = require(script.Parent.Remotes)
+
+local FreezeRepeat = {}
+
+local running = false
+local roundId = 0
+local open = false
+local answers: { [Player]: string } = {}
+
+Remotes.FreezeInput.OnServerEvent:Connect(function(player: Player, id: any, poseId: any)
+	if not open or id ~= roundId or answers[player] ~= nil or typeof(poseId) ~= "string" then
+		return
+	end
+	answers[player] = poseId
+end)
+
+function FreezeRepeat.isRunning(): boolean
+	return running
+end
+
+function FreezeRepeat.run(canPlay: (Player) -> boolean, onWinner: (Player) -> ())
+	if running then
+		return
+	end
+	running = true
+
+	local alive: { [Player]: boolean } = {}
+	local count = 0
+	for _, player in Players:GetPlayers() do
+		if canPlay(player) then
+			alive[player] = true
+			count += 1
+		end
+	end
+	if count == 0 then
+		running = false
+		return
+	end
+	local startedWith = count
+
+	for player in alive do
+		Remotes.FreezeState:FireClient(player, "start", Config.Event.FreezeRounds)
+	end
+	task.wait(3)
+
+	for number = 1, Config.Event.FreezeRounds do
+		if startedWith > 1 and count <= 1 then
+			break
+		end
+		roundId += 1
+		local poseId = Config.Poses[math.random(#Config.Poses)].id
+		answers = {}
+		open = true
+		for player in alive do
+			if player.Parent then
+				Remotes.FreezeRound:FireClient(
+					player,
+					roundId,
+					number,
+					poseId,
+					Config.Event.FreezeWindow
+				)
+			end
+		end
+		task.wait(Config.Event.FreezeWindow)
+		open = false
+
+		local survivors: { [Player]: boolean } = {}
+		local survivorCount = 0
+		for player in alive do
+			if player.Parent and answers[player] == poseId then
+				survivors[player] = true
+				survivorCount += 1
+			end
+		end
+		if survivorCount > 0 then
+			for player in alive do
+				if not survivors[player] and player.Parent then
+					Remotes.FreezeState:FireClient(player, "out")
+				end
+			end
+			alive, count = survivors, survivorCount
+		end
+		task.wait(1.5)
+	end
+
+	local names: { string } = {}
+	for player in alive do
+		if player.Parent then
+			table.insert(names, player.DisplayName)
+			onWinner(player)
+		end
+	end
+	for _, player in Players:GetPlayers() do
+		Remotes.FreezeState:FireClient(player, "end", table.concat(names, ", "))
+	end
+	running = false
+end
+
+return FreezeRepeat

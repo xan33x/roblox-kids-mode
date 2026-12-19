@@ -7,4 +7,66 @@ export type PlayerProfile = {
 	coins: number,
 }
 
+-- Справочники из Config -------------------------------------------------------
+
+export type Rarity = { name: string, color: Color3, order: number }
+
+export type Plush = { id: string, name: string, rarity: string, income: number }
+
+export type Pose = { id: string, name: string, symbol: string }
+
+export type ZoneConfig = {
+	name: string,
+	minSpeedLevel: number,
+	z: number,
+	depth: number,
+	weights: { [string]: number },
+}
+
+-- Состояние сервера «Плюш-Похитителей» ------------------------------------------
+
+export type BaseInfo = {
+	index: number,
+	floor: Part,
+	pad: Part,
+	slots: { Part },
+	sign: TextLabel,
+}
+
+export type ZoneInfo = {
+	index: number,
+	config: ZoneConfig,
+	center: Vector3,
+	size: Vector3,
+}
+
+export type ShelfEntry = {
+	plushId: string,
+	part: Part,
+	ghostUntil: number?, -- есть только у тени-копии украденного плюша
+}
+
+export type Carrying = {
+	plushId: string,
+	part: Part,
+	from: Player?, -- у кого украден; nil — дикий плюш из зоны
+	fromSlot: number?,
+	immuneFrom: Player?, -- вор уже выиграл дуэль у этого хозяина
+}
+
+export type PlayerState = {
+	player: Player,
+	base: BaseInfo,
+	coins: number,
+	speedLevel: number,
+	shelves: { [number]: ShelfEntry },
+	carrying: Carrying?,
+	shieldUntil: number,
+	boostUntil: number,
+	inDuel: boolean,
+	lastFullToast: number,
+	coinsValue: IntValue,
+	plushValue: IntValue,
+}
+
 return nil

@@ -1,7 +1,162 @@
 --!strict
 -- Настраиваемые игровые значения. ВНИМАНИЕ: модуль реплицируется клиентам,
 -- секретов здесь нет, и сервер никогда не доверяет значениям, присланным клиентом.
+-- Числа «Плюш-Похитителей» стартовые: их нужно подбирать по плейтестам.
+
+local Types = require(script.Parent.Types)
+
+-- Редкости. order — порядок от обычной к самой редкой.
+local Rarities: { [string]: Types.Rarity } = {
+	common = { name = "Обычный", color = Color3.fromRGB(205, 205, 205), order = 1 },
+	rare = { name = "Редкий", color = Color3.fromRGB(80, 160, 255), order = 2 },
+	epic = { name = "Эпический", color = Color3.fromRGB(170, 90, 255), order = 3 },
+	legendary = { name = "Легендарный", color = Color3.fromRGB(255, 180, 40), order = 4 },
+	mythic = { name = "Мифический", color = Color3.fromRGB(255, 70, 120), order = 5 },
+}
+
+-- Только оригинальные персонажи. income — монет в секунду на полке.
+local Plushes: { Types.Plush } = {
+	{ id = "hrum", name = "Хрум-Бутерброд", rarity = "common", income = 1 },
+	{ id = "nosok", name = "Носок-Бродяга", rarity = "common", income = 1 },
+	{ id = "chainik", name = "Чайник-Топотун", rarity = "common", income = 2 },
+	{ id = "keks", name = "Кекс-Ворчун", rarity = "common", income = 2 },
+	{
+		id = "podushka",
+		name = "Подушка-Попрыгушка",
+		rarity = "common",
+		income = 2,
+	},
+	{ id = "pelmen", name = "Пельмень-Ниндзя", rarity = "rare", income = 5 },
+	{ id = "ogurchik", name = "Огурчик-Диджей", rarity = "rare", income = 5 },
+	{ id = "tapok", name = "Тапок-Турбо", rarity = "rare", income = 6 },
+	{ id = "yozhik", name = "Ёжик-Пончик", rarity = "rare", income = 6 },
+	{ id = "baton", name = "Батон-Самурай", rarity = "epic", income = 14 },
+	{ id = "kot", name = "Кот-Пылесос", rarity = "epic", income = 15 },
+	{ id = "marmelad", name = "Мармелад-Космонавт", rarity = "epic", income = 16 },
+	{ id = "syrnik", name = "Сырник с аурой", rarity = "legendary", income = 40 },
+	{ id = "pingvin", name = "Пингвин-Вафля", rarity = "legendary", income = 45 },
+	{ id = "drakon", name = "Дракон-Зефир", rarity = "mythic", income = 120 },
+}
+
+-- Позы для дуэли и «Замри-Повтори». symbol — временная иконка вместо анимации.
+local Poses: { Types.Pose } = {
+	{ id = "star", name = "Звезда", symbol = "⭐" },
+	{ id = "flamingo", name = "Фламинго", symbol = "🦩" },
+	{ id = "teapot", name = "Чайник", symbol = "🫖" },
+	{ id = "robot", name = "Робот", symbol = "🤖" },
+}
+
+-- Зоны: чем дальше, тем реже плюши и выше требуемая скорость.
+local Zones: { Types.ZoneConfig } = {
+	{
+		name = "Двор",
+		minSpeedLevel = 0,
+		z = 80,
+		depth = 50,
+		weights = { common = 80, rare = 20 },
+	},
+	{
+		name = "Парк",
+		minSpeedLevel = 2,
+		z = 145,
+		depth = 50,
+		weights = { common = 45, rare = 35, epic = 17, legendary = 3 },
+	},
+	{
+		name = "Крыша",
+		minSpeedLevel = 4,
+		z = 210,
+		depth = 50,
+		weights = { rare = 40, epic = 35, legendary = 20, mythic = 5 },
+	},
+}
+
+local Speed = {
+	Base = 16,
+	PerLevel = 2,
+	MaxLevel = 10,
+	CostBase = 20,
+	CostGrowth = 2,
+}
+
+local PlushById: { [string]: Types.Plush } = {}
+local PlushesByRarity: { [string]: { Types.Plush } } = {}
+for _, plush in Plushes do
+	PlushById[plush.id] = plush
+	local list = PlushesByRarity[plush.rarity] or {}
+	table.insert(list, plush)
+	PlushesByRarity[plush.rarity] = list
+end
+
+local PoseById: { [string]: Types.Pose } = {}
+for _, pose in Poses do
+	PoseById[pose.id] = pose
+end
+
+local function speedCost(level: number): number
+	return math.floor(Speed.CostBase * Speed.CostGrowth ^ level)
+end
+
+local function walkSpeed(level: number): number
+	return Speed.Base + Speed.PerLevel * level
+end
 
 return table.freeze({
 	AUTOSAVE_INTERVAL = 60,
+
+	Rarities = Rarities,
+	Plushes = Plushes,
+	PlushById = PlushById,
+	PlushesByRarity = PlushesByRarity,
+	Poses = Poses,
+	PoseById = PoseById,
+	Zones = Zones,
+	Speed = Speed,
+	speedCost = speedCost,
+	walkSpeed = walkSpeed,
+
+	Base = {
+		Count = 8, -- баз на сервере = максимум игроков
+		SlotCount = 8, -- полок на базе
+		Spacing = 30,
+		StarterPlush = "hrum",
+	},
+
+	Wild = {
+		MaxPerZone = 6,
+		SpawnInterval = 6, -- секунд между волнами появления
+		LifetimeSeconds = 90, -- непойманный плюш исчезает
+	},
+
+	Duel = {
+		CatchDistance = 8, -- хозяин ближе этого к вору → дуэль
+		IntroSeconds = 1.5,
+		PoseCount = 3,
+		PoseWindow = 1.4, -- секунд на одну позу (3 позы ≈ 5 секунд)
+		GapSeconds = 0.25,
+		WinnerBoostSpeed = 10, -- ускорение вора после победы
+		WinnerBoostSeconds = 5,
+	},
+
+	-- Мягкая защита для детей: украденный плюш не пропадает сразу.
+	Protection = {
+		ShieldSeconds = 180, -- база под щитом после кражи
+		GhostSeconds = 600, -- тень-копия на полке
+		GhostIncomeShare = 0.5, -- доля дохода тени
+	},
+
+	-- Субботний «Плюш-шторм» с турниром «Замри-Повтори».
+	Event = {
+		WeekdayUTC = 7, -- os.date: 1 = воскресенье, 7 = суббота
+		StartHourUTC = 16,
+		DurationMinutes = 20,
+		SpawnMultiplier = 4,
+		RareBoost = 3, -- множитель шанса для эпических и выше
+		FreezeEverySeconds = 90,
+		FreezeRounds = 5,
+		FreezeWindow = 3,
+		FreezeReward = 150,
+		-- В Studio шторм идёт по кругу, чтобы его можно было проверить: 3 минуты из каждых 7.
+		StudioTest = { Enabled = true, CycleSeconds = 420, ActiveSeconds = 180 },
+	},
 })
