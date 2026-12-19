@@ -1,7 +1,9 @@
 --!strict
 -- Турнир «Замри-Повтори» во время субботнего «Плюш-шторма».
 -- Маскот «падает» в позу, у игроков 3 секунды повторить. Ошибся — выбыл.
--- Если ошиблись все, раунд переигрывается без выбывших.
+-- Если ошиблись все, никто не выбывает и турнир идёт дальше. Одиночный игрок
+-- после ошибки выбывает, и турнир заканчивается.
+-- Награду получают только оставшиеся, у кого за турнир есть хотя бы один верный ответ.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -46,6 +48,7 @@ function FreezeRepeat.run(canPlay: (Player) -> boolean, onWinner: (Player) -> ()
 		return
 	end
 	local startedWith = count
+	local correct: { [Player]: number } = {}
 
 	for player in alive do
 		Remotes.FreezeState:FireClient(player, "start", Config.Event.FreezeRounds)
@@ -80,9 +83,10 @@ function FreezeRepeat.run(canPlay: (Player) -> boolean, onWinner: (Player) -> ()
 			if player.Parent and answers[player] == poseId then
 				survivors[player] = true
 				survivorCount += 1
+				correct[player] = (correct[player] or 0) + 1
 			end
 		end
-		if survivorCount > 0 then
+		if survivorCount > 0 or startedWith == 1 then
 			for player in alive do
 				if not survivors[player] and player.Parent then
 					Remotes.FreezeState:FireClient(player, "out")
@@ -90,12 +94,15 @@ function FreezeRepeat.run(canPlay: (Player) -> boolean, onWinner: (Player) -> ()
 			end
 			alive, count = survivors, survivorCount
 		end
+		if count == 0 then
+			break
+		end
 		task.wait(1.5)
 	end
 
 	local names: { string } = {}
 	for player in alive do
-		if player.Parent then
+		if player.Parent and (correct[player] or 0) > 0 then
 			table.insert(names, player.DisplayName)
 			onWinner(player)
 		end
