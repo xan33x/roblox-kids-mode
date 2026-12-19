@@ -25,12 +25,14 @@ function PlushModel.attach(part: Part, plushId: string, variant: number, ghost: 
 		return false
 	end
 	local model = template:Clone()
-	local root = model.PrimaryPart
-	if not root then
-		warn("У модели плюша " .. plushId .. " нет PrimaryPart")
+	-- Живая синхронизация Rojo теряет PrimaryPart, поэтому корень ищем по имени.
+	local root = model:FindFirstChild("RootPart")
+	if not root or not root:IsA("BasePart") then
+		warn("У модели плюша " .. plushId .. " нет RootPart")
 		model:Destroy()
 		return false
 	end
+	model.PrimaryPart = root
 	local glazes = Config.PlushById[plushId].glazes
 	for _, child in model:GetChildren() do
 		if child:IsA("MeshPart") then

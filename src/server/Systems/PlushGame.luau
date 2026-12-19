@@ -121,6 +121,7 @@ local function restHeight(surface: BasePart): number
 	return surface.Position.Y + surface.Size.Y / 2 + PLUSH_SIZE / 2
 end
 
+-- Атрибут Mode у готового плюша читает клиент (PlushAnimator) и выбирает по нему движения.
 local function makePlushPart(plushId: string, variant: number, ghost: boolean): Part
 	local plush = Config.PlushById[plushId]
 	local rarity = Config.Rarities[plush.rarity]
@@ -172,6 +173,7 @@ local function attachCarry(
 		return false
 	end
 	local part = makePlushPart(plushId, variant, false)
+	part:SetAttribute("Mode", if from then "stolen" else "carried")
 	part.Massless = true
 	part.CFrame = head.CFrame * CFrame.new(0, 2.8, 0)
 	-- В мир плюш попадает закреплённым: так модель встаёт на шар, а не шар на модель.
@@ -251,6 +253,7 @@ end
 
 local function placeOnShelf(state: PlayerState, slot: number, plushId: string, variant: number)
 	local part = makePlushPart(plushId, variant, false)
+	part:SetAttribute("Mode", "shelf")
 	part.CFrame = shelfCFrame(state, slot)
 	local prompt: ProximityPrompt = create("ProximityPrompt", {
 		ActionText = "Украсть",
@@ -274,6 +277,7 @@ end
 
 local function placeGhost(state: PlayerState, slot: number, plushId: string, variant: number)
 	local part = makePlushPart(plushId, variant, true)
+	part:SetAttribute("Mode", "ghost")
 	part.CFrame = shelfCFrame(state, slot)
 	part.Parent = worldFolder
 	state.shelves[slot] = {
@@ -339,6 +343,7 @@ local function spawnWild(zone: ZoneInfo)
 	local plushId = pickPlush(zc.weights)
 	local variant = PlushModel.rollVariant(plushId)
 	local part = makePlushPart(plushId, variant, false)
+	part:SetAttribute("Mode", "wild")
 	local half = zone.size / 2
 	local position = Vector3.new(
 		zone.center.X + (math.random() * 2 - 1) * (half.X - 4),

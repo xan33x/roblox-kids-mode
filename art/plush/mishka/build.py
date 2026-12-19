@@ -190,7 +190,7 @@ def heart_solid(name, center, rot, size, depth, mat, rings=8):
     return o
 
 
-def stroke(name, tree, points, radius):
+def stroke(name, tree, points, radius, mat="Mouth"):
     """Вышитая линия на мордочке. Точки — (x, z)."""
     cu = bpy.data.curves.new(name, "CURVE")
     cu.dimensions = "3D"
@@ -206,7 +206,7 @@ def stroke(name, tree, points, radius):
     me = bpy.data.meshes.new_from_object(o.evaluated_get(bpy.context.evaluated_depsgraph_get()))
     bpy.data.objects.remove(o)
     me.materials.clear()
-    me.materials.append(MATS["Mouth"])
+    me.materials.append(MATS[mat])
     me.polygons.foreach_set("use_smooth", [True] * len(me.polygons))
     o = bpy.data.objects.new(name, me)
     scene.collection.objects.link(o)
@@ -458,6 +458,7 @@ join(mouth, "Mouth")
 
 # --- Глаза: большие, глянцевые, с двумя бликами -----------------------------
 eyes, shines = [], []
+LID_OPEN = {}  # сдвиг, который прячет веко внутрь головы
 for s in (-1, 1):
     hit, normal, _, _ = skin.ray_cast(Vector((s * 0.4, -3, 2.36)), -FRONT)
     rot = basis((normal + FRONT).normalized(), Z)
@@ -466,6 +467,17 @@ for s in (-1, 1):
         depth = 0.07 * math.sqrt(1 - (dx / 0.125) ** 2 - (dy / 0.165) ** 2)
         at = hit + rot @ Vector((dx, dy, depth))
         shines.append(ellipsoid("_shine", at, (r, r, 0.012), "Shine", rot, 10, 4))
+    # Веко лепим закрытым, потом прячем: в покое глаза открыты.
+    side = "R" if s < 0 else "L"
+    lid = ellipsoid("Lid" + side, hit, (0.146, 0.188, 0.1), "Main", rot, 18, 10)
+    cover = bvh(lid)
+    lash_line = [(s * 0.4 + k * 0.026, 2.3 + 0.045 * (k / 4) ** 2) for k in range(-4, 5)]
+    lash = stroke("Lash" + side, cover, lash_line, 0.014, "Eye")
+    LID_OPEN[side] = rot @ Vector((0, 0.1, -0.16))
+    for o in (lid, lash):
+        for v in o.data.vertices:
+            v.co += LID_OPEN[side]
+    print("LID", side, [round(c, 4) for c in LID_OPEN[side]])
 join(eyes, "Eyes")
 join(shines, "EyeShine")
 
@@ -496,6 +508,16 @@ def arm_weights(p, side):
     return {"Arm" + side: 1 - k, "Hand" + side: k}
 
 
+def leg_weights(p, side):
+    k = smooth(0.4, 0.75, along_limb(p, HIPS[side], FEET[side][0]))
+    return {"Leg" + side: 1 - k, "Foot" + side: k}
+
+
+def torso_weights(p):
+    k = smooth(0.6, 1.25, p.z)
+    return {"Body": 1 - k, "Chest": k}
+
+
 def skin_weights(p):
     """Вес кости тем больше, чем ближе точка к форме, из которой слеплена эта часть тела."""
     near = {
@@ -519,33 +541,43 @@ def skin_weights(p):
     for side in "RL":
         arm = weights.pop("Arm" + side)
         weights |= {bone: w * arm for bone, w in arm_weights(p, side).items()}
+        leg = weights.pop("Leg" + side)
+        weights |= {bone: w * leg for bone, w in leg_weights(p, side).items()}
+    torso = weights.pop("Body")
+    weights |= {bone: w * torso for bone, w in torso_weights(p).items()}
     return weights
 
 
 bind(body, skin_weights)
 bind(glaze, hair_weights)
-RIGID = {"BellyHeart": "Body", "Tail": "Tail", "EarInnerR": "EarR", "EarInnerL": "EarL"}
+bind(bpy.data.objects["BellyHeart"], torso_weights)
+RIGID = {"Tail": "Tail", "EarInnerR": "EarR", "EarInnerL": "EarL"}
 RIGID |= {name: "Head" for name in ("Muzzle", "Nose", "Mouth", "Eyes", "EyeShine")}
 for side in "RL":
     RIGID |= {"HandClaws" + side: "Hand" + side}
-    RIGID |= {"FootClaws" + side: "Leg" + side, "FootHeart" + side: "Leg" + side}
+    RIGID |= {"FootClaws" + side: "Foot" + side, "FootHeart" + side: "Foot" + side}
+    RIGID |= {"Lid" + side: "Lid" + side, "Lash" + side: "Lid" + side}
     bind(bpy.data.objects["HandHeart" + side], lambda p, side=side: arm_weights(p, side))
 for name, bone in RIGID.items():
     bind(bpy.data.objects[name], lambda _, bone=bone: {bone: 1})
 
 BONES = {  # кость: (родитель, начало, конец)
     "Root": (None, (0, 0, 0), (0, 0, 0.3)),
-    "Body": ("Root", (0, 0, 0.35), (0, 0, 1.4)),
-    "Head": ("Body", (0, -0.02, 1.5), (0, -0.02, 2.9)),
+    "Body": ("Root", (0, 0, 0.35), (0, 0, 0.85)),
+    "Chest": ("Body", (0, 0, 0.85), (0, 0, 1.45)),
+    "Head": ("Chest", (0, -0.02, 1.5), (0, -0.02, 2.9)),
     "Hair": ("Head", (0, -0.12, 3.05), (0, -0.12, 3.5)),
     "Tail": ("Body", (0, 0.62, 0.52), (0, 0.95, 0.56)),
 }
 for side, s in (("R", -1), ("L", 1)):
     elbow = SHOULDERS[side].lerp(HANDS[side][0], 0.6)
     BONES["Ear" + side] = ("Head", (s * 0.55, -0.04, 2.7), (s * 0.85, -0.04, 3.05))
-    BONES["Arm" + side] = ("Body", SHOULDERS[side], elbow)
+    BONES["Arm" + side] = ("Chest", SHOULDERS[side], elbow)
     BONES["Hand" + side] = ("Arm" + side, elbow, HANDS[side][0])
-    BONES["Leg" + side] = ("Body", HIPS[side], FEET[side][0])
+    ankle = HIPS[side].lerp(FEET[side][0], 0.6)
+    BONES["Leg" + side] = ("Body", HIPS[side], ankle)
+    BONES["Foot" + side] = ("Leg" + side, ankle, FEET[side][0])
+    BONES["Lid" + side] = ("Head", (s * 0.4, -0.6, 2.36), (s * 0.4, -0.6, 2.5))
 
 parts = [o for o in scene.objects if o.type == "MESH"]
 rig = bpy.data.objects.new("MishkaRig", bpy.data.armatures.new("MishkaRig"))
@@ -635,19 +667,20 @@ if os.environ.get("SKIP_RENDER"):
     raise SystemExit(0)
 
 
-def pose(turns):
+def pose(turns, moves=None):
     """turns: {кость: [(ось, градусы), ...]} — поворот вокруг начала кости в осях мира."""
     for pb in rig.pose.bones:
         pb.matrix_basis = Matrix.Identity(4)
     bpy.context.view_layer.update()
     for name in BONES:  # родители идут раньше детей
-        if name in turns:
+        if name in turns or (moves and name in moves):
             pb = rig.pose.bones[name]
             spin = Matrix.Identity(4)
-            for axis, deg in turns[name]:
+            for axis, deg in turns.get(name, []):
                 spin = Matrix.Rotation(math.radians(deg), 4, axis) @ spin
             at = Matrix.Translation(pb.head.copy())
-            pb.matrix = at @ spin @ at.inverted() @ pb.matrix
+            shift = Matrix.Translation(Vector((moves or {}).get(name, (0, 0, 0))))
+            pb.matrix = shift @ at @ spin @ at.inverted() @ pb.matrix
             bpy.context.view_layer.update()
 
 
@@ -677,6 +710,24 @@ HUG = {
     "HandR": [("Z", 35)],
 }
 
+# Проверочные позы скелета: RIG_TEST=1
+STAND = {"LegL": [("X", 88), ("Z", 6)], "LegR": [("X", 88), ("Z", -6)]}
+STAND |= {"ArmL": [("Y", 50)], "ArmR": [("Y", -50)]}
+SHUT = {"Lid" + side: tuple(-LID_OPEN[side]) for side in "RL"}
+RIG_TESTS = [
+    (STAND, {}, 0),
+    (STAND, SHUT, 40),
+    (STAND, {}, 90),
+    ({**STAND, "LegL": [("X", 60)], "LegR": [("X", 116)], "FootL": [("X", 15)]}, {}, 60),
+    ({"Body": [("X", -24)], "ArmL": [("Y", 62), ("Z", 75)], "ArmR": [("Y", -62), ("Z", -75)],
+      "LegL": [("X", 24)], "LegR": [("X", 24)]}, {}, 60),
+    ({**STAND, "ArmL": [("Z", -100), ("X", 12)], "HandL": [("Z", -40)],
+      "ArmR": [("Z", 100), ("X", 22)], "HandR": [("Z", 40)], "Chest": [("Y", 8)],
+      "Head": [("Y", 10), ("X", 8)]}, SHUT, 15),
+    ({**STAND, "ArmL": [("Y", 40), ("Z", -80)], "HandL": [("Z", -50)]}, {"LidR": SHUT["LidR"]}, 15),
+    (STAND, {"Chest": (0, 0, -0.16), "Head": (0, 0, -0.1), "LegL": (0.05, 0, 0.1)}, 0),
+]
+
 # --- Рендеры ----------------------------------------------------------------
 world = bpy.data.worlds.new("World")
 world.use_nodes = True
@@ -701,6 +752,19 @@ scene.cycles.use_denoising = True
 scene.render.resolution_x = scene.render.resolution_y = 720
 scene.view_settings.view_transform = "Standard"
 target = Vector((0, -0.1, 1.72))
+if os.environ.get("RIG_TEST"):
+    scene.render.resolution_x = scene.render.resolution_y = 420
+    scene.cycles.samples = 12
+    target.z = 1.45
+    for i, (turns, moves, yaw) in enumerate(RIG_TESTS):
+        y = math.radians(yaw)
+        d = Vector((math.sin(y), -math.cos(y), 0.1)).normalized()
+        cam.location = target + d * 9.4
+        cam.rotation_euler = (-d).to_track_quat("-Z", "Y").to_euler()
+        pose(turns, moves)
+        scene.render.filepath = os.path.join(os.environ["RIG_TEST"], f"rig_{i}.png")
+        bpy.ops.render.render(write_still=True)
+    raise SystemExit(0)
 views = {"front": (0, 8), "three_quarter": (35, 14), "side": (90, 8), "back": (155, 14)}
 shots = [(view, *angles, COLORS["Glaze"]) for view, angles in views.items()]
 shots += [("glaze_" + name, 20, 12, color) for name, color in GLAZE_VARIANTS.items()]
