@@ -46,6 +46,7 @@ export type Bear = {
 	yaw: number,
 	yawSpeed: number,
 	shufflePhase: number,
+	shuffle: number,
 	look: number,
 	lookYaw: number,
 	lookPitch: number,
@@ -126,6 +127,7 @@ function Bear.new(mode: Mode, seed: number): Bear
 		yaw = 0,
 		yawSpeed = 0,
 		shufflePhase = 0,
+		shuffle = 0,
 		look = 0,
 		lookYaw = 0,
 		lookPitch = 0,
@@ -383,7 +385,7 @@ local function decide(bear: Bear, senses: Senses, dt: number)
 
 	if state == "Move" then
 		if not moving then
-			bear.squashSpeed += 3 * bear.run + 1.2 -- притормозил
+			bear.squashSpeed += 5 * bear.run + 1.5 -- притормозил
 			idle(bear, 0.28)
 		end
 		return
@@ -393,7 +395,7 @@ local function decide(bear: Bear, senses: Senses, dt: number)
 	if moving then
 		if bear.posture == "stand" then
 			-- Прошлый переход ещё не закончился — разгоняемся мягче.
-			local quick = if running then 0.14 else 0.2
+			local quick = if running then 0.2 else 0.24
 			enter(bear, "Move", if bear.fade < 1 then 0.3 else quick)
 		elseif running then
 			Bear.scare(bear)
@@ -498,17 +500,21 @@ local function overlays(bear: Bear, senses: Senses, dt: number)
 		then 0
 		else math.min(1, math.abs(bear.yawSpeed) / 1.6)
 	bear.shufflePhase += math.min(math.abs(bear.yawSpeed), 4) * 3.4 * dt
-	if turning > 0.01 and (bear.state == "Idle" or bear.state == "Gesture") then
-		Clips.shuffle(pose, bear.posture, bear.shufflePhase, turning)
+	if bear.state ~= "Idle" and bear.state ~= "Gesture" then
+		turning = 0
+	end
+	bear.shuffle = approach(bear.shuffle, turning, 10, dt)
+	if bear.shuffle > 0.005 then
+		Clips.shuffle(pose, bear.posture, bear.shufflePhase, bear.shuffle)
 	end
 
 	-- Пружинка приземления и мягкое запаздывание глазури, ушек и хвостика.
 	bear.squash, bear.squashSpeed = spring(bear.squash, bear.squashSpeed, 0, 190, 13, dt)
 	bear.squash = math.clamp(bear.squash, -0.6, 1)
-	Clips.squash(pose, bear.squash)
+	Clips.squash(pose, bear.squash, bear.posture == "stand")
 	local index = Rig.INDEX
 	local tilt = pose[index.Body + 3] + pose[index.Chest + 3] + pose[index.Head + 3]
-	bear.sway, bear.swaySpeed = spring(bear.sway, bear.swaySpeed, tilt, 120, 9, dt)
+	bear.sway, bear.swaySpeed = spring(bear.sway, bear.swaySpeed, tilt, 120, 12, dt)
 	local lag = math.clamp(bear.sway - tilt, -14, 14)
 	Rig.add(pose, "Hair", 0, 0, lag * 0.8)
 	Rig.add(pose, "EarL", 0, 0, lag * 0.35)
@@ -590,8 +596,14 @@ function Bear.step(bear: Bear, senses: Senses, frameTime: number): Pose
 		local speed = senses.speed
 		bear.run = approach(bear.run, smooth(Bear.RUN_FROM - 2, Bear.RUN_FULL, speed), 7, dt)
 		-- Шаг подстраивается под скорость, чтобы ножки не скользили по земле.
-		local stride = math.clamp(speed / 3.2, 1.5, 6)
-		bear.phase += 2 * math.pi * math.min(speed / stride, 3.1) * dt
+		local stride = math.clamp(1.05 + speed * 0.26, 1.3, 6.5)
+		local cadence = math.min(speed / stride, 2.4)
+		if bear.hopTime then
+			-- В полёте ножки не перебирают по воздуху, а ждут земли.
+			local u = bear.hopTime / HOP
+			cadence *= 1 - 0.85 * smooth(0, 0.25, u) * (1 - smooth(0.75, 1, u))
+		end
+		bear.phase += 2 * math.pi * cadence * dt
 		if bear.hopTime then
 			bear.hopTime += dt
 			if bear.hopTime >= HOP then
@@ -619,7 +631,11 @@ function Bear.step(bear: Bear, senses: Senses, frameTime: number): Pose
 		local gesture = if bear.gesture then Clips.GESTURES[bear.gesture] else nil
 		if gesture then
 			gesture.play(target, bear.posture, bear.stateTime, gesture.duration, bear.side)
+			if gesture.spin then
+				bear.yaw = wrap(bear.yaw + math.rad(gesture.spin(bear.stateTime)) * dt)
+			end
 		end
+		Clips.plant(target, bear.posture)
 	end
 	if state ~= "Move" then
 		bear.run = approach(bear.run, 0, 7, dt)

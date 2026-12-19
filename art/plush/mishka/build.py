@@ -3,12 +3,12 @@
 Запуск из корня репозитория:
   blender --background --python-exit-code 1 --python art/plush/mishka/build.py
 SKIP_RENDER=1 — только модель, без рендеров.
-Мишка смотрит в сторону -Y, вверх — Z.
+Мишка смотрит в сторону -Y, вверх — Z. Лепится стоя, лапки разведены на ARM: посередине между «вниз» и «вверх».
+Голова лепится в своём масштабе, тело — в размерах игры (P), в конце всё приводит F.
 """
 
 import math
 import os
-import subprocess
 
 import bmesh
 import bpy
@@ -39,6 +39,21 @@ GLOSSY = {"Nose", "Eye", "Claw", "Glaze"}
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
 Z = Vector((0, 0, 1))
+K = 0.77  # во сколько раз голова меньше, чем слеплена
+ARM = math.radians(68)
+Z0 = 2.2 - 2.75 / K  # центр головы в игре — на высоте 2.75
+
+
+def P(x, y, z):
+    """Точка тела: размеры игры -> размеры лепки."""
+    return Vector((x, y, z)) / K + Vector((0, 0, Z0))
+
+
+def F(v):
+    """Обратно: размеры лепки -> размеры игры."""
+    return (Vector(v) - Vector((0, 0, Z0))) * K
+
+
 FRONT = Vector((0, -1, 0))
 
 
@@ -121,8 +136,8 @@ def bvh(o):
     )
 
 
-def project(tree, p, n):
-    hit = tree.ray_cast(p + n * 1.5, -n)[0]
+def project(tree, p, n, far=1.5):
+    hit = tree.ray_cast(p + n * far, -n)[0]
     return hit if hit is not None else tree.find_nearest(p)[0]
 
 
@@ -138,14 +153,14 @@ def heart_outline(count=36):
     return pts
 
 
-def puff(name, tree, origin, rot, outline, height, mat, rings=6):
+def puff(name, tree, origin, rot, outline, height, mat, rings=6, far=1.5):
     """Выпуклая нашивка, которая повторяет форму поверхности под ней."""
     n = rot.col[2]
     count = len(outline)
 
     def place(q, r):
         p = origin + rot.col[0] * q.x + rot.col[1] * q.y
-        return project(tree, p, n) + n * (height * (1 - r**2) ** 0.55 - 0.012)
+        return project(tree, p, n, far) + n * (height * (1 - r**2) ** 0.55 - 0.012)
 
     verts = [place(Vector((0, 0)), 0)]
     faces = []
@@ -235,31 +250,56 @@ def hair_weights(p):
 
 
 # --- Тело: простые формы сливаются в одну мягкую фигуру ---------------------
-ellipsoid("_part", (0, 0.02, 0.92), (0.82, 0.72, 0.86), "Main", seg=40, rings=24)
+def blob(center, scale, rot=None):
+    ellipsoid("_part", P(*center), [c / K for c in scale], "Main", rot, 40, 24)
+
+
+BELLY, BELLY_R = Vector((0, 0.0, 1.18)), Vector((0.7, 0.62, 0.56))
+CHEST, CHEST_R = Vector((0, 0.04, 1.72)), Vector((0.5, 0.44, 0.44))
+TORSO = [(BELLY.lerp(CHEST, t / 6), BELLY_R.lerp(CHEST_R, t / 6)) for t in range(7)]
+for center, scale in TORSO:  # цельная груша без талии
+    blob(center, scale)
+NECK = Vector((0, 0.03, 1.9)), Vector((0, 0.01, 2.35))
+capsule(P(*NECK[0]), P(*NECK[1]), 0.4 / K, 0.36 / K)
 ellipsoid("_part", (0, -0.05, 2.2), (0.98, 0.84, 0.84), "Main", seg=40, rings=24)
 
-FEET, HANDS = {}, {}
+# Суставы в размерах игры. Бедро, колено и щиколотка — на одной вертикали под телом.
+JOINTS, FEET, HANDS = {}, {}, {}
 for s, side in ((-1, "R"), (1, "L")):
     ellipsoid("_part", (s * 0.71, -0.04, 2.88), (0.35, 0.2, 0.35), "Main")
-    capsule((s * 0.42, -0.3, 0.4), (s * 0.6, -0.95, 0.4), 0.36, 0.32)
-    foot_rot = basis(Vector((s * 0.12, -1, 0.12)), Z)
-    foot = Vector((s * 0.62, -1.06, 0.45))
-    ellipsoid("_part", foot, (0.4, 0.44, 0.24), "Main", foot_rot)
-    FEET[side] = (foot, foot_rot)
+    hip, knee, ankle = [Vector((s * 0.35, 0.02, z)) for z in (0.98, 0.59, 0.2)]
+    capsule(P(*hip), P(*knee), 0.33 / K, 0.28 / K)
+    capsule(P(*knee), P(*ankle), 0.28 / K, 0.25 / K)
+    toes = Vector((s * 0.16, -1, 0)).normalized()
+    foot_rot = basis(-Z, toes)  # наружу — подошва
+    foot = ankle + toes * 0.15 + Vector((0, 0, -0.02))
+    blob(foot, (0.3, 0.4, 0.22), foot_rot)
+    FEET[side] = (P(*foot), foot_rot)
 
-    shoulder, hand = Vector((s * 0.6, -0.12, 1.4)), Vector((s * 1.24, -0.32, 1.46))
-    capsule(shoulder, hand, 0.27, 0.25)
-    along = (hand - shoulder).normalized()
-    hand_rot = basis(FRONT - along * FRONT.dot(along), along)
-    ellipsoid("_part", hand, (0.3, 0.32, 0.23), "Main", hand_rot)
-    HANDS[side] = (hand, hand_rot)
+    shoulder = Vector((s * 0.47, 0.04, 1.8))
+    along = Vector((s * math.sin(ARM), 0, -math.cos(ARM)))
+    elbow, wrist = shoulder + along * 0.4, shoulder + along * 0.72
+    blob(shoulder, (0.24, 0.25, 0.24))
+    blob(shoulder + Vector((-s * 0.16, 0, 0.07)), (0.27, 0.27, 0.25))  # покатое плечо
+    capsule(P(*shoulder), P(*elbow), 0.23 / K, 0.205 / K)
+    capsule(P(*elbow), P(*wrist), 0.205 / K, 0.19 / K)
+    palm = Vector((-s * math.cos(ARM), 0, -math.sin(ARM)))  # ладонь смотрит на бедро
+    hand_rot = basis(palm, along)
+    hand = wrist + along * 0.13
+    blob(hand, (0.24, 0.25, 0.18), hand_rot)
+    HANDS[side] = (P(*hand), hand_rot)
+    JOINTS[side] = {"arm": [shoulder, elbow, wrist, hand + along * 0.2]}
+    JOINTS[side] |= {"leg": [hip, knee, ankle, ankle - Z * 0.2], "foot": foot, "hand": hand}
 
 body = join([o for o in scene.objects if o.name.startswith("_part")], "Body")
 for kind, opts in (
     ("REMESH", {"mode": "VOXEL", "voxel_size": 0.035, "use_smooth_shade": True}),
-    ("SMOOTH", {"factor": 0.5, "iterations": 14}),
+    ("SMOOTH", {"factor": 0.5, "iterations": 10}),
     ("DECIMATE", {"ratio": 0.1}),
 ):
+    if kind == "DECIMATE":  # плоская подошва, чтобы мишка твёрдо стоял
+        for v in body.data.vertices:
+            v.co.z = max(v.co.z, Z0)
     mod = body.modifiers.new(kind, kind)
     for key, value in opts.items():
         setattr(mod, key, value)
@@ -271,8 +311,8 @@ skin = bvh(body)
 heart = heart_outline()
 front = basis(FRONT, Z)
 
-puff("BellyHeart", skin, Vector((0, -1, 1.0)), front, [p * 0.36 for p in heart], 0.07, "Light")
-heart_solid("Tail", (0, 0.74, 0.52), basis(Vector((0, 1, 0.25)), Z), 0.25, 0.17, "Light", rings=6)
+puff("BellyHeart", skin, P(0, -0.8, 1.34), front, [p * 0.36 for p in heart], 0.06, "Light")
+heart_solid("Tail", P(0, 0.66, 1.02), basis(Vector((0, 1, 0.3)), Z), 0.24, 0.17, "Light", rings=6)
 
 for s, side in ((-1, "R"), (1, "L")):
     hit = project(skin, Vector((s * 0.74, -1, 2.94)), FRONT)
@@ -422,16 +462,16 @@ for name, bits in confetti.items():
     join(bits, name)
 
 # --- Лапки: большое сердечко и 5 коготков -----------------------------------
-for limb, paws, k, size in (("Foot", FEET, 1.0, 0.27), ("Hand", HANDS, 0.72, 0.2)):
+for limb, paws, k, size, lean in (("Foot", FEET, 0.95, 0.25, 0.0), ("Hand", HANDS, 0.75, 0.19, 0.15)):
     for side, (center, rot) in paws.items():
         at = center - rot.col[1] * 0.03  # верхушка сердечка смотрит на коготки
         pad = [p * size for p in heart]
-        puff(limb + "Heart" + side, skin, at, rot, pad, 0.05, "Light", rings=4)
+        puff(limb + "Heart" + side, skin, at, rot, pad, 0.045 if limb == "Hand" else 0.02, "Light", 4, 0.3)
         claws = []
         for i in range(5):
             a = math.radians(90 + (i - 2) * 27)
             d = rot.col[0] * math.cos(a) + rot.col[1] * math.sin(a)
-            d = (d + rot.col[2] * 0.3).normalized()
+            d = (d + rot.col[2] * lean).normalized()
             hit = skin.ray_cast(center + d * 1.2, -d)[0]
             claw_rot = basis(d, rot.col[2])
             size3 = (0.052 * k, 0.05 * k, 0.072 * k)
@@ -477,7 +517,7 @@ for s in (-1, 1):
     for o in (lid, lash):
         for v in o.data.vertices:
             v.co += LID_OPEN[side]
-    print("LID", side, [round(c, 4) for c in LID_OPEN[side]])
+    print("LID", side, [round(c * K, 4) for c in LID_OPEN[side]])
 join(eyes, "Eyes")
 join(shines, "EyeShine")
 
@@ -499,52 +539,85 @@ def to_capsule(p, a, b, ra, rb):
     return (p - a.lerp(b, t)).length - (ra + (rb - ra) * t)
 
 
-SHOULDERS = {side: Vector((s, -0.12, 1.4)) for side, s in (("R", -0.6), ("L", 0.6))}
-HIPS = {side: Vector((s, -0.3, 0.4)) for side, s in (("R", -0.42), ("L", 0.42))}
+def chain(p, joints, bones, width):
+    """Вес вдоль цепочки суставов: сгиб узкий, поэтому лапка гнётся в локте, а не дугой."""
+    weights = {bones[0]: 1.0}
+    for i in range(1, len(bones)):
+        before, at = joints[i - 1], joints[i]
+        k = smooth(-width, width, (p - at).dot((at - before).normalized()))
+        for bone in list(weights):
+            weights[bone] *= 1 - k
+        weights[bones[i]] = k
+    return weights
 
 
 def arm_weights(p, side):
-    k = smooth(0.45, 0.8, along_limb(p, SHOULDERS[side], HANDS[side][0]))
-    return {"Arm" + side: 1 - k, "Hand" + side: k}
+    return chain(F(p), JOINTS[side]["arm"], ["Arm" + side, "Fore" + side, "Hand" + side], 0.1)
 
 
 def leg_weights(p, side):
-    k = smooth(0.4, 0.75, along_limb(p, HIPS[side], FEET[side][0]))
-    return {"Leg" + side: 1 - k, "Foot" + side: k}
+    q = F(p)
+    weights = chain(q, JOINTS[side]["leg"], ["Leg" + side, "Shin" + side, "Foot" + side], 0.1)
+    # Верх ступни перед щиколоткой выше сустава, но гнётся вместе со ступнёй.
+    ahead = q - JOINTS[side]["leg"][2]
+    k = smooth(-0.04, 0.12, ahead.dot(FEET[side][1].col[1]) * 0.75 - ahead.z * 0.65 - 0.06)
+    foot = max(weights["Foot" + side], k)
+    rest = weights["Leg" + side] + weights["Shin" + side]
+    scale = (1 - foot) / rest if rest > 1e-6 else 0
+    return {
+        "Leg" + side: weights["Leg" + side] * scale,
+        "Shin" + side: weights["Shin" + side] * scale,
+        "Foot" + side: foot,
+    }
 
 
 def torso_weights(p):
-    k = smooth(0.6, 1.25, p.z)
-    return {"Body": 1 - k, "Chest": k}
+    z = F(p).z
+    chest, head = smooth(1.2, 1.6, z), smooth(2.04, 2.26, z)
+    return {"Body": 1 - chest, "Chest": chest * (1 - head), "Head": chest * head}
 
 
-def skin_weights(p):
+def skin_weights(raw):
     """Вес кости тем больше, чем ближе точка к форме, из которой слеплена эта часть тела."""
+    p = F(raw)
     near = {
-        "Body": to_ellipsoid(p, Vector((0, 0.02, 0.92)), (0.82, 0.72, 0.86)),
-        "Head": to_ellipsoid(p, HEAD, HEAD_R),
+        "Body": min(
+            *(to_ellipsoid(p, center, scale) for center, scale in TORSO),
+            to_capsule(p, *NECK, 0.4, 0.36),
+        ),
+        "Head": to_ellipsoid(p, F(HEAD), HEAD_R * K),
     }
     for side, s in (("R", -1), ("L", 1)):
-        hand, hand_rot = HANDS[side]
-        foot, foot_rot = FEET[side]
-        near["Ear" + side] = to_ellipsoid(p, Vector((s * 0.71, -0.04, 2.88)), (0.35, 0.2, 0.35))
+        shoulder, elbow, wrist, _ = JOINTS[side]["arm"]
+        hip, knee, ankle, _ = JOINTS[side]["leg"]
+        ear = F((s * 0.71, -0.04, 2.88))
+        near["Ear" + side] = to_ellipsoid(p, ear, (0.35 * K, 0.2 * K, 0.35 * K))
+        near["Shoulder" + side] = (p - shoulder).length - 0.24
         near["Arm" + side] = min(
-            to_capsule(p, SHOULDERS[side], hand, 0.27, 0.25),
-            to_ellipsoid(p, hand, (0.3, 0.32, 0.23), hand_rot),
+            to_capsule(p, shoulder.lerp(elbow, 0.4), elbow, 0.22, 0.205),
+            to_capsule(p, elbow, wrist, 0.205, 0.19),
+            to_ellipsoid(p, JOINTS[side]["hand"], (0.24, 0.25, 0.18), HANDS[side][1]),
         )
         near["Leg" + side] = min(
-            to_capsule(p, HIPS[side], Vector((s * 0.6, -0.95, 0.4)), 0.36, 0.32),
-            to_ellipsoid(p, foot, (0.4, 0.44, 0.24), foot_rot),
+            to_capsule(p, hip.lerp(knee, 0.3), knee, 0.315, 0.28),
+            to_capsule(p, knee, ankle, 0.28, 0.25),
+            to_ellipsoid(p, JOINTS[side]["foot"], (0.3, 0.4, 0.22), FEET[side][1]),
         )
     best = min(near.values())
-    weights = {bone: math.exp(-(((d - best) / 0.07) ** 2)) for bone, d in near.items()}
+    weights = {bone: math.exp(-(((d - best) / 0.09) ** 2)) for bone, d in near.items()}
     for side in "RL":
-        arm = weights.pop("Arm" + side)
-        weights |= {bone: w * arm for bone, w in arm_weights(p, side).items()}
-        leg = weights.pop("Leg" + side)
-        weights |= {bone: w * leg for bone, w in leg_weights(p, side).items()}
+        for limb, split in (("Arm", arm_weights), ("Leg", leg_weights)):
+            whole = weights.pop(limb + side)
+            if limb == "Arm":  # плечо перетекает в руку плавно, иначе мнётся при взмахе
+                shoulder, elbow = JOINTS[side]["arm"][:2]
+                k = smooth(-0.14, 0.34, (p - shoulder).dot((elbow - shoulder).normalized()))
+                whole += weights["Shoulder" + side]
+                weights["Shoulder" + side] = whole * (1 - k)
+                whole *= k
+            weights |= {bone: w * whole for bone, w in split(raw, side).items()}
     torso = weights.pop("Body")
-    weights |= {bone: w * torso for bone, w in torso_weights(p).items()}
+    for bone, w in torso_weights(raw).items():
+        weights[bone] = weights.get(bone, 0) + w * torso
     return weights
 
 
@@ -554,30 +627,37 @@ bind(bpy.data.objects["BellyHeart"], torso_weights)
 RIGID = {"Tail": "Tail", "EarInnerR": "EarR", "EarInnerL": "EarL"}
 RIGID |= {name: "Head" for name in ("Muzzle", "Nose", "Mouth", "Eyes", "EyeShine")}
 for side in "RL":
-    RIGID |= {"HandClaws" + side: "Hand" + side}
+    RIGID |= {"HandClaws" + side: "Hand" + side, "HandHeart" + side: "Hand" + side}
     RIGID |= {"FootClaws" + side: "Foot" + side, "FootHeart" + side: "Foot" + side}
     RIGID |= {"Lid" + side: "Lid" + side, "Lash" + side: "Lid" + side}
-    bind(bpy.data.objects["HandHeart" + side], lambda p, side=side: arm_weights(p, side))
 for name, bone in RIGID.items():
     bind(bpy.data.objects[name], lambda _, bone=bone: {bone: 1})
 
+for o in scene.objects:  # всё готово: переводим модель в размеры игры
+    if o.type == "MESH":
+        for v in o.data.vertices:
+            v.co = F(v.co)
+        o.data.update()
+
 BONES = {  # кость: (родитель, начало, конец)
     "Root": (None, (0, 0, 0), (0, 0, 0.3)),
-    "Body": ("Root", (0, 0, 0.35), (0, 0, 0.85)),
-    "Chest": ("Body", (0, 0, 0.85), (0, 0, 1.45)),
-    "Head": ("Chest", (0, -0.02, 1.5), (0, -0.02, 2.9)),
-    "Hair": ("Head", (0, -0.12, 3.05), (0, -0.12, 3.5)),
-    "Tail": ("Body", (0, 0.62, 0.52), (0, 0.95, 0.56)),
+    "Body": ("Root", (0, 0.02, 1.05), (0, 0.02, 1.38)),
+    "Chest": ("Body", (0, 0.02, 1.38), (0, 0.02, 2.05)),
+    "Head": ("Chest", (0, 0.02, 2.14), (0, 0, 3.25)),
+    "Hair": ("Head", F((0, -0.12, 3.05)), F((0, -0.12, 3.5))),
+    "Tail": ("Body", (0, 0.57, 1.0), (0, 0.8, 1.04)),
 }
 for side, s in (("R", -1), ("L", 1)):
-    elbow = SHOULDERS[side].lerp(HANDS[side][0], 0.6)
-    BONES["Ear" + side] = ("Head", (s * 0.55, -0.04, 2.7), (s * 0.85, -0.04, 3.05))
-    BONES["Arm" + side] = ("Chest", SHOULDERS[side], elbow)
-    BONES["Hand" + side] = ("Arm" + side, elbow, HANDS[side][0])
-    ankle = HIPS[side].lerp(FEET[side][0], 0.6)
-    BONES["Leg" + side] = ("Body", HIPS[side], ankle)
-    BONES["Foot" + side] = ("Leg" + side, ankle, FEET[side][0])
-    BONES["Lid" + side] = ("Head", (s * 0.4, -0.6, 2.36), (s * 0.4, -0.6, 2.5))
+    arm, leg = JOINTS[side]["arm"], JOINTS[side]["leg"]
+    BONES["Ear" + side] = ("Head", F((s * 0.55, -0.04, 2.7)), F((s * 0.85, -0.04, 3.05)))
+    BONES["Lid" + side] = ("Head", F((s * 0.4, -0.6, 2.36)), F((s * 0.4, -0.6, 2.5)))
+    BONES["Shoulder" + side] = ("Chest", (s * 0.14, 0.04, 1.8), arm[0])
+    BONES["Arm" + side] = ("Shoulder" + side, arm[0], arm[1])
+    BONES["Fore" + side] = ("Arm" + side, arm[1], arm[2])
+    BONES["Hand" + side] = ("Fore" + side, arm[2], arm[3])
+    BONES["Leg" + side] = ("Body", leg[0], leg[1])
+    BONES["Shin" + side] = ("Leg" + side, leg[1], leg[2])
+    BONES["Foot" + side] = ("Shin" + side, leg[2], leg[3])
 
 parts = [o for o in scene.objects if o.type == "MESH"]
 rig = bpy.data.objects.new("MishkaRig", bpy.data.armatures.new("MishkaRig"))
@@ -684,49 +764,7 @@ def pose(turns, moves=None):
             bpy.context.view_layer.update()
 
 
-def wave(t):
-    """Взмах левой лапкой, t от 0 до 1 — один цикл."""
-    k = math.sin(2 * math.pi * t)
-    return {
-        "Body": [("Y", 2 * k)],
-        "Head": [("Y", -8 + 2 * k)],
-        "Hair": [("Y", -9 * k)],
-        "EarL": [("Y", 5 * k)],
-        "EarR": [("Y", 5 * k)],
-        "ArmL": [("Y", -20 - 11 * k), ("Z", -10)],
-        "HandL": [("Y", -14 - 16 * k)],
-        "ArmR": [("Y", -18)],
-        "LegL": [("X", -3 * k)],
-        "LegR": [("X", 3 * k)],
-    }
-
-
-HUG = {
-    "Body": [("X", 6)],
-    "Head": [("X", 4), ("Y", 8)],
-    "ArmL": [("Z", -48)],
-    "HandL": [("Z", -35)],
-    "ArmR": [("Z", 48)],
-    "HandR": [("Z", 35)],
-}
-
-# Проверочные позы скелета: RIG_TEST=1
-STAND = {"LegL": [("X", 88), ("Z", 6)], "LegR": [("X", 88), ("Z", -6)]}
-STAND |= {"ArmL": [("Y", 50)], "ArmR": [("Y", -50)]}
-SHUT = {"Lid" + side: tuple(-LID_OPEN[side]) for side in "RL"}
-RIG_TESTS = [
-    (STAND, {}, 0),
-    (STAND, SHUT, 40),
-    (STAND, {}, 90),
-    ({**STAND, "LegL": [("X", 60)], "LegR": [("X", 116)], "FootL": [("X", 15)]}, {}, 60),
-    ({"Body": [("X", -24)], "ArmL": [("Y", 62), ("Z", 75)], "ArmR": [("Y", -62), ("Z", -75)],
-      "LegL": [("X", 24)], "LegR": [("X", 24)]}, {}, 60),
-    ({**STAND, "ArmL": [("Z", -100), ("X", 12)], "HandL": [("Z", -40)],
-      "ArmR": [("Z", 100), ("X", 22)], "HandR": [("Z", 40)], "Chest": [("Y", 8)],
-      "Head": [("Y", 10), ("X", 8)]}, SHUT, 15),
-    ({**STAND, "ArmL": [("Y", 40), ("Z", -80)], "HandL": [("Z", -50)]}, {"LidR": SHUT["LidR"]}, 15),
-    (STAND, {"Chest": (0, 0, -0.16), "Head": (0, 0, -0.1), "LegL": (0.05, 0, 0.1)}, 0),
-]
+STAND = {"ArmL": [("Y", 48)], "ArmR": [("Y", -48)]}
 
 # --- Рендеры ----------------------------------------------------------------
 world = bpy.data.worlds.new("World")
@@ -747,35 +785,23 @@ cam.data.lens = 70
 scene.collection.objects.link(cam)
 scene.camera = cam
 scene.render.engine = "CYCLES"
-scene.cycles.samples = 48
+scene.cycles.samples = int(os.environ.get("SAMPLES", 48))
 scene.cycles.use_denoising = True
 scene.render.resolution_x = scene.render.resolution_y = 720
 scene.view_settings.view_transform = "Standard"
-target = Vector((0, -0.1, 1.72))
-if os.environ.get("RIG_TEST"):
-    scene.render.resolution_x = scene.render.resolution_y = 420
-    scene.cycles.samples = 12
-    target.z = 1.45
-    for i, (turns, moves, yaw) in enumerate(RIG_TESTS):
-        y = math.radians(yaw)
-        d = Vector((math.sin(y), -math.cos(y), 0.1)).normalized()
-        cam.location = target + d * 9.4
-        cam.rotation_euler = (-d).to_track_quat("-Z", "Y").to_euler()
-        pose(turns, moves)
-        scene.render.filepath = os.path.join(os.environ["RIG_TEST"], f"rig_{i}.png")
-        bpy.ops.render.render(write_still=True)
-    raise SystemExit(0)
+target = Vector((0, 0, 1.9))
 views = {"front": (0, 8), "three_quarter": (35, 14), "side": (90, 8), "back": (155, 14)}
 shots = [(view, *angles, COLORS["Glaze"]) for view, angles in views.items()]
 shots += [("glaze_" + name, 20, 12, color) for name, color in GLAZE_VARIANTS.items()]
-shots += [("pose_wave", 0, 8, COLORS["Glaze"]), ("pose_hug", 25, 10, COLORS["Glaze"])]
-POSES = {"pose_wave": wave(0.25), "pose_hug": HUG}
 
+
+if os.environ.get("VIEWS"):  # только нужные ракурсы: VIEWS=front,side
+    shots = [shot for shot in shots if shot[0] in os.environ["VIEWS"].split(",")]
 
 def aim(yaw, pitch):
     y, p = math.radians(yaw), math.radians(pitch)
     d = Vector((math.sin(y) * math.cos(p), -math.cos(y) * math.cos(p), math.sin(p)))
-    cam.location = target + d * 8.6
+    cam.location = target + d * 9
     cam.rotation_euler = (-d).to_track_quat("-Z", "Y").to_euler()
 
 
@@ -783,22 +809,7 @@ for view, yaw, pitch, glaze_color in shots:
     bsdf = MATS["Glaze"].node_tree.nodes["Principled BSDF"]
     bsdf.inputs["Base Color"].default_value = rgba(glaze_color)
     aim(yaw, pitch)
-    pose(POSES.get(view, {}))
+    pose(STAND)
     scene.render.filepath = os.path.join(OUT, "renders", view + ".png")
     bpy.ops.render.render(write_still=True)
-
-scene.render.resolution_x = scene.render.resolution_y = 480
-scene.cycles.samples = 16
-aim(12, 8)
-FRAMES = 20
-for i in range(FRAMES):
-    pose(wave(i / FRAMES))
-    scene.render.filepath = os.path.join(bpy.app.tempdir, f"wave_{i:02d}.png")
-    bpy.ops.render.render(write_still=True)
-subprocess.run(
-    ["ffmpeg", "-v", "error", "-y", "-stream_loop", "3", "-framerate", "20"]
-    + ["-i", os.path.join(bpy.app.tempdir, "wave_%02d.png"), "-pix_fmt", "yuv420p"]
-    + [os.path.join(OUT, "renders", "wave.mp4")],
-    check=True,
-)
 print("BUILD OK")

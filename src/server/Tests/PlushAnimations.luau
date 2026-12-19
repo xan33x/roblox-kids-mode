@@ -37,6 +37,8 @@ return function(plush: Instance): { [string]: any }
 			return 1, 0.2
 		elseif name == "Tail" or name:sub(1, 3) == "Ear" or name == "Hair" then
 			return 26, 0.06
+		elseif name:sub(1, 4) == "Shin" or name:sub(1, 4) == "Foot" then
+			return 27, 0.17 -- колено и ступня на бегу самые быстрые
 		end
 		return 22, 0.17
 	end
