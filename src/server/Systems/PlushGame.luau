@@ -103,7 +103,7 @@ end
 
 local function freeSlot(state: PlayerState): number?
 	for slot = 1, Config.Base.SlotCount do
-		if not state.shelves[slot] then
+		if not state.shelves[slot] and not state.reserved[slot] then
 			return slot
 		end
 	end
@@ -212,6 +212,8 @@ local function onStealPrompt(
 		return
 	end
 	ownerState.shelves[slot] = nil
+	-- Полка ждёт плюша: хозяин не займёт её другим, пока вор не донёс или не вернул.
+	ownerState.reserved[slot] = true
 	entry.part:Destroy()
 	syncStats(ownerState)
 	toast(thief, "Беги на свою базу!", "info")
@@ -228,7 +230,7 @@ local function placeOnShelf(state: PlayerState, slot: number, plushId: string)
 	local prompt: ProximityPrompt = create("ProximityPrompt", {
 		ActionText = "Украсть",
 		ObjectText = Config.PlushById[plushId].name,
-		HoldDuration = 0.8,
+		HoldDuration = Config.Prompts.StealHoldSeconds,
 		MaxActivationDistance = 8,
 		RequiresLineOfSight = false,
 	})
@@ -263,11 +265,20 @@ local function returnToOwner(carrying: Carrying)
 		return
 	end
 	local fromSlot = carrying.fromSlot
+	if fromSlot then
+		ownerState.reserved[fromSlot] = nil
+	end
 	local slot = if fromSlot and not ownerState.shelves[fromSlot]
 		then fromSlot
 		else freeSlot(ownerState)
 	if slot then
 		placeOnShelf(ownerState, slot, carrying.plushId)
+	else
+		warn(
+			"Плюш "
+				.. carrying.plushId
+				.. " некуда вернуть: у хозяина нет свободной полки"
+		)
 	end
 end
 
@@ -310,7 +321,7 @@ local function spawnWild(zone: ZoneInfo)
 	local prompt: ProximityPrompt = create("ProximityPrompt", {
 		ActionText = "Подобрать",
 		ObjectText = Config.PlushById[plushId].name,
-		HoldDuration = 0.3,
+		HoldDuration = Config.Prompts.PickupHoldSeconds,
 		MaxActivationDistance = 8,
 		RequiresLineOfSight = false,
 		Parent = part,
@@ -382,6 +393,9 @@ local function deliver(state: PlayerState)
 	if victimState then
 		toast(state.player, "УКРАДЕНО!", "big")
 		local fromSlot = carrying.fromSlot
+		if fromSlot then
+			victimState.reserved[fromSlot] = nil
+		end
 		local ghostSlot = if fromSlot and not victimState.shelves[fromSlot]
 			then fromSlot
 			else freeSlot(victimState)
@@ -497,6 +511,7 @@ local function onPlayerAdded(player: Player)
 		coins = 0,
 		speedLevel = 0,
 		shelves = {},
+		reserved = {},
 		carrying = nil,
 		shieldUntil = 0,
 		boostUntil = 0,

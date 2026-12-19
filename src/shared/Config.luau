@@ -128,6 +128,13 @@ return table.freeze({
 		LifetimeSeconds = 90, -- непойманный плюш исчезает
 	},
 
+	-- Сколько секунд держать кнопку. На слабых телефонах при низкой частоте кадров
+	-- долгое удержание может не доходить до конца (задача 5 в docs/zadachi.md).
+	Prompts = {
+		StealHoldSeconds = 0.8,
+		PickupHoldSeconds = 0.3,
+	},
+
 	Duel = {
 		CatchDistance = 8, -- хозяин ближе этого к вору → дуэль
 		IntroSeconds = 1.5,

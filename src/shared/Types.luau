@@ -60,6 +60,8 @@ export type PlayerState = {
 	coins: number,
 	speedLevel: number,
 	shelves: { [number]: ShelfEntry },
+	-- Полки, с которых плюша сейчас несёт вор: они ждут его возвращения или тень.
+	reserved: { [number]: boolean },
 	carrying: Carrying?,
 	shieldUntil: number,
 	boostUntil: number,
