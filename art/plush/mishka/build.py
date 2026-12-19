@@ -2,6 +2,7 @@
 
 Запуск из корня репозитория:
   blender --background --python-exit-code 1 --python art/plush/mishka/build.py
+SKIP_RENDER=1 — только модель, без рендеров.
 Мишка смотрит в сторону -Y, вверх — Z.
 """
 
@@ -569,7 +570,69 @@ for o in sorted(parts, key=lambda x: x.name):
     total += tris
     print(f"PART {o.name}: {tris}")
 print("TOTAL TRIS", total, "BONES", len(BONES))
-bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, "mishka.glb"), export_animations=False)
+
+# Для Roblox — всего две части: Mishka (цвета из палитры) и Glaze (белая, красится в игре).
+CELL, GRID = 32, 4
+image = bpy.data.images.new("MishkaPalette", CELL * GRID, CELL * GRID)
+pixels = [1.0] * (CELL * GRID) ** 2 * 4
+cells = {}
+for index, (mat_name, hex_color) in enumerate(COLORS.items()):
+    col, row = index % GRID, index // GRID
+    cells[mat_name] = ((col + 0.5) / GRID, (row + 0.5) / GRID)
+    rgb = [int(hex_color[i : i + 2], 16) / 255 for i in (1, 3, 5)]
+    for y in range(row * CELL, (row + 1) * CELL):
+        for x in range(col * CELL, (col + 1) * CELL):
+            at = (y * CELL * GRID + x) * 4
+            pixels[at : at + 3] = rgb
+image.pixels = pixels
+image.filepath_raw = os.path.join(bpy.app.tempdir, "palette.png")
+image.file_format = "PNG"
+image.save()
+image.pack()
+palette = bpy.data.materials.new("MishkaPalette")
+palette.use_nodes = True
+tex = palette.node_tree.nodes.new("ShaderNodeTexImage")
+tex.image = image
+bsdf = palette.node_tree.nodes["Principled BSDF"]
+palette.node_tree.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
+white = bpy.data.materials.new("GlazeWhite")
+
+
+def flat_copy(sources, name, material):
+    copies = []
+    for source in sources:
+        o = source.copy()
+        o.data = source.data.copy()
+        scene.collection.objects.link(o)
+        uv = o.data.uv_layers.new(name="UVMap") if not o.data.uv_layers else o.data.uv_layers[0]
+        uv.name = "UVMap"
+        spot = cells[o.data.materials[0].name]
+        for loop in uv.data:
+            loop.uv = spot
+        o.data.materials.clear()
+        o.data.materials.append(material)
+        copies.append(o)
+    joined = join(copies, name)
+    assert sum(len(p.vertices) - 2 for p in joined.data.polygons) < 20000, "предел Roblox"
+    return joined
+
+
+glaze.name = glaze.data.name = "GlazeSource"
+flat = [
+    flat_copy([o for o in parts if o != glaze], "Mishka", palette),
+    flat_copy([glaze], "Glaze", white),
+]
+bpy.ops.object.select_all(action="DESELECT")
+for o in [*flat, rig]:
+    o.select_set(True)
+bpy.ops.export_scene.gltf(
+    filepath=os.path.join(OUT, "mishka.glb"), use_selection=True, export_animations=False
+)
+for o in flat:
+    bpy.data.objects.remove(o)
+if os.environ.get("SKIP_RENDER"):
+    print("BUILD OK (без рендеров)")
+    raise SystemExit(0)
 
 
 def pose(turns):

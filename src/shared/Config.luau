@@ -16,7 +16,17 @@ local Rarities: { [string]: Types.Rarity } = {
 
 -- Только оригинальные персонажи. income — монет в секунду на полке.
 local Plushes: { Types.Plush } = {
-	{ id = "glazurka", name = "Мишка-Глазурька", rarity = "common", income = 1 },
+	{
+		id = "glazurka",
+		name = "Мишка-Глазурька",
+		rarity = "common",
+		income = 1,
+		glazes = {
+			Color3.fromHex("FFF3E2"), -- ваниль
+			Color3.fromHex("A8F0DA"), -- мята
+			Color3.fromHex("CDB2FF"), -- сирень
+		},
+	},
 	{ id = "nosok", name = "Носок-Бродяга", rarity = "common", income = 1 },
 	{ id = "chainik", name = "Чайник-Топотун", rarity = "common", income = 2 },
 	{ id = "keks", name = "Кекс-Ворчун", rarity = "common", income = 2 },

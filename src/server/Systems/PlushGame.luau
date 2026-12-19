@@ -15,6 +15,7 @@ local World = require(GameFolder.World)
 local Remotes = require(GameFolder.Remotes)
 local Duel = require(GameFolder.Duel)
 local FreezeRepeat = require(GameFolder.FreezeRepeat)
+local PlushModel = require(GameFolder.PlushModel)
 
 type PlayerState = Types.PlayerState
 type ShelfEntry = Types.ShelfEntry
@@ -112,7 +113,7 @@ end
 
 -- Плюши ----------------------------------------------------------------------
 
-local function makePlushPart(plushId: string, ghost: boolean): Part
+local function makePlushPart(plushId: string, variant: number, ghost: boolean): Part
 	local plush = Config.PlushById[plushId]
 	local rarity = Config.Rarities[plush.rarity]
 	local part: Part = create("Part", {
@@ -125,6 +126,7 @@ local function makePlushPart(plushId: string, ghost: boolean): Part
 		CanCollide = false,
 		Transparency = if ghost then 0.65 else 0,
 	})
+	local hasModel = PlushModel.attach(part, plushId, variant, ghost)
 	local income = if ghost
 		then math.floor(plush.income * Config.Protection.GhostIncomeShare)
 		else plush.income
@@ -132,20 +134,24 @@ local function makePlushPart(plushId: string, ghost: boolean): Part
 	World.label(
 		part,
 		string.format("%s\n%s · +%d/с", title, rarity.name, income),
-		3.2,
+		if hasModel then 3.9 else 3.2,
 		rarity.color
 	)
 	return part
 end
 
-local function shelfPosition(state: PlayerState, slot: number): Vector3
-	return state.base.slots[slot].Position + Vector3.new(0, 2.3, 0)
+-- Полки стоят по кругу, плюши на них смотрят наружу, к гостям базы.
+local function shelfCFrame(state: PlayerState, slot: number): CFrame
+	local position = state.base.slots[slot].Position + Vector3.new(0, 2.3, 0)
+	local outward = (position - state.base.pad.Position) * Vector3.new(1, 0, 1)
+	return CFrame.lookAt(position, position + outward)
 end
 
 -- Плюш над головой: вор или игрок, подобравший дикого плюша.
 local function attachCarry(
 	state: PlayerState,
 	plushId: string,
+	variant: number,
 	from: Player?,
 	fromSlot: number?
 ): boolean
@@ -153,14 +159,21 @@ local function attachCarry(
 	if not head then
 		return false
 	end
-	local part = makePlushPart(plushId, false)
-	part.Anchored = false
+	local part = makePlushPart(plushId, variant, false)
 	part.Massless = true
 	part.CFrame = head.CFrame * CFrame.new(0, 2.8, 0)
-	create("WeldConstraint", { Part0 = head, Part1 = part, Parent = part })
+	-- В мир плюш попадает закреплённым: так модель встаёт на шар, а не шар на модель.
 	part.Parent = worldFolder
-	state.carrying =
-		{ plushId = plushId, part = part, from = from, fromSlot = fromSlot, immuneFrom = nil }
+	create("WeldConstraint", { Part0 = head, Part1 = part, Parent = part })
+	part.Anchored = false
+	state.carrying = {
+		plushId = plushId,
+		variant = variant,
+		part = part,
+		from = from,
+		fromSlot = fromSlot,
+		immuneFrom = nil,
+	}
 	return true
 end
 
@@ -208,7 +221,7 @@ local function onStealPrompt(
 		toast(thief, "Эта база под щитом, загляни позже", "info")
 		return
 	end
-	if not attachCarry(thiefState, entry.plushId, owner, slot) then
+	if not attachCarry(thiefState, entry.plushId, entry.variant, owner, slot) then
 		return
 	end
 	ownerState.shelves[slot] = nil
@@ -224,9 +237,9 @@ local function onStealPrompt(
 	)
 end
 
-local function placeOnShelf(state: PlayerState, slot: number, plushId: string)
-	local part = makePlushPart(plushId, false)
-	part.Position = shelfPosition(state, slot)
+local function placeOnShelf(state: PlayerState, slot: number, plushId: string, variant: number)
+	local part = makePlushPart(plushId, variant, false)
+	part.CFrame = shelfCFrame(state, slot)
 	local prompt: ProximityPrompt = create("ProximityPrompt", {
 		ActionText = "Украсть",
 		ObjectText = Config.PlushById[plushId].name,
@@ -237,7 +250,8 @@ local function placeOnShelf(state: PlayerState, slot: number, plushId: string)
 	-- Клиент хозяина прячет эту подсказку на своих плюшах.
 	prompt:SetAttribute("OwnerUserId", state.player.UserId)
 	prompt.Parent = part
-	local entry: ShelfEntry = { plushId = plushId, part = part, ghostUntil = nil }
+	local entry: ShelfEntry =
+		{ plushId = plushId, variant = variant, part = part, ghostUntil = nil }
 	state.shelves[slot] = entry
 	prompt.Triggered:Connect(function(thief: Player)
 		onStealPrompt(state, slot, entry, thief)
@@ -246,12 +260,13 @@ local function placeOnShelf(state: PlayerState, slot: number, plushId: string)
 	syncStats(state)
 end
 
-local function placeGhost(state: PlayerState, slot: number, plushId: string)
-	local part = makePlushPart(plushId, true)
-	part.Position = shelfPosition(state, slot)
+local function placeGhost(state: PlayerState, slot: number, plushId: string, variant: number)
+	local part = makePlushPart(plushId, variant, true)
+	part.CFrame = shelfCFrame(state, slot)
 	part.Parent = worldFolder
 	state.shelves[slot] = {
 		plushId = plushId,
+		variant = variant,
 		part = part,
 		ghostUntil = os.clock() + Config.Protection.GhostSeconds,
 	}
@@ -272,7 +287,7 @@ local function returnToOwner(carrying: Carrying)
 		then fromSlot
 		else freeSlot(ownerState)
 	if slot then
-		placeOnShelf(ownerState, slot, carrying.plushId)
+		placeOnShelf(ownerState, slot, carrying.plushId, carrying.variant)
 	else
 		warn(
 			"Плюш "
@@ -310,14 +325,16 @@ end
 local function spawnWild(zone: ZoneInfo)
 	local zc = zone.config
 	local plushId = pickPlush(zc.weights)
-	local part = makePlushPart(plushId, false)
+	local variant = PlushModel.rollVariant(plushId)
+	local part = makePlushPart(plushId, variant, false)
 	local half = zone.size / 2
-	part.Position = zone.center
+	local position = zone.center
 		+ Vector3.new(
 			(math.random() * 2 - 1) * (half.X - 4),
 			1.6,
 			(math.random() * 2 - 1) * (half.Z - 4)
 		)
+	part.CFrame = CFrame.new(position) * CFrame.Angles(0, math.random() * 2 * math.pi, 0)
 	local prompt: ProximityPrompt = create("ProximityPrompt", {
 		ActionText = "Подобрать",
 		ObjectText = Config.PlushById[plushId].name,
@@ -362,7 +379,7 @@ local function spawnWild(zone: ZoneInfo)
 			)
 			return
 		end
-		if attachCarry(state, plushId, nil, nil) then
+		if attachCarry(state, plushId, variant, nil, nil) then
 			remove()
 			toast(player, "Неси на свою базу!", "info")
 		end
@@ -385,7 +402,7 @@ local function deliver(state: PlayerState)
 	if not carrying then
 		return
 	end
-	placeOnShelf(state, slot, carrying.plushId)
+	placeOnShelf(state, slot, carrying.plushId, carrying.variant)
 
 	local plush = Config.PlushById[carrying.plushId]
 	local victim = carrying.from
@@ -400,7 +417,7 @@ local function deliver(state: PlayerState)
 			then fromSlot
 			else freeSlot(victimState)
 		if ghostSlot then
-			placeGhost(victimState, ghostSlot, carrying.plushId)
+			placeGhost(victimState, ghostSlot, carrying.plushId, carrying.variant)
 		end
 		victimState.shieldUntil = os.clock() + Config.Protection.ShieldSeconds
 		toast(
@@ -521,7 +538,8 @@ local function onPlayerAdded(player: Player)
 		plushValue = create("IntValue", { Name = "Плюши", Parent = leaderstats }),
 	}
 	states[player] = state
-	placeOnShelf(state, 1, Config.Base.StarterPlush)
+	local starter = Config.Base.StarterPlush
+	placeOnShelf(state, 1, starter, PlushModel.rollVariant(starter))
 
 	player.CharacterAdded:Connect(function(character: Model)
 		onCharacter(state, character)

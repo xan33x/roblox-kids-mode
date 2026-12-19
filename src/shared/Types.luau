@@ -11,7 +11,14 @@ export type PlayerProfile = {
 
 export type Rarity = { name: string, color: Color3, order: number }
 
-export type Plush = { id: string, name: string, rarity: string, income: number }
+export type Plush = {
+	id: string,
+	name: string,
+	rarity: string,
+	income: number,
+	-- Цвета части Glaze в модели; каждый новый плюш получает случайный.
+	glazes: { Color3 }?,
+}
 
 export type Pose = { id: string, name: string, symbol: string }
 
@@ -42,12 +49,14 @@ export type ZoneInfo = {
 
 export type ShelfEntry = {
 	plushId: string,
+	variant: number, -- номер цвета из Plush.glazes, сохраняется при переноске и краже
 	part: Part,
 	ghostUntil: number?, -- есть только у тени-копии украденного плюша
 }
 
 export type Carrying = {
 	plushId: string,
+	variant: number,
 	part: Part,
 	from: Player?, -- у кого украден; nil — дикий плюш из зоны
 	fromSlot: number?,
