@@ -501,8 +501,10 @@ local GESTURES: { [string]: Gesture } = {
 			local w = envelope(t, duration, 0.45, 0.45)
 			local k, c = sin(t * 15), cos(t * 15)
 			local arm, hand = names(side)
-			put(out, arm, w, 0, (-78 - 4 * k) * side, (66 + 5 * c) * side)
-			put(out, hand, w, 0, (-50 + 8 * k) * side, 10 * c * side)
+			put(out, arm, w, 0, (-72 - 9 * k) * side, (40 - 7 * k) * side)
+			-- Лапка короткая: подаём плечо вниз и вперёд, чтобы она легла на пузико.
+			add(out, arm, 0, 0, 0, 0.05 * w * side, -0.22 * w, -0.12 * w)
+			put(out, hand, w, 0, (-25 + 12 * k) * side, 5 * c * side)
 			torso(out, posture, 4 * w, 0, 1.2 * k * w)
 			add(out, "Head", -9 * w, 0, 8 * w * side)
 			-- От удовольствия дёргается ножка.
