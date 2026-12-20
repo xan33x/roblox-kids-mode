@@ -607,9 +607,16 @@ local function snapshot(state: PlayerState): Types.PlayerProfile
 	}
 end
 
-local function saveState(state: PlayerState)
+-- release = true при выходе игрока и закрытии сервера: снимает блокировку сессии.
+local function saveState(state: PlayerState, release: boolean?)
 	if state.saveEnabled then
-		Save.save(state.player.UserId, snapshot(state))
+		if
+			not Save.save(state.player.UserId, snapshot(state), release == true)
+			and release ~= true
+		then
+			-- Игрока забрал другой сервер: дальше отсюда не пишем, чтобы не затереть новые данные.
+			state.saveEnabled = false
+		end
 	end
 end
 
@@ -703,7 +710,7 @@ local function onPlayerRemoving(player: Player)
 	end
 	states[player] = nil
 	-- Снимок до того, как полки уберутся с карты; запись идёт в фоне.
-	task.spawn(saveState, state)
+	task.spawn(saveState, state, true)
 	local carrying = clearCarry(state)
 	if carrying and carrying.from then
 		returnToOwner(carrying)
@@ -915,7 +922,7 @@ function PlushGame.start()
 		while true do
 			task.wait(Config.AUTOSAVE_INTERVAL)
 			for _, state in states do
-				task.spawn(saveState, state)
+				task.spawn(saveState, state, false)
 			end
 		end
 	end)
@@ -924,7 +931,7 @@ function PlushGame.start()
 		for _, state in states do
 			pending += 1
 			task.spawn(function()
-				saveState(state)
+				saveState(state, true)
 				pending -= 1
 			end)
 		end
