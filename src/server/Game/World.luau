@@ -94,7 +94,7 @@ local function setupLighting()
 	Lighting.EnvironmentSpecularScale = 1
 	Lighting.GlobalShadows = true
 	Lighting.ShadowSoftness = 0.3
-	Lighting.ExposureCompensation = 0.1
+	Lighting.ExposureCompensation = 0
 	for _, child in Lighting:GetChildren() do
 		if child:GetAttribute("PlushWorld") then
 			child:Destroy()
@@ -113,7 +113,9 @@ local function setupLighting()
 		Glare = 0.3,
 		Haze = 1.2,
 	})
-	effect("BloomEffect", { Intensity = 0.9, Size = 26, Threshold = 1.2 })
+	-- Порог выше яркости белых поверхностей под солнцем: светится только неон.
+	-- При 1.2 на высоком качестве графики белые полки и пастельные базы расплывались в сияние.
+	effect("BloomEffect", { Intensity = 0.4, Size = 18, Threshold = 2 })
 	effect("ColorCorrectionEffect", { Saturation = 0.12, Contrast = 0.06, Brightness = 0.02 })
 	effect("SunRaysEffect", { Intensity = 0.05, Spread = 0.6 })
 end
@@ -290,7 +292,7 @@ local ZONE_LOOK = {
 		icon = "🏠",
 	},
 	{
-		color = rgb(110, 200, 95),
+		color = rgb(70, 165, 125), -- с бирюзой: обычная трава сливалась с полем
 		material = Enum.Material.Grass,
 		trim = rgb(120, 255, 150),
 		icon = "🌳",
