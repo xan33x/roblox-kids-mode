@@ -23,3 +23,6 @@ art/**/renders/*.png
 !art/**/renders/sheet.png
 !art/**/renders/glazes.png
 !art/**/renders/poses.png
+
+# Python
+__pycache__/

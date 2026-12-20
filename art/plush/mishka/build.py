@@ -10,6 +10,7 @@ SKIP_RENDER=1 — только модель, без рендеров.
 import json
 import math
 import os
+import sys
 
 import bmesh
 import bpy
@@ -17,12 +18,13 @@ from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
 OUT = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, OUT)
+import fabric  # noqa: E402
 
 COLORS = {
     "Main": "#F96D9F",  # мех: розовый потемнее
     "Light": "#FFC4DA",  # мордочка, ушки, сердечки, хвостик
     "Nose": "#8A5BE0",  # носик: сиреневый леденец
-    "Claw": "#FFF6EE",
     "Mouth": "#A8325F",
     "Eye": "#35142B",
     "Shine": "#FFFFFF",
@@ -35,7 +37,7 @@ COLORS = {
 }
 # Три цвета одной модели: в игре перекрашивается только часть Glaze.
 GLAZE_VARIANTS = {"vanilla": "#FFF3E2", "mint": "#A8F0DA", "lilac": "#CDB2FF"}
-GLOSSY = {"Nose", "Eye", "Claw", "Glaze"}
+GLOSSY = {"Nose", "Eye", "Glaze"}
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
@@ -174,7 +176,32 @@ def puff(name, tree, origin, rot, outline, height, mat, rings=6, far=1.5):
         for k in range(rings - 1):
             a, b = 1 + k * count, 1 + (k + 1) * count
             faces.append((a + i, b + i, b + j, a + j))
-    return make(name, verts, faces, mat)
+    o = make(name, verts, faces, mat)
+    walk = [0]  # длина пути вдоль края: по ней ровно ложатся стежки
+    for i in range(count):
+        walk.append(walk[-1] + (outline[(i + 1) % count] - outline[i]).length)
+    edge = [0.0] + [math.sin(k / rings * math.pi / 2) for k in range(1, rings + 1) for _ in outline]
+    angle = [0.0] + [2 * math.pi * walk[i] / walk[-1] for _ in range(rings) for i in range(count)]
+    for key, values in (
+        ("edge", edge),
+        ("turn_x", [math.cos(a) for a in angle]),
+        ("turn_y", [math.sin(a) for a in angle]),
+    ):
+        o.data.attributes.new(key, "FLOAT", "POINT").data.foreach_set("value", values)
+    return o
+
+
+def crumb(at, size, mat, rot):
+    """Кондитерская посыпка: без донышка, его всё равно не видно."""
+    o = ellipsoid("_bit", at, size, mat, rot, 6, 3)
+    bm = bmesh.new()
+    bm.from_mesh(o.data)
+    n = rot.col[2]
+    hidden = [f for f in bm.faces if f.normal.dot(n) < -0.5]
+    bmesh.ops.delete(bm, geom=hidden, context="FACES")
+    bm.to_mesh(o.data)
+    bm.free()
+    return o
 
 
 def heart_solid(name, center, rot, size, depth, mat, rings=8):
@@ -341,7 +368,7 @@ body = join([o for o in scene.objects if o.name.startswith("_part")], "Body")
 for kind, opts in (
     ("REMESH", {"mode": "VOXEL", "voxel_size": 0.035, "use_smooth_shade": True}),
     ("SMOOTH", {"factor": 0.5, "iterations": 10}),
-    ("DECIMATE", {"ratio": 0.158, "vertex_group": "plain", "vertex_group_factor": 1.0}),
+    ("DECIMATE", {"ratio": 0.176, "vertex_group": "plain", "vertex_group_factor": 1.0}),
 ):
     if kind == "DECIMATE":  # плоская подошва, чтобы мишка твёрдо стоял
         for v in body.data.vertices:
@@ -354,7 +381,8 @@ for kind, opts in (
         paws = [F(center) for center, _ in (*FEET.values(), *HANDS.values())]
         for v in body.data.vertices:
             near = min((F(v.co) - center).length for center in paws)
-            plain.add([v.index], smooth(0.2, 0.5, near) * 0.5 + 0.5, "REPLACE")
+            head = 1 - 0.2 * smooth(2.0, 2.2, F(v.co).z)  # силуэт головы самый заметный
+            plain.add([v.index], max(0.5, min(smooth(0.2, 0.5, near) * 0.5 + 0.5, head)), "REPLACE")
     mod = body.modifiers.new(kind, kind)
     for key, value in opts.items():
         setattr(mod, key, value)
@@ -428,7 +456,7 @@ for s, side in ((-1, "R"), (1, "L")):
         spin = Vector((math.cos(i * 1.9), 0.3, math.sin(i * 1.9)))
         name = list(confetti)[i % len(confetti)]
         size = (0.024, 0.046, 0.016) if i % 3 else (0.032, 0.032, 0.016)
-        bit = ellipsoid("_bit", at, size, name, basis(normal, spin), seg=6, rings=3)
+        bit = crumb(at, size, name, basis(normal, spin))
         bind(bit, lambda _: {"Ear" + side: 1})
         confetti[name].append(bit)
     middle = sum((v.co for v in bpy.data.objects["EarInner" + side].data.vertices), Vector())
@@ -442,7 +470,7 @@ for s, side in ((-1, "R"), (1, "L")):
         spin = Vector((math.cos(i * 1.9), 0, math.sin(i * 1.9)))
         name = list(confetti)[(i * 2 + (s > 0)) % len(confetti)]
         size = (0.02, 0.04, 0.014) if i % 3 else (0.027, 0.027, 0.014)
-        bit = ellipsoid("_bit", at, size, name, basis(normal, spin), seg=6, rings=3)
+        bit = crumb(at, size, name, basis(normal, spin))
         bind(bit, lambda _: {"Ear" + side: 1})
         confetti[name].append(bit)
 
@@ -475,7 +503,7 @@ for k in range(1, RINGS + 1):
     for i in range(SECTORS):
         a = 360 * i / SECTORS
         edge, drip = glaze_edge(a)
-        height = (0.07 + 0.0015 * drip * t**4) * max(0, 1 - t**8) ** 0.5
+        height = (0.07 + 0.0024 * drip * t**5) * max(0, 1 - t**8) ** 0.5
         verts.append(head_point(a, edge * t, height - (0.03 if k == RINGS else 0)))
 for i in range(SECTORS):
     j = (i + 1) % SECTORS
@@ -485,7 +513,7 @@ for i in range(SECTORS):
         faces.append((u + i, w + i, w + j, u + j))
 cap = make("_glaze", verts, faces, "Glaze")
 mod = cap.modifiers.new("Decimate", "DECIMATE")
-mod.ratio = 0.42
+mod.ratio = 0.75
 bpy.context.view_layer.objects.active = cap
 bpy.ops.object.modifier_apply(modifier=mod.name)
 
@@ -519,7 +547,7 @@ bpy.context.view_layer.objects.active = swirl
 for kind, opts in (  # сплавляем витки, чтобы завиток был мягким, как подтаявший крем
     ("REMESH", {"mode": "VOXEL", "voxel_size": 0.022, "use_smooth_shade": True}),
     ("SMOOTH", {"factor": 0.5, "iterations": 16}),
-    ("DECIMATE", {"ratio": 0.11}),
+    ("DECIMATE", {"ratio": 0.16}),
 ):
     mod = swirl.modifiers.new(kind, kind)
     for key, value in opts.items():
@@ -544,7 +572,7 @@ for i in range(count):
     spin = Vector((math.cos(i * 1.9), math.sin(i * 1.9), 0.2))
     name = list(confetti)[i % len(confetti)]
     size = (0.024, 0.046, 0.016) if i % 3 else (0.032, 0.032, 0.016)
-    bit = ellipsoid("_bit", at, size, name, basis(normal, spin), seg=6, rings=3)
+    bit = crumb(at, size, name, basis(normal, spin))
     bind(bit, lambda _, spot=at: hair_weights(spot))
     confetti[name].append(bit)
 for name, bits in confetti.items():
@@ -578,10 +606,12 @@ join(mouth, "Mouth")
 
 # --- Глаза: большие, глянцевые, с двумя бликами -----------------------------
 eyes, shines = [], []
+EYES = {}
 LID_OPEN = {}  # сдвиг, который прячет веко внутрь головы
 for s in (-1, 1):
     hit, normal, _, _ = skin.ray_cast(Vector((s * 0.4, -3, 2.36)), -FRONT)
     rot = basis((normal + FRONT).normalized(), Z)
+    EYES[s] = (F(hit), (0.125 * K, 0.165 * K))
     eyes.append(ellipsoid("_eye", hit, (0.125, 0.165, 0.07), "Eye", rot, 20, 10))
     for dx, dy, r in ((0.04, 0.065, 0.042), (-0.045, -0.06, 0.022)):
         depth = 0.07 * math.sqrt(1 - (dx / 0.125) ** 2 - (dy / 0.165) ** 2)
@@ -600,6 +630,15 @@ for s in (-1, 1):
     print("LID", side, [round(c * K, 4) for c in LID_OPEN[side]])
 join(eyes, "Eyes")
 join(shines, "EyeShine")
+
+for name in ("Eyes", "EyeShine", "Muzzle", "Nose", "EarInnerR", "EarInnerL"):
+    o = bpy.data.objects[name]  # задние половинки утоплены в голову: их никто не увидит
+    bm = bmesh.new()
+    bm.from_mesh(o.data)
+    bm.normal_update()
+    bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.normal.y > 0.75], context="FACES")
+    bm.to_mesh(o.data)
+    bm.free()
 
 # --- Скелет -----------------------------------------------------------------
 def to_ellipsoid(p, center, scale, rot=None):
@@ -766,64 +805,57 @@ for o in sorted(parts, key=lambda x: x.name):
     print(f"PART {o.name}: {tris}")
 print("TOTAL TRIS", total, "BONES", len(BONES))
 
-# Для Roblox — всего две части: Mishka (цвета из палитры) и Glaze (белая, красится в игре).
-CELL, GRID = 32, 4
-image = bpy.data.images.new("MishkaPalette", CELL * GRID, CELL * GRID)
-pixels = [1.0] * (CELL * GRID) ** 2 * 4
-cells = {}
-for index, (mat_name, hex_color) in enumerate(COLORS.items()):
-    col, row = index % GRID, index // GRID
-    cells[mat_name] = ((col + 0.5) / GRID, (row + 0.5) / GRID)
-    rgb = [int(hex_color[i : i + 2], 16) / 255 for i in (1, 3, 5)]
-    for y in range(row * CELL, (row + 1) * CELL):
-        for x in range(col * CELL, (col + 1) * CELL):
-            at = (y * CELL * GRID + x) * 4
-            pixels[at : at + 3] = rgb
-image.pixels = pixels
-image.filepath_raw = os.path.join(bpy.app.tempdir, "palette.png")
-image.file_format = "PNG"
-image.save()
-image.pack()
-palette = bpy.data.materials.new("MishkaPalette")
-palette.use_nodes = True
-tex = palette.node_tree.nodes.new("ShaderNodeTexImage")
-tex.image = image
-bsdf = palette.node_tree.nodes["Principled BSDF"]
-palette.node_tree.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
+# Для Roblox — всего две части: Mishka (ткань) и Glaze (белая, красится в игре).
 white = bpy.data.materials.new("GlazeWhite")
+white.use_nodes = True
+white.node_tree.nodes["Principled BSDF"].inputs["Roughness"].default_value = 0.15
+part_names = sorted(o.name for o in parts if o != glaze)
 
 
-def flat_copy(sources, name, material):
+def flat_copy(sources, name):
     copies = []
     for source in sources:
         o = source.copy()
         o.data = source.data.copy()
         scene.collection.objects.link(o)
-        uv = o.data.uv_layers.new(name="UVMap") if not o.data.uv_layers else o.data.uv_layers[0]
-        uv.name = "UVMap"
-        spot = cells[o.data.materials[0].name]
-        for loop in uv.data:
-            loop.uv = spot
-        o.data.materials.clear()
-        o.data.materials.append(material)
+        index = part_names.index(source.name) if source.name in part_names else 0
+        ids = o.data.attributes.new("part", "INT", "FACE").data
+        ids.foreach_set("value", [index] * len(o.data.polygons))
         copies.append(o)
     joined = join(copies, name)
-    assert sum(len(p.vertices) - 2 for p in joined.data.polygons) < 20000, "предел Roblox"
+    tris = sum(len(p.vertices) - 2 for p in joined.data.polygons)
+    print("MESH", name, tris)
+    assert tris < 20000, "предел Roblox"
     return joined
 
 
+def flat_color(name):
+    return {"EyeShine": "Shine", "Mouth": "Mouth"}.get(name, "Eye" if "Lash" in name else name)
+
+
 glaze.name = glaze.data.name = "GlazeSource"
-flat = [
-    flat_copy([o for o in parts if o != glaze], "Mishka", palette),
-    flat_copy([glaze], "Glaze", white),
-]
+flat = [flat_copy([o for o in parts if o != glaze], "Mishka"), flat_copy([glaze], "Glaze")]
+flat[1].data.materials.clear()
+flat[1].data.materials.append(white)
+flat[1].data.attributes.remove(flat[1].data.attributes["part"])
+info = {
+    "arms": {side: JOINTS[side]["arm"][:2] for side in "RL"},
+    "feet": {side: (F(center), rot) for side, (center, rot) in FEET.items()},
+    "hands": {side: (F(center), rot) for side, (center, rot) in HANDS.items()},
+    "eyes": EYES,
+    "head": lambda p: (F(p).x, F(p).z),
+    "muzzle": (F((0, -0.8, 1.98)), [c * K for c in (0.44, 0.3, 0.32)]),
+    "flat": flat_color,
+}
+fabric.dress(flat[0], part_names, flat[1].data, info, COLORS)
 bpy.ops.object.select_all(action="DESELECT")
 for o in [*flat, rig]:
     o.select_set(True)
 bpy.ops.export_scene.gltf(
-    filepath=os.path.join(OUT, "mishka.glb"), use_selection=True, export_animations=False
+    filepath=os.path.join(OUT, "mishka.glb"), use_selection=True, export_animations=False,
+    export_image_format="JPEG", export_image_quality=93,
 )
-for o in flat:
+for o in parts:  # дальше на рендерах — ровно то, что уходит в игру
     bpy.data.objects.remove(o)
 if os.environ.get("SKIP_RENDER"):
     print("BUILD OK (без рендеров)")
@@ -894,7 +926,7 @@ if os.environ.get("POSES"):  # позы, снятые с игры: {имя: {к�
         scene.render.filepath = os.path.join(os.path.dirname(os.environ["POSES"]), f"p_{shot}.png")
         bpy.ops.render.render(write_still=True)
     raise SystemExit(0)
-views = {"front": (0, 8), "three_quarter": (35, 14), "side": (90, 8), "back": (155, 14)}
+views = {"face": (22, 6), "front": (0, 8), "three_quarter": (35, 14), "side": (90, 8), "back": (155, 14)}
 shots = [(view, *angles, COLORS["Glaze"]) for view, angles in views.items()]
 shots += [("glaze_" + name, 20, 12, color) for name, color in GLAZE_VARIANTS.items()]
 
@@ -910,9 +942,12 @@ def aim(yaw, pitch):
 
 
 for view, yaw, pitch, glaze_color in shots:
-    bsdf = MATS["Glaze"].node_tree.nodes["Principled BSDF"]
+    bsdf = white.node_tree.nodes["Principled BSDF"]
     bsdf.inputs["Base Color"].default_value = rgba(glaze_color)
     aim(yaw, pitch)
+    cam.data.lens = 150 if view == "face" else 70
+    if view == "face":
+        cam.location += Vector((0, 0, 0.75))
     pose(STAND)
     scene.render.filepath = os.path.join(OUT, "renders", view + ".png")
     bpy.ops.render.render(write_still=True)
