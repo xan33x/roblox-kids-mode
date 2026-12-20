@@ -13,7 +13,8 @@
 --   Leg:      мах вперёд, носок наружу, отвести вбок
 --   Shin:     согнуть колено
 --   Foot:     носок вверх, носок наружу, наклон вбок
--- Размеры совпадают с art/plush/mishka/build.py: другому плюшу подойдёт тот же скелет.
+-- Размеры совпадают с art/plush/mishka/build.py. Плюш другого сложения переносит ту же позу на
+-- свои кости сам (Hinkal.luau).
 
 export type Pose = { number }
 
@@ -38,6 +39,15 @@ for _, limb in LIMBS do
 	end
 end
 
+local BONES = #NAMES
+-- Дополнительные каналы позы: у мишки таких костей нет, их читает Hinkal.
+--   Trick: сальто назад, вращение вокруг своей оси, завалиться набок
+--   Sword: угол клинка в плоскости вращения, крен и наклон плоскости,
+--          сдвиг x — 0 катана за спиной, 1 — в лапке, y — подброшена над лапкой
+for _, name in { "Trick", "Sword" } do
+	table.insert(NAMES, name)
+end
+
 local INDEX: { [string]: number } = {}
 for i, name in NAMES do
 	INDEX[name] = (i - 1) * 6
@@ -49,7 +59,7 @@ local SIZE = #NAMES * 6
 Rig.SIZE = SIZE
 
 -- Сдвиг, который выводит спрятанное веко на глаз.
-local LID_CLOSE = {
+local LID_CLOSE: { [string]: Vector3 } = {
 	L = Vector3.new(-0.0232, -0.0644, -0.1281),
 	R = Vector3.new(0.0245, -0.0651, -0.1276),
 }
@@ -63,7 +73,7 @@ local THIGH, SHIN, ANKLE = 0.39, 0.39, 0.2
 local REACH = (THIGH + SHIN) * 0.995
 local SOFT = REACH * 0.9
 
-type Limb = {
+export type Limb = {
 	m: number,
 	hip: Vector3, -- от таза
 	ankle: Vector3, -- щиколотка стоящего мишки
@@ -71,15 +81,16 @@ type Limb = {
 	along: Vector3, -- куда направлена рука в модели
 	hinge: Vector3, -- ось локтя
 	bend: Vector3, -- ось кисти
+	arm: number, -- на сколько рука разведена в модели, радианы
 }
 
-local function limb(m: number): Limb
+local function limb(m: number, arm: number): Limb
 	local toes = Vector3.new(0.16 * m, 0, -1).Unit
 	local across = Vector3.new(-toes.Z, 0, toes.X) * 0.17
 	local middle = toes * 0.15
 	local floor = Vector3.new(0, -ANKLE, 0)
-	local along = Vector3.new(m * math.sin(ARM), -math.cos(ARM), 0)
-	local palm = Vector3.new(-m * math.cos(ARM), -math.sin(ARM), 0)
+	local along = Vector3.new(m * math.sin(arm), -math.cos(arm), 0)
+	local palm = Vector3.new(-m * math.cos(arm), -math.sin(arm), 0)
 	local hip = Vector3.new(0.35 * m, 0.98, 0.02)
 	return {
 		m = m,
@@ -98,10 +109,12 @@ local function limb(m: number): Limb
 		along = along,
 		hinge = along:Cross(FORWARD),
 		bend = along:Cross(palm),
+		arm = arm,
 	}
 end
+Rig.limb = limb
 
-local LEFT, RIGHT = limb(-1), limb(1)
+local LEFT, RIGHT = limb(-1, ARM), limb(1, ARM)
 
 function Rig.newPose(): Pose
 	return table.create(SIZE, 0)
@@ -176,6 +189,11 @@ function Rig.lerp(from: Pose, to: Pose, weight: number, out: Pose)
 	end
 end
 
+-- Насколько закрыто веко: 0 — открыто, 1 — закрыто.
+function Rig.lidClosed(pose: Pose, side: string): number
+	return pose[INDEX["Lid" .. side] + 6] / LID_CLOSE[side].Z
+end
+
 function Rig.closeLid(pose: Pose, side: string, amount: number)
 	local shift = if side == "L" then LID_CLOSE.L else LID_CLOSE.R
 	Rig.add(pose, "Lid" .. side, 0, 0, 0, shift.X * amount, shift.Y * amount, shift.Z * amount)
@@ -189,6 +207,8 @@ local function coreDelta(pose: Pose, at: number): CFrame
 		* CFrame.fromEulerAnglesYXZ(rad(pose[at + 1]), rad(pose[at + 2]), rad(pose[at + 3]))
 end
 
+Rig.coreDelta = coreDelta
+
 local function limbDelta(pose: Pose, at: number, kind: string, side: Limb): CFrame
 	local m = side.m
 	local a, b, c = rad(pose[at + 1]), rad(pose[at + 2]), rad(pose[at + 3])
@@ -201,7 +221,7 @@ local function limbDelta(pose: Pose, at: number, kind: string, side: Limb): CFra
 		turn = angles(0, m * b, 0) * angles(0, 0, m * a)
 	elseif kind == "Arm" then
 		turn = angles(a, 0, 0)
-			* angles(0, 0, m * (c - ARM))
+			* angles(0, 0, m * (c - side.arm))
 			* CFrame.fromAxisAngle(side.along, m * b)
 	elseif kind == "Fore" then
 		turn = CFrame.fromAxisAngle(side.hinge, a) * CFrame.fromAxisAngle(side.along, m * b)
@@ -212,6 +232,8 @@ local function limbDelta(pose: Pose, at: number, kind: string, side: Limb): CFra
 	end
 	return CFrame.new(m * pose[at + 4], pose[at + 5], pose[at + 6]) * turn
 end
+
+Rig.limbDelta = limbDelta
 
 local function pelvis(pose: Pose): CFrame
 	return CFrame.new(BODY) * coreDelta(pose, INDEX.Body)
@@ -289,6 +311,22 @@ function Rig.reach(
 	Rig.put(pose, "Fore" .. side, weight, deg(elbow), 0, 0)
 end
 
+local function footFrame(pose: Pose, body: CFrame, name: string, l: Limb): CFrame
+	return body
+		* CFrame.new(l.hip)
+		* limbDelta(pose, INDEX["Leg" .. name], "Leg", l)
+		* ORIGIN_SHIN
+		* limbDelta(pose, INDEX["Shin" .. name], "Shin", l)
+		* ORIGIN_FOOT
+		* limbDelta(pose, INDEX["Foot" .. name], "Foot", l)
+end
+
+-- Насколько ступня сдвинута от места, где стоит в покое, и как повёрнута.
+function Rig.footMove(pose: Pose, side: string): CFrame
+	local l = if side == "L" then LEFT else RIGHT
+	return footFrame(pose, pelvis(pose), side, l) - l.ankle
+end
+
 -- Самая низкая точка ступней и туловища относительно земли.
 function Rig.lowestPoint(pose: Pose): number
 	local body = pelvis(pose)
@@ -298,13 +336,7 @@ function Rig.lowestPoint(pose: Pose): number
 	local z = belly.ZVector.Y * BELLY_SIZE.Z
 	local low = belly.Y - math.sqrt(x * x + y * y + z * z)
 	for name, l in { L = LEFT, R = RIGHT } :: { [string]: Limb } do
-		local foot = body
-			* CFrame.new(l.hip)
-			* limbDelta(pose, INDEX["Leg" .. name], "Leg", l)
-			* ORIGIN_SHIN
-			* limbDelta(pose, INDEX["Shin" .. name], "Shin", l)
-			* ORIGIN_FOOT
-			* limbDelta(pose, INDEX["Foot" .. name], "Foot", l)
+		local foot = footFrame(pose, body, name, l)
 		for _, point in l.sole do
 			low = math.min(low, (foot * point).Y)
 		end
@@ -380,8 +412,8 @@ function Rig.bind(root: BasePart): Bones?
 		end
 	end
 	local result: Bones = { bones = {}, rest = {}, restInverse = {} }
-	for i, name in NAMES do
-		local bone = found[name]
+	for i = 1, BONES do
+		local bone = found[NAMES[i]]
 		if not bone then
 			return nil
 		end

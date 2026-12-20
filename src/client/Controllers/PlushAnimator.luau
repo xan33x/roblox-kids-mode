@@ -11,14 +11,21 @@ local Workspace = game:GetService("Workspace")
 
 local PlushFolder = script.Parent.Parent.Plush
 local Bear = require(PlushFolder.Bear)
+local Hinkal = require(PlushFolder.Hinkal)
 local Rig = require(PlushFolder.Rig)
+local Show = require(PlushFolder.Show)
 
 local NEAR = 90 -- ближе — каждый кадр
 local FAR = 150 -- дальше мишка замирает, чтобы не тратить ресурсы телефона
 local MAX_STEP = 0.05 -- самый длинный шаг, который принимает Bear.step
 local TELEPORT = 12 -- такой скачок за кадр — перенос, а не бег
 
+-- Плюш другого сложения: сам переносит позу на кости и показывает трюки.
+type Puppet = { body: Hinkal.Body, bones: Hinkal.Bones, show: Show.Show }
+
 type Actor = {
+	hinkal: boolean,
+	puppet: Puppet?,
 	part: BasePart,
 	root: BasePart?,
 	bones: Rig.Bones?,
@@ -54,8 +61,12 @@ local function track(part: Instance)
 		return
 	end
 	seed += 1
-	local bear = Bear.new(modeOf(part), seed * 7919 + math.floor(os.clock() * 1000))
+	local hinkal = part.Name == "Plush_hinkal"
+	local kind = if hinkal then Hinkal.KIND else nil
+	local bear = Bear.new(modeOf(part), seed * 7919 + math.floor(os.clock() * 1000), kind)
 	actors[part] = {
+		hinkal = hinkal,
+		puppet = nil,
 		part = part,
 		root = nil,
 		bones = nil,
@@ -75,17 +86,32 @@ end
 
 -- Модель может догрузиться позже шара, поэтому кости ищем до победного.
 local function bind(actor: Actor): boolean
-	if actor.bones then
+	if actor.bones or actor.puppet then
 		return true
 	end
 	for _, child in actor.part:GetChildren() do
 		local root = if child:IsA("Model") then child.PrimaryPart else nil
 		if root then
 			actor.root = root
-			actor.bones = Rig.bind(root)
+			if actor.hinkal then
+				local bones = Hinkal.bind(child)
+				if bones then
+					actor.puppet = { body = Hinkal.newBody(), bones = bones, show = Show.new(root) }
+				end
+			else
+				actor.bones = Rig.bind(root)
+			end
 		end
 	end
-	return actor.bones ~= nil
+	return actor.bones ~= nil or actor.puppet ~= nil
+end
+
+local function forget(part: BasePart)
+	local actor = actors[part]
+	if actor and actor.puppet then
+		Show.clear(actor.puppet.show)
+	end
+	actors[part] = nil
 end
 
 local function people(): { Person }
@@ -162,20 +188,25 @@ local function update(dt: number)
 	local list = people()
 	for part, actor in actors do
 		if not part.Parent then
-			actors[part] = nil
+			forget(part)
 			continue
 		end
 		local distance = (part.Position - eye).Magnitude
 		actor.skipped += dt
-		local shown = actor.bones ~= nil
+		local puppet = actor.puppet
+		local shown = actor.bones ~= nil or puppet ~= nil
 		if shown and (distance > FAR or distance > NEAR and actor.skipped < 1 / 30) then
+			if puppet and distance > FAR then
+				Show.clear(puppet.show)
+			end
 			continue
 		end
 		if not bind(actor) then
 			continue
 		end
+		puppet = actor.puppet
 		local root, bones = actor.root, actor.bones
-		if root and bones then
+		if root then
 			local elapsed = math.min(actor.skipped, 0.25)
 			actor.skipped = 0
 			sense(actor, root, list, elapsed)
@@ -184,7 +215,15 @@ local function update(dt: number)
 				Bear.step(actor.bear, actor.senses, MAX_STEP)
 				elapsed -= MAX_STEP
 			end
-			Rig.apply(bones, Bear.step(actor.bear, actor.senses, elapsed))
+			local bear = actor.bear
+			local pose = Bear.step(bear, actor.senses, elapsed)
+			if puppet then
+				local body = Hinkal.solve(puppet.body, pose, elapsed)
+				Hinkal.apply(puppet.bones, body)
+				Show.update(puppet.show, body, bear.gesture, bear.stateTime, bear.yaw, elapsed)
+			elseif bones then
+				Rig.apply(bones, pose)
+			end
 		end
 	end
 end
@@ -194,7 +233,7 @@ function PlushAnimator.start()
 	world.ChildAdded:Connect(track)
 	world.ChildRemoved:Connect(function(child: Instance)
 		if child:IsA("BasePart") then
-			actors[child] = nil
+			forget(child)
 		end
 	end)
 	for _, child in world:GetChildren() do

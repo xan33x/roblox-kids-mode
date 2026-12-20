@@ -24,7 +24,15 @@ export type Senses = {
 	party: boolean, -- идёт плюш-шторм: все веселятся
 }
 
+-- Чем характер отличается от мишки: свои трюки и бег кубарем.
+export type Kind = {
+	moves: { [string]: Clips.Gesture },
+	weights: { [string]: number }, -- как часто показывать трюк стоя
+	rolls: number?, -- радиус бочки; nil — бегает на ножках
+}
+
 export type Bear = {
+	kind: Kind,
 	mode: Mode,
 	posture: Posture,
 	state: string, -- Idle, Move, Gesture, Carried или название перехода
@@ -41,6 +49,10 @@ export type Bear = {
 	fadeTime: number,
 	phase: number,
 	run: number,
+	roll: number, -- 0 — на ножках, 1 — катится бочком
+	spin: number, -- градусы вращения бочки
+	spinSpeed: number,
+	spinGoal: number?,
 	hopTime: number?,
 	hopWait: number,
 	yaw: number,
@@ -102,10 +114,13 @@ function Bear.newSenses(): Senses
 	}
 end
 
-function Bear.new(mode: Mode, seed: number): Bear
+local PLAIN: Kind = { moves = {}, weights = {}, rolls = nil }
+
+function Bear.new(mode: Mode, seed: number, kind: Kind?): Bear
 	local random = Random.new(seed)
 	local onGround = mode == "wild"
 	local self: Bear = {
+		kind = kind or PLAIN,
 		mode = mode,
 		posture = if onGround then "stand" else "sit",
 		state = if mode == "carried" or mode == "stolen" then "Carried" else "Idle",
@@ -122,6 +137,10 @@ function Bear.new(mode: Mode, seed: number): Bear
 		fadeTime = 1,
 		phase = 0,
 		run = 0,
+		roll = 0,
+		spin = 0,
+		spinSpeed = 0,
+		spinGoal = nil,
 		hopTime = nil,
 		hopWait = 1.5,
 		yaw = 0,
@@ -150,11 +169,37 @@ function Bear.new(mode: Mode, seed: number): Bear
 	return self
 end
 
+local function gestureNamed(bear: Bear, name: string?): Clips.Gesture?
+	if not name then
+		return nil
+	end
+	return bear.kind.moves[name] or Clips.GESTURES[name]
+end
+
+-- Углы, которые за трюк набирают полный оборот: назад их не раскручиваем, а идём короткой дорогой.
+local TURNING = {
+	Rig.INDEX.Root + 2,
+	Rig.INDEX.Trick + 1,
+	Rig.INDEX.Trick + 2,
+	Rig.INDEX.Sword + 1,
+}
+
 -- Любая смена движения идёт через плавный переход от того, что видно сейчас.
 local function enter(bear: Bear, state: string, fadeTime: number)
 	Rig.copy(bear.base, bear.from)
+	for _, at in TURNING do
+		bear.from[at] = (bear.from[at] + 180) % 360 - 180
+	end
+	-- Сбили посреди трюка (в воздухе, на боку, далеко от места) — возвращаемся помягче.
+	local index = Rig.INDEX
+	local from = bear.from
+	local away = math.abs(from[index.Root + 4])
+		+ math.abs(from[index.Root + 6])
+		+ math.abs(from[index.Root + 5])
+		+ (math.abs(from[index.Trick + 1]) + math.abs(from[index.Trick + 2])) / 60
+		+ 2 * from[index.Sword + 4]
 	bear.fade = 0
-	bear.fadeTime = fadeTime
+	bear.fadeTime = math.max(fadeTime, math.min(0.65, 0.13 * away))
 	bear.state = state
 	bear.stateTime = 0
 	if state ~= "Gesture" then
@@ -176,7 +221,7 @@ end
 
 -- Начать жест. false — в этой позе он невозможен.
 function Bear.play(bear: Bear, name: string): boolean
-	local gesture = Clips.GESTURES[name]
+	local gesture = gestureNamed(bear, name)
 	if not gesture or not gesture.postures[bear.posture] then
 		return false
 	end
@@ -284,7 +329,7 @@ local function act(bear: Bear, senses: Senses)
 	if bear.mode == "ghost" then
 		choice = "Wait"
 	elseif bear.posture == "stand" then
-		choice = pick(bear, {
+		local weights = {
 			Wave = if greet then 5 else 0,
 			Look = 4,
 			Tilt = 2,
@@ -296,7 +341,11 @@ local function act(bear: Bear, senses: Senses)
 			Wag = 1.5,
 			Cheer = if close or senses.party then fun else 0,
 			sit = 3,
-		})
+		}
+		for name, weight in bear.kind.weights do
+			weights[name] = weight * fun
+		end
+		choice = pick(bear, weights)
 	elseif bear.restLeft <= 0 and bear.mode == "wild" then
 		choice = "stand"
 	else
@@ -414,7 +463,7 @@ local function decide(bear: Bear, senses: Senses, dt: number)
 	end
 
 	if state == "Gesture" then
-		local gesture = Clips.GESTURES[bear.gesture or ""]
+		local gesture = gestureNamed(bear, bear.gesture)
 		if not gesture or bear.stateTime >= gesture.duration then
 			idle(bear, 0.2)
 		end
@@ -446,14 +495,19 @@ local function approach(value: number, goal: number, rate: number, dt: number): 
 end
 
 local function turn(bear: Bear, senses: Senses, dt: number)
-	local gesture = if bear.gesture then Clips.GESTURES[bear.gesture] else nil
+	local gesture = gestureNamed(bear, bear.gesture)
 	local goal = bear.yaw
 	if bear.mode ~= "wild" then
 		goal = 0
 	end
 	if senses.speed > Bear.WALK_SPEED and bear.mode == "wild" then
 		goal = senses.moveYaw
-	elseif gesture and gesture.toPlayer and senses.playerDistance < WAVE_DISTANCE * 1.5 then
+	elseif
+		gesture
+		and gesture.toPlayer
+		and bear.stateTime < (gesture.aimUntil or math.huge)
+		and senses.playerDistance < WAVE_DISTANCE * 1.5
+	then
 		if bear.mode == "wild" then
 			goal = senses.playerYaw
 		else
@@ -470,7 +524,7 @@ end
 
 local function overlays(bear: Bear, senses: Senses, dt: number)
 	local pose = bear.pose
-	local gesture = if bear.gesture then Clips.GESTURES[bear.gesture] else nil
+	local gesture = gestureNamed(bear, bear.gesture)
 
 	-- Взгляд на игрока.
 	local yaw = wrap(senses.playerYaw - bear.yaw)
@@ -578,6 +632,35 @@ local function overlays(bear: Bear, senses: Senses, dt: number)
 	Rig.closeLid(pose, "R", math.max(both, if bear.winkSide == "R" then wink else 0))
 end
 
+-- Бег кубарем: завалился набок и катится, как бочка. Остановка — только на целом обороте.
+local function barrel(bear: Bear, senses: Senses, dt: number)
+	local radius = bear.kind.rolls
+	if not radius then
+		return
+	end
+	local rolling = bear.state == "Move" and bear.run > 0.35
+	bear.roll = math.clamp(bear.roll + (if rolling then 3.2 else -2.6) * dt, 0, 1)
+	if rolling then
+		bear.spinGoal = nil
+		local speed = math.min(math.deg(senses.speed / radius), 1000) * bear.roll
+		bear.spinSpeed = approach(bear.spinSpeed, speed, 9, dt)
+		bear.spin = (bear.spin + bear.spinSpeed * dt) % 360
+	elseif bear.spin ~= 0 or bear.spinSpeed ~= 0 then
+		local goal = bear.spinGoal or math.ceil((bear.spin + bear.spinSpeed / 8) / 360) * 360
+		bear.spinGoal = goal
+		bear.spin, bear.spinSpeed = spring(bear.spin, bear.spinSpeed, goal, 64, 16, dt)
+		if math.abs(goal - bear.spin) < 0.2 and math.abs(bear.spinSpeed) < 4 then
+			bear.spin, bear.spinSpeed, bear.spinGoal = 0, 0, nil
+		end
+	end
+	local w = smooth(0, 1, bear.roll)
+	Rig.add(bear.pose, "Trick", 0, bear.spin, 90 * w)
+	for _, side in { "L", "R" } do
+		Rig.put(bear.pose, "Arm" .. side, w, 6, 0, 168)
+		Rig.put(bear.pose, "Fore" .. side, w, 8, 0, 0)
+	end
+end
+
 -- Один кадр. Возвращает готовую позу (та же таблица на каждом кадре).
 function Bear.step(bear: Bear, senses: Senses, frameTime: number): Pose
 	local dt = math.clamp(frameTime, 0, 0.05)
@@ -610,7 +693,7 @@ function Bear.step(bear: Bear, senses: Senses, frameTime: number): Pose
 				bear.hopTime = nil
 				bear.hopWait = between(bear, 1.2, 3.2)
 			end
-		elseif bear.run > 0.6 then
+		elseif bear.run > 0.6 and not bear.kind.rolls then
 			bear.hopWait -= dt
 			if bear.hopWait <= 0 then
 				bear.hopTime = 0
@@ -628,7 +711,7 @@ function Bear.step(bear: Bear, senses: Senses, frameTime: number): Pose
 		Clips.ghost(target, bear.time)
 	else
 		Clips.idle(target, bear.posture, bear.time)
-		local gesture = if bear.gesture then Clips.GESTURES[bear.gesture] else nil
+		local gesture = gestureNamed(bear, bear.gesture)
 		if gesture then
 			gesture.play(target, bear.posture, bear.stateTime, gesture.duration, bear.side)
 			if gesture.spin then
@@ -646,7 +729,10 @@ function Bear.step(bear: Bear, senses: Senses, frameTime: number): Pose
 	Rig.lerp(bear.from, target, smooth(0, 1, bear.fade), bear.base)
 	Rig.copy(bear.base, bear.pose)
 	overlays(bear, senses, dt)
-	Rig.clearFace(bear.pose)
+	barrel(bear, senses, dt)
+	if bear.kind == PLAIN then
+		Rig.clearFace(bear.pose) -- у других плюшей своё тело, лапки обходят его сами
+	end
 	Rig.ground(bear.pose)
 	bear.pose[Rig.INDEX.Root + 2] += math.deg(bear.yaw)
 	return bear.pose

@@ -32,11 +32,15 @@ local function lerpFoot(a: number, b: number, t: number): number
 	return a + (b - a) * smooth(0, 1, t)
 end
 
+Clips.envelope = envelope
+
 -- Парабола прыжка: 0 в начале и в конце, 1 в середине.
 local function arc(a: number, b: number, x: number): number
 	local t = math.clamp((x - a) / (b - a), 0, 1)
 	return 4 * t * (1 - t)
 end
+
+Clips.arc = arc
 
 -- Ключевые позы -----------------------------------------------------------------
 
@@ -214,6 +218,8 @@ local feet: { [string]: Footing } = {
 	L = { out = 0, up = 0, forward = 0, pitch = 0, toes = 0 },
 	R = { out = 0, up = 0, forward = 0, pitch = 0, toes = 0 },
 }
+
+Clips.feet = feet
 
 local function resetFeet()
 	for _, foot in feet do
@@ -555,6 +561,7 @@ export type Gesture = {
 	duration: number,
 	postures: { [string]: boolean },
 	toPlayer: boolean?, -- повернуться к игроку
+	aimUntil: number?, -- с этого момента больше не поворачиваться
 	freeHead: boolean?, -- голова занята, взгляд на игрока не нужен
 	lids: ((t: number, duration: number) -> number)?, -- насколько закрыты глаза
 	spin: ((t: number) -> number)?, -- поворот вокруг себя, градусов в секунду

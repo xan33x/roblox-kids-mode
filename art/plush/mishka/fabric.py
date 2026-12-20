@@ -278,8 +278,11 @@ def save(name, pixels, folder, plain):
     return image
 
 
-def dress(o, part_names, extra, info, colors):
-    """Разворачивает модель, рисует карты и надевает их одним материалом."""
+def dress(o, part_names, extra, info, colors, painter=None, title="Mishka"):
+    """Разворачивает модель, рисует карты и надевает их одним материалом.
+
+    painter — чем раскрасить другую модель (по умолчанию мишка), title — имя карт и материала.
+    """
     me = o.data
     part = np.zeros(len(me.polygons), np.int32)
     me.attributes["part"].data.foreach_get("value", part)
@@ -339,14 +342,15 @@ def dress(o, part_names, extra, info, colors):
         if key in me.attributes:
             me.attributes[key].data.foreach_get("value", column)
         edge[:, i] = column
-    cast = [not (name.startswith(FLAT) or "Heart" in name) for name in part_names]
+    shadeless = FLAT + info.get("shadeless", ())
+    cast = [not (name.startswith(shadeless) or "Heart" in name) for name in part_names]
     dark = shade(me, extra, np.array(cast)[part])
     field, owner = rasterize(uv, tris, corners, np.hstack([position, normal, dark[:, None], edge]))
     filled = owner >= 0
     data = field[filled]
     n = data[:, 3:6] / np.maximum(np.linalg.norm(data[:, 3:6], axis=1, keepdims=True), 1e-6)
-    color, height, rough = paint(part_names, tri_part[owner[filled]], data[:, :3], n, data[:, 6],
-                                 data[:, 7:10], info, colors)
+    color, height, rough = (painter or paint)(part_names, tri_part[owner[filled]], data[:, :3], n, data[:, 6],
+                                                data[:, 7:10], info, colors)
 
     # Высоту превращаем в наклон поверхности вдоль осей развёртки.
     tall = np.zeros((SIZE, SIZE), np.float32)
@@ -392,11 +396,11 @@ def dress(o, part_names, extra, info, colors):
     orm = np.concatenate([np.ones_like(half), half, np.zeros_like(half)], 2)
     folder = bpy.app.tempdir
     maps = [
-        save("MishkaColor", sheet, folder, False),
-        save("MishkaNormal", bump, folder, True),
-        save("MishkaRough", orm, folder, True),
+        save(title + "Color", sheet, folder, False),
+        save(title + "Normal", bump, folder, True),
+        save(title + "Rough", orm, folder, True),
     ]
-    material = bpy.data.materials.new("MishkaFabric")
+    material = bpy.data.materials.new(title + "Fabric")
     material.use_nodes = True
     nodes, links = material.node_tree.nodes, material.node_tree.links
     bsdf = nodes["Principled BSDF"]

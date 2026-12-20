@@ -36,7 +36,7 @@ local Plushes: { Types.Plush } = {
 		rarity = "common",
 		income = 2,
 	},
-	{ id = "pelmen", name = "Пельмень-Ниндзя", rarity = "rare", income = 5 },
+	{ id = "hinkal", name = "Хинкаль-Ниндзя", rarity = "rare", income = 5 },
 	{ id = "ogurchik", name = "Огурчик-Диджей", rarity = "rare", income = 5 },
 	{ id = "tapok", name = "Тапок-Турбо", rarity = "rare", income = 6 },
 	{ id = "yozhik", name = "Ёжик-Пончик", rarity = "rare", income = 6 },

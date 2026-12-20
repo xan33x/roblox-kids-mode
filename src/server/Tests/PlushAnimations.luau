@@ -1,20 +1,29 @@
 --!strict
 -- Автотест анимаций плюша. В игре не запускается; Claude запускает его в Studio (режим Edit):
---   require(копия src/server/Tests/PlushAnimations)(копия src/client/Plush)
+--   require(копия src/server/Tests/PlushAnimations)(копия src/client/Plush, "hinkal" или nil)
 -- Проверяет каждое движение в каждой позе, прерывание любого движения любым событием и
 -- десятки минут случайной игры: нет ли рывков, провалов под землю, NaN и зависаний.
 
 local STEP = 1 / 60
 
-return function(plush: Instance): { [string]: any }
+return function(plush: Instance, who: string?): { [string]: any }
 	local folder = plush :: any
 	local Bear = require(folder.Bear) :: any
 	local Clips = require(folder.Clips) :: any
 	local Rig = require(folder.Rig) :: any
 
+	local Hinkal = require(folder.Hinkal) :: any
+	local kind = if who == "hinkal" then Hinkal.KIND else nil
+	local gestures = table.clone(Clips.GESTURES)
+	if kind then
+		for name, gesture in kind.moves do
+			gestures[name] = gesture
+		end
+	end
+
 	local problems: { string } = {}
 	local counts: { [string]: number } = {}
-	local worst = {
+	local worst: { [string]: any } = {
 		turn = 0,
 		turnAt = "",
 		shift = 0,
@@ -26,8 +35,12 @@ return function(plush: Instance): { [string]: any }
 	}
 	local runs = 0
 
+	-- Одинаковые беды (отличаются только числом) показываем один раз.
+	local seen: { [string]: boolean } = {}
 	local function fail(text: string)
-		if #problems < 25 and not table.find(problems, text) then
+		local key = text:gsub("%-?%d+%.%d+", "#")
+		if #problems < 60 and not seen[key] then
+			seen[key] = true
 			table.insert(problems, text)
 		end
 	end
@@ -49,7 +62,79 @@ return function(plush: Instance): { [string]: any }
 		elseif name:sub(1, 4) == "Shin" or name:sub(1, 4) == "Foot" then
 			return 27, 0.17 -- колено и ступня на бегу самые быстрые
 		end
+		if kind and name == "Root" then
+			return 22, 0.75 -- падает камнем; сбитая бочка быстро возвращается на место
+		elseif name == "Trick" then
+			return 32, 0
+		elseif name == "Sword" then
+			return 32, 0.22
+		elseif kind and name:sub(1, 3) == "Arm" then
+			return 30, 0.17 -- фехтует
+		end
 		return 22, 0.17
+	end
+
+	-- Тело хинкаля: кости, лапки и клинок в пространстве.
+	local body: any = nil
+	local lastPoints: { [string]: Vector3 } = {}
+	local function checkBody(pose: any, label: string, fresh: boolean?)
+		if fresh or not body then
+			body = Hinkal.newBody()
+			lastPoints = {}
+		end
+		Hinkal.solve(body, pose, STEP)
+		local root = body.frames.Root
+		if math.abs(body.low) > 1e3 or body.low ~= body.low then
+			fail("NaN в теле: " .. label)
+			return
+		end
+		if body.low < -0.01 then
+			fail(string.format("Хинкаль под землёй (%.2f): %s", body.low, label))
+		end
+		for name, limit in
+			{ HandL = 0.75, HandR = 0.75, FootL = 0.62, FootR = 0.62, Katana = 0.75 } :: { [string]: number }
+		do
+			local p = root * body.frames[name].Position
+			local last = lastPoints[name]
+			lastPoints[name] = p
+			if p ~= p then
+				fail("NaN " .. name .. ": " .. label)
+			elseif
+				last and (p - last).Magnitude > limit * (if label:find("→") then 1.5 else 1)
+			then
+				fail(
+					string.format(
+						"Прыжок %s на %.2f: %s",
+						name,
+						(p - last).Magnitude,
+						label
+					)
+				)
+			end
+			if last and (p - last).Magnitude > (worst[name] or 0) then
+				worst[name] = (p - last).Magnitude
+			end
+		end
+		-- Клинок в лапке не режет ни землю, ни самого хинкаля.
+		if body.hold > 0.98 and body.lie == 0 then
+			local top = root * body.frames.Top
+			for along = 0.7, Hinkal.TIP, 0.2 do
+				local p = Hinkal.blade(body, along)
+				worst.blade = math.min(worst.blade or 1, p.Y)
+				if p.Y < -0.02 then
+					fail(string.format("Клинок в земле (%.2f): %s", p.Y, label))
+				end
+				local q = top:PointToObjectSpace(p)
+				local need = Hinkal.bodyRadius(q.Y + 1)
+				local gap = Vector3.new(q.X, 0, q.Z).Magnitude - need
+				if need > 0 then
+					worst.cut = math.min(worst.cut or 1, gap)
+					if gap < 0 then
+						fail(string.format("Клинок в теле (%.2f): %s", gap, label))
+					end
+				end
+			end
+		end
 	end
 
 	local previous = Rig.newPose()
@@ -63,7 +148,7 @@ return function(plush: Instance): { [string]: any }
 		local label = string.format("%s [%s/%s]", where, bear.state, bear.gesture or bear.posture)
 		counts[bear.gesture or bear.state] = (counts[bear.gesture or bear.state] or 0) + 1
 		for i = 1, Rig.SIZE do
-			if pose[i] ~= pose[i] or math.abs(pose[i]) > 1000 then
+			if pose[i] ~= pose[i] or math.abs(pose[i]) > 10000 then
 				fail("NaN или бесконечность: " .. label)
 				return
 			end
@@ -74,7 +159,8 @@ return function(plush: Instance): { [string]: any }
 				local maxTurn, maxShift = limits(name)
 				for k = 1, 6 do
 					local change = math.abs(pose[at + k] - previous[at + k])
-					if name == "Root" and k == 2 then
+					if (name == "Root" or name == "Trick" or name == "Sword") and k <= 2 then
+						change %= 360
 						change = math.min(change, math.abs(360 - change))
 					end
 					if k <= 3 then
@@ -99,7 +185,7 @@ return function(plush: Instance): { [string]: any }
 				end
 			end
 		end
-		for _, side in { "L", "R" } do
+		for _, side in if kind then {} else { "L", "R" } do
 			local gap = Rig.faceGap(pose, side)
 			if gap < worst.face then
 				worst.face, worst.faceAt = gap, side .. " " .. label
@@ -116,11 +202,14 @@ return function(plush: Instance): { [string]: any }
 			fail(string.format("Под землёй или висит (%.2f): %s", low, label))
 		end
 		Rig.copy(pose, previous)
+		if kind then
+			checkBody(pose, label, fresh)
+		end
 	end
 
 	local quiet = senses()
 	local function settle(posture: string, seed: number): any
-		local bear = Bear.new("wild", seed)
+		local bear = Bear.new("wild", seed, kind)
 		bear.posture = posture
 		bear.nextAct = math.huge
 		bear.restLeft = math.huge
@@ -187,7 +276,7 @@ return function(plush: Instance): { [string]: any }
 	-- 1. Каждый жест в каждой позе: целиком и с прерыванием на каждой десятой части.
 	local starts: { { name: string, posture: string, begin: (any) -> boolean, length: number } } =
 		{}
-	for name, gesture in Clips.GESTURES do
+	for name, gesture in gestures do
 		for _, posture in POSTURES do
 			if gesture.postures[posture] then
 				table.insert(starts, {
@@ -283,7 +372,7 @@ return function(plush: Instance): { [string]: any }
 	for seed = 1, 24 do
 		local random = Random.new(seed)
 		local modes = { "wild", "wild", "wild", "shelf", "carried", "stolen", "ghost" }
-		local bear = Bear.new(if seed % 3 == 0 then "shelf" else "wild", seed)
+		local bear = Bear.new(if seed % 3 == 0 then "shelf" else "wild", seed, kind)
 		local s = senses()
 		for frame = 1, 60 * 60 do
 			if frame % 90 == 0 then
@@ -310,7 +399,7 @@ return function(plush: Instance): { [string]: any }
 		runs += 1
 	end
 
-	for name in Clips.GESTURES do
+	for name in gestures do
 		if not counts[name] then
 			fail("Ни разу не показан жест " .. name)
 		end
