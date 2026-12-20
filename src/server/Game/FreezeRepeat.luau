@@ -106,14 +106,17 @@ function FreezeRepeat.run(
 	end
 
 	local names: { string } = {}
+	-- Имена показываем, а узнаёт себя клиент по UserId: отображаемые имена бывают одинаковыми.
+	local winnerIds: { number } = {}
 	for player in alive do
 		if player.Parent and (correct[player] or 0) > 0 then
 			table.insert(names, player.DisplayName)
+			table.insert(winnerIds, player.UserId)
 			onWinner(player)
 		end
 	end
 	for _, player in Players:GetPlayers() do
-		Remotes.FreezeState:FireClient(player, "end", table.concat(names, ", "))
+		Remotes.FreezeState:FireClient(player, "end", table.concat(names, ", "), winnerIds)
 	end
 	running = false
 end

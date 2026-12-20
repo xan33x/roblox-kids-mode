@@ -7,6 +7,7 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
@@ -102,7 +103,21 @@ local function frontView(root: BasePart): CFrame
 	return CFrame.lookAt(eye, face)
 end
 
-function ClipMoment.play()
+-- Пока идёт момент, персонаж виден целиком: стандартная камера делает его полупрозрачным,
+-- когда подходит близко, а в режиме Scriptable она эту прозрачность не обновляет.
+local function keepVisible(character: Model): RBXScriptConnection
+	return RunService.RenderStepped:Connect(function()
+		for _, part in character:GetDescendants() do
+			if part:IsA("BasePart") or part:IsA("Decal") then
+				part.LocalTransparencyModifier = 0
+			end
+		end
+	end)
+end
+
+-- moveCamera = false — только рамка, конфетти и надпись: вору после победы нужно убегать,
+-- и камера не должна мешать (у него 5 секунд ускорения).
+function ClipMoment.play(moveCamera: boolean)
 	if playing then
 		return
 	end
@@ -125,7 +140,23 @@ function ClipMoment.play()
 	local startType = camera.CameraType
 	local overlay, titleScale = makeOverlay()
 	local confetti = burstConfetti(root)
+	TweenService:Create(
+		titleScale,
+		TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
+		{ Scale = 1 }
+	):Play()
 
+	if not moveCamera then
+		task.wait(MOMENT_SECONDS)
+		overlay:Destroy()
+		task.delay(2, function()
+			confetti:Destroy()
+		end)
+		playing = false
+		return
+	end
+
+	local visible = keepVisible(character :: Model)
 	camera.CameraType = Enum.CameraType.Scriptable
 	local zoomIn = TweenService:Create(
 		camera,
@@ -133,11 +164,6 @@ function ClipMoment.play()
 		{ CFrame = frontView(root) }
 	)
 	zoomIn:Play()
-	TweenService:Create(
-		titleScale,
-		TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
-		{ Scale = 1 }
-	):Play()
 
 	task.wait(MOMENT_SECONDS - MOVE_SECONDS)
 
@@ -158,6 +184,7 @@ function ClipMoment.play()
 	if currentHumanoid then
 		camera.CameraSubject = currentHumanoid
 	end
+	visible:Disconnect()
 	overlay:Destroy()
 	task.delay(2, function()
 		confetti:Destroy() -- даём частицам долететь
@@ -165,32 +192,35 @@ function ClipMoment.play()
 	playing = false
 end
 
-local function isListed(names: any): boolean
-	if typeof(names) ~= "string" then
+local function isListed(winnerIds: any): boolean
+	if typeof(winnerIds) ~= "table" then
 		return false
 	end
-	for name in string.gmatch(names, "[^,]+") do
-		local trimmed = string.match(name, "^%s*(.-)%s*$")
-		if trimmed == player.DisplayName then
-			return true
-		end
-	end
-	return false
+	return table.find(winnerIds, player.UserId) ~= nil
 end
 
 function ClipMoment.start()
 	local remotes = ReplicatedStorage:WaitForChild("Remotes")
+	local duelStart = remotes:WaitForChild("DuelStart") :: RemoteEvent
 	local duelEnd = remotes:WaitForChild("DuelEnd") :: RemoteEvent
 	local freezeState = remotes:WaitForChild("FreezeState") :: RemoteEvent
 
-	duelEnd.OnClientEvent:Connect(function(_id: any, won: any)
-		if won == true then
-			task.spawn(ClipMoment.play)
+	local roles: { [any]: string } = {}
+	duelStart.OnClientEvent:Connect(function(id: any, _opponent: any, role: any)
+		if typeof(role) == "string" then
+			roles[id] = role
 		end
 	end)
-	freezeState.OnClientEvent:Connect(function(stateName: any, info: any)
-		if stateName == "end" and isListed(info) then
-			task.spawn(ClipMoment.play)
+	duelEnd.OnClientEvent:Connect(function(id: any, won: any)
+		local role = roles[id]
+		roles[id] = nil
+		if won == true then
+			task.spawn(ClipMoment.play, role ~= "thief")
+		end
+	end)
+	freezeState.OnClientEvent:Connect(function(stateName: any, _names: any, winnerIds: any)
+		if stateName == "end" and isListed(winnerIds) then
+			task.spawn(ClipMoment.play, true)
 		end
 	end)
 end

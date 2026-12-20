@@ -19,7 +19,9 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local DONE_ATTRIBUTE = "OnboardingDone"
 local GLOW = Color3.fromRGB(255, 230, 90)
 local REFRESH_SECONDS = 0.25
-local DELIVERY_RADIUS = 12 -- плюш пропал из рук ближе этого к своей площадке — доставка
+-- Доставка: число плюшей на полках выросло вскоре после того, как плюш был в руках.
+-- Пропажа плюша из рук сама по себе не доставка: так бывает и при гибели, и при проигранной дуэли.
+local DELIVERY_WINDOW = 3
 local STEAL_HINT_SECONDS = 6
 
 local Onboarding = {}
@@ -56,12 +58,39 @@ local function carriedPart(): BasePart?
 	return nil
 end
 
--- Своя площадка: над ней подпись «База <имя>».
+-- Своя площадка. Надёжно — по своему плюшу на полке: у его подсказки «Украсть» есть
+-- OwnerUserId, а имя игрока на вывеске может совпасть с чужим.
 local function ownPad(): BasePart?
 	local folder = world()
 	if not folder then
 		return nil
 	end
+	for _, part in folder:GetChildren() do
+		local prompt = if part:IsA("BasePart")
+			then part:FindFirstChildOfClass("ProximityPrompt")
+			else nil
+		if prompt and prompt:GetAttribute("OwnerUserId") == player.UserId then
+			local best: BasePart? = nil
+			local bestDistance = math.huge
+			for _, base in folder:GetChildren() do
+				local pad = base:FindFirstChild("Pad")
+				if pad and pad:IsA("BasePart") then
+					local distance = ((pad.Position - (part :: BasePart).Position) * Vector3.new(
+						1,
+						0,
+						1
+					)).Magnitude
+					if distance < bestDistance then
+						best, bestDistance = pad, distance
+					end
+				end
+			end
+			if best then
+				return best
+			end
+		end
+	end
+	-- Своих плюшей на полках нет (все украдены): ищем по вывеске «База <имя>».
 	local title = "База " .. player.DisplayName
 	for _, base in folder:GetChildren() do
 		local pad = base:FindFirstChild("Pad")
@@ -137,6 +166,7 @@ end
 type Guide = {
 	anchor: Part,
 	startAttachment: Attachment,
+	startRoot: BasePart?,
 	beam: Beam,
 	highlight: Highlight,
 	marker: BillboardGui,
@@ -212,6 +242,7 @@ local function makeGuide(): Guide
 	return {
 		anchor = anchor,
 		startAttachment = startAttachment,
+		startRoot = nil,
 		beam = beam,
 		highlight = highlight,
 		marker = marker,
@@ -223,7 +254,9 @@ end
 local function destroyGuide(guide: Guide)
 	guide.bounce:Cancel()
 	guide.highlight:Destroy()
-	guide.startAttachment:Destroy()
+	pcall(function()
+		guide.startAttachment:Destroy()
+	end)
 	guide.marker:Destroy()
 	guide.anchor:Destroy()
 end
@@ -237,7 +270,19 @@ local function pointAt(guide: Guide, target: BasePart?, icon: string, highlightT
 		guide.marker.Enabled = false
 		return
 	end
-	guide.startAttachment.Parent = root
+	-- Новый персонаж (возрождение, падение за карту): старая точка удалена вместе со старым.
+	if guide.startRoot ~= root then
+		pcall(function()
+			guide.startAttachment:Destroy()
+		end)
+		local start = Instance.new("Attachment")
+		start.Name = "OnboardingStart"
+		start.Position = Vector3.new(0, -2.5, 0)
+		start.Parent = root
+		guide.startAttachment = start
+		guide.startRoot = root
+		guide.beam.Attachment0 = start
+	end
 	guide.anchor.Position = target.Position
 	guide.anchor.Parent = Workspace
 	guide.markerLabel.Text = icon
@@ -285,10 +330,8 @@ local function showStealHint(guide: Guide)
 		{ Scale = 1 }
 	):Play()
 
-	-- Если рядом есть чужие плюши, дорожка ведёт к ближайшему из них.
-	if target then
-		pointAt(guide, target, "✋", target)
-	end
+	-- Дорожка домой больше не нужна. Если рядом есть чужие плюши, она ведёт к ближайшему.
+	pcall(pointAt, guide, target, "✋", target)
 	task.wait(STEAL_HINT_SECONDS)
 	gui:Destroy()
 end
@@ -312,9 +355,10 @@ function Onboarding.start()
 	end
 
 	local guide = makeGuide()
-	local wasCarrying = false
+	local lastCarried = -math.huge
 	local elapsed = 0
 	local connection: RBXScriptConnection? = nil
+	local countConnection: RBXScriptConnection? = nil
 	local finished = false
 
 	local function finish()
@@ -325,10 +369,32 @@ function Onboarding.start()
 		if connection then
 			connection:Disconnect()
 		end
+		if countConnection then
+			countConnection:Disconnect()
+		end
 		player:SetAttribute(DONE_ATTRIBUTE, true)
 		task.spawn(function()
-			showStealHint(guide)
+			local ok, err = pcall(showStealHint, guide)
+			if not ok then
+				warn(
+					"Обучение: подсказка про кражу не показалась: "
+						.. tostring(err)
+				)
+			end
 			destroyGuide(guide)
+		end)
+	end
+
+	-- Первая доставка: плюшей на полках стало больше, и только что плюш был в руках.
+	-- Тень (украденный у нас плюш) в это число не входит, возврат после дуэли идёт хозяину,
+	-- который сам ничего не нёс, поэтому ложных срабатываний нет.
+	if plushValue and plushValue:IsA("IntValue") then
+		local previous = plushValue.Value
+		countConnection = plushValue.Changed:Connect(function(value: number)
+			if value > previous and os.clock() - lastCarried <= DELIVERY_WINDOW then
+				finish()
+			end
+			previous = value
 		end)
 	end
 
@@ -346,22 +412,12 @@ function Onboarding.start()
 		local carried = carriedPart()
 		local pad = ownPad()
 		if carried then
-			wasCarrying = true
+			lastCarried = os.clock()
 			-- Шаг 2: плюш в руках — домой.
 			pointAt(guide, pad, "🏠", pad)
 		else
-			if
-				wasCarrying
-				and pad
-				and (root.Position - pad.Position).Magnitude <= DELIVERY_RADIUS
-			then
-				-- Плюш пропал из рук у своей площадки: первая доставка.
-				finish()
-				return
-			end
-			wasCarrying = false
 			-- Шаг 1: к ближайшему плюшу, которого можно подобрать.
-			pointAt(guide, nearestWild(root.Position), "⬇", nil)
+			pointAt(guide, nearestWild(root.Position), "👇", nil)
 		end
 	end)
 end

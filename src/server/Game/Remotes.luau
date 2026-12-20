@@ -20,7 +20,7 @@ local Remotes = {
 	DuelPose = make("DuelPose"), -- сервер → клиент: (duelId, index, total, poseId, window)
 	DuelInput = make("DuelInput"), -- клиент → сервер: (duelId, index, poseId)
 	DuelEnd = make("DuelEnd"), -- сервер → клиент: (duelId, won, myScore, theirScore)
-	FreezeState = make("FreezeState"), -- сервер → клиент: ("start" | "out" | "end", info)
+	FreezeState = make("FreezeState"), -- сервер → клиент: ("start" | "out" | "end", info, winnerIds для "end")
 	FreezeRound = make("FreezeRound"), -- сервер → клиент: (roundId, number, poseId, window)
 	FreezeInput = make("FreezeInput"), -- клиент → сервер: (roundId, poseId)
 }
