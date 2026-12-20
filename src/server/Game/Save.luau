@@ -71,6 +71,29 @@ local function withRetries<T>(what: string, call: () -> T): (boolean, T?)
 	return false, nil
 end
 
+local function sanitizeQuests(raw: any): Types.QuestState?
+	if typeof(raw) ~= "table" or typeof(raw.day) ~= "number" then
+		return nil
+	end
+	local progress: { [string]: number } = {}
+	local done: { [string]: boolean } = {}
+	if typeof(raw.progress) == "table" then
+		for id, value in raw.progress do
+			if typeof(id) == "string" and typeof(value) == "number" then
+				progress[id] = value
+			end
+		end
+	end
+	if typeof(raw.done) == "table" then
+		for id, value in raw.done do
+			if typeof(id) == "string" and value == true then
+				done[id] = true
+			end
+		end
+	end
+	return { day = raw.day, progress = progress, done = done }
+end
+
 local function sanitize(raw: any): PlayerProfile?
 	if typeof(raw) ~= "table" then
 		return nil
@@ -95,6 +118,7 @@ local function sanitize(raw: any): PlayerProfile?
 			then math.max(0, math.floor(raw.speedLevel))
 			else 0,
 		shelves = shelves,
+		quests = sanitizeQuests(raw.quests),
 	}
 end
 

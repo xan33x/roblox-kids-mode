@@ -16,6 +16,7 @@ local Remotes = require(GameFolder.Remotes)
 local Duel = require(GameFolder.Duel)
 local FreezeRepeat = require(GameFolder.FreezeRepeat)
 local Save = require(GameFolder.Save)
+local Quests = require(GameFolder.Quests)
 local PlushModel = require(GameFolder.PlushModel)
 local GiftStorm = require(GameFolder.GiftStorm)
 
@@ -102,6 +103,33 @@ local function syncStats(state: PlayerState)
 	)
 	state.coinsValue.Value = coins
 	state.plushValue.Value = plushCount(state)
+end
+
+-- Ежедневные задания ----------------------------------------------------------
+
+local function publishQuests(state: PlayerState)
+	state.player:SetAttribute("Quests", Quests.encode(state.quests, state.player.UserId))
+end
+
+-- Засчитывает событие для заданий дня; при выполнении сразу даёт награду.
+local function questEvent(state: PlayerState, kind: string, amount: number)
+	local rolled = Quests.rollover(state.quests)
+	local completed, changed = Quests.add(state.quests, state.player.UserId, kind, amount)
+	if completed then
+		state.coins += completed.reward
+		syncStats(state)
+		-- Чуть позже основной надписи («УКРАДЕНО!», «ПОБЕДА»), чтобы не перебить её.
+		task.delay(
+			1.6,
+			toast,
+			state.player,
+			string.format("ЗАДАНИЕ ВЫПОЛНЕНО! +%d 💰", completed.reward),
+			"big"
+		)
+	end
+	if rolled or changed or completed then
+		publishQuests(state)
+	end
 end
 
 local function freeSlot(state: PlayerState): number?
@@ -473,6 +501,7 @@ local function deliver(state: PlayerState)
 	if carryingGift and carryingGift.gift then
 		clearCarry(state)
 		openGift(state)
+		questEvent(state, "gift", 1)
 		return
 	end
 	local slot = freeSlot(state)
@@ -492,6 +521,7 @@ local function deliver(state: PlayerState)
 	local plush = Config.PlushById[carrying.plushId]
 	local victim = carrying.from
 	local victimState = if victim then states[victim] else nil
+	questEvent(state, if victimState then "steal" else "catch", 1)
 	if victimState then
 		toast(state.player, "УКРАДЕНО!", "big")
 		local fromSlot = carrying.fromSlot
@@ -526,6 +556,7 @@ local function startDuel(ownerState: PlayerState, thiefState: PlayerState)
 	Duel.start(owner, thief, function(winner: Player)
 		setFrozen(ownerState, false)
 		setFrozen(thiefState, false)
+		questEvent(if winner == owner then ownerState else thiefState, "duel", 1)
 		local carrying = thiefState.carrying
 		if winner == owner then
 			if carrying and carrying.from == owner then
@@ -604,6 +635,7 @@ local function snapshot(state: PlayerState): Types.PlayerProfile
 		coins = math.floor(state.coins),
 		speedLevel = state.speedLevel,
 		shelves = shelves,
+		quests = state.quests,
 	}
 end
 
@@ -627,6 +659,7 @@ local function restoreProfile(state: PlayerState, profile: Types.PlayerProfile?)
 		return false
 	end
 	state.coins = profile.coins
+	state.quests = Quests.restore(profile.quests)
 	state.speedLevel = math.clamp(profile.speedLevel, 0, Config.Speed.MaxLevel)
 	local restored = 0
 	for key, entry in profile.shelves do
@@ -678,6 +711,7 @@ local function onPlayerAdded(player: Player)
 		inDuel = false,
 		lastFullToast = 0,
 		saveEnabled = saveOk,
+		quests = Quests.fresh(),
 		coinsValue = create("IntValue", { Name = "Монеты", Parent = leaderstats }),
 		plushValue = create("IntValue", { Name = "Плюши", Parent = leaderstats }),
 	}
@@ -686,6 +720,7 @@ local function onPlayerAdded(player: Player)
 		local starter = Config.Base.StarterPlush
 		placeOnShelf(state, 1, starter, PlushModel.rollVariant(starter))
 	end
+	publishQuests(state)
 	if not saveOk then
 		toast(
 			player,
@@ -744,6 +779,7 @@ local function onBuySpeed(player: Player)
 	applySpeed(state)
 	syncStats(state)
 	toast(player, "Скорость " .. state.speedLevel .. "!", "good")
+	questEvent(state, "speed", 1)
 end
 
 -- Шторм ----------------------------------------------------------------------
@@ -803,6 +839,9 @@ local function incomeLoop()
 			end
 			state.coins += income
 			syncStats(state)
+			if income > 0 then
+				questEvent(state, "coins", income)
+			end
 		end
 	end
 end

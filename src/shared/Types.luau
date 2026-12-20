@@ -2,12 +2,22 @@
 -- Общие типы. Всё, что передаётся между клиентом и сервером (данные remotes,
 -- схема профиля игрока), описываем здесь, чтобы обе стороны совпадали.
 
+export type QuestTemplate = { id: string, icon: string, text: string, goal: number, reward: number }
+
+-- Прогресс ежедневных заданий: day — номер дня по UTC (os.time() // 86400).
+export type QuestState = {
+	day: number,
+	progress: { [string]: number },
+	done: { [string]: boolean },
+}
+
 -- Что сохраняется в DataStore (src/server/Game/Save.luau). Ключ полки — номер строкой.
 export type PlayerProfile = {
 	version: number,
 	coins: number,
 	speedLevel: number,
 	shelves: { [string]: { id: string, variant: number } },
+	quests: QuestState?,
 }
 
 -- Справочники из Config -------------------------------------------------------
@@ -85,6 +95,7 @@ export type PlayerState = {
 	lastFullToast: number,
 	-- false, если прогресс не удалось загрузить: тогда его и не сохраняем, чтобы не затереть.
 	saveEnabled: boolean,
+	quests: QuestState,
 	coinsValue: IntValue,
 	plushValue: IntValue,
 }

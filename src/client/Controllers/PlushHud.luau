@@ -3,6 +3,7 @@
 -- панель дуэли и «Замри-Повтори». Позы выбираются клавишами 1–4 или кнопками.
 -- Клиент только показывает и присылает выбор: всё решает сервер.
 
+local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TextService = game:GetService("TextService")
@@ -191,6 +192,117 @@ function PlushHud.start()
 		setEmotesOpen(not emoteChoices[1].Visible)
 	end)
 
+	-- Задания дня ----------------------------------------------------------------
+	-- Справа посередине: там их не закрывают джойстик и кнопка прыжка на телефоне.
+	-- Сервер присылает готовый список в атрибуте Quests (JSON), клиент только рисует.
+
+	local questPanel = new("Frame", {
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -12, 0.45, 0),
+		Size = UDim2.fromOffset(230, 36),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundColor3 = Color3.fromRGB(35, 30, 55),
+		BackgroundTransparency = 0.2,
+		Visible = false,
+		Parent = gui,
+	})
+	corner(questPanel, 14)
+	scaled(questPanel)
+	new("UIPadding", {
+		PaddingTop = UDim.new(0, 8),
+		PaddingBottom = UDim.new(0, 8),
+		PaddingLeft = UDim.new(0, 10),
+		PaddingRight = UDim.new(0, 10),
+		Parent = questPanel,
+	})
+	new("UIListLayout", { Padding = UDim.new(0, 6), Parent = questPanel })
+	new("TextLabel", {
+		Size = UDim2.new(1, 0, 0, 22),
+		BackgroundTransparency = 1,
+		Font = Enum.Font.GothamBlack,
+		TextScaled = true,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextColor3 = Color3.fromRGB(255, 220, 90),
+		Text = "📋 Задания дня",
+		LayoutOrder = 0,
+		Parent = questPanel,
+	})
+	local questRows: { Frame } = {}
+
+	local function questRow(order: number): Frame
+		local row = new("Frame", {
+			Size = UDim2.new(1, 0, 0, 34),
+			BackgroundTransparency = 1,
+			LayoutOrder = order,
+			Parent = questPanel,
+		})
+		new("TextLabel", {
+			Name = "Icon",
+			Size = UDim2.fromOffset(34, 34),
+			BackgroundTransparency = 1,
+			TextScaled = true,
+			Parent = row,
+		})
+		new("TextLabel", {
+			Name = "Text",
+			Position = UDim2.fromOffset(40, 0),
+			Size = UDim2.new(1, -40 - 58, 1, 0),
+			BackgroundTransparency = 1,
+			Font = Enum.Font.GothamBold,
+			TextScaled = true,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextColor3 = WHITE,
+			Parent = row,
+		})
+		new("TextLabel", {
+			Name = "Count",
+			AnchorPoint = Vector2.new(1, 0),
+			Position = UDim2.fromScale(1, 0),
+			Size = UDim2.new(0, 54, 1, 0),
+			BackgroundTransparency = 1,
+			Font = Enum.Font.GothamBlack,
+			TextScaled = true,
+			TextXAlignment = Enum.TextXAlignment.Right,
+			TextColor3 = WHITE,
+			Parent = row,
+		})
+		return row
+	end
+
+	local function refreshQuests()
+		local raw = player:GetAttribute("Quests")
+		if typeof(raw) ~= "string" then
+			questPanel.Visible = false
+			return
+		end
+		local ok, list = pcall(function()
+			return HttpService:JSONDecode(raw)
+		end)
+		if not ok or typeof(list) ~= "table" then
+			return
+		end
+		for i, quest in list do
+			local row = questRows[i] or questRow(i)
+			questRows[i] = row
+			row.Visible = true
+			local done = quest.done == true
+			local icon = row:FindFirstChild("Icon") :: TextLabel
+			local text = row:FindFirstChild("Text") :: TextLabel
+			local count = row:FindFirstChild("Count") :: TextLabel
+			icon.Text = tostring(quest.icon)
+			text.Text = tostring(quest.text)
+			text.TextTransparency = if done then 0.5 else 0
+			count.Text = if done then "✅" else string.format("%d/%d", quest.progress, quest.goal)
+			count.TextColor3 = if done then Color3.fromRGB(130, 255, 150) else WHITE
+		end
+		for i = #list + 1, #questRows do
+			questRows[i].Visible = false
+		end
+		questPanel.Visible = true
+	end
+	player:GetAttributeChangedSignal("Quests"):Connect(refreshQuests)
+	refreshQuests()
+
 	-- Баннер шторма --------------------------------------------------------------
 
 	local stormBanner = new("TextLabel", {
@@ -297,6 +409,7 @@ function PlushHud.start()
 	panel:GetPropertyChangedSignal("Visible"):Connect(function()
 		hud.Visible = not panel.Visible
 		emoteBar.Visible = not panel.Visible
+		questPanel.Visible = not panel.Visible and player:GetAttribute("Quests") ~= nil
 		setEmotesOpen(false)
 	end)
 	local panelTitle = new("TextLabel", {

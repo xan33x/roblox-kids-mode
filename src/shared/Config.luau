@@ -114,8 +114,30 @@ local function walkSpeed(level: number): number
 	return Speed.Base + Speed.PerLevel * level
 end
 
+-- Ежедневные задания: каждый день игроку достаются PerDay заданий из пула.
+-- Выбор одинаков на всех серверах (зависит от игрока и дня по UTC).
+-- Награда — только монеты за игру, без покупок. Текст короткий: главное — значок и счётчик.
+local Quests = {
+	PerDay = 3,
+	Pool = {
+		{ id = "catch", icon = "🧸", text = "Поймай плюшей", goal = 3, reward = 60 },
+		{ id = "steal", icon = "🏃", text = "Укради плюша", goal = 1, reward = 80 },
+		{ id = "duel", icon = "⚔️", text = "Выиграй дуэль", goal = 1, reward = 80 },
+		{
+			id = "speed",
+			icon = "⚡",
+			text = "Прокачай скорость",
+			goal = 1,
+			reward = 40,
+		},
+		{ id = "coins", icon = "💰", text = "Набери монет", goal = 300, reward = 60 },
+		{ id = "gift", icon = "🎁", text = "Открой подарки", goal = 2, reward = 60 },
+	},
+}
+
 return table.freeze({
 	AUTOSAVE_INTERVAL = 60,
+	Quests = Quests,
 
 	Rarities = Rarities,
 	Plushes = Plushes,
