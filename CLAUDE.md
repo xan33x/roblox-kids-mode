@@ -25,6 +25,19 @@
 - Порядок работы с изменением: запустить Rojo (`rojo serve`) и подключить к нему Studio; затем `scripts/check.sh`; затем через MCP `start_stop_play` → `get_console_output` / `screen_capture` / `character_navigation` проверить, что фича работает в игре; затем остановить игру, закоммитить и запушить.
 - Через MCP код в Studio не правим: источник правды — файлы в `src/`, Rojo переносит их в Studio. MCP используем для запуска, проверки, скриншотов и расстановки объектов на карте.
 
+## Скилы и коннекторы
+
+Подключены у владельца проекта. У партнёра набор может отличаться: если нужного нет, работаем без него.
+
+- **Новая механика или большая переделка** — `superpowers:brainstorming` (договориться о дизайне), затем `superpowers:writing-plans`. Перед словом «готово» — `superpowers:verification-before-completion`; ошибки разбираем через `superpowers:systematic-debugging`.
+- **Проверка кода** — `engineering:code-review`, план тестов — `engineering:testing-strategy`.
+- **Интерфейс и тексты для детей** — `design:design-critique`, `design:ux-copy`, `design:accessibility-review` (контраст, размер кнопок, читаемость с 7 лет).
+- **Макеты интерфейса** — коннектор Figma (`figma:figma-use`, `figma:figma-generate-design`). Файл «Плюш-Похитители — интерфейс» — ссылка в README.
+- **Промо для TikTok и Reels**: короткие ролики, обложки, превью игры — `codesign:launch-video`, `codesign:create`, `codesign:video-thumbnail-template` или коннектор Canva.
+- **Звуки и озвучка** — коннектор ElevenLabs, если включён в чате: только оригинальные звуки плюшей, без чужих треков и голосов.
+- **Документация Roblox API** — коннектор Context7, перед кодом с незнакомым API.
+- **Исследования трендов** — `deep-research`.
+
 ## Правила проекта
 
 - Перед работой делай `git pull`, после — коммит и пуш в `main`, чтобы второй участник видел изменения.
