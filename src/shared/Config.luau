@@ -52,7 +52,8 @@ local Plushes: { Types.Plush } = {
 local Poses: { Types.Pose } = {
 	{ id = "star", name = "Звезда", symbol = "⭐" },
 	{ id = "flamingo", name = "Фламинго", symbol = "🦩" },
-	{ id = "teapot", name = "Чайник", symbol = "🫖" },
+	-- 🫖 (Unicode 13) шрифт Roblox не рисует, как и 🪙; пока ☕, позже — своя иконка.
+	{ id = "teapot", name = "Чайник", symbol = "☕" },
 	{ id = "robot", name = "Робот", symbol = "🤖" },
 	-- Зимняя поза под новогодние подарки (идеи 19.12.2026): присесть, обнять коробку и выпрыгнуть.
 	{ id = "gift", name = "Подарок", symbol = "🎁" },

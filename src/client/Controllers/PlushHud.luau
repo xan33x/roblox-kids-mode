@@ -131,7 +131,7 @@ function PlushHud.start()
 		if typeof(cost) ~= "number" or cost < 0 then
 			speedButton.Text = "Скорость на максимуме"
 		else
-			speedButton.Text = "Скорость +1 · " .. cost .. " 🪙"
+			speedButton.Text = "Скорость +1 · " .. cost .. " 💰"
 		end
 	end
 	for _, name in { "Coins", "SpeedLevel", "SpeedCost" } do
@@ -410,8 +410,9 @@ function PlushHud.start()
 		for i, button in buttons do
 			local pose = Config.PoseById[ids[i]]
 			slotPose[i] = ids[i]
-			-- Номер клавиши подсказываем только тем, у кого есть клавиатура.
-			button.Text = if UserInputService.KeyboardEnabled
+			-- Номер клавиши подсказываем, только когда игрок играет клавиатурой и мышью.
+			button.Text = if UserInputService.PreferredInput
+					== Enum.PreferredInput.KeyboardAndMouse
 				then string.format("%s\n[%d] %s", pose.symbol, i, pose.name)
 				else string.format("%s\n%s", pose.symbol, pose.name)
 		end
