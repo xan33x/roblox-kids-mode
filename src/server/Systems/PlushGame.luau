@@ -377,18 +377,29 @@ local function canPickUp(state: PlayerState, zc: Types.ZoneConfig): boolean
 	return true
 end
 
-local function pickPlush(weights: { [string]: number }): string
+-- Розыгрыш плюша для зоны: сначала редкость по весам зоны (в шторм редкие чаще),
+-- потом плюш этой редкости. В эксклюзивном биоме — только его животные.
+-- Редкости, у которых в пуле нет плюшей, в розыгрыше не участвуют.
+local function pickPlush(zone: ZoneInfo): string
+	local zc = zone.config
+	local empty: { [string]: { Types.Plush } } = {}
+	local pool: { [string]: { Types.Plush } } = if zc.exclusive
+		then Config.BiomePlushes[zone.index] or empty
+		else Config.PlushesByRarity
 	local total = 0
 	local adjusted: { [string]: number } = {}
-	for rarity, weight in weights do
-		local boost = if eventActive and Config.Rarities[rarity].order >= 3
-			then Config.Event.RareBoost
-			else 1
-		adjusted[rarity] = weight * boost
-		total += weight * boost
+	for rarity, weight in zc.weights do
+		local list = pool[rarity]
+		if list and #list > 0 then
+			local boost = if eventActive and Config.Rarities[rarity].order >= 3
+				then Config.Event.RareBoost
+				else 1
+			adjusted[rarity] = weight * boost
+			total += weight * boost
+		end
 	end
+	local chosen: string? = nil
 	local roll = math.random() * total
-	local chosen = "common"
 	for rarity, weight in adjusted do
 		chosen = rarity
 		roll -= weight
@@ -396,13 +407,13 @@ local function pickPlush(weights: { [string]: number }): string
 			break
 		end
 	end
-	local list = Config.PlushesByRarity[chosen]
+	local list = if chosen then pool[chosen] else Config.PlushesByRarity.common
 	return list[math.random(#list)].id
 end
 
 local function spawnWild(zone: ZoneInfo)
 	local zc = zone.config
-	local plushId = pickPlush(zc.weights)
+	local plushId = pickPlush(zone)
 	local variant = PlushModel.rollVariant(plushId)
 	local part = makePlushPart(plushId, variant, false)
 	part:SetAttribute("Mode", "wild")
