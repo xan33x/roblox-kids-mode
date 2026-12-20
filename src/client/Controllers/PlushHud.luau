@@ -5,6 +5,7 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TextService = game:GetService("TextService")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
@@ -380,22 +381,64 @@ function PlushHud.start()
 		poseText.Text = "Принято: " .. Config.PoseById[poseId].name
 	end
 
+	-- В кнопке два текста: крупный значок позы и подпись. Подписи у всех кнопок
+	-- одного размера (fitNameSize), чтобы «Фламинго» не выглядела мельче «Робот».
+	local nameLabels: { TextLabel } = {}
+	local symbolLabels: { TextLabel } = {}
 	for i = 1, buttonCount do
 		local button = new("TextButton", {
 			Size = UDim2.fromOffset(buttonWidth, 84),
 			BackgroundColor3 = Color3.fromRGB(90, 70, 150),
-			Font = Enum.Font.GothamBold,
-			TextScaled = true,
-			TextColor3 = WHITE,
+			Text = "",
 			Parent = buttonRow,
 		})
 		corner(button, 12)
+		symbolLabels[i] = new("TextLabel", {
+			Position = UDim2.fromOffset(4, 4),
+			Size = UDim2.new(1, -8, 0, 50),
+			BackgroundTransparency = 1,
+			Font = Enum.Font.GothamBold,
+			TextScaled = true,
+			TextColor3 = WHITE,
+			Parent = button,
+		})
+		nameLabels[i] = new("TextLabel", {
+			Position = UDim2.new(0, 2, 1, -28),
+			Size = UDim2.new(1, -4, 0, 24),
+			BackgroundTransparency = 1,
+			Font = Enum.Font.GothamBold,
+			TextColor3 = WHITE,
+			Parent = button,
+		})
 		button.Activated:Connect(function()
 			if slotPose[i] then
 				answer(slotPose[i])
 			end
 		end)
 		buttons[i] = button
+	end
+
+	-- Самый крупный размер шрифта, при котором самая длинная подпись помещается в кнопку.
+	local function fitNameSize(texts: { string }): number
+		for size = 16, 8, -1 do
+			local fits = true
+			for _, text in texts do
+				local width = TextService:GetTextSize(
+					text,
+					size,
+					Enum.Font.GothamBold,
+					Vector2.new(1000, 100)
+				).X
+				if width > buttonWidth - 8 then
+					fits = false
+					break
+				end
+			end
+			if fits then
+				return size
+			end
+		end
+		return 8
 	end
 
 	local function shuffleButtons()
@@ -407,14 +450,19 @@ function PlushHud.start()
 			local j = math.random(i)
 			ids[i], ids[j] = ids[j], ids[i]
 		end
-		for i, button in buttons do
+		-- Номер клавиши подсказываем, только когда игрок играет клавиатурой и мышью.
+		local withKeys = UserInputService.PreferredInput == Enum.PreferredInput.KeyboardAndMouse
+		local names: { string } = {}
+		for i in buttons do
 			local pose = Config.PoseById[ids[i]]
 			slotPose[i] = ids[i]
-			-- Номер клавиши подсказываем, только когда игрок играет клавиатурой и мышью.
-			button.Text = if UserInputService.PreferredInput
-					== Enum.PreferredInput.KeyboardAndMouse
-				then string.format("%s\n[%d] %s", pose.symbol, i, pose.name)
-				else string.format("%s\n%s", pose.symbol, pose.name)
+			symbolLabels[i].Text = pose.symbol
+			names[i] = if withKeys then string.format("[%d] %s", i, pose.name) else pose.name
+			nameLabels[i].Text = names[i]
+		end
+		local size = fitNameSize(names)
+		for _, label in nameLabels do
+			label.TextSize = size
 		end
 	end
 
