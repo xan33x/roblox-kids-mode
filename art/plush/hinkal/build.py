@@ -21,7 +21,9 @@ from mathutils.bvhtree import BVHTree
 OUT = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(OUT), "mishka"))
 import fabric  # noqa: E402
-from fabric import mix, noise, rgb, step  # noqa: E402
+from fabric import fleece, mix, noise, rgb, step  # noqa: E402
+
+fabric.PASSES = int(os.environ.get("PASSES", 4))
 
 COLORS = {
     "Main": "#F1E4CC",  # тесто
@@ -352,7 +354,13 @@ for s, side in ((-1, "R"), (1, "L")):
             c, d = math.cos(q), math.sin(q)
             c = math.copysign(abs(c) ** 0.6, c)
             slant = way * (0.1 * c * s * t * t)  # край срезан наискосок
-            verts.append(at + wide * w * c + thick * h * d + slant)
+            point = at + wide * w * c + thick * h * d + slant
+            # Лента лежит поверх клинка, а не режет его.
+            way_off = point - SWORD_AT
+            off = math.hypot(way_off.x, way_off.z) ** 2 - (way_off.x * SWORD_DIR.x + way_off.z * SWORD_DIR.z) ** 2
+            over = smooth(0.46, 0.2, math.sqrt(max(0, off)))
+            point.y += over * max(0, 1.29 - at.y)
+            verts.append(point)
             edge.append(abs(c))
             turn.append(t)
     for i in range(ALONG):
@@ -558,6 +566,22 @@ for index, o in enumerate(parts):
 
 
 # --- Раскраска --------------------------------------------------------------------
+def waves(u, v, width):
+    """Узор «волны»: ряды чешуек из трёх дуг. Возвращает 1 на линии."""
+    size, rise = width / 2, width / 4
+    line, free = np.zeros(len(u), np.float32), np.ones(len(u), bool)
+    first = np.ceil((v - size) / rise)
+    for k in range(5):
+        row = first + k
+        across = (u / width + (row % 2) * 0.5 + 0.5) % 1 - 0.5
+        r = np.hypot(across * width, v - row * rise) / size
+        inside = free & (r < 1)
+        arcs = np.max([np.exp(-(((r - at) / 0.055) ** 2)) for at in (0.93, 0.62, 0.31)], 0)
+        line[inside] = arcs[inside]
+        free &= ~inside
+    return line
+
+
 def paint(names, part, p, n, dark, edge, info, colors):
     count = len(p)
     x, y, z = p[:, 0], p[:, 1], p[:, 2]
@@ -572,89 +596,223 @@ def paint(names, part, p, n, dark, edge, info, colors):
 
     color = np.zeros((count, 3), np.float32)
     height = np.zeros(count, np.float32)
-    rough = np.full(count, 0.88, np.float32)
-    strands = noise(p * (46, 46, 34), 1) * 0.6 + noise(p * (95, 95, 70), 2) * 0.4
-    tufts = noise(p * (11, 11, 9), 3)
-    tone = strands * 0.03 + tufts * 0.026 + noise(p * 2.2, 4) * 0.025
-    height += strands * 0.0026 + tufts * 0.0024
+    rough = np.full(count, 0.9, np.float32)
+    tone = np.zeros(count, np.float32)
+    body, dough = which["Body"], group("Body", "Arm", "Foot")
+    red = group("Band", "Knot", "Tail", "Lid")
 
-    dough = group("Body", "Arm", "Foot")
-    color[dough] = rgb(colors["Main"])
-    color = mix(color, rgb("#FFF6E4"), step(0.1, 1, n[:, 2]) * dough * 0.5)
-    red = group("Band", "Knot", "Tail", "Lid", "Handle")
-    color[red] = rgb(colors["Band"])
-    body = which["Body"]
+    # --- Тесто: мягкий велюр, сверху сливочный, снизу и на кончиках тёплый ---
+    curls = fleece(p, 48, 1) * 0.5 + fleece(p, 84, 2) * 0.5
+    soft_spots = noise(p * 1.7, 4)
+    color[dough] = rgb("#F6E6CB")
+    color = mix(color, rgb("#FFF9EE"), dough * step(-0.35, 0.9, n[:, 2] + soft_spots * 0.12) * 0.85)
+    color = mix(color, rgb("#EDBE8E"), dough * step(-0.25, -1, n[:, 2]) * 0.45)
+    height += dough * (curls * 0.0017 + noise(p * 5, 3) * 0.002)
+    tone += dough * ((curls - 0.5) * 0.035 + soft_spots * 0.012)
+    color = mix(color, rgb("#EFC08C"), body * step(2.93, 3.1, z) * 0.5)  # подрумяненный край защипа
 
-    # Складки у хвостика: на дне темнее и теплее.
+    # Складки у хвостика: глубокие тёплые заломы и тонкие морщинки между ними.
     angle = np.degrees(np.arctan2(x, -y / DEEP)) % 360
-    near = np.full(count, 999, np.float32)
-    for c in CREASES:
-        near = np.minimum(near, np.abs((angle - c + 180) % 360 - 180))
-    reach = np.hypot(x, y / DEEP) * np.radians(near)
-    line = np.exp(-((reach / 0.022) ** 2)) * step(1.86, 2.3, z) * step(3.16, 3.06, z) * body
-    color = mix(color, rgb("#BFA079"), line * 0.55)
-    height -= line * 0.014
+    wide = np.hypot(x, y / DEEP)
+    turned = np.sort(np.array(CREASES) % 360)
+    between = (turned + np.roll(turned, -1) + np.where(np.roll(turned, -1) < turned, 360, 0)) / 2
 
+    def near(lines):
+        best = np.full(count, 999, np.float32)
+        for c in lines:
+            best = np.minimum(best, np.abs((angle - c + 180) % 360 - 180))
+        return wide * np.radians(best)
+
+    reach = near(turned)
+    tall = step(1.86, 2.35, z) * step(3.16, 3.06, z) * body
+    line, halo = np.exp(-((reach / 0.02) ** 2)) * tall, np.exp(-((reach / 0.07) ** 2)) * tall
+    color = mix(color, rgb("#E3B482"), halo * 0.5)
+    color = mix(color, rgb("#A87748"), line * 0.6)
+    thin = np.exp(-((near(between) / 0.012) ** 2)) * step(2.2, 2.45, z) * step(3.0, 2.85, z) * body
+    color = mix(color, rgb("#D6A878"), thin * 0.4)
+    height -= line * 0.016 + halo * 0.006 + thin * 0.006
+
+    # Тень от повязки на тесте: ровная, по её краю.
+    a = np.abs((angle + 180) % 360 - 180)
+    front, nose, back = 1 - step(60, 110, a), np.exp(-((a / 9) ** 2)), step(120, 175, a)
+    low = 1.56 - 0.05 * front * np.exp(-(((a - 28) / 16) ** 2)) + 0.07 * nose * front + 0.07 * back
+    high = 2.1 + 0.02 * front - 0.02 * nose - 0.06 * back
+    under = np.where(z < 1.83, np.exp(-np.maximum(0, low - z) / 0.075) * 0.6, np.exp(-np.maximum(0, z - high) / 0.035) * 0.4)
+    color = mix(color, rgb("#B98A5C"), np.clip(under, 0, 0.7) * body)
+
+    # Ложбинки между пальчиками.
+    for side, (hand, rot) in PAWS.items():
+        q = p - np.array(hand, np.float32)
+        hx, hy = q @ np.array(rot.col[0], np.float32), q @ np.array(rot.col[1], np.float32)
+        for turn_by in (-20, 20):
+            a = math.radians(turn_by)
+            down, off = hx * math.sin(a) + hy * math.cos(a), hx * math.cos(a) - hy * math.sin(a)
+            on = which["Arm" + side] * step(0.1, 0.2, down)
+            cut = np.exp(-((off / 0.013) ** 2)) * on
+            color = mix(color, rgb("#DFAE7C"), np.exp(-((off / 0.04) ** 2)) * on * 0.25)
+            color = mix(color, rgb("#B98A5C"), cut * 0.4)
+            height -= cut * 0.006
+        color = mix(color, rgb("#F2BE94"), which["Arm" + side] * step(0.12, 0.34, hy) * 0.35)
+    color = mix(color, rgb("#F2BE94"), group("Foot") * step(-0.6, -0.92, y) * 0.35)
+
+    # Швы: канавка, выпуклые стежки и сборка ткани вокруг.
     groove = np.zeros(count, np.float32)
     thread = np.zeros(count, np.float32)
 
     def sew(d, along, on):
+        nonlocal height
         g, t = fabric.seam(d, along, on)
         np.maximum(groove, g, out=groove)
         np.maximum(thread, t, out=thread)
+        height += np.cos(along / 0.06 * math.pi) * np.exp(-np.abs(d) / 0.05) * on * 0.004
 
     sew(x, z, step(0.16, 0.24, z) * step(0.95, 0.85, z) * step(0.4, 0.6, -n[:, 1]) * body)
     sew(x, z, step(0.16, 0.24, z) * step(1.5, 1.42, z) * step(0.4, 0.6, n[:, 1]) * body)
     for name in ("FootR", "FootL"):
         sew(z - 0.15, np.arctan2(x - np.sign(x) * 0.66, y + 0.5) * 0.38, which[name] * 1.0)
-    height = height * (1 - 0.8 * np.maximum(groove, thread)) - groove * 0.015 + thread * 0.009
-    color = mix(color, rgb("#C7AD88"), groove * 0.4)
-    color = mix(color, rgb("#FFF3DC"), thread * 0.85)
+    height = height * (1 - 0.8 * np.maximum(groove, thread)) - groove * 0.016 + thread * 0.012
+    color = mix(color, rgb("#B98C5C"), groove * 0.55)
+    color = mix(color, rgb("#FFF8E8"), thread * 0.9)
+
+    # --- Повязка: плотная саржа с узором «волны», подгибом и прострочкой ---
+    band = which["Band"]
+    color[red] = rgb(colors["Band"])
+    around = np.radians(angle) * 1.15
+    u = np.where(band, around, x)
+    rib = np.sin((u + z) * 2 * math.pi / 0.03)
+    fuzz = noise(p * 60, 5)
+    height += red * (rib * 0.0013 + fuzz * 0.0008 + noise(p * 6, 6) * 0.003)
+    tone += red * (rib * 0.022 + fuzz * 0.03 + noise(p * 2.4, 7) * 0.05)
+    color = mix(color, rgb("#F03A40"), red * step(0.1, 1, n[:, 2]) * 0.45)
+    color = mix(color, rgb("#A90F1E"), red * step(-0.1, -0.9, n[:, 2]) * 0.5)
+    pattern = waves(around, z, 2 * math.pi * 1.15 / 34) * band * step(0.68, 0.6, edge[:, 0])
+    color = mix(color, rgb("#A80F1D"), pattern * 0.42)
+    height += pattern * 0.0022
 
     def stitches(on, at, width, dashes, dark_color, thread_color):
         turn = np.arctan2(edge[:, 2], edge[:, 1]) / (2 * math.pi)
         beat = np.abs((turn * dashes) % 1 - 0.5)
         d = np.abs(edge[:, 0] - at)
-        dash = step(width, width * 0.55, d) * step(0.37, 0.31, beat) * on
-        ditch = np.exp(-((d / (width * 1.8)) ** 2)) * on
-        return dash, ditch, mix(mix(color, rgb(dark_color), ditch * 0.45), rgb(thread_color), dash * 0.9)
+        dash = step(width, width * 0.6, d) * step(0.37, 0.32, beat) * on
+        ditch = np.exp(-((d / (width * 1.6)) ** 2)) * on
+        return dash, ditch, mix(mix(color, rgb(dark_color), ditch * 0.4), rgb(thread_color), dash * 0.92)
 
-    dash, ditch, color = stitches(which["Band"], 0.8, 0.05, 92, "#8E0F1B", "#F2545C")
-    height += dash * 0.007 - ditch * 0.006
-    dash, ditch, color = stitches(group("Tail"), 0.84, 0.05, 14, "#8E0F1B", "#F2545C")
-    height += dash * 0.006 - ditch * 0.005
-    eyes = group("Eye")
-    color[eyes] = rgb(colors["Eye"])
-    dash, ditch, color = stitches(eyes, 0.86, 0.05, 34, "#BFC3CF", "#FFFFFF")
-    height += dash * 0.006 - ditch * 0.006
+    hem = np.exp(-(((edge[:, 0] - 0.7) / 0.018) ** 2)) * band  # край подгиба
+    color = mix(color, rgb("#7E0A16"), hem * 0.6)
+    height += band * step(0.69, 0.73, edge[:, 0]) * 0.006
+    dash, ditch, color = stitches(band, 0.84, 0.042, 92, "#8E0F1B", "#FFB0A6")
+    height += dash * 0.008 - ditch * 0.005
+    dash, ditch, color = stitches(group("Tail"), 0.86, 0.045, 14, "#8E0F1B", "#FFB0A6")
+    height += dash * 0.007 - ditch * 0.005
+    knot = which["Knot"]  # узел затянут: складки сходятся к середине
+    q = p - np.array(KNOT, np.float32)
+    pull = np.sin(np.arctan2(q[:, 2], q[:, 0]) * 9 + noise(p * 9, 8)) * step(0.02, 0.12, np.hypot(q[:, 0], q[:, 2]))
+    color = mix(color, rgb("#8E0F1B"), knot * step(0.2, -0.9, pull) * 0.4)
+    height += knot * pull * 0.007
     lids = group("Lid")
     color = mix(color, rgb("#7A0C17"), lids * step(0.1, 0.03, np.abs(z - info["lid"](x))) * 0.9)
 
-    # Катана: координаты вдоль клинка.
+    # --- Глаза: гладкий атлас, край обшит гладью, снаружи тёмный кант ---
+    eyes = group("Eye")
+    rim = edge[:, 0]
+    turn = np.arctan2(edge[:, 2], edge[:, 1])
+    color[eyes] = rgb("#FFFFFF")
+    color = mix(color, rgb("#D5DEF2"), eyes * step(1.8, 1.98, z) * 0.55)
+    satin = np.sin(turn * 75) * step(0.72, 0.76, rim) * step(0.93, 0.9, rim) * eyes
+    height += satin * 0.0035 + eyes * step(0.7, 0.76, rim) * 0.006
+    color = mix(color, rgb("#C3CBDD"), np.maximum(0, -satin) * 0.45)
+    color = mix(color, rgb("#AEB8CE"), eyes * np.exp(-(((rim - 0.72) / 0.022) ** 2)) * 0.6)
+    color = mix(color, rgb("#4B0710"), eyes * step(0.9, 0.93, rim))
+    rough[eyes] = 0.6
+
+    # --- Катана: координаты вдоль клинка ---
     q = p - np.array(SWORD_AT, np.float32)
     sx, sy, sz = (q @ np.array(SWORD.col[i], np.float32) for i in range(3))
     steel = which["Blade"]
-    color[steel] = rgb(colors["Blade"])
     sweep = -0.13 * np.clip((sy - 0.58) / (BLADE - 0.58), 0, 1) ** 2
-    color = mix(color, rgb("#D9DCE6"), steel * step(0.01, 0.07, sx - sweep) * 0.85)
-    color = mix(color, rgb("#7D8089"), steel * np.exp(-(((sx - sweep + 0.005) / 0.012) ** 2)) * 0.6)
-    height -= steel * np.exp(-(((sx - sweep + 0.005) / 0.012) ** 2)) * 0.008
-    rough[steel] = 0.55
-    for name, key in (("Cap", "Gold"), ("Collar", "Gold"), ("Guard", "Guard"), ("Strap", "Strap")):
-        color[group(name)] = rgb(colors[key])
-    grip = which["Handle"]
-    around = np.arctan2(sz / 0.12, sx / 0.135) / math.pi  # ромбы с двух сторон рукояти
-    cell = np.abs((sy / 0.215 + 0.5) % 1 - 0.5) * 2
-    side = np.abs(np.abs(around) - 0.5) * 2
-    diamond = cell + side * 1.5
-    color = mix(color, rgb(colors["Gold"]), grip * step(0.68, 0.58, diamond))
-    rim = np.exp(-(((diamond - 0.74) / 0.07) ** 2)) * grip
-    color = mix(color, rgb("#8E0F1B"), rim * 0.6)
-    height += grip * step(0.6, 0.85, diamond) * 0.012
+    across = sx - sweep
+    brushed = noise(np.stack([sy * 5, across * 130, sz * 40], 1), 9)
+    color[steel] = rgb("#8C96AB")
+    color = mix(color, rgb("#667089"), steel * step(-0.04, -0.12, across) * 0.8)
+    color = mix(color, rgb("#B7C1D4"), steel * step(-0.03, 0.04, across) * 0.8)
+    # Линия закалки: волна вдоль лезвия, за ней — светлая заточка.
+    temper = 0.05 + 0.012 * np.sin(sy * 24) + 0.007 * np.sin(sy * 51 + 1)
+    color = mix(color, rgb("#F3F6FC"), steel * step(-0.008, 0.012, across - temper) * 0.95)
+    color = mix(color, rgb("#FFFFFF"), steel * np.exp(-(((across - temper) / 0.008) ** 2)) * 0.7)
+    ridge = np.exp(-(((across + 0.005) / 0.008) ** 2)) * steel
+    color = mix(color, rgb("#E6ECF7"), ridge * 0.8)
+    fuller = np.exp(-(((across + 0.06) / 0.014) ** 2)) * steel * step(0.7, 0.8, sy) * step(2.15, 2.0, sy)
+    color = mix(color, rgb("#4B546B"), fuller * 0.75)
+    height += ridge * 0.004 - fuller * 0.01
+    tone += steel * brushed * 0.035
+    rough[steel] = 0.34
 
-    color = color * (1.02 + tone)[:, None]
-    depth = step(0.03, 0.62, np.where(lids | group("Handle", "Cap", "Collar", "Guard", "Blade"), 0, dark))[:, None]
-    color = color * (1 - depth * np.array([0.26, 0.36, 0.42], np.float32))
+    gold, hot, deep = rgb("#F3B02A"), rgb("#FFE28A"), rgb("#A8650F")
+    metal = group("Cap", "Collar")
+    color[metal] = gold
+    color = mix(color, hot, metal * step(0.1, 0.9, n[:, 2]) * 0.7)
+    color = mix(color, deep, metal * step(0, -0.9, n[:, 2]) * 0.5)
+    rings = np.exp(-(((sy % 0.07 - 0.035) / 0.007) ** 2)) * metal
+    color = mix(color, deep, rings * 0.55)
+    height -= rings * 0.006
+    guard = which["Guard"]
+    r = np.hypot(sx / 0.29, sz / 0.26)
+    theta = np.arctan2(sz, sx)
+    color[guard] = rgb("#B98E62")
+    color = mix(color, rgb("#E4C39A"), guard * step(0.0, 0.9, n[:, 2]) * 0.6)
+    petal = np.abs(r - (0.66 + 0.13 * np.cos(theta * 8)))
+    carve = np.exp(-((petal / 0.03) ** 2)) * guard * step(0.95, 0.85, r)
+    color = mix(color, rgb("#5E3B1E"), carve * 0.75)
+    color = mix(color, gold, guard * step(0.86, 0.92, r))
+    color = mix(color, deep, guard * np.exp(-(((r - 0.87) / 0.025) ** 2)) * 0.6)
+    height -= carve * 0.008
+    rough[metal | guard] = 0.36
+
+    # Рукоять: кожа ската в ромбах, поверх — плетёный шнур крест-накрест.
+    grip = which["Handle"]
+    turn = np.arctan2(sz / 0.12, sx / 0.135) / math.pi
+    cell = np.abs((sy / 0.215 + 0.5) % 1 - 0.5) * 2
+    beside = np.abs(np.abs(turn) - 0.5) * 2
+    diamond = cell + beside * 1.5
+    color[grip] = rgb("#C81F2C")
+    braid = np.sin(sy * 2 * math.pi / 0.03 + np.sin(turn * math.pi * 14) * 1.6)
+    cord = grip * step(0.62, 0.68, diamond)
+    color = mix(color, rgb("#7E0A16"), cord * step(0.1, -0.9, braid) * 0.55)
+    color = mix(color, rgb("#F4595C"), cord * step(0.3, 1, braid) * 0.3)
+    height += cord * (0.016 + braid * 0.003)
+    inside = grip * step(0.66, 0.58, diamond)
+    color = mix(color, rgb("#FFC846"), inside)
+    pearls = np.cos(sy * 2 * math.pi / 0.032) * np.cos(turn * math.pi * 26)
+    color = mix(color, rgb("#FFF0B8"), inside * step(0.2, 0.8, pearls) * 0.8)
+    color = mix(color, rgb("#B8731A"), inside * step(-0.1, -0.8, pearls) * 0.4)
+    height += inside * pearls * 0.004
+    color = mix(color, rgb("#5A0710"), np.exp(-(((diamond - 0.66) / 0.04) ** 2)) * grip * 0.75)
+
+    # Кожаные петли: прострочка по краям и заклёпка.
+    leather = group("Strap")
+    middle = np.where(sy > 1.37, 1.75, 1.0)
+    lane = np.abs(sy - middle)
+    phi = np.arctan2(sz, across)
+    color[leather] = rgb("#5B3A2A")
+    color = mix(color, rgb("#8A5C40"), leather * step(0.05, 0.0, lane) * 0.55)
+    color = mix(color, rgb("#2E1A12"), leather * step(0.062, 0.08, lane) * 0.8)
+    grain = noise(p * 55, 10)
+    tone += leather * grain * 0.07
+    dash = step(0.008, 0.004, np.abs(lane - 0.052)) * step(0.36, 0.28, np.abs((phi * 4.5) % 1 - 0.5)) * leather
+    color = mix(color, rgb("#F0CF9A"), dash)
+    height += dash * 0.006 + leather * grain * 0.0015
+    stud = np.hypot(sy - middle, across) / 0.032
+    stud_on = leather * step(1.1, 0.9, stud) * (np.abs(sz) > 0.08)
+    color = mix(color, gold, stud_on)
+    color = mix(color, hot, stud_on * step(0.6, 0.1, stud))
+    height += stud_on * 0.014 * np.sqrt(np.clip(1 - stud**2, 0, 1))
+    rough[leather] = 0.55
+
+    color = color * (1.0 + tone)[:, None]
+    depth = step(0.03, 0.62, np.where(lids | eyes | group("Arm", "Handle", "Cap", "Collar", "Guard", "Blade"), 0, dark))
+    depth = depth[:, None]
+    tint = np.where(red[:, None], np.array([0.42, 0.55, 0.45]), np.array([0.2, 0.36, 0.5])).astype(np.float32)
+    color = color * (1 - depth * tint)
     return np.clip(color, 0, 1), height, np.clip(rough, 0.05, 1)
 
 
@@ -664,7 +822,7 @@ tris = sum(len(p.vertices) - 2 for p in flat.data.polygons)
 print("MESH Hinkal", tris)
 assert tris < 20000, "предел Roblox"
 # Подвижные части не оставляют нарисованной тени: она осталась бы пятном, когда они сдвинутся.
-MOVING = ("Lid", "Arm", "Foot", "Tail", "Strap", "Handle", "Cap", "Collar", "Guard", "Blade")
+MOVING = ("Band", "Eye", "Lid", "Arm", "Foot", "Tail", "Strap", "Handle", "Cap", "Collar", "Guard", "Blade")
 # Линия сомкнутого века: наклон как у глаза.
 info = {"eyes": {}, "flat": lambda name: "Main", "lid": lambda x: 1.74 + (np.abs(x) - 0.5) * 0.28, "shadeless": MOVING}
 fabric.dress(flat, part_names, EMPTY, info, COLORS, paint, "Hinkal")
@@ -716,9 +874,9 @@ scene.camera = cam
 scene.render.engine = "CYCLES"
 scene.cycles.samples = int(os.environ.get("SAMPLES", 48))
 scene.cycles.use_denoising = True
-scene.render.resolution_x = scene.render.resolution_y = 720
+scene.render.resolution_x = scene.render.resolution_y = int(os.environ.get("PIXELS", 720))
 scene.view_settings.view_transform = "Standard"
-VIEWS = {"front": (0, 8), "side": (-80, 8), "back": (180, 8), "three_quarter": (35, 14), "face": (18, 6)}
+VIEWS = {"front": (0, 8), "side": (-90, 8), "left": (90, 8), "back": (180, 8), "three_quarter": (35, 14), "face": (18, 6)}
 for view, (yaw, pitch) in VIEWS.items():
     if os.environ.get("VIEWS") and view not in os.environ["VIEWS"].split(","):
         continue

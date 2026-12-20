@@ -433,17 +433,77 @@ local function blade(
 	add(out, "Sword", angle, roll, pitch, hold, up or 0, 0)
 end
 
--- Нарезка фруктов по секундам. Фрукты летают по той же раскладке (Fruits.luau).
+-- Нарезка фруктов по секундам. Где висит и как разрезан каждый фрукт — MARKS в Fruits.luau:
+-- поменял движение или время ударов — пересчитай их (как, написано там же).
 local SLICE = {
-	tosses = { 0.45, 0.85, 1.25, 1.65 },
-	cuts = { 2.85, 3.2, 3.55, 4.12 },
-	turns = { -21, 11, 43, 75 }, -- куда повёрнут хинкаль во время каждого удара
-	jump = 2.2,
-	fall = 4.5,
-	land = 4.74,
-	duration = 6.6,
+	-- Залпом с двух лапок: первые четыре рубит по одному, остальные — вихрем.
+	tosses = { 0.5, 0.54, 0.52, 0.57, 0.55, 0.6, 0.58, 0.62 },
+	cuts = { 1.86, 2.2, 2.54, 3.1, 3.38, 3.56, 3.66, 4.18 },
+	throw = 0.5,
+	jump = 1.05,
+	whirl = 3.28, -- вихрь: три оборота с катаной
+	freeze = 4.3, -- застыл в воздухе
+	fall = 4.7,
+	land = 4.97,
+	duration = 7.2,
 }
 Hinkal.SLICE = SLICE
+
+-- Правая лапка и клинок: время, угол клинка, наклон плоскости, лапка (в сторону, вверх, вперёд).
+local STROKES = {
+	{ 0.6, 0, 130, 0.5, 0.68, 0.73 }, -- конец броска
+	{ 0.82, 60, 130, 0.5, 0.9, 0.15 }, -- за катаной
+	{ 1.1, 100, 130, 0.55, 0.85, 0.25 },
+	{ 1.66, 100, 130, 0.55, 0.85, 0.25 }, -- сальто
+	{ 1.98, -55, 130, 0.5, -0.2, 1 }, -- справа сверху — влево вниз
+	{ 2.1, -60, 45, 0.6, -0.4, 0.9 },
+	{ 2.32, 55, 45, 0.5, 0.5, 0.9 }, -- обратно: справа снизу — влево вверх
+	{ 2.44, 95, 105, 0.55, 0.85, 0.3 },
+	{ 2.7, -60, 105, 0.5, -0.3, 0.95 }, -- почти отвесно
+	{ 2.88, -75, 22, 0.85, 0, 0.55 },
+	{ 2.98, -75, 22, 0.85, -0.15, 0.55 },
+	{ 3.22, 35, 22, 0.55, 0, 0.85 }, -- с разворота
+	{ 3.44, -78, 10, 0.95, 0.1, 0.35 },
+	{ 4.22, -78, 10, 0.95, 0.1, 0.35 }, -- вихрь: катана вытянута в сторону
+	{ 4.48, 95, 90, 0.5, 0.95, 0.1 },
+	{ 4.7, 95, 90, 0.5, 0.95, 0.1 }, -- застыл, меч над головой
+	{ 4.99, -10, 90, 0.4, 0.1, 0.95 }, -- удар вместе с приземлением
+	{ 5.16, -10, 90, 0.4, 0.1, 0.95 },
+	{ 5.45, -95, -24, 0.95, 0.35, 0.25 }, -- катана в сторону
+}
+
+-- Ровное вращение от 0 до 1: разгон и торможение по ramp секунд, без пика скорости посередине.
+local function evenly(a: number, b: number, ramp: number, t: number): number
+	local length = b - a
+	local x = math.clamp(t - a, 0, length)
+	local speed = 1 / (length - ramp)
+	if x < ramp then
+		return speed * x * x / (2 * ramp)
+	elseif x > length - ramp then
+		return 1 - speed * (length - x) ^ 2 / (2 * ramp)
+	end
+	return speed * (x - ramp / 2)
+end
+
+local function stroke(t: number): { number }
+	local from = STROKES[1]
+	if t <= from[1] then
+		return from
+	end
+	for i = 2, #STROKES do
+		local to = STROKES[i]
+		if t < to[1] then
+			local k = smooth(from[1], to[1], t)
+			local mixed = {}
+			for n = 1, 6 do
+				mixed[n] = from[n] + (to[n] - from[n]) * k
+			end
+			return mixed
+		end
+		from = to
+	end
+	return from
+end
 
 local ROLL_FROM, ROLL_TO = 0.55, 2.75
 local ROLL_LOOP = RADIUS * 2 -- круг, на который приходится ровно два оборота бочки
@@ -560,63 +620,88 @@ local MOVES: { [string]: Clips.Gesture } = {
 		aimUntil = 0.42,
 		freeHead = true,
 		play = function(out, _, t)
-			-- Левая лапка достаёт фрукты из-за спины и подбрасывает.
-			local reach = envelope(t, 1.95, 0.25, 0.25)
-			local swing = 20 - 72 * cos(2 * math.pi * (t - 0.25) / 0.4)
-			put(out, "ArmL", reach, swing, 0, 24)
-			put(out, "ForeL", reach, 18, 0, 0)
-			add(out, "Chest", 0, -6 * reach * cos(2 * math.pi * (t - 0.25) / 0.4), 0)
-			add(out, "Head", 10 * envelope(t - 0.5, 1.7, 0.3, 0.3), 0, 0)
+			-- Присел, замахнулся обеими лапками и швырнул все фрукты вверх.
+			crouch(out, 1.1 * envelope(t - 0.15, 0.4, 0.22, 0.16))
+			local pose = stroke(t)
+			local x: number, up: number, forward: number = pose[4], pose[5], pose[6]
+			local toss = envelope(t - 0.1, 0.95, 0.15, 0.3)
+			if t < 0.6 then
+				-- Замах назад и бросок снизу вперёд.
+				local arm = rad(5 - 47 * smooth(0.2, 0.42, t) + 175 * smooth(0.42, 0.6, t))
+				up = -cos(arm)
+				forward = sin(arm)
+			end
+			aim(
+				out,
+				"L",
+				toss,
+				0.5,
+				if t < 0.6 then up else 0.68,
+				if t < 0.6 then forward else 0.73
+			)
+			add(out, "Head", 16 * envelope(t - 0.5, 1, 0.15, 0.3), 0, 0)
 
-			-- Прыжок: вверх рывком, медленно плывёт, вниз камнем.
-			local lift = 1.55 * smooth(SLICE.jump, SLICE.jump + 0.4, t)
-				+ 0.3 * smooth(SLICE.jump + 0.3, SLICE.fall, t)
+			-- Прыжок: сальто с винтом, плывёт от фрукта к фрукту, вниз камнем.
+			local lift = 2 * smooth(SLICE.jump, SLICE.jump + 0.5, t)
+				+ 0.2 * smooth(1.6, 3.2, t)
+				+ 1.6 * smooth(SLICE.whirl, SLICE.freeze, t)
+				+ 0.1 * smooth(SLICE.freeze, SLICE.fall, t)
 			local down = math.clamp((t - SLICE.fall) / (SLICE.land - SLICE.fall), 0, 1)
 			add(out, "Root", 0, 0, 0, 0, lift * (1 - down * down), 0)
-			crouch(out, envelope(t - 1.85, 0.5, 0.25, 0.2))
-			local air = smooth(SLICE.jump + 0.1, SLICE.jump + 0.4, t)
+			crouch(out, envelope(t - 0.76, 0.42, 0.2, 0.16))
+			local air = smooth(SLICE.jump + 0.1, SLICE.jump + 0.35, t)
 				* (1 - smooth(SLICE.fall, SLICE.land, t))
-			tuckFeet(0.1 * air, 0)
-			Clips.feet.L.forward += 0.3 * air
-			Clips.feet.R.forward -= 0.3 * air
+			local flip = envelope(t - 1.1, 0.6, 0.18, 0.2)
+			local frozen = envelope(t - SLICE.freeze, 0.6, 0.18, 0.15)
+			add(out, "Trick", 360 * evenly(1.07, 1.7, 0.13, t), 360 * evenly(1.07, 1.7, 0.13, t), 0)
+			add(out, "Trick", 0, 1080 * evenly(SLICE.whirl - 0.04, SLICE.freeze + 0.04, 0.18, t), 0)
+
+			-- На каждый удар — выпад: бросок к фрукту, наклон и подскок.
+			local a = envelope(t - 1.68, 0.4, 0.16, 0.18)
+			local b = envelope(t - 2.02, 0.4, 0.16, 0.18)
+			local c = envelope(t - 2.36, 0.4, 0.16, 0.18)
+			local d = envelope(t - 2.76, 0.6, 0.22, 0.24)
+			local whirl = envelope(t - SLICE.whirl, 1.1, 0.25, 0.25)
+			add(out, "Trick", -10 * (a + c) + 16 * frozen, 0, 12 * a - 14 * b - 8 * c + 18 * d)
+			add(out, "Trick", 0, 0, -14 * whirl)
+			local x1, z1 = 0.7 * a - 0.3 * b - 0.7 * c - 0.8 * d, -0.45 * (a + b + c)
+			add(out, "Root", 0, 0, 0, x1, 0.3 * (a + c) - 0.25 * b, z1)
+
+			-- Ножки: поджаты в сальто, бьют на ударах, шпагат в вихре и над землёй.
+			local kick = 0.42 * math.sin((t - 1.68) * 9.2) * air * (1 - whirl) * (1 - flip)
+			tuckFeet(0.12 * air + 0.1 * flip, 0.1 * flip)
+			Clips.feet.L.forward += kick + 0.35 * (whirl + frozen) * air
+			Clips.feet.R.forward -= kick + 0.35 * (whirl + frozen) * air
+			for _, foot in SIDES do
+				Clips.feet[foot].out += 0.18 * (whirl + frozen) * air
+			end
 
 			-- Разворот к каждому фрукту; к арбузу — через полный оборот.
-			local turns = SLICE.turns
-			local yaw = turns[1] * smooth(2.3, 2.75, t)
-				+ (turns[2] - turns[1]) * smooth(2.95, 3.2, t)
-				+ (turns[3] - turns[2]) * smooth(3.3, 3.55, t)
-				+ (turns[4] + 360 - turns[3]) * smooth(3.65, 4.16, t)
-				- turns[4] * smooth(4.3, 4.7, t)
+			local yaw = -21 * smooth(1.5, 1.8, t)
+				+ 32 * smooth(1.96, 2.2, t)
+				+ 32 * smooth(2.3, 2.54, t)
+				+ 392 * smooth(2.6, 3.13, t)
+				- 75 * smooth(4.05, 4.6, t)
 			add(out, "Root", 0, yaw, 0)
 
-			-- Клинок: вниз, вверх, вниз, по кругу.
-			local hold = smooth(1.9, 2.3, t) * (1 - smooth(5.75, 6.2, t))
-			local w = smooth(1.75, 2.15, t) * (1 - smooth(5.85, 6.3, t))
-			local flat = smooth(3.68, 3.95, t)
-			local angle = 105 * smooth(1.9, 2.4, t)
-				- 180 * smooth(2.72, 2.98, t)
-				+ 180 * smooth(3.07, 3.33, t)
-				- 180 * smooth(3.42, 3.68, t)
-				+ 85 * smooth(3.75, 4.16, t)
-				- 105 * smooth(4.3, 4.7, t)
-			local finish = smooth(4.35, 4.74, t)
-			blade(out, angle, 90 * (1 - flat) - 24 * finish, 0, hold)
-			local a = rad(angle) * 0.72
-			local up = (0.8 * sin(a)) * (1 - flat) + 0.05 * flat + 0.3 * finish
-			local forward = cos(a) * (1 - flat) + 0.85 * flat - 0.6 * finish
-			aim(out, "R", w, 0.3 + 0.25 * flat + 0.4 * finish, up, forward)
-			put(out, "ArmL", air, -20, 0, 74)
+			-- Клинок.
+			local hold = smooth(1.5, 1.74, t) * (1 - smooth(6.3, 6.75, t))
+			local w = smooth(0.1, 0.25, t) * (1 - smooth(6.4, 6.85, t))
+			local tip = 32 * smooth(2.64, 2.9, t) * (1 - smooth(3.2, 3.44, t))
+			blade(out, pose[2], pose[3], tip, hold)
+			aim(out, "R", w, x, up, forward)
+			local sway = 48 * math.sin((t - 1.68) * 8) * (1 - whirl) * (1 - frozen)
+			put(out, "ArmL", air, -20 + sway, 0, 74 + 16 * whirl)
 
-			-- Приземление: глубоко присел, лапка в землю, катана в сторону.
-			local ground = smooth(SLICE.land - 0.05, SLICE.land + 0.1, t)
-				* (1 - smooth(5.6, 6.1, t))
+			-- Приземление: глубоко присел, лапка в землю, потом катана в сторону.
+			local ground = smooth(SLICE.land - 0.05, SLICE.land + 0.1, t) * (1 - smooth(6, 6.5, t))
 			crouch(out, 1.25 * ground)
 			add(out, "Body", -5 * ground, 0, 0)
 			aim(out, "L", ground, 0.2, -0.72, 0.62)
 			Clips.feet.L.forward += 0.34 * ground
 			Clips.feet.R.forward -= 0.4 * ground
 			-- Взгляд снизу вверх после паузы.
-			add(out, "Head", 22 * envelope(t - 5.05, 0.9, 0.3, 0.35), 0, 0)
+			add(out, "Head", 22 * envelope(t - 5.4, 0.95, 0.3, 0.35), 0, 0)
 		end,
 	},
 }

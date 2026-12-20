@@ -12,6 +12,7 @@ from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
 SIZE = 2048
+PASSES = 1  # 4 — сглаживание: каждую точку рисуем 4 раза с малым сдвигом и берём среднее
 STRIP = SIZE // 16  # нижняя полоса: образцы ровных цветов и глаз
 FLAT = ("Confetti", "EyeShine", "Lash", "Mouth")  # красятся одним цветом
 SKIN = ("Body", "LidR", "LidL")
@@ -48,6 +49,12 @@ def noise(p, seed=0):
                 wz = f[:, 2] if dz else 1 - f[:, 2]
                 total += value * wx * wy * wz
     return total
+
+
+def fleece(p, size, seed=0):
+    """Мягкие завитки ворса от 0 до 1: тонкие изогнутые волоски размером 1/size."""
+    bend = np.stack([noise(p * size * 0.35, seed + k) for k in (11, 12, 13)], 1) * 0.9
+    return 1 - np.abs(noise(p * size + bend, seed)) * 1.6
 
 
 def shade(mesh, extra, solid):
@@ -345,12 +352,33 @@ def dress(o, part_names, extra, info, colors, painter=None, title="Mishka"):
     shadeless = FLAT + info.get("shadeless", ())
     cast = [not (name.startswith(shadeless) or "Heart" in name) for name in part_names]
     dark = shade(me, extra, np.array(cast)[part])
-    field, owner = rasterize(uv, tris, corners, np.hstack([position, normal, dark[:, None], edge]))
+    values = np.hstack([position, normal, dark[:, None], edge])
+    field, owner = rasterize(uv, tris, corners, values)
     filled = owner >= 0
-    data = field[filled]
-    n = data[:, 3:6] / np.maximum(np.linalg.norm(data[:, 3:6], axis=1, keepdims=True), 1e-6)
-    color, height, rough = (painter or paint)(part_names, tri_part[owner[filled]], data[:, :3], n, data[:, 6],
-                                                data[:, 7:10], info, colors)
+
+    def draw(field, owner, where):
+        data = field[where]
+        n = data[:, 3:6] / np.maximum(np.linalg.norm(data[:, 3:6], axis=1, keepdims=True), 1e-6)
+        color, height, rough = (painter or paint)(part_names, tri_part[owner[where]], data[:, :3], n, data[:, 6],
+                                                    data[:, 7:10], info, colors)
+        return np.hstack([color, height[:, None], rough[:, None]]).astype(np.float32)
+
+    if PASSES == 1:
+        drawn = draw(field, owner, filled)
+    else:
+        total, times = np.zeros((SIZE, SIZE, 5), np.float32), np.zeros((SIZE, SIZE, 1), np.float32)
+        for k in range(PASSES):
+            shift = np.array([(k + 0.5) / PASSES - 0.5, ((k * 2 + 1) % (PASSES + 1)) / (PASSES + 1) - 0.4], np.float32)
+            some, whose = rasterize(uv + shift / SIZE, tris, corners, values)
+            where = filled & (whose >= 0)
+            total[where] += draw(some, whose, where)
+            times[where] += 1
+        lost = filled & (times[..., 0] == 0)
+        if lost.any():
+            total[lost], times[lost] = draw(field, owner, lost), 1
+        drawn = total[filled] / times[filled]
+        del total, times
+    color, height, rough = drawn[:, :3], drawn[:, 3], drawn[:, 4]
 
     # Высоту превращаем в наклон поверхности вдоль осей развёртки.
     tall = np.zeros((SIZE, SIZE), np.float32)
