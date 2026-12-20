@@ -31,6 +31,9 @@ export type Plush = {
 	income: number,
 	-- Цвета части Glaze в модели; каждый новый плюш получает случайный.
 	glazes: { Color3 }?,
+	-- Номер биома (зоны), где живёт это животное. Такие плюши не попадают
+	-- в общий пул (старые зоны и подарки) и водятся только в своём биоме.
+	biome: number?,
 }
 
 export type Pose = { id: string, name: string, symbol: string }
@@ -44,6 +47,8 @@ export type ZoneConfig = {
 	z: number,
 	depth: number,
 	weights: { [string]: number },
+	-- В биоме водятся только его собственные животные (Plush.biome = номер зоны).
+	exclusive: boolean?,
 }
 
 -- Состояние сервера «Плюш-Похитителей» ------------------------------------------

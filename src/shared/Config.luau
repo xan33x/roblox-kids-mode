@@ -46,6 +46,54 @@ local Plushes: { Types.Plush } = {
 	{ id = "syrnik", name = "Сырник с аурой", rarity = "legendary", income = 40 },
 	{ id = "pingvin", name = "Пингвин-Вафля", rarity = "legendary", income = 45 },
 	{ id = "drakon", name = "Дракон-Зефир", rarity = "mythic", income = 120 },
+
+	-- Животные Снежной долины (биом 4, кроссовки 6)
+	{
+		id = "lisenok",
+		name = "Лисёнок-Леденец",
+		rarity = "rare",
+		income = 7,
+		biome = 4,
+	},
+	{
+		id = "tyulen",
+		name = "Тюлень-Пломбир",
+		rarity = "epic",
+		income = 17,
+		biome = 4,
+	},
+	{
+		id = "sovenok",
+		name = "Совёнок-Снежок",
+		rarity = "epic",
+		income = 18,
+		biome = 4,
+	},
+	{ id = "olen", name = "Олень-Пряник", rarity = "legendary", income = 50, biome = 4 },
+
+	-- Животные Облачного острова (биом 5, кроссовки 8)
+	{
+		id = "kotenok",
+		name = "Котёнок-Облачко",
+		rarity = "epic",
+		income = 19,
+		biome = 5,
+	},
+	{
+		id = "edinorozhek",
+		name = "Единорожек-Сахарок",
+		rarity = "legendary",
+		income = 52,
+		biome = 5,
+	},
+	{
+		id = "pegasik",
+		name = "Пегасик-Радуга",
+		rarity = "legendary",
+		income = 55,
+		biome = 5,
+	},
+	{ id = "kit", name = "Кит-Звездочёт", rarity = "mythic", income = 140, biome = 5 },
 }
 
 -- Позы для дуэли и «Замри-Повтори». symbol — временная иконка вместо анимации.
@@ -82,6 +130,22 @@ local Zones: { Types.ZoneConfig } = {
 		depth = 50,
 		weights = { rare = 40, epic = 35, legendary = 20, mythic = 5 },
 	},
+	{
+		name = "Снежная долина",
+		minSpeedLevel = 6,
+		z = 275,
+		depth = 50,
+		weights = { rare = 50, epic = 38, legendary = 12 },
+		exclusive = true,
+	},
+	{
+		name = "Облачный остров",
+		minSpeedLevel = 8,
+		z = 340,
+		depth = 50,
+		weights = { epic = 50, legendary = 42, mythic = 8 },
+		exclusive = true,
+	},
 }
 
 local Speed = {
@@ -93,12 +157,20 @@ local Speed = {
 }
 
 local PlushById: { [string]: Types.Plush } = {}
+-- Общий пул по редкости — для старых зон и подарков; животные биомов в него не входят.
 local PlushesByRarity: { [string]: { Types.Plush } } = {}
+-- Животные биомов: [номер зоны][редкость] = список.
+local BiomePlushes: { [number]: { [string]: { Types.Plush } } } = {}
 for _, plush in Plushes do
 	PlushById[plush.id] = plush
-	local list = PlushesByRarity[plush.rarity] or {}
+	local biome = plush.biome
+	local pool = if biome then BiomePlushes[biome] or {} else PlushesByRarity
+	if biome then
+		BiomePlushes[biome] = pool
+	end
+	local list = pool[plush.rarity] or {}
 	table.insert(list, plush)
-	PlushesByRarity[plush.rarity] = list
+	pool[plush.rarity] = list
 end
 
 local PoseById: { [string]: Types.Pose } = {}
@@ -125,8 +197,8 @@ local Quests = {
 		{ id = "duel", icon = "⚔️", text = "Выиграй дуэль", goal = 1, reward = 80 },
 		{
 			id = "speed",
-			icon = "⚡",
-			text = "Прокачай скорость",
+			icon = "👟",
+			text = "Прокачай кроссовки",
 			goal = 1,
 			reward = 40,
 		},
@@ -143,6 +215,7 @@ return table.freeze({
 	Plushes = Plushes,
 	PlushById = PlushById,
 	PlushesByRarity = PlushesByRarity,
+	BiomePlushes = BiomePlushes,
 	Poses = Poses,
 	PoseById = PoseById,
 	Zones = Zones,
