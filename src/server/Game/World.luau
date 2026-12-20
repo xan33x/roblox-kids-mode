@@ -303,7 +303,114 @@ local ZONE_LOOK = {
 		trim = rgb(255, 120, 200),
 		icon = "⭐",
 	},
+	{
+		color = rgb(235, 245, 255),
+		material = Enum.Material.Snow,
+		trim = rgb(150, 220, 255),
+		icon = "❄️",
+	},
+	{
+		color = rgb(232, 222, 255),
+		material = Enum.Material.SmoothPlastic,
+		trim = rgb(255, 170, 240),
+		icon = "☁️",
+	},
 }
+
+-- Кроны деревьев по биому: белые в Снежной долине, пастельные на Облачном острове.
+local BIOME_CROWNS: { [number]: { Color3 } } = {
+	[4] = { rgb(240, 250, 255), rgb(200, 230, 255) },
+	[5] = { rgb(255, 200, 240), rgb(210, 200, 255) },
+}
+
+local function zoneAt(z: number): number?
+	for zi, zc in Config.Zones do
+		if math.abs(z - zc.z) <= zc.depth / 2 + 7 then
+			return zi
+		end
+	end
+	return nil
+end
+
+-- Барьер перед биомом: светящаяся стена во всю ширину поля. На сервере она
+-- без столкновений; твёрдую копию для тех, кому не хватает кроссовок, делает
+-- клиент (Controllers/BiomeBarriers), а сервер проверяет положение игроков.
+local function buildBarrier(
+	folder: Instance,
+	zi: number,
+	zc: Types.ZoneConfig,
+	halfX: number,
+	color: Color3
+)
+	local z = zc.z - zc.depth / 2 - 1
+	local wall = block({
+		Name = "Barrier" .. zi,
+		Size = Vector3.new(halfX * 2, 20, 1),
+		Position = Vector3.new(0, 10, z),
+		Color = color,
+		Material = Enum.Material.ForceField,
+		CanCollide = false,
+		CastShadow = false,
+		Parent = folder,
+	})
+	wall:SetAttribute("MinSpeed", zc.minSpeedLevel)
+	wall:SetAttribute("BarrierZ", z)
+	World.label(
+		wall,
+		string.format(
+			"👟 %d · нужны кроссовки %d",
+			zc.minSpeedLevel,
+			zc.minSpeedLevel
+		),
+		-3,
+		color
+	)
+end
+
+local function buildSnowfall(folder: Instance, zc: Types.ZoneConfig)
+	local sky = block({
+		Name = "Snowfall",
+		Size = Vector3.new(240, 1, zc.depth),
+		Position = Vector3.new(0, 30, zc.z),
+		Transparency = 1,
+		CanCollide = false,
+		CanQuery = false,
+		CastShadow = false,
+		Parent = folder,
+	})
+	World.create("ParticleEmitter", {
+		Texture = SPARKLE,
+		Color = ColorSequence.new(Color3.new(1, 1, 1)),
+		LightEmission = 0.6,
+		Rate = 60,
+		Lifetime = NumberRange.new(6, 8),
+		Speed = NumberRange.new(3, 5),
+		EmissionDirection = Enum.NormalId.Bottom,
+		SpreadAngle = Vector2.new(15, 15),
+		Rotation = NumberRange.new(0, 360),
+		RotSpeed = NumberRange.new(-40, 40),
+		Size = NumberSequence.new(0.3),
+		Parent = sky,
+	})
+end
+
+local function buildClouds(folder: Instance, zc: Types.ZoneConfig)
+	for i = 0, 5 do
+		local side = if i % 2 == 0 then -1 else 1
+		local center =
+			Vector3.new(side * (108 + (i % 3) * 4), 3 + (i % 3), zc.z - zc.depth / 2 + 8 + i * 7)
+		for k = 0, 2 do
+			ball({
+				Name = "Cloud",
+				Color = Color3.new(1, 1, 1),
+				Material = Enum.Material.SmoothPlastic,
+				CanCollide = false,
+				CastShadow = false,
+				Parent = folder,
+			}, center + Vector3.new((k - 1) * 3.2, (k % 2) * 1.2, 0), 4.5 + (k % 2) * 1.5)
+		end
+	end
+end
 
 function World.build(): ({ Types.BaseInfo }, { Types.ZoneInfo }, Folder)
 	local folder: Folder = World.create("Folder", { Name = "PlushWorld", Parent = workspace })
@@ -470,6 +577,7 @@ function World.build(): ({ Types.BaseInfo }, { Types.ZoneInfo }, Folder)
 	end
 
 	local zones: { Types.ZoneInfo } = {}
+	local barriers: Folder = World.create("Folder", { Name = "Barriers", Parent = folder })
 	for zi, zc in Config.Zones do
 		local look = ZONE_LOOK[zi] or ZONE_LOOK[1]
 		local size = Vector3.new(240, 0.2, zc.depth)
@@ -495,7 +603,7 @@ function World.build(): ({ Types.BaseInfo }, { Types.ZoneInfo }, Folder)
 			})
 		end
 		local requirement = if zc.minSpeedLevel > 0
-			then string.format("⚡ %d", zc.minSpeedLevel)
+			then string.format("👟 %d", zc.minSpeedLevel)
 			else "для всех"
 		local beam = buildGate(
 			folder,
@@ -504,6 +612,14 @@ function World.build(): ({ Types.BaseInfo }, { Types.ZoneInfo }, Folder)
 			look.trim
 		)
 		beam.Name = "ZoneSign" .. zi
+		if zc.minSpeedLevel > 0 then
+			buildBarrier(barriers, zi, zc, halfX, look.trim)
+		end
+		if zi == 4 then
+			buildSnowfall(scenery, zc)
+		elseif zi == 5 then
+			buildClouds(scenery, zc)
+		end
 		zones[zi] = { index = zi, config = zc, center = center, size = size }
 	end
 
@@ -513,7 +629,14 @@ function World.build(): ({ Types.BaseInfo }, { Types.ZoneInfo }, Folder)
 	for z = minZ + 20, maxZ - 10, 24 do
 		for _, x in { -halfX + 6, halfX - 6 } do
 			n += 1
-			buildTree(scenery, Vector3.new(x, 0, z), 0.9 + (n % 3) * 0.15, crowns[n % #crowns + 1])
+			local biome = zoneAt(z)
+			local palette = if biome and BIOME_CROWNS[biome] then BIOME_CROWNS[biome] else crowns
+			buildTree(
+				scenery,
+				Vector3.new(x, 0, z),
+				0.9 + (n % 3) * 0.15,
+				palette[n % #palette + 1]
+			)
 		end
 	end
 
