@@ -1,9 +1,12 @@
 --!strict
--- Силовое поле во входе аквариума (черновой прототип). Сервер ставит панели с тегом
--- AquariumDoorField; здесь при проходе любого персонажа поле вспыхивает: в точке касания
--- расходится круг, само поле на миг светлеет и плавно возвращается.
--- Всё только на клиенте: поле ни на что в игре не влияет, сеть не нагружается.
--- Чтобы заменить вид, достаточно переписать функции pulse и flash (и CONFIG).
+-- Силовое поле во входе аквариума. Сервер ставит в проём панели с тегом AquariumDoorField
+-- (World.luau), а весь вид собирается здесь, на клиенте:
+--   * подсветка — сама панель становится полупрозрачным неоном;
+--   * соты — текстура на обеих сторонах, медленно плывёт и мерцает;
+--   * дрожание — поверх тонкая копия панели из материала ForceField;
+--   * проход — в точке касания расходится круг, поле вспыхивает и плавно гаснет.
+-- Поле ни на что в игре не влияет: проходимо, сеть не нагружает.
+-- Финальная графика меняется только в CONFIG и функциях build / pulse / flash.
 
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
@@ -14,23 +17,73 @@ local DoorField = {}
 
 local CONFIG = {
 	Tag = "AquariumDoorField",
-	IdleColor = Color3.fromRGB(90, 220, 255),
-	FlashColor = Color3.fromRGB(235, 250, 255),
-	FlashTime = 0.6, -- возврат к спокойному цвету
-	PulseColor = Color3.fromRGB(150, 240, 255),
+	-- Текстура сот из art/fx/hexfield (build.py). Пусто — поле без сот.
+	HexTexture = "rbxassetid://70778530034026",
+	HexStuds = 1.4, -- ширина соты; высота плитки = ширина * sqrt(3) (так нарисована текстура)
+	HexScroll = 0.25, -- студов в секунду, соты медленно плывут вверх
+	IdleColor = Color3.fromRGB(70, 200, 255),
+	HexColor = Color3.fromRGB(215, 250, 255),
+	FlashColor = Color3.fromRGB(240, 252, 255),
+	TintTransparency = 0.87, -- подсветка в покое
+	TintFlash = 0.45, -- подсветка в момент прохода
+	HexTransparency = 0, -- соты в покое (плюс мерцание)
+	Shimmer = 0.3, -- размах мерцания сот
+	ShimmerSpeed = 1.6,
+	FlashTime = 0.7, -- возврат к покою после прохода
+	PulseColor = Color3.fromRGB(170, 245, 255),
 	PulseStart = 1.5, -- диаметр круга в момент касания
-	PulseEnd = 7,
+	PulseEnd = 8,
 	PulseTime = 0.45,
 	Depth = 1.6, -- насколько близко к плоскости поля считается касанием
-	MaxDistance = 120, -- дальше поля не проверяем
-	-- TODO: финальный вид — текстура сот (Texture на обе стороны панели, плавный сдвиг
-	-- OffsetStudsV для мерцания), звук «вжух» при проходе.
+	MaxDistance = 140, -- дальше камеры поле не анимируется и не проверяется
+	-- TODO: звук «вжух» при проходе и искры (ParticleEmitter) в точке касания.
 }
 
-local fields: { [BasePart]: { [Model]: boolean } } = {}
+type Field = {
+	panel: BasePart,
+	hexes: { Texture },
+	inside: { [Model]: boolean },
+	flashUntil: number,
+}
+
+local fields: { [BasePart]: Field } = {}
+
+local function build(panel: BasePart): Field
+	panel.Material = Enum.Material.Neon
+	panel.Color = CONFIG.IdleColor
+	panel.Transparency = CONFIG.TintTransparency
+
+	-- Дрожание силового поля поверх подсветки.
+	local wobble = panel:Clone()
+	wobble.Name = "DoorFieldWobble"
+	wobble:ClearAllChildren()
+	for _, tag in wobble:GetTags() do
+		wobble:RemoveTag(tag)
+	end
+	wobble.Material = Enum.Material.ForceField
+	wobble.Transparency = 0
+	wobble.Size = panel.Size + Vector3.new(0, 0, 0.05)
+	wobble.Parent = panel
+
+	local hexes = {}
+	if CONFIG.HexTexture ~= "" then
+		for _, face in { Enum.NormalId.Front, Enum.NormalId.Back } do
+			local tex = Instance.new("Texture")
+			tex.Texture = CONFIG.HexTexture
+			tex.Face = face
+			tex.Color3 = CONFIG.HexColor
+			tex.StudsPerTileU = CONFIG.HexStuds
+			tex.StudsPerTileV = CONFIG.HexStuds * math.sqrt(3)
+			tex.Transparency = CONFIG.HexTransparency
+			tex.Parent = panel
+			table.insert(hexes, tex)
+		end
+	end
+	return { panel = panel, hexes = hexes, inside = {}, flashUntil = 0 }
+end
 
 -- Расходящийся круг в точке касания.
-local function pulse(field: BasePart, point: Vector3)
+local function pulse(panel: BasePart, point: Vector3)
 	local disc = Instance.new("Part")
 	disc.Name = "DoorPulse"
 	disc.Shape = Enum.PartType.Cylinder
@@ -41,38 +94,48 @@ local function pulse(field: BasePart, point: Vector3)
 	disc.CastShadow = false
 	disc.Material = Enum.Material.Neon
 	disc.Color = CONFIG.PulseColor
-	disc.Transparency = 0.2
+	disc.Transparency = 0.15
 	disc.Size = Vector3.new(0.1, CONFIG.PulseStart, CONFIG.PulseStart)
-	-- Ось цилиндра — X; поворачиваем её по нормали поля.
-	local normal = field.CFrame.LookVector
-	disc.CFrame = CFrame.lookAt(point, point + normal) * CFrame.Angles(0, math.pi / 2, 0)
+	-- Ось цилиндра — X; разворачиваем её по нормали поля.
+	disc.CFrame = CFrame.lookAt(point, point + panel.CFrame.LookVector)
+		* CFrame.Angles(0, math.pi / 2, 0)
 	disc.Parent = workspace
-	local info = TweenInfo.new(CONFIG.PulseTime, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-	TweenService:Create(disc, info, {
-		Size = Vector3.new(0.1, CONFIG.PulseEnd, CONFIG.PulseEnd),
-		Transparency = 1,
-	}):Play()
+	TweenService:Create(
+		disc,
+		TweenInfo.new(CONFIG.PulseTime, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+		{
+			Size = Vector3.new(0.1, CONFIG.PulseEnd, CONFIG.PulseEnd),
+			Transparency = 1,
+		}
+	):Play()
 	task.delay(CONFIG.PulseTime, function()
 		disc:Destroy()
 	end)
-	-- TODO: финальный VFX — искры (ParticleEmitter) и искажение в точке входа.
 end
 
--- Поле целиком на миг светлеет.
-local function flash(field: BasePart)
-	field.Color = CONFIG.FlashColor
-	TweenService:Create(field, TweenInfo.new(CONFIG.FlashTime, Enum.EasingStyle.Sine), {
+-- Поле целиком вспыхивает и плавно гаснет.
+local function flash(field: Field)
+	local info = TweenInfo.new(CONFIG.FlashTime, Enum.EasingStyle.Sine)
+	field.panel.Color = CONFIG.FlashColor
+	field.panel.Transparency = CONFIG.TintFlash
+	TweenService:Create(field.panel, info, {
 		Color = CONFIG.IdleColor,
+		Transparency = CONFIG.TintTransparency,
 	}):Play()
+	for _, tex in field.hexes do
+		tex.Color3 = CONFIG.FlashColor
+		TweenService:Create(tex, info, { Color3 = CONFIG.HexColor }):Play()
+	end
+	field.flashUntil = os.clock() + CONFIG.FlashTime
 end
 
-local function touch(field: BasePart, point: Vector3)
-	-- Точка на плоскости поля, внутри проёма.
-	local loc = field.CFrame:PointToObjectSpace(point)
-	local half = field.Size / 2
+local function touch(field: Field, point: Vector3)
+	local panel = field.panel
+	local loc = panel.CFrame:PointToObjectSpace(point)
+	local half = panel.Size / 2
 	local x = math.clamp(loc.X, -half.X, half.X)
 	local y = math.clamp(loc.Y, -half.Y, half.Y)
-	pulse(field, field.CFrame:PointToWorldSpace(Vector3.new(x, y, 0)))
+	pulse(panel, panel.CFrame:PointToWorldSpace(Vector3.new(x, y, 0)))
 	flash(field)
 end
 
@@ -82,34 +145,42 @@ local function step()
 		return
 	end
 	local eye = camera.CFrame.Position
-	for field, inside in fields do
-		if (field.Position - eye).Magnitude > CONFIG.MaxDistance then
+	local now = os.clock()
+	for panel, field in fields do
+		if (panel.Position - eye).Magnitude > CONFIG.MaxDistance then
 			continue
 		end
-		local half = field.Size / 2
+		-- Соты плывут и мерцают; во время вспышки ярче.
+		local glow = if now < field.flashUntil then 0 else CONFIG.HexTransparency
+		for i, tex in field.hexes do
+			tex.OffsetStudsV = now * CONFIG.HexScroll
+			tex.Transparency = glow
+				+ CONFIG.Shimmer * (0.5 + 0.5 * math.sin(now * CONFIG.ShimmerSpeed + i))
+		end
+		-- Проход персонажа через плоскость поля.
+		local half = panel.Size / 2
 		for _, player in Players:GetPlayers() do
 			local character = player.Character
 			local root = character and character:FindFirstChild("HumanoidRootPart")
 			if not (character and root and root:IsA("BasePart")) then
 				continue
 			end
-			local loc = field.CFrame:PointToObjectSpace(root.Position)
-			local now = math.abs(loc.Z) < CONFIG.Depth
+			local loc = panel.CFrame:PointToObjectSpace(root.Position)
+			local hit = math.abs(loc.Z) < CONFIG.Depth
 				and math.abs(loc.X) < half.X + 1
 				and math.abs(loc.Y) < half.Y + 3
-			if now and not inside[character] then
+			if hit and not field.inside[character] then
 				touch(field, root.Position)
 			end
-			inside[character] = if now then true else nil
+			field.inside[character] = if hit then true else nil
 		end
 	end
 end
 
 function DoorField.start()
 	local function add(inst: Instance)
-		if inst:IsA("BasePart") then
-			inst.Color = CONFIG.IdleColor
-			fields[inst] = {}
+		if inst:IsA("BasePart") and not fields[inst] then
+			fields[inst] = build(inst)
 		end
 	end
 	for _, inst in CollectionService:GetTagged(CONFIG.Tag) do
