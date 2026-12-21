@@ -17,6 +17,7 @@
 - Числа баланса, зоны, редкости, 48 рыб и раскладка гавани — `src/shared/Config.luau`. Мир строит `src/server/Game/World.luau`, гавань и аквариумы игроков — `src/server/Systems/Harbor.luau`.
 - `art/` — модели и рендеры. Рыбы: `art/fish/<вид>/` (скрипт Blender `build.py`, модель, рендеры).
 - `docs/zadachi.md` — задачи между участниками и сессиями.
+- `docs/plan-realizm.md` — план перехода гавани к реалистичной 3D-графике: правило подмены набросков моделями (`src/shared/Models`), бюджеты треугольников и текстур, порядок задач 26–33.
 - Инструменты и их версии — в `rokit.toml`, проверки — `scripts/check.sh`, CI — `.github/workflows/ci.yml`.
 
 ## Как Claude работает со Studio
