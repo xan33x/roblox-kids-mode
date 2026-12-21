@@ -30,8 +30,28 @@ function Ui.corner(parent: Instance, radius: number)
 	Ui.new("UICorner", { CornerRadius = UDim.new(0, radius), Parent = parent })
 end
 
+-- Скругление: если у элемента уже есть UICorner (его ставит Ui.button), меняет его радиус.
+function Ui.round(parent: Instance, radius: UDim)
+	local corner = parent:FindFirstChildOfClass("UICorner")
+	if corner then
+		corner.CornerRadius = radius
+	else
+		Ui.new("UICorner", { CornerRadius = radius, Parent = parent })
+	end
+end
+
 function Ui.stroke(parent: Instance, color: Color3, thickness: number)
 	Ui.new("UIStroke", { Color = color, Thickness = thickness, Parent = parent })
+end
+
+-- Обводка только по краю кнопки, без обводки текста.
+function Ui.border(parent: Instance, color: Color3, thickness: number)
+	Ui.new("UIStroke", {
+		Color = color,
+		Thickness = thickness,
+		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+		Parent = parent,
+	})
 end
 
 function Ui.screen(name: string, order: number?): ScreenGui

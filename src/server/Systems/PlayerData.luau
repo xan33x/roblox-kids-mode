@@ -51,6 +51,7 @@ local function fresh(): Profile
 		version = VERSION,
 		money = Config.Economy.StartMoney,
 		strength = Config.Economy.StartStrength,
+		trainLevel = 0,
 		rod = 1,
 		parts = {},
 		fish = {},
@@ -74,6 +75,7 @@ local function sanitize(raw: { [string]: any }?): Profile
 	profile.money = math.max(0, num(raw.money, 0))
 	profile.strength =
 		math.max(Config.Economy.StartStrength, num(raw.strength, Config.Economy.StartStrength))
+	profile.trainLevel = math.max(0, math.floor(num(raw.trainLevel, 0)))
 	profile.rod = math.clamp(math.floor(num(raw.rod, 1)), 1, #Config.Rods)
 	if typeof(raw.parts) == "table" then
 		for _, part in Config.Parts.List do
@@ -119,6 +121,7 @@ end
 local function publish(player: Player, profile: Profile)
 	player:SetAttribute("Money", profile.money)
 	player:SetAttribute("Strength", profile.strength)
+	player:SetAttribute("TrainLevel", profile.trainLevel)
 	player:SetAttribute("Rod", profile.rod)
 	player:SetAttribute("Income", PlayerData.totalIncome(profile))
 	player:SetAttribute("BestDistance", profile.bestDistance)

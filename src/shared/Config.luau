@@ -235,11 +235,113 @@ local Parts = {
 }
 
 -- Тренировка «Вытащи со дна» (решено 21.12.2026): прибавка силы за рывок по лучшей зоне.
+-- Тренировка «Вытащи со дна» (раздел 3.6). Место у аквариума растёт по уровню тренировки:
+-- 1 вытянутый предмет = +1 уровень. Этапы идут по порядку, внутри этапа — грейды.
+-- grade.level — с какого уровня тренировки открывается грейд, gain — сила за предмет.
+-- Новый этап добавляется сюда же: вид места рисует Systems/Training (STAGE_BUILDERS по id).
 local Training = {
-	Gain = { 1, 5, 25, 150, 1000, 8000 },
-	TapCooldown = 0.25,
-	AutoInterval = 1.5, -- бесплатная катушка: рывок сам, пока стоишь на мостках
-	Loads = { "Old Boot", "Bucket", "Tire", "Barrel", "Boat Anchor", "Treasure Chest" },
+	PullInterval = 1.1, -- секунд на предмет в AFK
+	TapCooldown = 0.2, -- тап — лишний рывок, не чаще этого
+	Range = 9, -- студов от мостков
+	BoostEvery = { 15, 30 }, -- через сколько секунд появляется кнопка ×2
+	BoostShow = 4, -- сколько секунд кнопка ждёт нажатия
+	BoostTime = 8, -- сколько секунд действует ×2
+	Stages = {
+		{
+			id = "bucket",
+			name = "Bucket",
+			items = { "Old Boot", "Tin Can", "Rubber Duck", "Flip-Flop" },
+			grades = {
+				{
+					name = "Wooden Bucket",
+					level = 0,
+					gain = 1,
+					color = Color3.fromRGB(160, 110, 65),
+				},
+				{
+					name = "Tin Bucket",
+					level = 15,
+					gain = 2,
+					color = Color3.fromRGB(150, 160, 170),
+				},
+				{
+					name = "Copper Bucket",
+					level = 30,
+					gain = 3,
+					color = Color3.fromRGB(205, 120, 70),
+				},
+				{
+					name = "Golden Bucket",
+					level = 50,
+					gain = 4,
+					color = Color3.fromRGB(255, 200, 50),
+				},
+				{
+					name = "Diamond Bucket",
+					level = 75,
+					gain = 6,
+					color = Color3.fromRGB(120, 230, 255),
+				},
+			},
+		},
+		{
+			id = "pond",
+			name = "Pond",
+			items = { "Tire", "Barrel", "Old Bike", "Treasure Box" },
+			grades = {
+				{
+					name = "Muddy Pond",
+					level = 100,
+					gain = 15,
+					color = Color3.fromRGB(110, 140, 80),
+				},
+				{
+					name = "Clear Pond",
+					level = 600,
+					gain = 25,
+					color = Color3.fromRGB(60, 170, 230),
+				},
+				{
+					name = "Glowing Pond",
+					level = 1000,
+					gain = 40,
+					color = Color3.fromRGB(90, 255, 190),
+				},
+				{
+					name = "Crystal Pond",
+					level = 1600,
+					gain = 60,
+					color = Color3.fromRGB(200, 150, 255),
+				},
+			},
+		},
+		{
+			id = "rift",
+			name = "Rift",
+			items = { "Boat Anchor", "Ship Wheel", "Sunken Statue", "Ship Cannon" },
+			grades = {
+				{ name = "Crack", level = 2500, gain = 200, color = Color3.fromRGB(255, 140, 60) },
+				{
+					name = "Deep Rift",
+					level = 4000,
+					gain = 400,
+					color = Color3.fromRGB(255, 70, 70),
+				},
+				{
+					name = "Abyss Rift",
+					level = 6000,
+					gain = 700,
+					color = Color3.fromRGB(190, 60, 255),
+				},
+				{
+					name = "Void Rift",
+					level = 9000,
+					gain = 1000,
+					color = Color3.fromRGB(60, 255, 255),
+				},
+			},
+		},
+	},
 }
 
 local Economy = {

@@ -49,6 +49,7 @@ export type Profile = {
 	version: number,
 	money: number,
 	strength: number,
+	trainLevel: number, -- уровень тренировки «Вытащи со дна»: 1 предмет = +1
 	rod: number, -- тир удочки
 	parts: { [string]: number }, -- уровни деталей текущей удочки
 	fish: { CaughtFish },

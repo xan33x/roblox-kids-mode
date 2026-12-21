@@ -528,14 +528,7 @@ local function buildAquarium(folder: Instance, index: number, center: Vector3): 
 		Parent = model,
 	})
 	training:SetAttribute("Aquarium", index)
-	pillar({
-		Name = "Pond",
-		Color = rgb(50, 150, 220),
-		Material = Enum.Material.Glass,
-		Transparency = 0.3,
-		CanCollide = false,
-		Parent = model,
-	}, trainCenter + Vector3.new(0, 1.55, 0) + cf.LookVector * 5, 0.1, 6)
+	-- Само место (ведро, пруд, разлом) строит Systems/Training по уровню владельца.
 	pillar(
 		{ Name = "Winch", Color = rgb(70, 70, 90), Material = Enum.Material.Metal, Parent = model },
 		trainCenter + Vector3.new(0, 3, 0),
