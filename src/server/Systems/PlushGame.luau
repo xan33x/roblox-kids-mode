@@ -19,6 +19,7 @@ local FreezeRepeat = require(GameFolder.FreezeRepeat)
 local Save = require(GameFolder.Save)
 local Quests = require(GameFolder.Quests)
 local PlushFx = require(GameFolder.PlushFx)
+local Sneakers = require(GameFolder.Sneakers)
 local PlushModel = require(GameFolder.PlushModel)
 local GiftStorm = require(GameFolder.GiftStorm)
 
@@ -627,6 +628,13 @@ local function onCharacter(state: PlayerState, character: Model)
 	end)
 	state.inDuel = false
 	applySpeed(state)
+	task.spawn(function()
+		-- Ступни R15 появляются чуть позже корня; у R6 их нет, тогда кроссовки на ногах.
+		character:WaitForChild("LeftFoot", 3)
+		if character.Parent then
+			Sneakers.apply(character, state.speedLevel)
+		end
+	end)
 	humanoid.Died:Connect(function()
 		local carrying = clearCarry(state)
 		if carrying and carrying.from then
@@ -795,6 +803,10 @@ local function onBuySpeed(player: Player)
 	applySpeed(state)
 	syncStats(state)
 	toast(player, "👟 Кроссовки " .. state.speedLevel .. "!", "good")
+	local character = player.Character
+	if character then
+		Sneakers.apply(character, state.speedLevel)
+	end
 	questEvent(state, "speed", 1)
 end
 

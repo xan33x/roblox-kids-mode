@@ -128,12 +128,13 @@ function PlushHud.start()
 
 	local function refreshHud()
 		coinsLabel.Text = "💰 " .. tostring(player:GetAttribute("Coins") or 0)
-		speedLabel.Text = "Скорость: " .. tostring(player:GetAttribute("SpeedLevel") or 0)
+		speedLabel.Text = "👟 Кроссовки: "
+			.. tostring(player:GetAttribute("SpeedLevel") or 0)
 		local cost = player:GetAttribute("SpeedCost")
 		if typeof(cost) ~= "number" or cost < 0 then
-			speedButton.Text = "Скорость на максимуме"
+			speedButton.Text = "👟 Кроссовки на максимуме"
 		else
-			speedButton.Text = "Скорость +1 · " .. cost .. " 💰"
+			speedButton.Text = "👟 +1 · " .. cost .. " 💰"
 		end
 	end
 	for _, name in { "Coins", "SpeedLevel", "SpeedCost" } do
