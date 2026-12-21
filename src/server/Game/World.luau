@@ -9,6 +9,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Format = require(ReplicatedStorage.Shared.Format)
+local SeaColors = require(ReplicatedStorage.Shared.SeaColors)
 local Types = require(ReplicatedStorage.Shared.Types)
 
 local SeaProps = require(script.Parent.SeaProps)
@@ -103,11 +104,21 @@ end
 
 -- Свет и небо ----------------------------------------------------------------------
 
+local SAND_COLOR = rgb(196, 174, 132)
+local DEEP_COLOR = rgb(44, 72, 80) -- глубокое дно
+
 local function setupLighting()
-	Lighting.ClockTime = 14
-	Lighting.Brightness = 2.4
-	Lighting.Ambient = rgb(90, 95, 110)
-	Lighting.OutdoorAmbient = rgb(150, 160, 175)
+	-- Тёплое солнце после полудня: длинные мягкие тени и блики на воде. Реалистичный стиль света
+	-- задан в default.project.json (Technology = Future): из скрипта Roblox его менять не даёт,
+	-- а LightingStyle из файла Rojo Studio 0.751 читает как Soft.
+	Lighting.ClockTime = 15.6
+	Lighting.GeographicLatitude = 28
+	Lighting.Brightness = 3
+	Lighting.ExposureCompensation = 0.05
+	Lighting.Ambient = rgb(48, 54, 66)
+	Lighting.OutdoorAmbient = rgb(112, 124, 142)
+	Lighting.ColorShift_Top = rgb(60, 38, 14)
+	Lighting.ShadowSoftness = 0.15
 	Lighting.EnvironmentDiffuseScale = 1
 	Lighting.EnvironmentSpecularScale = 1
 	Lighting.GlobalShadows = true
@@ -123,29 +134,119 @@ local function setupLighting()
 	end
 	-- Дымка скрывает край океана и даёт ощущение «очень далеко».
 	effect("Atmosphere", {
-		Density = 0.32,
-		Offset = 0.1,
-		Color = rgb(190, 225, 255),
-		Decay = rgb(90, 150, 210),
-		Glare = 0.4,
-		Haze = 1.6,
+		Density = 0.36,
+		Offset = 0.12,
+		Color = rgb(199, 214, 226),
+		Decay = rgb(116, 140, 164),
+		Glare = 0.35,
+		Haze = 1.9,
 	})
-	effect("BloomEffect", { Intensity = 0.4, Size = 18, Threshold = 2 })
-	effect("ColorCorrectionEffect", { Saturation = 0.15, Contrast = 0.05 })
-	effect("SunRaysEffect", { Intensity = 0.06, Spread = 0.7 })
+	effect("BloomEffect", { Intensity = 0.5, Size = 28, Threshold = 1.6 })
+	effect(
+		"ColorCorrectionEffect",
+		{ Saturation = 0.08, Contrast = 0.1, TintColor = rgb(255, 249, 240) }
+	)
+	effect("SunRaysEffect", { Intensity = 0.09, Spread = 0.85 })
 
 	local terrain = workspace.Terrain
-	terrain.WaterColor = Config.Zones[1].water
-	terrain.WaterTransparency = 0.55
-	terrain.WaterReflectance = 0.6
-	terrain.WaterWaveSize = 0.15
-	terrain.WaterWaveSpeed = 10
+	terrain.WaterColor = SeaColors.water(Config.Zones[1].water)
+	terrain.WaterTransparency = 0.3
+	terrain.WaterReflectance = 0.9
+	terrain.WaterWaveSize = 0.28
+	terrain.WaterWaveSpeed = 14
+	terrain:SetMaterialColor(Enum.Material.Sand, SAND_COLOR)
+	terrain:SetMaterialColor(Enum.Material.Ground, DEEP_COLOR)
+	terrain:SetMaterialColor(Enum.Material.Grass, rgb(104, 142, 68))
 	if not terrain:FindFirstChildOfClass("Clouds") then
 		World.create("Clouds", { Cover = 0.45, Density = 0.6, Parent = terrain })
 	end
 end
 
 -- Океан и берег ----------------------------------------------------------------------
+
+-- Terrain рисует поверхность залитого блока на 2 студа выше его верхней грани (замерено в Studio).
+-- Без поправки берег вставал на 3,5 вместо 1,5 и хоронил основания аквариумов, арок и спавна.
+local TERRAIN_LIFT = 2
+
+-- Профиль берега от суши в море: { z, высота }. Сначала отмель, видная сквозь воду, потом свал.
+local SHORE = {
+	{ -12, H.LandHeight },
+	{ H.ShoreZ, H.WaterLevel },
+	{ 34, -5 },
+	{ 74, -16 },
+	{ 128, -30 },
+}
+
+-- Высота берега в точке: профиль плюс неровности, которые растут с глубиной.
+local function shoreHeight(x: number, z: number): number
+	local height = SHORE[#SHORE][2]
+	if z <= SHORE[1][1] then
+		return SHORE[1][2]
+	end
+	for i = 1, #SHORE - 1 do
+		local from, to = SHORE[i], SHORE[i + 1]
+		if z <= to[1] then
+			height = from[2] + (to[2] - from[2]) * (z - from[1]) / (to[1] - from[1])
+			break
+		end
+	end
+	local rough = math.clamp((H.WaterLevel - height) / 6, 0, 1) * 2.2
+	return height + math.noise(x / 31, z / 23, 4.7) * rough
+end
+
+-- Склон пишем вокселями, а не плитами FillBlock: на стыках плит под водой оставались щели до −8.
+local function buildShore(terrain: Terrain)
+	-- Свои слоты материалов красят только берег; номера 23–63 свободны (2–22 — стандартные).
+	local DRY, WET, SHELF, DEEP = 23, 24, 25, 26
+	terrain:SetMaterialSlot(DRY, Enum.Material.Sand, "", SAND_COLOR)
+	terrain:SetMaterialSlot(WET, Enum.Material.Sand, "", rgb(150, 126, 90))
+	terrain:SetMaterialSlot(SHELF, Enum.Material.Sand, "", rgb(122, 134, 118))
+	terrain:SetMaterialSlot(DEEP, Enum.Material.Ground, "", DEEP_COLOR)
+
+	local cell = 4
+	local low, high = Vector3.new(-1504, -36, -12), Vector3.new(1504, 8, 132)
+	local size = (high - low) / cell
+	local materials, solids, liquids = {}, {}, {}
+	for xi = 1, size.X do
+		local x = low.X + (xi - 0.5) * cell
+		local materialX, solidX, liquidX = {}, {}, {}
+		for yi = 1, size.Y do
+			materialX[yi] = table.create(size.Z, 0)
+			solidX[yi] = table.create(size.Z, 0)
+			liquidX[yi] = table.create(size.Z, 0)
+		end
+		for zi = 1, size.Z do
+			local z = low.Z + (zi - 0.5) * cell
+			local height = shoreHeight(x, z)
+			local patch = math.noise(x / 47, z / 29, 1.3) * 5
+			local slot = DRY
+			if height + patch < -17 then
+				slot = DEEP
+			elseif height + patch < -8 then
+				slot = SHELF
+			elseif height < 0.9 and height > -1.2 then
+				slot = WET
+			end
+			for yi = 1, size.Y do
+				local bottom = low.Y + (yi - 1) * cell
+				local solid = math.clamp((height - TERRAIN_LIFT - bottom) / cell, 0, 1)
+				if solid > 0 then
+					materialX[yi][zi] = slot
+					solidX[yi][zi] = solid
+				end
+				if solid < 1 and bottom < H.WaterLevel and height < H.LandHeight - 0.2 then
+					liquidX[yi][zi] = 1
+				end
+			end
+		end
+		materials[xi], solids[xi], liquids[xi] = materialX, solidX, liquidX
+	end
+	terrain:WriteVoxelChannels(Region3.new(low, high), cell, {
+		SolidMaterialIndex = materials,
+		SolidOccupancy = solids,
+		LiquidOccupancy = liquids,
+	})
+end
 
 local function buildTerrain()
 	local terrain = workspace.Terrain
@@ -158,8 +259,10 @@ local function buildTerrain()
 		Enum.Material.Water
 	)
 	-- Сквозь Material.Glass (стёкла аквариумов) Roblox не рисует воду Terrain и прозрачные детали:
-	-- вместо океана был виден песок. Непрозрачная плоскость цвета воды чуть ниже поверхности
-	-- видна сквозь стекло, а снаружи её закрывает вода.
+	-- вместо океана был виден песок. Непрозрачная плоскость цвета воды под поверхностью видна
+	-- сквозь стекло, а снаружи её закрывает вода. Глубже 2,5 студа — иначе торчит во впадинах
+	-- волн и сквозь упрощённую дальнюю воду.
+	-- Клиент (Controllers/SeaView) прячет её, когда камера над морем или под водой.
 	World.create("Part", {
 		Name = "WaterBehindGlass",
 		Anchored = true,
@@ -167,37 +270,48 @@ local function buildTerrain()
 		CanQuery = false,
 		CanTouch = false,
 		CastShadow = false,
-		Size = Vector3.new(2048, 0.2, 2048),
-		Position = Vector3.new(0, H.WaterLevel - 0.6, 1040),
-		Color = Color3.fromRGB(70, 205, 225),
+		Size = Vector3.new(1400, 0.2, 1000),
+		Position = Vector3.new(0, H.WaterLevel - 2.8, 520),
+		Color = SeaColors.water(Config.Zones[1].water),
 		Material = Enum.Material.SmoothPlastic,
 		Parent = workspace,
 	})
 	-- Дно океана.
 	terrain:FillBlock(
-		CFrame.new(0, seabed - 2, 1500),
-		Vector3.new(3000, 4, 3000),
-		Enum.Material.Sand
+		CFrame.new(0, seabed - 4 - TERRAIN_LIFT, 1500),
+		Vector3.new(3000, 8, 3000),
+		Enum.Material.Ground
 	)
 	-- Суша: песок, сверху трава дальше от воды.
-	local landTop = H.LandHeight
+	local landTop = H.LandHeight - TERRAIN_LIFT
+	local landEnd = SHORE[1][1]
 	terrain:FillBlock(
-		CFrame.new(0, (seabed + landTop) / 2, -400),
+		CFrame.new(0, (seabed + landTop) / 2, landEnd - 400),
 		Vector3.new(3000, landTop - seabed, 800),
 		Enum.Material.Sand
 	)
 	terrain:FillBlock(
-		CFrame.new(0, landTop - 1, -420),
-		Vector3.new(3000, 2, 760),
+		CFrame.new(0, landTop - 4, -420),
+		Vector3.new(3000, 8, 760),
 		Enum.Material.Grass
 	)
-	-- Пологий пляж ступеньками от берега в воду.
-	for k = 0, 6 do
-		local top = landTop - 1.2 * (k + 1)
-		terrain:FillBlock(
-			CFrame.new(0, (seabed + top) / 2, 2 + 4 * k),
-			Vector3.new(3000, top - seabed, 4),
-			Enum.Material.Sand
+	buildShore(terrain)
+	-- Холмы за площадкой: вместо плоской травы до горизонта.
+	local hills = {
+		{ -430, -330, 150, 34 },
+		{ -250, -400, 170, 46 },
+		{ -60, -430, 160, 38 },
+		{ 130, -410, 170, 50 },
+		{ 320, -360, 150, 36 },
+		{ 460, -220, 130, 26 },
+		{ -480, -170, 130, 24 },
+	}
+	for _, hill in hills do
+		local radius, height = hill[3], hill[4]
+		terrain:FillBall(
+			Vector3.new(hill[1], height - radius, hill[2]),
+			radius,
+			Enum.Material.Grass
 		)
 	end
 end

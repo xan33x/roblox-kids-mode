@@ -14,6 +14,7 @@ local UserInputService = game:GetService("UserInputService")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Fishing = require(ReplicatedStorage.Shared.Fishing)
 local Format = require(ReplicatedStorage.Shared.Format)
+local SeaFx = require(script.Parent.Parent.SeaFx)
 local Ui = require(script.Parent.Parent.Ui)
 
 local Cast = {}
@@ -477,6 +478,7 @@ function Cast.start()
 		end
 
 		-- Погружение: поплавок тонет; светящаяся тень проплывает у крючка.
+		SeaFx.splash(target, 1)
 		setStage("sinking")
 		TweenService
 			:Create(

@@ -140,6 +140,7 @@ local Mutations: { Types.Mutation } = {
 local Harbor = {
 	WaterLevel = 0,
 	LandHeight = 1.5, -- высота берега над водой
+	ShoreZ = -2, -- кромка воды на пляже (замерено в Studio): здесь накатывает прибой
 	PlayArea = { minX = -210, maxX = 210, minZ = -210, maxZ = 90 },
 	-- Пирс буквой Т: короткая ножка от берега и длинная перекладина вдоль воды.
 	Pier = {
