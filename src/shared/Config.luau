@@ -246,38 +246,65 @@ local Training = {
 	BoostEvery = { 15, 30 }, -- через сколько секунд появляется кнопка ×2
 	BoostShow = 4, -- сколько секунд кнопка ждёт нажатия
 	BoostTime = 8, -- сколько секунд действует ×2
+	-- Редкий мешок с деньгами вместо обычного предмета: доход за MoneyBagSeconds секунд, не меньше MoneyBagMin.
+	MoneyBagChance = 1 / 40,
+	MoneyBagSeconds = 30,
+	MoneyBagMin = 25,
 	Stages = {
 		{
 			id = "bucket",
 			name = "Bucket",
-			items = { "Old Boot", "Tin Can", "Rubber Duck", "Flip-Flop" },
+			items = { "Old Boot", "Banana Peel", "Tin Can" }, -- запас, если у грейда нет своих
 			grades = {
 				{
 					name = "Wooden Bucket",
+					items = { "Old Boot", "Banana Peel", "Tin Can", "Fish Bone", "Rubber Duck" },
 					level = 0,
 					gain = 1,
 					color = Color3.fromRGB(160, 110, 65),
 				},
 				{
 					name = "Tin Bucket",
+					items = {
+						"Worn Sneaker",
+						"Soda Bottle",
+						"Flip-Flop",
+						"Broken Sunglasses",
+						"Seaweed Clump",
+					},
 					level = 15,
 					gain = 2,
 					color = Color3.fromRGB(150, 160, 170),
 				},
 				{
 					name = "Copper Bucket",
+					items = {
+						"Torn Suitcase",
+						"Car Tire",
+						"Rusty Teapot",
+						"Traffic Cone",
+						"Old Phone",
+					},
 					level = 30,
 					gain = 3,
 					color = Color3.fromRGB(205, 120, 70),
 				},
 				{
 					name = "Golden Bucket",
+					items = {
+						"Message in a Bottle",
+						"Old Compass",
+						"Captain Hat",
+						"Toy Sailboat",
+						"Rusty Anchor",
+					},
 					level = 50,
 					gain = 4,
 					color = Color3.fromRGB(255, 200, 50),
 				},
 				{
 					name = "Diamond Bucket",
+					items = { "Pearl Clam", "Ship Wheel", "Diving Helmet", "Treasure Chest" },
 					level = 75,
 					gain = 6,
 					color = Color3.fromRGB(120, 230, 255),

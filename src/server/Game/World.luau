@@ -11,6 +11,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Format = require(ReplicatedStorage.Shared.Format)
 local Types = require(ReplicatedStorage.Shared.Types)
 
+local Waterfront = require(script.Parent.Waterfront)
 local World = {}
 
 local H = Config.Harbor
@@ -670,6 +671,7 @@ function World.build(): ({ Types.AquariumInfo }, { Types.CastSpotInfo }, Folder)
 	setupLighting()
 	buildTerrain()
 	local spots = buildPier(folder)
+	Waterfront.build(folder, H.LandHeight, -6, H.Pier.StemWidth)
 
 	local aquariums: { Types.AquariumInfo } = {}
 	local tanks: Folder = World.create("Folder", { Name = "Aquariums", Parent = folder })

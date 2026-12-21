@@ -27,7 +27,6 @@ type State = {
 	boostUntil: number,
 	offerUntil: number,
 	nextOffer: number,
-	roll: number,
 }
 
 local states: { [Player]: State } = {}
@@ -253,7 +252,7 @@ local function setOn(player: Player, state: State, on: boolean)
 	end
 end
 
-local function pull(player: Player, state: State, tap: boolean)
+local function pull(player: Player, tap: boolean)
 	local profile = PlayerData.get(player)
 	local info = Harbor.aquariumOf(player)
 	if not profile or not info then
@@ -264,13 +263,21 @@ local function pull(player: Player, state: State, tap: boolean)
 	profile.strength += tier.gain
 	player:SetAttribute("Strength", profile.strength)
 	player:SetAttribute("TrainLevel", profile.trainLevel)
-	state.roll += 1
-	Remotes.TrainItem:FireAllClients(
-		player,
-		TrainingStages.item(tier.stage, state.roll),
-		tier.stage,
-		tap
-	)
+	-- Предмет решает сервер; редко вместо него мешок с деньгами.
+	local item: string
+	local bonus = 0
+	if rng:NextNumber() < T.MoneyBagChance then
+		item = "Money Bag"
+		bonus =
+			math.max(T.MoneyBagMin, math.floor(PlayerData.totalIncome(profile) * T.MoneyBagSeconds))
+		profile.money += bonus
+		PlayerData.changed(player)
+		PlayerData.toast(player, "MONEY BAG! +$" .. bonus, "big")
+	else
+		local pool = TrainingStages.items(tier)
+		item = pool[rng:NextInteger(1, #pool)]
+	end
+	Remotes.TrainItem:FireAllClients(player, item, tier.stage, tap, bonus)
 	refresh(info, profile.trainLevel, true)
 end
 
@@ -284,7 +291,6 @@ local function stateOf(player: Player): State
 			boostUntil = 0,
 			offerUntil = 0,
 			nextOffer = 0,
-			roll = rng:NextInteger(0, 100),
 		}
 		states[player] = state
 	end
@@ -309,7 +315,7 @@ local function tick()
 		end
 		local boosted = t < state.boostUntil
 		if t >= state.nextPull then
-			pull(player, state, false)
+			pull(player, false)
 			state.nextPull = t + T.PullInterval / (if boosted then 2 else 1)
 		end
 		-- Кнопка ×2: появляется сама, ждёт BoostShow секунд, пропуск без штрафа.
@@ -338,7 +344,7 @@ function Training.start()
 		local t = now()
 		if state.on and t - state.lastTap >= T.TapCooldown and nearSpot(player) then
 			state.lastTap = t
-			pull(player, state, true)
+			pull(player, true)
 		end
 	end)
 	Remotes.TrainBoost.OnServerEvent:Connect(function(player: Player)

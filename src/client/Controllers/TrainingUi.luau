@@ -13,6 +13,7 @@ local TweenService = game:GetService("TweenService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Format = require(ReplicatedStorage.Shared.Format)
+local ItemModels = require(script.Parent.Parent.ItemModels)
 local TrainingStages = require(ReplicatedStorage.Shared.TrainingStages)
 local Ui = require(script.Parent.Parent.Ui)
 
@@ -35,9 +36,9 @@ local function aquariumModel(index: any): Model?
 end
 
 -- Предмет вылетает из места дугой к мосткам, крутится и исчезает.
--- TODO: модели предметов, всплеск воды и звук «чпок».
-local ITEM_SIZE = { Vector3.new(1, 1, 1.6), Vector3.new(2, 2, 2), Vector3.new(2.6, 2.6, 2.6) }
-local function flyItem(owner: Player, item: string, stage: number)
+-- Модель предмета — ItemModels (набросок из деталей). TODO: звук «чпок».
+local ITEM_SCALE = { 1, 1.4, 1.8 }
+local function flyItem(owner: Player, item: string, stage: number, bonus: number)
 	local model = aquariumModel(owner:GetAttribute("Aquarium"))
 	local spot = if model then model:FindFirstChild("TrainStage") else nil
 	local anchor = if spot then spot:FindFirstChild("Anchor") else nil
@@ -49,43 +50,37 @@ local function flyItem(owner: Player, item: string, stage: number)
 	if (anchor.Position - camera.CFrame.Position).Magnitude > ITEM_DISTANCE then
 		return
 	end
-	local hue = (#item * 37 % 100) / 100
-	local p = Instance.new("Part")
-	p.Name = "TrainItem"
-	p.Anchored = true
-	p.CanCollide = false
-	p.CanQuery = false
-	p.CanTouch = false
-	p.Size = ITEM_SIZE[math.clamp(stage, 1, #ITEM_SIZE)]
-	p.Color = Color3.fromHSV(hue, 0.6, 0.9)
-	p.Material = Enum.Material.SmoothPlastic
-	local start = anchor.Position + Vector3.new(0, 1, 0)
-	local finish = dock.Position + Vector3.new(0, 1.5, 0)
-	p.CFrame = CFrame.new(start)
+	local p = ItemModels.build(item)
+	p:ScaleTo(ITEM_SCALE[math.clamp(stage, 1, #ITEM_SCALE)])
+	local start = anchor.Position + Vector3.new(0, 2, 0)
+	local finish = dock.Position + Vector3.new(0, 2, 0)
 	local tag = Instance.new("BillboardGui")
-	tag.Size = UDim2.fromOffset(120, 24)
+	tag.Size = UDim2.fromOffset(160, 26)
 	tag.StudsOffset = Vector3.new(0, 2, 0)
 	tag.AlwaysOnTop = true
-	tag.Parent = p
-	Ui.label({ Size = UDim2.fromScale(1, 1), Text = item, TextStrokeTransparency = 0, Parent = tag })
+	tag.Parent = p.PrimaryPart
+	Ui.label({
+		Size = UDim2.fromScale(1, 1),
+		Text = if bonus > 0 then item .. " +$" .. Format.big(bonus) else item,
+		TextColor3 = if bonus > 0 then Ui.ACCENT else Ui.WHITE,
+		TextStrokeTransparency = 0,
+		Parent = tag,
+	})
+	p:PivotTo(CFrame.new(start))
 	p.Parent = workspace
 
 	local t0 = os.clock()
-	local duration = 0.55
-	local spin = Vector3.new(math.random() * 12 - 6, math.random() * 12 - 6, 6)
+	local duration = if bonus > 0 then 1.1 else 0.6
+	local height = if bonus > 0 then 11 else 7
+	local spin = Vector3.new(math.random() * 8 - 4, math.random() * 8 - 4, 4)
 	local conn: RBXScriptConnection
 	conn = RunService.RenderStepped:Connect(function()
 		local a = math.min((os.clock() - t0) / duration, 1)
-		local pos = start:Lerp(finish, a) + Vector3.new(0, math.sin(a * math.pi) * 7, 0)
-		p.CFrame = CFrame.new(pos) * CFrame.Angles(spin.X * a, spin.Y * a, spin.Z * a)
+		local pos = start:Lerp(finish, a) + Vector3.new(0, math.sin(a * math.pi) * height, 0)
+		p:PivotTo(CFrame.new(pos) * CFrame.Angles(spin.X * a, spin.Y * a, spin.Z * a))
 		if a >= 1 then
 			conn:Disconnect()
-			TweenService
-				:Create(p, TweenInfo.new(0.15), { Size = Vector3.one * 0.1, Transparency = 1 })
-				:Play()
-			task.delay(0.16, function()
-				p:Destroy()
-			end)
+			p:Destroy()
 		end
 	end)
 end
@@ -257,11 +252,18 @@ function TrainingUi.start()
 				UDim2.fromScale(0.3 + math.random() * 0.4, 0.3 + math.random() * 0.35)
 		end
 	end)
-	TrainItem.OnClientEvent:Connect(function(owner: Player, item: string, stage: number)
-		if typeof(owner) == "Instance" and owner:IsA("Player") and typeof(item) == "string" then
-			flyItem(owner, item, if typeof(stage) == "number" then stage else 1)
+	TrainItem.OnClientEvent:Connect(
+		function(owner: Player, item: string, stage: number, _tap: any, bonus: any)
+			if typeof(owner) == "Instance" and owner:IsA("Player") and typeof(item) == "string" then
+				flyItem(
+					owner,
+					item,
+					if typeof(stage) == "number" then stage else 1,
+					if typeof(bonus) == "number" then bonus else 0
+				)
+			end
 		end
-	end)
+	)
 
 	RunService.Heartbeat:Connect(function()
 		local model = aquariumModel(player:GetAttribute("Aquarium"))

@@ -19,10 +19,10 @@ export type Tier = {
 }
 
 function TrainingStages.tier(level: number): Tier
-	local stages = Config.Training.Stages
+	local stages: { any } = Config.Training.Stages :: any
 	local found: Tier? = nil
-	for s, stage in stages do
-		for g, grade in stage.grades do
+	for s, stage: any in stages do
+		for g: number, grade: any in stage.grades do
 			if level >= grade.level then
 				found = {
 					stage = s,
@@ -46,9 +46,11 @@ function TrainingStages.tier(level: number): Tier
 	return found :: Tier
 end
 
-function TrainingStages.item(stage: number, roll: number): string
-	local items = Config.Training.Stages[stage].items
-	return items[(roll % #items) + 1]
+-- Предметы, которые вылетают на этом грейде (свои у грейда или общие у этапа).
+function TrainingStages.items(tier: Tier): { string }
+	local stage = Config.Training.Stages[tier.stage]
+	local grade = stage.grades[tier.grade] :: any
+	return if grade.items then grade.items else stage.items
 end
 
 return TrainingStages

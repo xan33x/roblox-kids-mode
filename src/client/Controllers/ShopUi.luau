@@ -69,6 +69,13 @@ function ShopUi.start()
 	close.Activated:Connect(function()
 		window.Visible = false
 	end)
+	-- Киоск снастей у входа на причал открывает этот же магазин.
+	game:GetService("ProximityPromptService").PromptTriggered
+		:Connect(function(prompt: ProximityPrompt)
+			if prompt.Name == "ShopPrompt" then
+				window.Visible = true
+			end
+		end)
 
 	-- Левая колонка: удочка и детали.
 	local rodTitle = Ui.label({
