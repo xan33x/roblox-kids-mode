@@ -194,14 +194,17 @@ local function buildPier(folder: Instance): { Types.CastSpotInfo }
 	local wood = rgb(170, 120, 80)
 	local stemStart = -6
 	local stemEnd = P.StemLength
-	part({
-		Name = "Stem",
-		Size = Vector3.new(P.StemWidth, 1, stemEnd - stemStart),
-		Position = Vector3.new(0, deckY, (stemStart + stemEnd) / 2),
-		Color = wood,
-		Material = Enum.Material.WoodPlanks,
-		Parent = model,
-	})
+	-- Три ножки: по центру и две ближе к краям перекладины.
+	for _, sx in { 0, -P.SideStemsX, P.SideStemsX } do
+		part({
+			Name = "Stem",
+			Size = Vector3.new(P.StemWidth, 1, stemEnd - stemStart),
+			Position = Vector3.new(sx, deckY, (stemStart + stemEnd) / 2),
+			Color = wood,
+			Material = Enum.Material.WoodPlanks,
+			Parent = model,
+		})
+	end
 	local barZ = stemEnd + P.BarWidth / 2
 	part({
 		Name = "Bar",
@@ -223,7 +226,16 @@ local function buildPier(folder: Instance): { Types.CastSpotInfo }
 		end
 	end
 	-- Невысокие перила по бокам ножки и концам перекладины.
-	for _, x in { -P.StemWidth / 2 + 0.3, P.StemWidth / 2 - 0.3 } do
+	for _, x in
+		{
+			-P.StemWidth / 2 + 0.3,
+			P.StemWidth / 2 - 0.3,
+			-P.SideStemsX - P.StemWidth / 2 + 0.3,
+			-P.SideStemsX + P.StemWidth / 2 - 0.3,
+			P.SideStemsX - P.StemWidth / 2 + 0.3,
+			P.SideStemsX + P.StemWidth / 2 - 0.3,
+		}
+	do
 		part({
 			Name = "Rail",
 			Size = Vector3.new(0.4, 0.4, stemEnd - stemStart - 2),
@@ -313,7 +325,8 @@ local function buildAquarium(folder: Instance, index: number, center: Vector3): 
 			CFrame = frame,
 			Color = glassColor,
 			Material = Enum.Material.Glass,
-			Transparency = 0.6,
+			Transparency = 0.4, -- стекло должно читаться издалека, рыбы внутри всё равно видны
+			Reflectance = 0.12,
 			CastShadow = false,
 			Parent = model,
 		})
@@ -493,7 +506,7 @@ local function buildAquarium(folder: Instance, index: number, center: Vector3): 
 	local board = part({
 		Name = "Board",
 		Size = Vector3.new(7, 5, 0.6),
-		CFrame = at(-(A.DoorWidth / 2 + 6), 5.5, -S.Z / 2 - 2.5) * CFrame.Angles(0, math.pi, 0),
+		CFrame = at(-(A.DoorWidth / 2 + 10), 5.5, -S.Z / 2 - 2.5) * CFrame.Angles(0, math.pi, 0),
 		Color = rgb(30, 40, 70),
 		Material = Enum.Material.SmoothPlastic,
 		Parent = model,
@@ -502,21 +515,73 @@ local function buildAquarium(folder: Instance, index: number, center: Vector3): 
 	part({
 		Name = "BoardLeg",
 		Size = Vector3.new(0.6, 3, 0.6),
-		CFrame = at(-(A.DoorWidth / 2 + 6), 1.5 + 1.5, -S.Z / 2 - 2.5),
+		CFrame = at(-(A.DoorWidth / 2 + 10), 1.5 + 1.5, -S.Z / 2 - 2.5),
 		Color = frameColor,
 		Material = Enum.Material.Metal,
 		Parent = model,
 	})
-	local signAnchor = part({
-		Name = "SignAnchor",
-		Size = Vector3.new(1, 1, 1),
-		CFrame = at(0, 1.5 + A.DoorHeight + 3, -S.Z / 2 - 0.5),
-		Transparency = 1,
-		CanCollide = false,
-		CanQuery = false,
+	-- Табличка с именем над аквариумом: прибита к верху передней стенки, не прячется за стеклом.
+	local nameBoard = part({
+		Name = "NameBoard",
+		Size = Vector3.new(S.X * 0.9, 7, 0.6),
+		CFrame = at(0, 1.5 + S.Y + 3.8, -S.Z / 2 - 0.2),
+		Color = rgb(30, 50, 95),
+		Material = Enum.Material.SmoothPlastic,
 		Parent = model,
 	})
-	local sign = World.label(signAnchor, "Free Aquarium", 0)
+	part({
+		Name = "NameBoardFrame",
+		Size = Vector3.new(S.X * 0.9 + 1, 8, 0.4),
+		CFrame = at(0, 1.5 + S.Y + 3.8, -S.Z / 2 + 0.15),
+		Color = rgb(90, 220, 255),
+		Material = Enum.Material.Neon,
+		Parent = model,
+	})
+	local sign = surfaceText(nameBoard, Enum.NormalId.Front, "Free Aquarium")
+
+	-- Экран справа от входа (если смотреть на дверь): меню рыб аквариума (Controllers/AquariumUi).
+	local tabletAt = at(-(A.DoorWidth / 2 + 3.2), 5.2, -S.Z / 2 - 1.2)
+		* CFrame.Angles(math.rad(10), 0, 0)
+	local tablet = part({
+		Name = "Tablet",
+		Size = Vector3.new(4.2, 3, 0.35),
+		CFrame = tabletAt,
+		Color = rgb(35, 38, 45),
+		Material = Enum.Material.SmoothPlastic,
+		Parent = model,
+	})
+	tablet:SetAttribute("Aquarium", index)
+	local screen = part({
+		Name = "TabletScreen",
+		Size = Vector3.new(3.8, 2.6, 0.05),
+		CFrame = tabletAt * CFrame.new(0, 0, -0.18),
+		Color = rgb(70, 170, 240),
+		Material = Enum.Material.Neon,
+		CanCollide = false,
+		Parent = model,
+	})
+	surfaceText(screen, Enum.NormalId.Front, "🐟 MY FISH")
+	part({
+		Name = "TabletStand",
+		Size = Vector3.new(0.35, 3.6, 0.35),
+		CFrame = at(-(A.DoorWidth / 2 + 3.2), 1.5 + 1.8, -S.Z / 2 - 1.0),
+		Color = rgb(90, 95, 105),
+		Material = Enum.Material.Metal,
+		Parent = model,
+	})
+	World.create(
+		"ClickDetector",
+		{ Name = "TabletClick", MaxActivationDistance = 24, Parent = tablet }
+	)
+	World.create("ProximityPrompt", {
+		Name = "TabletPrompt",
+		ActionText = "My Fish",
+		ObjectText = "Aquarium",
+		HoldDuration = 0,
+		MaxActivationDistance = 10,
+		RequiresLineOfSight = false,
+		Parent = tablet,
+	})
 
 	-- Место для тренировки «Вытащи со дна»: мостки с лебёдкой у небольшого пруда.
 	local trainCenter = at(S.X / 2 - 3, 0, -S.Z / 2 - 11).Position
@@ -671,7 +736,7 @@ function World.build(): ({ Types.AquariumInfo }, { Types.CastSpotInfo }, Folder)
 	setupLighting()
 	buildTerrain()
 	local spots = buildPier(folder)
-	Waterfront.build(folder, H.LandHeight, -6, H.Pier.StemWidth)
+	Waterfront.build(folder, H.LandHeight, -6, H.Pier.StemWidth, H.Pier.SideStemsX)
 
 	local aquariums: { Types.AquariumInfo } = {}
 	local tanks: Folder = World.create("Folder", { Name = "Aquariums", Parent = folder })

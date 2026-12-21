@@ -145,7 +145,8 @@ local Harbor = {
 	Pier = {
 		StemWidth = 12,
 		StemLength = 14,
-		BarLength = 150,
+		BarLength = 200,
+		SideStemsX = 84, -- ещё два входа ближе к краям: ножки на x = ±84
 		BarWidth = 12,
 		DeckHeight = 2.5,
 		CastSpots = 8,

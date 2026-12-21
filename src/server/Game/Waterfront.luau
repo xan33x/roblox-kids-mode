@@ -522,18 +522,24 @@ local function kiosk(folder: Instance, at: CFrame)
 	prompt.Parent = counter
 end
 
-function Waterfront.build(folder: Instance, landY: number, deckStartZ: number, deckWidth: number)
+function Waterfront.build(
+	folder: Instance,
+	landY: number,
+	deckStartZ: number,
+	deckWidth: number,
+	sideX: number
+)
 	local m = Instance.new("Folder")
 	m.Name = "Waterfront"
 	m.Parent = folder
-	-- Арка над началом ножки пирса, табличка видна с суши.
-	arch(m, CFrame.new(0, landY, deckStartZ - 1), deckWidth)
+	-- Арки над началом каждой ножки пирса, табличка видна с суши.
+	for _, x in { 0, -sideX, sideX } do
+		arch(m, CFrame.new(x, landY, deckStartZ - 1), deckWidth)
+	end
 	barrel(m, CFrame.new(-deckWidth / 2 - 4, landY, deckStartZ + 3))
-	-- Киоск справа от входа, прилавком к дорожке.
-	kiosk(
-		m,
-		CFrame.lookAt(Vector3.new(17, landY, deckStartZ - 9), Vector3.new(0, landY, deckStartZ - 9))
-	)
+	-- Киоск справа от центрального входа, прилавком к аквариумам (на сушу, −Z).
+	local kioskAt = Vector3.new(17, landY, deckStartZ - 9)
+	kiosk(m, CFrame.lookAt(kioskAt, kioskAt - Vector3.new(0, 0, 1)))
 end
 
 return Waterfront

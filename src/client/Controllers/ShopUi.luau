@@ -1,9 +1,8 @@
 --!strict
--- Магазин и аквариум в одном окне: следующая удочка, 4 детали с уровнями и ценами,
--- список рыб с доходом и кнопкой продажи. Кнопка 🛒 под панелью денег.
+-- Магазин удочек: следующая удочка и 4 детали с уровнями и ценами. Открывается кнопкой 🛒
+-- под панелью денег и у киоска снастей. Рыб продают на экране у аквариума (AquariumUi).
 -- Цены и проверки — на сервере (Systems/Shop); здесь только показ и намерение.
 
-local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -32,7 +31,6 @@ function ShopUi.start()
 	local player = Players.LocalPlayer
 	local remotes = ReplicatedStorage:WaitForChild("Remotes")
 	local Buy = remotes:WaitForChild("Buy") :: RemoteEvent
-	local Sell = remotes:WaitForChild("Sell") :: RemoteEvent
 	local gui = Ui.screen("Shop", 3)
 
 	local open = Ui.button({
@@ -47,7 +45,7 @@ function ShopUi.start()
 	local window = Ui.new("Frame", {
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromOffset(640, 480),
+		Size = UDim2.fromOffset(360, 480),
 		BackgroundColor3 = Ui.PANEL,
 		Visible = false,
 		Parent = gui,
@@ -123,27 +121,6 @@ function ShopUi.start()
 		partRows[part.id] = { level = level, button = button }
 	end
 
-	-- Правая колонка: рыбы аквариума.
-	local fishTitle = Ui.label({
-		Position = UDim2.fromOffset(350, 14),
-		Size = UDim2.fromOffset(220, 36),
-		TextXAlignment = Enum.TextXAlignment.Left,
-		Parent = window,
-	})
-	local list = Ui.new("ScrollingFrame", {
-		Position = UDim2.fromOffset(350, 60),
-		Size = UDim2.fromOffset(270, 400),
-		BackgroundTransparency = 1,
-		ScrollBarThickness = 8,
-		AutomaticCanvasSize = Enum.AutomaticSize.Y,
-		CanvasSize = UDim2.new(),
-		Parent = window,
-	})
-	Ui.new(
-		"UIListLayout",
-		{ Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder, Parent = list }
-	)
-
 	local function refresh()
 		local rodTier = attr(player, "Rod", 1)
 		local rod = Fishing.rod(rodTier)
@@ -179,77 +156,10 @@ function ShopUi.start()
 		end
 	end
 
-	local function refreshFish()
-		for _, child in list:GetChildren() do
-			if child:IsA("Frame") then
-				child:Destroy()
-			end
-		end
-		local raw = player:GetAttribute("Fish")
-		local ok, fishList = pcall(function()
-			return HttpService:JSONDecode(if typeof(raw) == "string" then raw else "[]")
-		end)
-		if not ok or typeof(fishList) ~= "table" then
-			fishList = {}
-		end
-		table.sort(fishList, function(a: any, b: any)
-			return (a.income or 0) > (b.income or 0)
-		end)
-		fishTitle.Text = string.format("🐟 Aquarium %d/%d", #fishList, Config.Economy.Slots)
-		for i, fish in fishList do
-			local info = Config.FishById[fish.id]
-			if info then
-				local rarity = Config.RarityById[info.rarity]
-				local row = Ui.new("Frame", {
-					Size = UDim2.new(1, -10, 0, 58),
-					BackgroundColor3 = Color3.fromRGB(30, 55, 95),
-					LayoutOrder = i,
-					Parent = list,
-				})
-				Ui.corner(row, 10)
-				Ui.stroke(row, rarity.color, 2)
-				local mutation = Fishing.mutationById(fish.mutation)
-				Ui.label({
-					Position = UDim2.fromOffset(8, 4),
-					Size = UDim2.new(1, -100, 0, 26),
-					TextXAlignment = Enum.TextXAlignment.Left,
-					TextColor3 = rarity.color,
-					Text = (if mutation then mutation.name .. " " else "") .. info.name,
-					Parent = row,
-				})
-				Ui.label({
-					Position = UDim2.fromOffset(8, 30),
-					Size = UDim2.new(1, -100, 0, 22),
-					TextXAlignment = Enum.TextXAlignment.Left,
-					Font = Enum.Font.GothamBold,
-					TextColor3 = Ui.GOOD,
-					Text = "+$" .. Format.big(fish.income) .. "/s · " .. Fishing.sizeById(
-						fish.size
-					).name,
-					Parent = row,
-				})
-				local sell = Ui.button({
-					AnchorPoint = Vector2.new(1, 0.5),
-					Position = UDim2.new(1, -6, 0.5, 0),
-					Size = UDim2.fromOffset(86, 44),
-					BackgroundColor3 = Color3.fromRGB(220, 120, 50),
-					Text = "SELL\n$" .. Format.big(fish.income * Config.Economy.SellSeconds),
-					Parent = row,
-				})
-				local uid = fish.uid
-				sell.Activated:Connect(function()
-					Sell:FireServer(uid)
-				end)
-			end
-		end
-	end
-
 	for _, name in { "Money", "Rod", "Part_aim", "Part_line", "Part_handle", "Part_reel" } do
 		player:GetAttributeChangedSignal(name):Connect(refresh)
 	end
-	player:GetAttributeChangedSignal("Fish"):Connect(refreshFish)
 	refresh()
-	refreshFish()
 end
 
 return ShopUi
