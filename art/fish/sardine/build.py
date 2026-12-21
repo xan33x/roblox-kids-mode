@@ -8,7 +8,7 @@ SKIP_RENDER=1 — только модель. SAMPLES — качество рен
 Плывёт в сторону -Y, вверх — Z. Размеры — в студах игры, длина около 2,3.
 Одна модель на вид: мутации в игре делаются материалом, поэтому ткань — одна текстура.
 Скелет из трёх костей (Root, Body, Tail), чтобы рыба виляла хвостом в аквариуме.
-Ткань рисует fabric.dress из art/plush/mishka/fabric.py с раскраской fish_paint ниже.
+Ткань рисует fabric.dress из art/common/fabric.py с раскраской fish_paint ниже.
 """
 
 import math
@@ -22,7 +22,7 @@ from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
 OUT = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(OUT, "..", "..", "plush", "mishka"))
+sys.path.insert(0, os.path.join(OUT, "..", "..", "common"))
 import fabric  # noqa: E402
 from fabric import mix, noise, rgb, step  # noqa: E402
 
