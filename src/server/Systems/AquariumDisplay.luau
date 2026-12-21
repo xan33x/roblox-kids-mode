@@ -1,7 +1,7 @@
 --!strict
 -- Аквариум игрока: табло у входа и рыбы за стеклом (раздел 3.5).
 -- Плавают только лучшие рыбы: чем они крупнее, тем их меньше (до 8 мелких или 1–2 гиганта).
--- Если в ReplicatedStorage.FishModels есть модель вида — ставится она, иначе цветной шар
+-- Если в ReplicatedStorage.Shared.FishModels (src/shared/FishModels/<id>.rbxm) есть модель вида — ставится она, иначе цветной шар
 -- по редкости. Плавание рисует клиент (Controllers/AquariumSwim): рыбы помечены тегом.
 
 local CollectionService = game:GetService("CollectionService")
@@ -67,7 +67,8 @@ local MUTATION_COLOR: { [string]: Color3 } = {
 local function makeFish(fish: Types.CaughtFish, inside: BasePart, folder: Instance)
 	local info = Config.FishById[fish.id]
 	local size = displaySize(fish)
-	local models = ReplicatedStorage:FindFirstChild("FishModels")
+	local shared = ReplicatedStorage:FindFirstChild("Shared")
+	local models = if shared then shared:FindFirstChild("FishModels") else nil
 	local template = if models then models:FindFirstChild(fish.id) else nil
 	local root: BasePart
 	if template and template:IsA("Model") then
