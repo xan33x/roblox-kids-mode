@@ -26,3 +26,6 @@ art/**/renders/*.png
 
 # Python
 __pycache__/
+
+# Obsidian: личные настройки окна
+obsidian/**/.obsidian/workspace*.json

@@ -1,0 +1,404 @@
+{
+ "nodes": [
+  {
+   "id": "8592e4406db3954e",
+   "type": "group",
+   "x": -40,
+   "y": -40,
+   "width": 1880,
+   "height": 520,
+   "label": "Основной цикл (5–10 секунд)",
+   "color": "5"
+  },
+  {
+   "id": "b2b774e119814513",
+   "type": "group",
+   "x": -40,
+   "y": 560,
+   "width": 900,
+   "height": 600,
+   "label": "Прогрессия",
+   "color": "4"
+  },
+  {
+   "id": "0b9bae86989f76b3",
+   "type": "group",
+   "x": 940,
+   "y": 560,
+   "width": 900,
+   "height": 600,
+   "label": "Социальное и удержание",
+   "color": "6"
+  },
+  {
+   "id": "2d7df3c1f806d690",
+   "type": "group",
+   "x": -40,
+   "y": 1220,
+   "width": 1880,
+   "height": 420,
+   "label": "Экономика, техника и план",
+   "color": "2"
+  },
+  {
+   "id": "506797c5499619d0",
+   "type": "text",
+   "x": -40,
+   "y": -260,
+   "width": 1880,
+   "height": 160,
+   "text": "# Cast For Sea Monsters\n\nЗакинь удочку как можно дальше и глубже. Поймай морского монстра. Весь сервер вместе тянет Кракена.\n\n[[Главная]] · [[Открытые вопросы]]",
+   "color": "3"
+  },
+  {
+   "id": "e13c19955a8ac84a",
+   "type": "text",
+   "x": 0,
+   "y": 40,
+   "width": 260,
+   "height": 160,
+   "text": "### [[Тренировка силы]]\nсила → дальность"
+  },
+  {
+   "id": "16b96cbfb00d4cdc",
+   "type": "text",
+   "x": 320,
+   "y": 40,
+   "width": 260,
+   "height": 160,
+   "text": "### [[Заброс]]\nтайминг: Good / PERFECT / FRAME PERFECT"
+  },
+  {
+   "id": "fdb9dfb490f7d908",
+   "type": "text",
+   "x": 640,
+   "y": 40,
+   "width": 260,
+   "height": 160,
+   "text": "### [[Погружение]]\nглубина → слой → удача"
+  },
+  {
+   "id": "f6ddf6fd4bb3f1ea",
+   "type": "text",
+   "x": 960,
+   "y": 40,
+   "width": 260,
+   "height": 160,
+   "text": "### [[Вытягивание и reveal]]\nрыба не срывается"
+  },
+  {
+   "id": "49f6eeca209114cd",
+   "type": "text",
+   "x": 1280,
+   "y": 40,
+   "width": 260,
+   "height": 160,
+   "text": "### Reveal\n«1 из N», размер, мутация"
+  },
+  {
+   "id": "a8375155e0cb0e94",
+   "type": "text",
+   "x": 1560,
+   "y": 260,
+   "width": 260,
+   "height": 160,
+   "text": "### [[Аквариум]]\n$/сек, офлайн-доход"
+  },
+  {
+   "id": "3c5aad42d148448a",
+   "type": "text",
+   "x": 640,
+   "y": 280,
+   "width": 260,
+   "height": 160,
+   "text": "### [[Снаряжение]]\nудочка, леска, катушка, наживка"
+  },
+  {
+   "id": "f643be8d8ed5da39",
+   "type": "text",
+   "x": 0,
+   "y": 600,
+   "width": 400,
+   "height": 240,
+   "text": "### [[Зоны]]\nПричал → Риф → Мангры → Океан → Ледяное → Вулкан → …\nдальность выбирает зону, ×20 дохода за шаг"
+  },
+  {
+   "id": "0594499a8585e399",
+   "type": "text",
+   "x": 440,
+   "y": 600,
+   "width": 380,
+   "height": 240,
+   "text": "### [[Редкость и мутации]]\n8 редкостей, размеры, мутации\nглубина и удача сдвигают шансы"
+  },
+  {
+   "id": "a9322a0ca24be58d",
+   "type": "text",
+   "x": 0,
+   "y": 880,
+   "width": 400,
+   "height": 220,
+   "text": "### [[Рыбы]]\n48 видов в MVP\nмодели — Blender"
+  },
+  {
+   "id": "06f0f8d47f414829",
+   "type": "text",
+   "x": 440,
+   "y": 880,
+   "width": 380,
+   "height": 220,
+   "text": "### [[Ребёрт]]\n×1,5 навсегда, титулы"
+  },
+  {
+   "id": "fa811861eaf3c1ed",
+   "type": "text",
+   "x": 980,
+   "y": 600,
+   "width": 400,
+   "height": 240,
+   "text": "### [[Кракен]]\nкаждые 15 мин весь сервер тянет вместе\n+10% за друга"
+  },
+  {
+   "id": "533531e05fc5f785",
+   "type": "text",
+   "x": 1420,
+   "y": 600,
+   "width": 380,
+   "height": 240,
+   "text": "### [[Карта гавани]]\n8 аквариумов полукругом, пирс буквой Т"
+  },
+  {
+   "id": "eabf2e773e8ab156",
+   "type": "text",
+   "x": 980,
+   "y": 880,
+   "width": 400,
+   "height": 220,
+   "text": "### [[Первая сессия]]\nпервый заброс PERFECT, первый Rare, праздник на 8–15 мин"
+  },
+  {
+   "id": "1acdda4d7db332b8",
+   "type": "text",
+   "x": 1420,
+   "y": 880,
+   "width": 380,
+   "height": 220,
+   "text": "### [[Удержание]]\nсерия входов, задания, суббота, коды"
+  },
+  {
+   "id": "63636753530a6a5c",
+   "type": "text",
+   "x": 0,
+   "y": 1260,
+   "width": 560,
+   "height": 320,
+   "text": "### [[Монетизация]]\nпассы и продукты\n\n> [!warning]\n> Платные случайные предметы закрывают детские каталоги Kids и Select — нужно решение.",
+   "color": "1"
+  },
+  {
+   "id": "b8ca4d6b40139ccf",
+   "type": "text",
+   "x": 600,
+   "y": 1260,
+   "width": 560,
+   "height": 320,
+   "text": "### [[Техника]]\nсервер решает всё, большие числа до 10⁵¹\nберём каркас из «Плюш-Похитителей»: сохранение, задания, интерфейс"
+  },
+  {
+   "id": "e57bdba831a72e1a",
+   "type": "text",
+   "x": 1200,
+   "y": 1260,
+   "width": 600,
+   "height": 320,
+   "text": "### [[План MVP]]\n4 недели: системы (A) и мир (B)\nзапуск в субботу до 13:00 UTC"
+  },
+  {
+   "id": "36f26d43f647dead",
+   "type": "text",
+   "x": 1880,
+   "y": 1260,
+   "width": 420,
+   "height": 320,
+   "text": "### [[Открытые вопросы]]\n11 решений для нас двоих\nпредложения Claude внутри",
+   "color": "3"
+  }
+ ],
+ "edges": [
+  {
+   "id": "551ded7d0ea3b12c",
+   "fromNode": "e13c19955a8ac84a",
+   "toNode": "16b96cbfb00d4cdc",
+   "fromSide": "right",
+   "toSide": "left",
+   "toEnd": "arrow"
+  },
+  {
+   "id": "ac0a76c68c723755",
+   "fromNode": "16b96cbfb00d4cdc",
+   "toNode": "fdb9dfb490f7d908",
+   "fromSide": "right",
+   "toSide": "left",
+   "toEnd": "arrow"
+  },
+  {
+   "id": "68ad8a811369cedb",
+   "fromNode": "fdb9dfb490f7d908",
+   "toNode": "f6ddf6fd4bb3f1ea",
+   "fromSide": "right",
+   "toSide": "left",
+   "toEnd": "arrow"
+  },
+  {
+   "id": "652e0bd1b0be347a",
+   "fromNode": "f6ddf6fd4bb3f1ea",
+   "toNode": "49f6eeca209114cd",
+   "fromSide": "right",
+   "toSide": "left",
+   "toEnd": "arrow"
+  },
+  {
+   "id": "e803dcaa3cae91e3",
+   "fromNode": "49f6eeca209114cd",
+   "toNode": "a8375155e0cb0e94",
+   "fromSide": "bottom",
+   "toSide": "top",
+   "toEnd": "arrow"
+  },
+  {
+   "id": "762946143e8f0567",
+   "fromNode": "a8375155e0cb0e94",
+   "toNode": "3c5aad42d148448a",
+   "fromSide": "left",
+   "toSide": "right",
+   "toEnd": "arrow",
+   "label": "деньги"
+  },
+  {
+   "id": "cb45e2816a55fce7",
+   "fromNode": "3c5aad42d148448a",
+   "toNode": "e13c19955a8ac84a",
+   "fromSide": "left",
+   "toSide": "bottom",
+   "toEnd": "arrow",
+   "label": "сила и множители"
+  },
+  {
+   "id": "465e7022ce5684cd",
+   "fromNode": "3c5aad42d148448a",
+   "toNode": "fdb9dfb490f7d908",
+   "fromSide": "top",
+   "toSide": "bottom",
+   "toEnd": "arrow",
+   "label": "длина лески"
+  },
+  {
+   "id": "bc38df34a66607d2",
+   "fromNode": "f643be8d8ed5da39",
+   "toNode": "0594499a8585e399",
+   "fromSide": "right",
+   "toSide": "left",
+   "toEnd": "arrow"
+  },
+  {
+   "id": "23f13b309091fbb2",
+   "fromNode": "f643be8d8ed5da39",
+   "toNode": "a9322a0ca24be58d",
+   "fromSide": "bottom",
+   "toSide": "top",
+   "toEnd": "arrow"
+  },
+  {
+   "id": "0279c209ff2dff4e",
+   "fromNode": "0594499a8585e399",
+   "toNode": "a9322a0ca24be58d",
+   "fromSide": "bottom",
+   "toSide": "right",
+   "toEnd": "arrow"
+  },
+  {
+   "id": "c4fdf0582cf65f38",
+   "fromNode": "f643be8d8ed5da39",
+   "toNode": "06f0f8d47f414829",
+   "fromSide": "right",
+   "toSide": "top",
+   "toEnd": "arrow",
+   "label": "после зоны 6"
+  },
+  {
+   "id": "6b8dc1e7ebd7878d",
+   "fromNode": "16b96cbfb00d4cdc",
+   "toNode": "f643be8d8ed5da39",
+   "fromSide": "bottom",
+   "toSide": "top",
+   "toEnd": "arrow",
+   "label": "дальность"
+  },
+  {
+   "id": "97d232790bcfbc69",
+   "fromNode": "fdb9dfb490f7d908",
+   "toNode": "0594499a8585e399",
+   "fromSide": "bottom",
+   "toSide": "top",
+   "toEnd": "arrow",
+   "label": "слой глубины"
+  },
+  {
+   "id": "fdb6173df64b013f",
+   "fromNode": "fa811861eaf3c1ed",
+   "toNode": "533531e05fc5f785",
+   "fromSide": "right",
+   "toSide": "left",
+   "toEnd": "arrow"
+  },
+  {
+   "id": "0b229432276f4e65",
+   "fromNode": "fa811861eaf3c1ed",
+   "toNode": "a8375155e0cb0e94",
+   "fromSide": "top",
+   "toSide": "bottom",
+   "toEnd": "arrow",
+   "label": "Kraken Spawn"
+  },
+  {
+   "id": "7a0e2c9fa27451ff",
+   "fromNode": "eabf2e773e8ab156",
+   "toNode": "1acdda4d7db332b8",
+   "fromSide": "right",
+   "toSide": "left",
+   "toEnd": "arrow"
+  },
+  {
+   "id": "be5205039b1225c7",
+   "fromNode": "533531e05fc5f785",
+   "toNode": "a8375155e0cb0e94",
+   "fromSide": "top",
+   "toSide": "bottom",
+   "toEnd": "arrow"
+  },
+  {
+   "id": "74f35ab392055b02",
+   "fromNode": "e57bdba831a72e1a",
+   "toNode": "36f26d43f647dead",
+   "fromSide": "right",
+   "toSide": "left",
+   "toEnd": "arrow"
+  },
+  {
+   "id": "19ee36fe0831fecc",
+   "fromNode": "63636753530a6a5c",
+   "toNode": "b8ca4d6b40139ccf",
+   "fromSide": "right",
+   "toSide": "left",
+   "toEnd": "arrow"
+  },
+  {
+   "id": "1763f0e9aea5633f",
+   "fromNode": "b8ca4d6b40139ccf",
+   "toNode": "e57bdba831a72e1a",
+   "fromSide": "right",
+   "toSide": "left",
+   "toEnd": "arrow"
+  }
+ ]
+}
