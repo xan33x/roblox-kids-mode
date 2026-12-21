@@ -60,7 +60,7 @@ function ShopUi.start()
 		Position = UDim2.new(1, -10, 0, 10),
 		Size = UDim2.fromOffset(48, 48),
 		BackgroundColor3 = Color3.fromRGB(220, 70, 70),
-		Text = "✕",
+		Text = "X",
 		Parent = window,
 	})
 	open.Activated:Connect(function()
