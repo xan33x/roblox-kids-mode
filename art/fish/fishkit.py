@@ -83,8 +83,29 @@ def project(tree, p, n, far=1.5):
     return hit if hit is not None else tree.find_nearest(p)[0]
 
 
+def read_png(path):
+    image = bpy.data.images.load(path)
+    w, h = image.size
+    pixels = np.empty(w * h * 4, np.float32)
+    image.pixels.foreach_get(pixels)
+    return pixels.reshape(h, w, 4), image
+
+
+def blur(a, radius):
+    """Размытие: три прохода скользящего среднего по строкам и столбцам."""
+    for _ in range(3):
+        for axis in (0, 1):
+            pad = [(0, 0), (0, 0)]
+            pad[axis] = (radius + 1, radius)
+            total = np.cumsum(np.pad(a, pad, mode="edge"), axis=axis, dtype=np.float64)
+            n, step_ = a.shape[axis], 2 * radius + 1
+            a = np.take(total, range(step_, step_ + n), axis) - np.take(total, range(n), axis)
+            a = (a / step_).astype(np.float32)
+    return a
+
+
 class Kit:
-    def __init__(self, fish_id, colors, out_dir):
+    def __init__(self, fish_id, colors, out_dir, budget=5000):
         bpy.ops.wm.read_factory_settings(use_empty=True)
         self.id = fish_id
         self.title = "".join(part.capitalize() for part in fish_id.split("_"))
@@ -102,6 +123,8 @@ class Kit:
             self.mats[name] = m
         self.eyes_info = {}
         self.extra_parts = []  # жёсткие детали: (объект, кость)
+        self.budget = budget  # треугольников: Common–Rare 5000, Epic–Monster 15000
+        self.glows = []  # свечения следующего кадра витрины
 
     # --- Лепка ---------------------------------------------------------------------
     def make(self, name, verts, faces, mat):
@@ -192,11 +215,11 @@ class Kit:
             rx, ry, depth = size
             at = hit + look * 0.01
             self.eyes_info[s] = (tuple(at), tuple(look), rx, ry)
-            eyes.append(self.ellipsoid("_eye", at, (rx, ry, depth), "Eye", rot, 22, 11))
+            eyes.append(self.ellipsoid("_eye", at, (rx, ry, depth), "Eye", rot, 20, 7))
             for dx, dy, r in ((0.35, 0.4, 0.32), (-0.3, -0.38, 0.15)):
                 x, y = dx * rx, dy * ry
                 d = depth * math.sqrt(max(0, 1 - (x / rx) ** 2 - (y / ry) ** 2))
-                shines.append(self.ellipsoid("_shine", at + rot @ Vector((x, y, d)), (r * rx, r * rx, 0.01), "Shine", rot, 10, 4))
+                shines.append(self.ellipsoid("_shine", at + rot @ Vector((x, y, d)), (r * rx, r * rx, 0.01), "Shine", rot, 8, 3))
         self.extra_parts.append((self.join(eyes, "EyeBalls"), bone))
         self.extra_parts.append((self.join(shines, "EyeShine"), bone))
 
@@ -295,7 +318,7 @@ class Kit:
         fish = self.join(copies, self.title)
         total = sum(len(p.vertices) - 2 for p in fish.data.polygons)
         print("TOTAL TRIS", total)
-        assert total < 20000, "предел Roblox"
+        assert total <= self.budget, f"больше бюджета: {total} > {self.budget}"
         kit = self
 
         def painter(names, part, p, n, dark, edge, info, colors):
@@ -449,34 +472,46 @@ class Kit:
         self.scene.collection.objects.link(o)
         return o
 
-    def aura(self, color, thickness, strength):
-        """Контур-свечение вокруг силуэта, как Highlight в Roblox: оболочка, видимая только изнутри."""
-        shell = self.fish.copy()
-        shell.data = self.fish.data.copy()
-        shell.modifiers.clear()
-        shell.parent = None
-        shell.matrix_world = self.fish.matrix_world.copy()
-        self.scene.collection.objects.link(shell)
-        for v in shell.data.vertices:
-            v.co = v.co + v.normal * thickness
-        m = bpy.data.materials.new("Aura")
-        m.use_nodes = True
-        nt = m.node_tree
-        nt.nodes.clear()
-        out = nt.nodes.new("ShaderNodeOutputMaterial")
-        emit = nt.nodes.new("ShaderNodeEmission")
-        emit.inputs["Color"].default_value = (*color, 1)
-        emit.inputs["Strength"].default_value = strength
-        clear = nt.nodes.new("ShaderNodeBsdfTransparent")
-        geo = nt.nodes.new("ShaderNodeNewGeometry")
-        mixer = nt.nodes.new("ShaderNodeMixShader")
-        nt.links.new(geo.outputs["Backfacing"], mixer.inputs["Fac"])
-        nt.links.new(clear.outputs[0], mixer.inputs[1])
-        nt.links.new(emit.outputs[0], mixer.inputs[2])
-        nt.links.new(mixer.outputs[0], out.inputs["Surface"])
-        shell.data.materials.clear()
-        shell.data.materials.append(m)
-        return [shell]
+    def aura(self, color, width, strength=1.0):
+        """Контур-свечение вокруг силуэта, как Highlight в Roblox. Рисуется поверх готового кадра
+        по маске рыбы (render_frame): так оно не засвечивает саму рыбу. width — доля кадра."""
+        self.glows.append((color, width, strength))
+        return []
+
+    def render_frame(self, path):
+        """Кадр витрины: рендер, затем свечения из self.glows — от широкого к узкому."""
+        scene = self.scene
+        scene.render.filepath = path
+        bpy.ops.render.render(write_still=True)
+        glows, self.glows = self.glows, []
+        if not glows:
+            return
+        hidden = [o for o in scene.objects if o.type == "MESH" and o != self.fish and not o.hide_render]
+        samples, scene.cycles.samples = scene.cycles.samples, 8
+        scene.render.film_transparent = True
+        for o in hidden:
+            o.hide_render = True
+        scene.render.filepath = path[:-4] + "_mask.png"
+        bpy.ops.render.render(write_still=True)
+        for o in hidden:
+            o.hide_render = False
+        scene.render.film_transparent = False
+        scene.cycles.samples = samples
+        mask, _ = read_png(scene.render.filepath)
+        os.remove(scene.render.filepath)
+        frame, image = read_png(path)
+        fish = mask[..., 3]
+        for color, width, strength in sorted(glows, key=lambda g: -g[1]):
+            px = max(2, int(width * fish.shape[0]))
+            soft = np.clip(blur(fish, px) * 2.2, 0, 1) ** 1.4 * 0.75 * strength
+            rim = np.clip(blur(fish, max(1, px // 4)) * 4, 0, 1)
+            glow = np.clip(np.maximum(soft, rim), 0, 1) * (1 - fish)
+            tint = np.array([c ** (1 / 2.2) for c in color], np.float32)
+            frame[..., :3] += (tint - frame[..., :3]) * glow[..., None]
+        image.pixels.foreach_set(frame.ravel())
+        image.filepath_raw = path
+        image.file_format = "PNG"
+        image.save()
 
     def sparkles(self, color, count, radius, size, seed=1):
         """Четырёхлучевые звёздочки лицом к камере, вразброс вокруг рыбы."""
@@ -527,15 +562,15 @@ class Kit:
         _, size = self.bounds()
         made = []
         if tier >= 1:
-            made += self.aura(color, size * (0.008 + 0.003 * tier), 2 + tier)
+            made += self.aura(color, 0.008 + 0.0035 * tier)
         if tier >= 2:
             made += self.sparkles(color, 4 + tier * 3, size * 0.5, size * 0.03, tier)
         if tier >= 4:
             made += self.rays(color, 8 + (tier - 4) * 4, size * (0.42 + 0.05 * (tier - 4)), 1.5 + 0.5 * (tier - 4))
         if tier == 6:  # Secret: серебро и вторая, тёмно-фиолетовая кайма
-            made += self.aura((0.35, 0.08, 0.75), size * 0.045, 6)
+            made += self.aura((0.35, 0.08, 0.75), 0.06)
         if tier == 7:  # Monster: огненная вторая кайма и угольки
-            made += self.aura((1.0, 0.35, 0.05), size * 0.05, 8)
+            made += self.aura((1.0, 0.3, 0.03), 0.07)
             made += self.sparkles((1.0, 0.55, 0.15), 22, size * 0.6, size * 0.022, 77)
         return made
 
@@ -620,7 +655,7 @@ class Kit:
             stops[0].color, stops[1].color = (0.0, 0.01, 0.04, 1), (0.05, 0.2, 0.45, 1)
             bsdf.inputs["Emission Color"].default_value = (0.1, 0.9, 1.0, 1)
             bsdf.inputs["Emission Strength"].default_value = 0.0
-            made += self.aura((0.1, 0.9, 1.0), size * 0.015, 6)
+            made += self.aura((0.1, 0.9, 1.0), 0.025)
             made += self.sparkles((0.3, 1, 1), 12, size * 0.5, size * 0.03, 13)
         nt.links.new(ramp.outputs["Color"], bsdf.inputs["Base Color"])
         return made
@@ -631,18 +666,15 @@ class Kit:
         self.bend(None, 0)
         self.stage((0.05, 0.07, 0.12))
         for tier, (name, _) in enumerate(RARITIES):
-            self.aim(40, 14, 1.2)
+            self.aim(40, 14, 1.05)
             made = self.tier_effects(tier)
-            self.scene.render.filepath = os.path.join(folder, "rarity_%d_%s.png" % (tier, name.lower()))
-            bpy.ops.render.render(write_still=True)
+            self.render_frame(os.path.join(folder, "rarity_%d_%s.png" % (tier, name.lower())))
             for o in made:
                 bpy.data.objects.remove(o)
-        self.stage((0.86, 0.95, 1))
         for mutation in MUTATIONS:
-            self.aim(40, 14, 1.15)
+            self.aim(40, 14, 0.95)
             made = self.set_mutation(mutation)
-            self.scene.render.filepath = os.path.join(folder, "mutation_%s.png" % mutation.lower())
-            bpy.ops.render.render(write_still=True)
+            self.render_frame(os.path.join(folder, "mutation_%s.png" % mutation.lower()))
             for o in made:
                 bpy.data.objects.remove(o)
         self.set_mutation("Normal")

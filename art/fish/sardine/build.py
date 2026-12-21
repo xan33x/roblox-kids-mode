@@ -67,7 +67,7 @@ for s in (-1, 1):
              for t in [k / 4 for k in range(5)]], 0.025, 2)
 kit.fin([(Vector((0, 0.32 + 0.16 * t, -0.2 - 0.06 * t)), 0.05 + 0.02 * math.sin(math.pi * t)) for t in [k / 4 for k in range(5)]], 0.025, 0)
 
-body = kit.fuse("Body", tris=7800, voxel=0.019)
+body = kit.fuse("Body", tris=4150, voxel=0.019)
 skin = fishkit.bvh(body)
 
 # --- Лицо --------------------------------------------------------------------------------
