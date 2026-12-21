@@ -157,6 +157,22 @@ local function buildTerrain()
 		Vector3.new(3000, H.WaterLevel - seabed, 3000),
 		Enum.Material.Water
 	)
+	-- Сквозь Material.Glass (стёкла аквариумов) Roblox не рисует воду Terrain и прозрачные детали:
+	-- вместо океана был виден песок. Непрозрачная плоскость цвета воды чуть ниже поверхности
+	-- видна сквозь стекло, а снаружи её закрывает вода.
+	World.create("Part", {
+		Name = "WaterBehindGlass",
+		Anchored = true,
+		CanCollide = false,
+		CanQuery = false,
+		CanTouch = false,
+		CastShadow = false,
+		Size = Vector3.new(2048, 0.2, 2048),
+		Position = Vector3.new(0, H.WaterLevel - 0.6, 1040),
+		Color = Color3.fromRGB(70, 205, 225),
+		Material = Enum.Material.SmoothPlastic,
+		Parent = workspace,
+	})
 	-- Дно океана.
 	terrain:FillBlock(
 		CFrame.new(0, seabed - 2, 1500),
@@ -325,9 +341,8 @@ local function buildAquarium(folder: Instance, index: number, center: Vector3): 
 			Size = size,
 			CFrame = frame,
 			Color = glassColor,
-			-- Не Material.Glass: сквозь него Roblox не рисует воду Terrain (океан пропадал).
-			Material = Enum.Material.SmoothPlastic,
-			Transparency = 0.5, -- стекло должно читаться издалека, рыбы внутри всё равно видны
+			Material = Enum.Material.Glass,
+			Transparency = 0.4, -- стекло должно читаться издалека, рыбы внутри всё равно видны
 			Reflectance = 0.12,
 			CastShadow = false,
 			Parent = model,
