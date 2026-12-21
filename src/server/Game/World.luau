@@ -388,6 +388,22 @@ local function buildAquarium(folder: Instance, index: number, center: Vector3): 
 		Parent = model,
 	})
 
+	-- Силовое поле во входе: проходимое, вспышки при проходе рисует клиент (Controllers/DoorField).
+	local field = part({
+		Name = "DoorField",
+		Size = Vector3.new(A.DoorWidth - 0.5, A.DoorHeight - 0.3, 0.2),
+		CFrame = at(0, 1.5 + A.DoorHeight / 2, -S.Z / 2),
+		Color = rgb(90, 220, 255),
+		Material = Enum.Material.ForceField,
+		Transparency = 0,
+		CastShadow = false,
+		CanCollide = false,
+		CanQuery = false,
+		CanTouch = false,
+		Parent = model,
+	})
+	field:AddTag("AquariumDoorField")
+
 	-- Вода внутри: снаружи аквариум выглядит наполненным, изнутри стенки воды не видны.
 	part({
 		Name = "Water",
