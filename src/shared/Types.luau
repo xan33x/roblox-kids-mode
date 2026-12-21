@@ -50,7 +50,9 @@ export type Profile = {
 	money: number,
 	strength: number,
 	trainLevel: number, -- уровень тренировки «Вытащи со дна»: 1 предмет = +1
-	rod: number, -- тир удочки
+	rod: number, -- лучший купленный тир удочки (куплены все до него)
+	equipped: number, -- какая удочка в руках (меняется на стойке у аквариума)
+	carry: CaughtFish?, -- пойманная рыба, которую игрок несёт в аквариум
 	parts: { [string]: number }, -- уровни деталей текущей удочки
 	fish: { CaughtFish },
 	bestDistance: number,

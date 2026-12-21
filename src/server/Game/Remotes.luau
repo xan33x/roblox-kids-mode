@@ -30,6 +30,10 @@ local Remotes = {
 	TrainToggle = make("TrainToggle"), -- клиент → сервер: (on: boolean) начать / закончить тренировку
 	TrainPull = make("TrainPull"), -- клиент → сервер: тап, лишний рывок на тренировке
 	TrainBoost = make("TrainBoost"), -- клиент → сервер: нажал появившуюся кнопку ×2
+	TrainTug = make("TrainTug"), -- сервер → все: (player, stage, tap) рывок на тренировке, шкала растёт
+	EquipRod = make("EquipRod"), -- клиент → сервер: (tier) взять купленную удочку со стойки
+	AquariumFull = make("AquariumFull"), -- сервер → клиент: принёс рыбу, а мест нет — открыть замену
+	Swap = make("Swap"), -- клиент → сервер: (uid | "new") продать эту рыбу и положить новую / продать новую
 	TrainItem = make("TrainItem"), -- сервер → все: (player, item, stage, tap) из места вылетел предмет; tap — рывок тапом
 }
 

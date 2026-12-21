@@ -53,6 +53,7 @@ local function fresh(): Profile
 		strength = Config.Economy.StartStrength,
 		trainLevel = 0,
 		rod = 1,
+		equipped = 1,
 		parts = {},
 		fish = {},
 		bestDistance = 0,
@@ -67,6 +68,22 @@ local function num(value: any, default: number): number
 end
 
 -- Чинит загруженные данные: неизвестные рыбы выкидываются, числа проверяются.
+-- Одна рыба из сохранения или nil, если запись испорчена.
+local function readFish(fish: any): Types.CaughtFish?
+	if typeof(fish) ~= "table" or typeof(fish.id) ~= "string" or not Config.FishById[fish.id] then
+		return nil
+	end
+	local size = if typeof(fish.size) == "string" then fish.size else "normal"
+	local mutation = if typeof(fish.mutation) == "string" then fish.mutation else nil
+	return {
+		uid = if typeof(fish.uid) == "string" then fish.uid else HttpService:GenerateGUID(false),
+		id = fish.id,
+		size = size,
+		mutation = mutation,
+		income = num(fish.income, 0),
+	}
+end
+
 local function sanitize(raw: { [string]: any }?): Profile
 	local profile = fresh()
 	if not raw then
@@ -85,25 +102,14 @@ local function sanitize(raw: { [string]: any }?): Profile
 	end
 	if typeof(raw.fish) == "table" then
 		for _, fish in raw.fish do
-			if
-				typeof(fish) == "table"
-				and typeof(fish.id) == "string"
-				and Config.FishById[fish.id]
-			then
-				local size = if typeof(fish.size) == "string" then fish.size else "normal"
-				local mutation = if typeof(fish.mutation) == "string" then fish.mutation else nil
-				table.insert(profile.fish, {
-					uid = if typeof(fish.uid) == "string"
-						then fish.uid
-						else HttpService:GenerateGUID(false),
-					id = fish.id,
-					size = size,
-					mutation = mutation,
-					income = num(fish.income, 0),
-				})
+			local parsed = readFish(fish)
+			if parsed then
+				table.insert(profile.fish, parsed)
 			end
 		end
 	end
+	profile.carry = readFish(raw.carry)
+	profile.equipped = math.clamp(math.floor(num(raw.equipped, profile.rod)), 1, profile.rod)
 	profile.bestDistance = math.max(0, num(raw.bestDistance, 0))
 	profile.bestZone = math.clamp(math.floor(num(raw.bestZone, 1)), 1, #Config.Zones)
 	if typeof(raw.index) == "table" then
@@ -123,6 +129,7 @@ local function publish(player: Player, profile: Profile)
 	player:SetAttribute("Strength", profile.strength)
 	player:SetAttribute("TrainLevel", profile.trainLevel)
 	player:SetAttribute("Rod", profile.rod)
+	player:SetAttribute("RodEquipped", profile.equipped)
 	player:SetAttribute("Income", PlayerData.totalIncome(profile))
 	player:SetAttribute("BestDistance", profile.bestDistance)
 	player:SetAttribute("BestZone", profile.bestZone)

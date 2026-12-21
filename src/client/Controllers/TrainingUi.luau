@@ -290,15 +290,15 @@ function TrainingUi.start()
 			.. Format.big(tier.gain)
 			.. " 💪"
 		title.TextColor3 = tier.color
+		-- Шкала — рывки до следующего предмета (сервер шлёт долю в TrainProgress).
+		local progress = math.clamp(num(player:GetAttribute("TrainProgress")), 0, 1)
+		bar.Size = bar.Size:Lerp(UDim2.fromScale(progress, 1), 0.3)
 		if tier.nextLevel then
-			local span = tier.nextLevel - tier.level
-			bar.Size = UDim2.fromScale(math.clamp((level - tier.level) / span, 0, 1), 1)
 			nextText.Text = (if tier.nextIsStage then "NEW PLACE: " else "Next: ")
 				.. (tier.nextName or "")
 				.. " at Lv "
 				.. Format.big(tier.nextLevel)
 		else
-			bar.Size = UDim2.fromScale(1, 1)
 			nextText.Text = "Max level!"
 		end
 

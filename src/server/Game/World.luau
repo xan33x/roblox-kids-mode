@@ -583,6 +583,72 @@ local function buildAquarium(folder: Instance, index: number, center: Vector3): 
 		Parent = tablet,
 	})
 
+	-- Стойка с удочками слева от входа (если смотреть на дверь): сменить удочку (Controllers/RodRackUi).
+	local rackAt = at(A.DoorWidth / 2 + 3.6, 1.5, -S.Z / 2 - 1.6)
+	local rackWood = rgb(130, 85, 50)
+	local rackBase = part({
+		Name = "RodRack",
+		Size = Vector3.new(4.4, 0.5, 1.4),
+		CFrame = rackAt * CFrame.new(0, 0.25, 0),
+		Color = rackWood,
+		Material = Enum.Material.WoodPlanks,
+		Parent = model,
+	})
+	rackBase:SetAttribute("Aquarium", index)
+	for _, x in { -2, 2 } do
+		part({
+			Name = "RackPost",
+			Size = Vector3.new(0.4, 4.6, 0.4),
+			CFrame = rackAt * CFrame.new(x, 2.8, 0.4),
+			Color = rackWood,
+			Material = Enum.Material.Wood,
+			Parent = model,
+		})
+	end
+	part({
+		Name = "RackBar",
+		Size = Vector3.new(4.4, 0.35, 0.5),
+		CFrame = rackAt * CFrame.new(0, 4.6, 0.4),
+		Color = rackWood,
+		Material = Enum.Material.Wood,
+		Parent = model,
+	})
+	for i = 0, 4 do
+		part({
+			Name = "RackRod",
+			Size = Vector3.new(0.16, 5.2, 0.16),
+			CFrame = rackAt
+				* CFrame.new(-1.6 + i * 0.8, 2.9, 0.15)
+				* CFrame.Angles(math.rad(-6), 0, 0),
+			Color = Color3.fromHSV(i / 5, 0.65, 0.95),
+			Material = Enum.Material.SmoothPlastic,
+			CanCollide = false,
+			Parent = model,
+		})
+	end
+	local rackSign = part({
+		Name = "RackSign",
+		Size = Vector3.new(3.6, 0.9, 0.15),
+		CFrame = rackAt * CFrame.new(0, 5.4, 0.3),
+		Color = rgb(245, 242, 235),
+		Material = Enum.Material.SmoothPlastic,
+		Parent = model,
+	})
+	surfaceText(rackSign, Enum.NormalId.Front, "🎣 RODS").TextColor3 = rgb(200, 60, 55)
+	World.create(
+		"ClickDetector",
+		{ Name = "RackClick", MaxActivationDistance = 24, Parent = rackBase }
+	)
+	World.create("ProximityPrompt", {
+		Name = "RodRackPrompt",
+		ActionText = "Change Rod",
+		ObjectText = "Rods",
+		HoldDuration = 0,
+		MaxActivationDistance = 10,
+		RequiresLineOfSight = false,
+		Parent = rackBase,
+	})
+
 	-- Место для тренировки «Вытащи со дна»: мостки с лебёдкой у небольшого пруда.
 	local trainCenter = at(S.X / 2 - 3, 0, -S.Z / 2 - 11).Position
 	local training = part({

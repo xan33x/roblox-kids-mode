@@ -10,9 +10,9 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Fishing = require(ReplicatedStorage.Shared.Fishing)
-local Format = require(ReplicatedStorage.Shared.Format)
 local Types = require(ReplicatedStorage.Shared.Types)
 local Remotes = require(script.Parent.Parent.Game.Remotes)
+local Carry = require(script.Parent.Carry)
 local PlayerData = require(script.Parent.PlayerData)
 
 local FishingSystem = {}
@@ -58,8 +58,14 @@ local function onPier(player: Player): boolean
 		and p.Y <= 12
 end
 
+-- Поза для анимации заброса на всех клиентах (Controllers/Poses): charge / throw / hold / reel.
+local function pose(player: Player, name: string?)
+	player:SetAttribute("CastPose", name)
+end
+
 local function cancel(player: Player, reason: string)
 	casts[player] = nil
+	pose(player, nil)
 	Remotes.CastCancel:FireClient(player, reason)
 end
 
@@ -75,11 +81,12 @@ end
 local function reveal(player: Player, state: CastState, fastReel: boolean)
 	local profile = PlayerData.get(player)
 	casts[player] = nil
+	pose(player, nil)
 	cooldownUntil[player] = os.clock() + Config.Cast.Cooldown
 	if not profile or not player.Parent then
 		return
 	end
-	local rod = Fishing.rod(profile.rod)
+	local rod = Fishing.rod(profile.equipped)
 	local luck = rod.luck * Config.Layers[state.layer].luck * Config.Cast.Luck[state.timing]
 
 	local rarityIndex, probability
@@ -116,14 +123,9 @@ local function reveal(player: Player, state: CastState, fastReel: boolean)
 		profile.bestZone = state.zone
 	end
 
-	-- Аквариум полон: рыба сразу продаётся.
+	-- Рыбу игрок несёт над головой к своему аквариуму (Systems/Carry).
 	local sold = false
-	if #profile.fish >= Config.Economy.Slots then
-		profile.money += caught.income * Config.Economy.SellSeconds
-		sold = true
-	else
-		table.insert(profile.fish, caught)
-	end
+	Carry.give(player, profile, caught)
 	PlayerData.changed(player)
 
 	local result: Types.CatchResult = {
@@ -154,13 +156,6 @@ local function reveal(player: Player, state: CastState, fastReel: boolean)
 			PlayerData.toast(other, text, "big")
 		end
 	end
-	if sold then
-		PlayerData.toast(
-			player,
-			"Aquarium full: sold for $" .. Format.big(caught.income * Config.Economy.SellSeconds),
-			"info"
-		)
-	end
 end
 
 local function startReel(player: Player, state: CastState)
@@ -180,6 +175,7 @@ local function startReel(player: Player, state: CastState)
 		return
 	end
 	state.stage = "reeling"
+	pose(player, "reel")
 	state.reelNeed = math.ceil(seconds * 6)
 	state.reelTaps = 0
 	Remotes.ReelStart:FireClient(player, state.id, seconds, state.reelNeed)
@@ -195,7 +191,12 @@ local function onPress(player: Player)
 	if casts[player] or now < (cooldownUntil[player] or 0) then
 		return
 	end
-	if not PlayerData.get(player) then
+	local profile = PlayerData.get(player)
+	if not profile then
+		return
+	end
+	if profile.carry then
+		Remotes.CastCancel:FireClient(player, "carry")
 		return
 	end
 	if not onPier(player) then
@@ -218,6 +219,7 @@ local function onPress(player: Player)
 		reelNeed = 0,
 		lastTap = 0,
 	}
+	pose(player, "charge")
 end
 
 local function onRelease(player: Player, clientHold: any)
@@ -250,7 +252,7 @@ local function onRelease(player: Player, clientHold: any)
 		timing = "perfect"
 	end
 	local distance =
-		Fishing.distance(profile.strength, profile.rod, partLevel(profile, "handle"), timing)
+		Fishing.distance(profile.strength, profile.equipped, partLevel(profile, "handle"), timing)
 	local zone = Fishing.zoneFor(distance)
 	local layer = Fishing.maxLayer(partLevel(profile, "line"))
 	local sinkTime = Fishing.sinkTime(zone, layer)
@@ -260,6 +262,12 @@ local function onRelease(player: Player, clientHold: any)
 	end
 
 	state.stage = "sinking"
+	pose(player, "throw")
+	task.delay(0.45, function()
+		if casts[player] == state and state.stage == "sinking" then
+			pose(player, "hold")
+		end
+	end)
 	state.timing = timing
 	state.distance = distance
 	state.zone = zone

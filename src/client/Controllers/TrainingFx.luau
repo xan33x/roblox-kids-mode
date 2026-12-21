@@ -338,7 +338,10 @@ end
 function TrainingFx.start()
 	local TrainItem =
 		ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("TrainItem") :: RemoteEvent
-	TrainItem.OnClientEvent:Connect(function(owner: Instance?, _item: any, stage: any, tap: any)
+	local TrainTug =
+		ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("TrainTug") :: RemoteEvent
+	-- Рывок: ведро подскакивает, вода плещет; вылет предмета — тот же эффект сильнее.
+	local function onPull(owner: Instance?, stage: any, tap: any)
 		if not (owner and owner:IsA("Player")) or stage ~= 1 then
 			return
 		end
@@ -358,8 +361,11 @@ function TrainingFx.start()
 			if tap == true then CONFIG.SplashTap else CONFIG.Splash,
 			if tap == true then 1.2 else 1
 		)
+	end
+	TrainTug.OnClientEvent:Connect(onPull)
+	TrainItem.OnClientEvent:Connect(function(owner: Instance?, _item: any, stage: any, _tap: any)
+		onPull(owner, stage, true)
 	end)
-
 	RunService.Heartbeat:Connect(stepDroplets)
 
 	-- Редкие события: щупальце и рыбка. Своё расписание у каждого места.

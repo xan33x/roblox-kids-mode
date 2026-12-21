@@ -272,6 +272,11 @@ function Cast.start()
 
 	local function handAttachment(): Attachment?
 		local character = player.Character
+		local held = if character then character:FindFirstChild("HeldRod") else nil
+		local rodTip = if held then held:FindFirstChild("RodTip") else nil
+		if rodTip and rodTip:IsA("Attachment") then
+			return rodTip
+		end
 		local hand = if character
 			then character:FindFirstChild("RightHand") or character:FindFirstChild("Right Arm")
 			else nil
@@ -294,6 +299,12 @@ function Cast.start()
 		end
 		holding = true
 		holdStart = os.clock()
+		-- Встать лицом к морю: заброс всегда от берега.
+		local character = player.Character
+		local root = if character then character:FindFirstChild("HumanoidRootPart") else nil
+		if root and root:IsA("BasePart") then
+			root.CFrame = CFrame.lookAt(root.Position, root.Position + Vector3.zAxis)
+		end
 		setStage("charging")
 		CastPress:FireServer()
 	end
@@ -345,9 +356,36 @@ function Cast.start()
 		end
 	end)
 
+	-- Камера заброса: при замахе — чуть правее и сзади игрока (он в левой половине кадра),
+	-- в полёте и пока поплавок тонет — за поплавком, при вытягивании — вместе с ним обратно.
+	-- TODO: доработать ракурсы и плавность.
+	RunService:BindToRenderStep("CastCamera", Enum.RenderPriority.Camera.Value + 1, function()
+		if stage == "idle" then
+			return
+		end
+		local character = player.Character
+		local root = if character then character:FindFirstChild("HumanoidRootPart") else nil
+		if not root or not root:IsA("BasePart") then
+			return
+		end
+		camera.CameraType = Enum.CameraType.Scriptable
+		local goal: CFrame
+		if stage == "charging" or bobber.Transparency >= 1 then
+			local frame = CFrame.lookAt(root.Position, root.Position + Vector3.zAxis)
+			local eye = (frame * CFrame.new(4.5, 3.5, 9)).Position
+			goal = CFrame.lookAt(eye, root.Position + Vector3.new(0, 2, 30))
+		else
+			local pos = bobber.Position
+			goal = CFrame.lookAt(pos + Vector3.new(4, 9, -22), pos)
+		end
+		camera.CFrame = camera.CFrame:Lerp(goal, 0.15)
+	end)
+
 	-- Полоса силы и видимость кнопки.
 	RunService.RenderStepped:Connect(function()
-		castButton.Visible = onPier() and (stage == "idle" or stage == "charging")
+		castButton.Visible = onPier()
+			and player:GetAttribute("Carrying") == nil
+			and (stage == "idle" or stage == "charging")
 		if stage == "charging" and perfectBand then
 			local phase = Fishing.barPhase(os.clock() - holdStart)
 			perfectBand.Position = UDim2.new(0, -4, 1 - phase, -3)
@@ -357,7 +395,14 @@ function Cast.start()
 	CastCancel.OnClientEvent:Connect(function(reason: any)
 		holding = false
 		resetVisuals()
-		if reason == "pier" then
+		if reason == "carry" then
+			banner.Text = "Bring your fish to the aquarium first!"
+			banner.TextColor3 = Ui.ACCENT
+			banner.Visible = true
+			task.delay(1.8, function()
+				banner.Visible = false
+			end)
+		elseif reason == "pier" then
 			banner.Text = "Stand on the pier to cast!"
 			banner.TextColor3 = Ui.WHITE
 			banner.Visible = true
@@ -411,8 +456,6 @@ function Cast.start()
 			local pos = start:Lerp(target, t)
 				+ Vector3.new(0, math.sin(t * math.pi) * (12 + info.distance ^ 0.15), 0)
 			bobber.Position = pos
-			camera.CFrame =
-				camera.CFrame:Lerp(CFrame.lookAt(pos + Vector3.new(0, 10, -24), pos), 0.15)
 			meter.Text = Format.meters(info.distance * t)
 			if t >= 0.6 and not zoneShown and info.zone > 1 then
 				zoneShown = true
@@ -435,7 +478,6 @@ function Cast.start()
 
 		-- Погружение: поплавок тонет; светящаяся тень проплывает у крючка.
 		setStage("sinking")
-		camera.CameraType = Enum.CameraType.Custom
 		TweenService
 			:Create(
 				bobber,
@@ -479,6 +521,16 @@ function Cast.start()
 		tapButton.Text = "REEL! TAP!"
 		reelFill.Size = UDim2.fromScale(0, 1)
 		setStage("reeling")
+		-- Рыба на крючке: поплавок едет к берегу, камера за ним.
+		local tip = handAttachment()
+		if tip then
+			local home = tip.WorldPosition + Vector3.new(0, -2, 8)
+			TweenService:Create(
+				bobber,
+				TweenInfo.new(seconds, Enum.EasingStyle.Sine, Enum.EasingDirection.In),
+				{ Position = Vector3.new(home.X, 0.3, home.Z) }
+			):Play()
+		end
 		local count = 0
 		local conn = tapButton.Activated:Connect(function()
 			count += 1

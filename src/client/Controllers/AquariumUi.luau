@@ -3,6 +3,8 @@
 -- сколько рыб и общий доход, у каждой рыбы редкость, размер, мутация, доход и кнопка продажи,
 -- чтобы освободить место. Продажу проверяет сервер (Systems/Shop, remote Sell).
 -- Чужой экран не открывается.
+-- Режим замены: принёс рыбу (Systems/Carry), а мест нет — то же окно с кнопками SWAP
+-- и «продать новую». Пока игрок несёт рыбу, над его аквариумом висит метка «сюда».
 
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
@@ -18,7 +20,11 @@ local AquariumUi = {}
 
 function AquariumUi.start()
 	local player = Players.LocalPlayer
-	local Sell = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Sell") :: RemoteEvent
+	local remotes = ReplicatedStorage:WaitForChild("Remotes")
+	local Sell = remotes:WaitForChild("Sell") :: RemoteEvent
+	local Swap = remotes:WaitForChild("Swap") :: RemoteEvent
+	local AquariumFull = remotes:WaitForChild("AquariumFull") :: RemoteEvent
+	local swapFish: any = nil -- рыба в руках, когда открыт режим замены
 	local gui = Ui.screen("AquariumMenu", 4)
 
 	local window = Ui.new("Frame", {
@@ -43,9 +49,9 @@ function AquariumUi.start()
 	close.Activated:Connect(function()
 		window.Visible = false
 	end)
-	Ui.label({
+	local heading = Ui.label({
 		Position = UDim2.fromOffset(20, 14),
-		Size = UDim2.fromOffset(300, 34),
+		Size = UDim2.fromOffset(340, 34),
 		TextXAlignment = Enum.TextXAlignment.Left,
 		Text = "🐟 MY AQUARIUM",
 		Parent = window,
@@ -103,8 +109,15 @@ function AquariumUi.start()
 			Config.Economy.Slots,
 			Format.big(if typeof(income) == "number" then income else 0)
 		)
-		empty.Visible = #fishList == 0
-		for i, fish in fishList do
+		empty.Visible = #fishList == 0 and not swapFish
+		heading.Text = if swapFish then "🐟 FULL! SWAP A FISH" else "🐟 MY AQUARIUM"
+		heading.TextColor3 = if swapFish then Ui.ACCENT else Ui.WHITE
+		local rows = table.clone(fishList)
+		if swapFish then
+			table.insert(rows, 1, swapFish)
+		end
+		for i, fish in rows do
+			local isNew = swapFish ~= nil and i == 1
 			local info = Config.FishById[fish.id]
 			if not info then
 				continue
@@ -112,7 +125,9 @@ function AquariumUi.start()
 			local rarity = Config.RarityById[info.rarity]
 			local row = Ui.new("Frame", {
 				Size = UDim2.new(1, -10, 0, 74),
-				BackgroundColor3 = Color3.fromRGB(40, 50, 75),
+				BackgroundColor3 = if isNew
+					then Color3.fromRGB(80, 65, 25)
+					else Color3.fromRGB(40, 50, 75),
 				LayoutOrder = i,
 				Parent = list,
 			})
@@ -124,7 +139,9 @@ function AquariumUi.start()
 				Size = UDim2.new(1, -130, 0, 28),
 				TextXAlignment = Enum.TextXAlignment.Left,
 				TextColor3 = rarity.color,
-				Text = (if mutation then mutation.name .. " " else "") .. info.name,
+				Text = (if isNew then "NEW! " else "") .. (if mutation
+					then mutation.name .. " "
+					else "") .. info.name,
 				Parent = row,
 			})
 			Ui.label({
@@ -149,13 +166,22 @@ function AquariumUi.start()
 				AnchorPoint = Vector2.new(1, 0.5),
 				Position = UDim2.new(1, -8, 0.5, 0),
 				Size = UDim2.fromOffset(104, 56),
-				BackgroundColor3 = Color3.fromRGB(230, 120, 50),
-				Text = "SELL\n$" .. Format.big(fish.income * Config.Economy.SellSeconds),
+				BackgroundColor3 = if swapFish and not isNew
+					then Color3.fromRGB(60, 150, 220)
+					else Color3.fromRGB(230, 120, 50),
+				Text = (if swapFish and not isNew then "SWAP\n+$" else "SELL\n$")
+					.. Format.big(fish.income * Config.Economy.SellSeconds),
 				Parent = row,
 			})
 			local uid = fish.uid
 			sell.Activated:Connect(function()
-				Sell:FireServer(uid)
+				if isNew then
+					Swap:FireServer("new")
+				elseif swapFish then
+					Swap:FireServer(uid)
+				else
+					Sell:FireServer(uid)
+				end
 			end)
 		end
 	end
@@ -185,6 +211,59 @@ function AquariumUi.start()
 		hook(d)
 	end
 	workspace.DescendantAdded:Connect(hook)
+
+	AquariumFull.OnClientEvent:Connect(function(fish: any)
+		if typeof(fish) == "table" and typeof(fish.id) == "string" and Config.FishById[fish.id] then
+			swapFish = fish
+			refresh()
+			window.Visible = true
+		end
+	end)
+	close.Activated:Connect(function()
+		swapFish = nil
+	end)
+
+	-- Метка над своим аквариумом, пока несёшь рыбу: без текста-чата, стрелкой.
+	local marker = Ui.new("BillboardGui", {
+		Name = "DropHere",
+		Size = UDim2.fromOffset(140, 110),
+		StudsOffset = Vector3.new(0, 4, 0),
+		AlwaysOnTop = true,
+		Enabled = false,
+		Parent = gui,
+	})
+	local arrow = Ui.label({
+		Size = UDim2.fromScale(1, 0.6),
+		Text = "⬇",
+		TextColor3 = Ui.ACCENT,
+		TextStrokeTransparency = 0,
+		Parent = marker,
+	})
+	Ui.label({
+		Position = UDim2.fromScale(0, 0.6),
+		Size = UDim2.fromScale(1, 0.4),
+		Text = "🐟 HERE",
+		TextStrokeTransparency = 0,
+		Parent = marker,
+	})
+	game:GetService("RunService").RenderStepped:Connect(function()
+		local carrying = player:GetAttribute("Carrying") ~= nil
+		local index = player:GetAttribute("Aquarium")
+		local aq = workspace:FindFirstChild("Harbor")
+		aq = if aq then aq:FindFirstChild("Aquariums") else nil
+		aq = if aq then aq:FindFirstChild("Aquarium" .. tostring(index)) else nil
+		local door = if aq then aq:FindFirstChild("DoorField", true) else nil
+		marker.Adornee = if door and door:IsA("BasePart") then door else nil
+		marker.Enabled = carrying and marker.Adornee ~= nil
+		if marker.Enabled then
+			marker.StudsOffset = Vector3.new(0, 6 + math.sin(os.clock() * 5) * 0.8, 0)
+		end
+		arrow.Visible = true
+		if not carrying and swapFish then
+			swapFish = nil
+			window.Visible = false
+		end
+	end)
 
 	player:GetAttributeChangedSignal("Fish"):Connect(function()
 		if window.Visible then

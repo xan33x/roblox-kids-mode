@@ -1,0 +1,165 @@
+--!strict
+-- Простые позы персонажей поворотом суставов (без анимаций-ассетов), видны всем:
+-- каждый клиент ставит позы всем игрокам рядом по их атрибутам.
+--   Carrying (рыба над головой) — руки вверх;
+--   CastPose (Systems/Fishing): charge — замах, throw — бросок, hold — держит удочку, reel — тянет;
+--   Training — откинулся назад и тянет, на каждый рывок (TrainTug) дёргается.
+-- Набросок: потом заменить настоящими анимациями.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local Poses = {}
+
+type Pose = { lean: number, right: number, left: number, shake: number, speed: number }
+
+-- Углы в радианах поворотом вокруг оси X туловища: руки + вперёд/вверх, наклон + назад.
+local POSES: { [string]: Pose } = {
+	idle = { lean = 0, right = 0, left = 0, shake = 0, speed = 10 },
+	carry = { lean = 0.05, right = 2.95, left = 2.95, shake = 0, speed = 12 },
+	charge = { lean = 0.2, right = 2.9, left = 0.5, shake = 0.02, speed = 10 },
+	throw = { lean = -0.3, right = 1.1, left = 0.2, shake = 0, speed = 30 },
+	hold = { lean = 0, right = 0.9, left = 0.35, shake = 0, speed = 8 },
+	reel = { lean = 0.25, right = 1.0, left = 0.9, shake = 0.06, speed = 10 },
+	train = { lean = 0.4, right = 1.35, left = 1.35, shake = 0.05, speed = 8 },
+}
+local RANGE = 150 -- дальше этого позы не считаем
+
+-- Сустав: старый Motor6D (крутим C0) или новый AnimationConstraint (крутим Attachment0).
+type Rig = { lean: Instance?, right: Instance?, left: Instance? }
+type Current = { lean: number, right: number, left: number }
+
+local current: { [Player]: Current } = {}
+local jerkAt: { [Player]: number } = {}
+-- Transform пишет аниматор каждый кадр; мы поворачиваем поверх. Если аниматор этот сустав
+-- не трогал, берём его прошлое значение, чтобы поворот не накапливался.
+local written: { [Instance]: CFrame } = setmetatable({}, { __mode = "k" }) :: any
+local source: { [Instance]: CFrame } = setmetatable({}, { __mode = "k" }) :: any
+
+local function joint(character: Model, names: { string }): Instance?
+	for _, name in names do
+		local j = character:FindFirstChild(name, true)
+		if j and (j:IsA("Motor6D") or j:IsA("AnimationConstraint")) then
+			return j
+		end
+	end
+	return nil
+end
+
+local function rigOf(character: Model): Rig
+	if character:FindFirstChild("UpperTorso") then
+		return {
+			lean = joint(character, { "Waist" }),
+			right = joint(character, { "RightShoulder" }),
+			left = joint(character, { "LeftShoulder" }),
+		}
+	end
+	return {
+		lean = joint(character, { "RootJoint" }),
+		right = joint(character, { "Right Shoulder" }),
+		left = joint(character, { "Left Shoulder" }),
+	}
+end
+
+-- Поворот на angle вокруг оси X туловища (а не сустава), поверх анимации.
+local function apply(j: Instance?, angle: number)
+	if not j then
+		return
+	end
+	local frame: CFrame
+	if j:IsA("Motor6D") then
+		frame = j.C0
+	elseif j:IsA("AnimationConstraint") and j.Attachment0 then
+		frame = j.Attachment0.CFrame
+	else
+		return
+	end
+	local motor = j :: any
+	local now: CFrame = motor.Transform
+	local anim = if written[j] and now == written[j] then source[j] or now else now
+	source[j] = anim
+	local r = frame.Rotation
+	local result = r:Inverse() * CFrame.Angles(angle, 0, 0) * r * anim
+	motor.Transform = result
+	written[j] = result
+end
+
+local function poseOf(player: Player): string
+	if player:GetAttribute("Carrying") ~= nil then
+		return "carry"
+	end
+	local cast = player:GetAttribute("CastPose")
+	if typeof(cast) == "string" and POSES[cast] then
+		return cast
+	end
+	if player:GetAttribute("Training") == true then
+		return "train"
+	end
+	return "idle"
+end
+
+function Poses.start()
+	local camera = workspace.CurrentCamera
+	local TrainTug =
+		ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("TrainTug") :: RemoteEvent
+	TrainTug.OnClientEvent:Connect(function(owner: Instance?)
+		if owner and owner:IsA("Player") then
+			jerkAt[owner :: Player] = os.clock()
+		end
+	end)
+	Players.PlayerRemoving:Connect(function(player: Player)
+		current[player] = nil
+		jerkAt[player] = nil
+	end)
+
+	-- После аниматора и до физики: здесь Transform уже посчитан на этот кадр.
+	RunService.PreSimulation:Connect(function(dt: number)
+		local t = os.clock()
+		for _, player in Players:GetPlayers() do
+			local character = player.Character
+			local root = if character then character:FindFirstChild("HumanoidRootPart") else nil
+			if not (character and root and root:IsA("BasePart")) then
+				continue
+			end
+			if camera and (root.Position - camera.CFrame.Position).Magnitude > RANGE then
+				continue
+			end
+			local name = poseOf(player)
+			local cur = current[player]
+			if name == "idle" and not cur then
+				continue
+			end
+			if not cur then
+				cur = { lean = 0, right = 0, left = 0 }
+				current[player] = cur
+			end
+			local target = POSES[name]
+			local k = 1 - math.exp(-target.speed * dt)
+			local jerk = 0
+			if name == "train" then
+				jerk = 0.35 * math.exp(-(t - (jerkAt[player] or -10)) * 9)
+			end
+			local shake = target.shake * math.sin(t * 40)
+			cur.lean += (target.lean + jerk - cur.lean) * k
+			cur.right += (target.right - jerk - cur.right) * k
+			cur.left += (target.left - jerk - cur.left) * k
+			local rig = rigOf(character)
+			apply(rig.lean, cur.lean + shake)
+			apply(rig.right, cur.right + shake)
+			apply(rig.left, cur.left - shake)
+			-- Вернулся в покой — больше не трогаем суставы.
+			if
+				name == "idle"
+				and math.abs(cur.lean) + math.abs(cur.right) + math.abs(cur.left) < 0.01
+			then
+				apply(rig.lean, 0)
+				apply(rig.right, 0)
+				apply(rig.left, 0)
+				current[player] = nil
+			end
+		end
+	end)
+end
+
+return Poses

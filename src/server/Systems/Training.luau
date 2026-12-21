@@ -27,6 +27,7 @@ type State = {
 	boostUntil: number,
 	offerUntil: number,
 	nextOffer: number,
+	tugs: number, -- рывков к текущему предмету
 }
 
 local states: { [Player]: State } = {}
@@ -252,7 +253,7 @@ local function setOn(player: Player, state: State, on: boolean)
 	end
 end
 
-local function pull(player: Player, tap: boolean)
+local function reward(player: Player, tap: boolean)
 	local profile = PlayerData.get(player)
 	local info = Harbor.aquariumOf(player)
 	if not profile or not info then
@@ -281,6 +282,23 @@ local function pull(player: Player, tap: boolean)
 	refresh(info, profile.trainLevel, true)
 end
 
+-- Рывок: шкала растёт, полная шкала — предмет и уровень.
+local function tug(player: Player, state: State, tap: boolean)
+	local profile = PlayerData.get(player)
+	if not profile then
+		return
+	end
+	local tier = TrainingStages.tier(profile.trainLevel)
+	local need = T.TugsPerItem[math.clamp(tier.stage, 1, #T.TugsPerItem)]
+	state.tugs += 1
+	Remotes.TrainTug:FireAllClients(player, tier.stage, tap)
+	if state.tugs >= need then
+		state.tugs = 0
+		reward(player, tap)
+	end
+	player:SetAttribute("TrainProgress", state.tugs / need)
+end
+
 local function stateOf(player: Player): State
 	local state = states[player]
 	if not state then
@@ -291,6 +309,7 @@ local function stateOf(player: Player): State
 			boostUntil = 0,
 			offerUntil = 0,
 			nextOffer = 0,
+			tugs = 0,
 		}
 		states[player] = state
 	end
@@ -315,7 +334,7 @@ local function tick()
 		end
 		local boosted = t < state.boostUntil
 		if t >= state.nextPull then
-			pull(player, false)
+			tug(player, state, false)
 			state.nextPull = t + T.PullInterval / (if boosted then 2 else 1)
 		end
 		-- Кнопка ×2: появляется сама, ждёт BoostShow секунд, пропуск без штрафа.
@@ -344,7 +363,7 @@ function Training.start()
 		local t = now()
 		if state.on and t - state.lastTap >= T.TapCooldown and nearSpot(player) then
 			state.lastTap = t
-			pull(player, true)
+			tug(player, state, true)
 		end
 	end)
 	Remotes.TrainBoost.OnServerEvent:Connect(function(player: Player)
