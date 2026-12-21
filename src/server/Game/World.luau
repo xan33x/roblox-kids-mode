@@ -325,8 +325,9 @@ local function buildAquarium(folder: Instance, index: number, center: Vector3): 
 			Size = size,
 			CFrame = frame,
 			Color = glassColor,
-			Material = Enum.Material.Glass,
-			Transparency = 0.4, -- стекло должно читаться издалека, рыбы внутри всё равно видны
+			-- Не Material.Glass: сквозь него Roblox не рисует воду Terrain (океан пропадал).
+			Material = Enum.Material.SmoothPlastic,
+			Transparency = 0.5, -- стекло должно читаться издалека, рыбы внутри всё равно видны
 			Reflectance = 0.12,
 			CastShadow = false,
 			Parent = model,
