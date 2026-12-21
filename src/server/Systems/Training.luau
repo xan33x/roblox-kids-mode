@@ -12,6 +12,7 @@ local TweenService = game:GetService("TweenService")
 local Config = require(ReplicatedStorage.Shared.Config)
 local TrainingStages = require(ReplicatedStorage.Shared.TrainingStages)
 local Types = require(ReplicatedStorage.Shared.Types)
+local Buckets = require(script.Parent.Parent.Game.Buckets)
 local Remotes = require(script.Parent.Parent.Game.Remotes)
 local Harbor = require(script.Parent.Harbor)
 local PlayerData = require(script.Parent.PlayerData)
@@ -81,40 +82,18 @@ local function disc(
 	return piece(model, props)
 end
 
-local SHINE = { 0, 0.1, 0.2, 0.3, 0.45 }
-
 type Builder = {
 	radius: number,
+	label: number?,
 	build: (model: Model, base: CFrame, tier: TrainingStages.Tier) -> (),
 }
 
 local STAGE_BUILDERS: { [string]: Builder } = {
 	bucket = {
-		radius = 2,
+		radius = Buckets.Radius,
+		label = 6.8,
 		build = function(model, base, tier)
-			local mat = ({
-				Enum.Material.WoodPlanks,
-				Enum.Material.Metal,
-				Enum.Material.Metal,
-				Enum.Material.Foil,
-				Enum.Material.Glass,
-			})[tier.grade]
-			disc(model, base, 3, 4, {
-				Name = "Body",
-				Color = tier.color,
-				Material = mat,
-				Reflectance = SHINE[tier.grade],
-			})
-			disc(model, base * CFrame.new(0, 2.75, 0), 0.3, 4.4, {
-				Name = "Rim",
-				Color = tier.color:Lerp(Color3.new(0, 0, 0), 0.3),
-				Material = Enum.Material.Metal,
-			})
-			disc(model, base * CFrame.new(0, 3.02, 0), 0.06, 3.7, {
-				Name = "Water",
-				Color = Color3.fromRGB(70, 170, 240),
-				Material = Enum.Material.SmoothPlastic,
-			})
+			Buckets.build(model, base, tier.grade)
 		end,
 	},
 	pond = {
@@ -201,6 +180,7 @@ local function swap(info: Types.AquariumInfo, tier: TrainingStages.Tier, animate
 	local base = anchorFor(info, builder.radius)
 	builder.build(model, base, tier)
 	model:SetAttribute("Stage", tier.stage)
+	model:SetAttribute("BuiltAt", workspace:GetServerTimeNow() + (if animate then 1.3 else 0))
 	model:SetAttribute("Grade", tier.grade)
 	model:SetAttribute("Radius", builder.radius)
 	local anchor = piece(model, {
@@ -212,7 +192,7 @@ local function swap(info: Types.AquariumInfo, tier: TrainingStages.Tier, animate
 	model.PrimaryPart = anchor
 	local gui = Instance.new("BillboardGui")
 	gui.Size = UDim2.fromOffset(200, 34)
-	gui.StudsOffsetWorldSpace = Vector3.new(0, builder.radius + 3, 0)
+	gui.StudsOffsetWorldSpace = Vector3.new(0, builder.label or (builder.radius + 3), 0)
 	gui.MaxDistance = 80
 	gui.Parent = anchor
 	local label = Instance.new("TextLabel")
@@ -273,7 +253,7 @@ local function setOn(player: Player, state: State, on: boolean)
 	end
 end
 
-local function pull(player: Player, state: State)
+local function pull(player: Player, state: State, tap: boolean)
 	local profile = PlayerData.get(player)
 	local info = Harbor.aquariumOf(player)
 	if not profile or not info then
@@ -288,7 +268,8 @@ local function pull(player: Player, state: State)
 	Remotes.TrainItem:FireAllClients(
 		player,
 		TrainingStages.item(tier.stage, state.roll),
-		tier.stage
+		tier.stage,
+		tap
 	)
 	refresh(info, profile.trainLevel, true)
 end
@@ -328,7 +309,7 @@ local function tick()
 		end
 		local boosted = t < state.boostUntil
 		if t >= state.nextPull then
-			pull(player, state)
+			pull(player, state, false)
 			state.nextPull = t + T.PullInterval / (if boosted then 2 else 1)
 		end
 		-- Кнопка ×2: появляется сама, ждёт BoostShow секунд, пропуск без штрафа.
@@ -357,7 +338,7 @@ function Training.start()
 		local t = now()
 		if state.on and t - state.lastTap >= T.TapCooldown and nearSpot(player) then
 			state.lastTap = t
-			pull(player, state)
+			pull(player, state, true)
 		end
 	end)
 	Remotes.TrainBoost.OnServerEvent:Connect(function(player: Player)

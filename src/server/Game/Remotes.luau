@@ -30,7 +30,7 @@ local Remotes = {
 	TrainToggle = make("TrainToggle"), -- клиент → сервер: (on: boolean) начать / закончить тренировку
 	TrainPull = make("TrainPull"), -- клиент → сервер: тап, лишний рывок на тренировке
 	TrainBoost = make("TrainBoost"), -- клиент → сервер: нажал появившуюся кнопку ×2
-	TrainItem = make("TrainItem"), -- сервер → все: (player, item, stage) из места вылетел предмет
+	TrainItem = make("TrainItem"), -- сервер → все: (player, item, stage, tap) из места вылетел предмет; tap — рывок тапом
 }
 
 folder.Parent = ReplicatedStorage
