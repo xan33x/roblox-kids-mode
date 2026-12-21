@@ -342,8 +342,7 @@ local function buildAquarium(folder: Instance, index: number, center: Vector3): 
 			CFrame = frame,
 			Color = glassColor,
 			Material = Enum.Material.Glass,
-			Transparency = 0.4, -- стекло должно читаться издалека, рыбы внутри всё равно видны
-			Reflectance = 0.12,
+			Transparency = 0.6,
 			CastShadow = false,
 			Parent = model,
 		})
