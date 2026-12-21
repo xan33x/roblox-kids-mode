@@ -149,27 +149,28 @@ local function buildTerrain()
 	local terrain = workspace.Terrain
 	local seabed = -30
 	-- Вода: широкая полоса перед берегом. Дальше её прячет дымка.
+	-- 3000 студов: с высоты край воды уходит в дымку, а не обрывается в небо.
 	terrain:FillBlock(
-		CFrame.new(0, (seabed + H.WaterLevel) / 2, 700),
-		Vector3.new(1400, H.WaterLevel - seabed, 1400),
+		CFrame.new(0, (seabed + H.WaterLevel) / 2, 1500),
+		Vector3.new(3000, H.WaterLevel - seabed, 3000),
 		Enum.Material.Water
 	)
 	-- Дно океана.
 	terrain:FillBlock(
-		CFrame.new(0, seabed - 2, 700),
-		Vector3.new(1400, 4, 1400),
+		CFrame.new(0, seabed - 2, 1500),
+		Vector3.new(3000, 4, 3000),
 		Enum.Material.Sand
 	)
 	-- Суша: песок, сверху трава дальше от воды.
 	local landTop = H.LandHeight
 	terrain:FillBlock(
 		CFrame.new(0, (seabed + landTop) / 2, -400),
-		Vector3.new(1400, landTop - seabed, 800),
+		Vector3.new(3000, landTop - seabed, 800),
 		Enum.Material.Sand
 	)
 	terrain:FillBlock(
 		CFrame.new(0, landTop - 1, -420),
-		Vector3.new(1400, 2, 760),
+		Vector3.new(3000, 2, 760),
 		Enum.Material.Grass
 	)
 	-- Пологий пляж ступеньками от берега в воду.
@@ -177,7 +178,7 @@ local function buildTerrain()
 		local top = landTop - 1.2 * (k + 1)
 		terrain:FillBlock(
 			CFrame.new(0, (seabed + top) / 2, 2 + 4 * k),
-			Vector3.new(1400, top - seabed, 4),
+			Vector3.new(3000, top - seabed, 4),
 			Enum.Material.Sand
 		)
 	end
@@ -582,7 +583,10 @@ local function buildBuoys(folder: Instance)
 		local text = if mark.title ~= ""
 			then mark.title .. "\n" .. Format.meters(mark.distance)
 			else Format.meters(mark.distance)
-		World.label(float, text, 6, mark.color:Lerp(Color3.new(1, 1, 1), 0.5))
+		local label = World.label(float, text, 6, mark.color:Lerp(Color3.new(1, 1, 1), 0.5))
+		-- Меньше обычной подписи: с берега буйки не закрывают номера мест на пирсе.
+		local gui = label.Parent :: BillboardGui
+		gui.Size = UDim2.fromOffset(170, 46)
 		float:SetAttribute("Distance", mark.distance)
 	end
 end
