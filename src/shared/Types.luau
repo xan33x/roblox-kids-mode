@@ -101,6 +101,9 @@ export type PlayerState = {
 	-- false, если прогресс не удалось загрузить: тогда его и не сохраняем, чтобы не затереть.
 	saveEnabled: boolean,
 	quests: QuestState,
+	-- Биомы, в которые игрок уже входил в эту сессию (для надписи «НОВЫЙ БИОМ!»).
+	biomesSeen: { [number]: boolean },
+	lastBarrierToast: number,
 	coinsValue: IntValue,
 	plushValue: IntValue,
 }

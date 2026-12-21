@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Types = require(ReplicatedStorage.Shared.Types)
+local Biomes = require(ReplicatedStorage.Shared.Biomes)
 
 local World = {}
 
@@ -342,7 +343,7 @@ local function buildBarrier(
 	halfX: number,
 	color: Color3
 )
-	local z = zc.z - zc.depth / 2 - 1
+	local z = Biomes.barrierZ(zc)
 	local wall = block({
 		Name = "Barrier" .. zi,
 		Size = Vector3.new(halfX * 2, 20, 1),

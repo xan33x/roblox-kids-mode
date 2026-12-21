@@ -10,6 +10,7 @@ local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Types = require(ReplicatedStorage.Shared.Types)
+local Biomes = require(ReplicatedStorage.Shared.Biomes)
 local GameFolder = script.Parent.Parent.Game
 local World = require(GameFolder.World)
 local Remotes = require(GameFolder.Remotes)
@@ -367,7 +368,7 @@ local function canPickUp(state: PlayerState, zc: Types.ZoneConfig): boolean
 		toast(
 			state.player,
 			string.format(
-				"Нужна скорость %d: прокачай её кнопкой слева",
+				"Нужны кроссовки %d: прокачай их кнопкой слева",
 				zc.minSpeedLevel
 			),
 			"info"
@@ -725,6 +726,8 @@ local function onPlayerAdded(player: Player)
 		lastFullToast = 0,
 		saveEnabled = saveOk,
 		quests = Quests.fresh(),
+		biomesSeen = {},
+		lastBarrierToast = 0,
 		coinsValue = create("IntValue", { Name = "Монеты", Parent = leaderstats }),
 		plushValue = create("IntValue", { Name = "Плюши", Parent = leaderstats }),
 	}
@@ -791,8 +794,48 @@ local function onBuySpeed(player: Player)
 	state.speedLevel += 1
 	applySpeed(state)
 	syncStats(state)
-	toast(player, "Скорость " .. state.speedLevel .. "!", "good")
+	toast(player, "👟 Кроссовки " .. state.speedLevel .. "!", "good")
 	questEvent(state, "speed", 1)
+end
+
+-- Биомы ----------------------------------------------------------------------
+-- Твёрдые стены барьеров делает клиент. Сервер раз в 0,5 с проверяет, где стоит
+-- игрок: кто оказался за барьером без нужных кроссовок (чит, лаг, появление),
+-- возвращается на 4 стада перед первым закрытым барьером.
+
+local function checkBiomes()
+	for player, state in states do
+		local character = player.Character
+		local root = if character then character:FindFirstChild("HumanoidRootPart") else nil
+		if character and root and root:IsA("BasePart") and not state.inDuel then
+			local z = root.Position.Z
+			if Biomes.requiredLevelAt(z) > state.speedLevel then
+				local barrierZ = Biomes.firstClosedBarrierZ(state.speedLevel)
+				if barrierZ then
+					local position = Vector3.new(root.Position.X, root.Position.Y, barrierZ - 4)
+					character:PivotTo(CFrame.new(position) * root.CFrame.Rotation)
+					if os.clock() - state.lastBarrierToast > 3 then
+						state.lastBarrierToast = os.clock()
+						toast(
+							player,
+							string.format(
+								"👟 Прокачай кроссовки до %d",
+								Biomes.requiredLevelAt(barrierZ + 1)
+							),
+							"info"
+						)
+					end
+				end
+			else
+				local zi = Biomes.zoneIndexAt(z)
+				local zc = if zi then Config.Zones[zi] else nil
+				if zi and zc and zc.minSpeedLevel > 0 and not state.biomesSeen[zi] then
+					state.biomesSeen[zi] = true
+					toast(player, "НОВЫЙ БИОМ! " .. zc.name, "big")
+				end
+			end
+		end
+	end
 end
 
 -- Шторм ----------------------------------------------------------------------
@@ -967,6 +1010,12 @@ function PlushGame.start()
 
 	task.spawn(incomeLoop)
 	task.spawn(spawnLoop)
+	task.spawn(function()
+		while true do
+			task.wait(0.5)
+			checkBiomes()
+		end
+	end)
 	task.spawn(stormLoop)
 
 	-- Автосохранение раз в Config.AUTOSAVE_INTERVAL секунд и при закрытии сервера.
