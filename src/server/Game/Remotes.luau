@@ -1,0 +1,35 @@
+--!strict
+-- Все RemoteEvent игры. Клиент находит их в ReplicatedStorage.Remotes.
+-- Клиент шлёт только намерения (нажал, отпустил, тапнул, купить, продать);
+-- всё остальное считает сервер.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local folder = Instance.new("Folder")
+folder.Name = "Remotes"
+
+local function make(name: string): RemoteEvent
+	local remote = Instance.new("RemoteEvent")
+	remote.Name = name
+	remote.Parent = folder
+	return remote
+end
+
+local Remotes = {
+	Toast = make("Toast"), -- сервер → клиент: (text, kind: "big" | "good" | "bad" | "info")
+	CastPress = make("CastPress"), -- клиент → сервер: начал держать кнопку заброса
+	CastRelease = make("CastRelease"), -- клиент → сервер: (clientHold: number) отпустил
+	CastFlight = make("CastFlight"), -- сервер → клиент: (castId, info) полёт и погружение
+	ShadowTap = make("ShadowTap"), -- клиент → сервер: (castId) тап по светящейся тени
+	ReelStart = make("ReelStart"), -- сервер → клиент: (castId, seconds, taps) началось вытягивание
+	ReelTap = make("ReelTap"), -- клиент → сервер: (castId) тап при вытягивании
+	Reveal = make("Reveal"), -- сервер → клиент: (castId, CatchResult)
+	CastCancel = make("CastCancel"), -- сервер → клиент: (reason) заброс не состоялся
+	Buy = make("Buy"), -- клиент → сервер: ("rod") или ("part", partId)
+	Sell = make("Sell"), -- клиент → сервер: (uid)
+	TrainPull = make("TrainPull"), -- клиент → сервер: рывок на тренировке
+}
+
+folder.Parent = ReplicatedStorage
+
+return Remotes

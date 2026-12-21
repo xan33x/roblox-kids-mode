@@ -1,0 +1,240 @@
+--!strict
+-- Профили игроков: загрузка и починка, доход аквариума каждую секунду, офлайн-доход,
+-- автосохранение и показатели для клиента (атрибуты игрока).
+-- Другие системы меняют профиль через PlayerData.get(player) и сообщают PlayerData.changed(player).
+
+local HttpService = game:GetService("HttpService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage.Shared.Config)
+local Format = require(ReplicatedStorage.Shared.Format)
+local Types = require(ReplicatedStorage.Shared.Types)
+local GameFolder = script.Parent.Parent.Game
+local Remotes = require(GameFolder.Remotes)
+local Save = require(GameFolder.Save)
+
+type Profile = Types.Profile
+
+local PlayerData = {}
+
+local VERSION = 1
+
+type Entry = { profile: Profile, saveEnabled: boolean }
+local entries: { [Player]: Entry } = {}
+
+local changedEvent = Instance.new("BindableEvent")
+-- Срабатывает с игроком, когда его профиль изменился (для табло и аквариума).
+PlayerData.Changed = changedEvent.Event
+
+function PlayerData.get(player: Player): Profile?
+	local entry = entries[player]
+	return if entry then entry.profile else nil
+end
+
+function PlayerData.toast(player: Player, text: string, kind: string?)
+	if player.Parent then
+		Remotes.Toast:FireClient(player, text, kind or "info")
+	end
+end
+
+function PlayerData.totalIncome(profile: Profile): number
+	local total = 0
+	for _, fish in profile.fish do
+		total += fish.income
+	end
+	return total
+end
+
+local function fresh(): Profile
+	return {
+		version = VERSION,
+		money = Config.Economy.StartMoney,
+		strength = Config.Economy.StartStrength,
+		rod = 1,
+		parts = {},
+		fish = {},
+		bestDistance = 0,
+		bestZone = 1,
+		index = {},
+		lastOnline = os.time(),
+	}
+end
+
+local function num(value: any, default: number): number
+	return if typeof(value) == "number" and value == value then value else default
+end
+
+-- Чинит загруженные данные: неизвестные рыбы выкидываются, числа проверяются.
+local function sanitize(raw: { [string]: any }?): Profile
+	local profile = fresh()
+	if not raw then
+		return profile
+	end
+	profile.money = math.max(0, num(raw.money, 0))
+	profile.strength =
+		math.max(Config.Economy.StartStrength, num(raw.strength, Config.Economy.StartStrength))
+	profile.rod = math.clamp(math.floor(num(raw.rod, 1)), 1, #Config.Rods)
+	if typeof(raw.parts) == "table" then
+		for _, part in Config.Parts.List do
+			profile.parts[part.id] =
+				math.clamp(math.floor(num(raw.parts[part.id], 0)), 0, Config.Parts.MaxLevel)
+		end
+	end
+	if typeof(raw.fish) == "table" then
+		for _, fish in raw.fish do
+			if
+				typeof(fish) == "table"
+				and typeof(fish.id) == "string"
+				and Config.FishById[fish.id]
+			then
+				local size = if typeof(fish.size) == "string" then fish.size else "normal"
+				local mutation = if typeof(fish.mutation) == "string" then fish.mutation else nil
+				table.insert(profile.fish, {
+					uid = if typeof(fish.uid) == "string"
+						then fish.uid
+						else HttpService:GenerateGUID(false),
+					id = fish.id,
+					size = size,
+					mutation = mutation,
+					income = num(fish.income, 0),
+				})
+			end
+		end
+	end
+	profile.bestDistance = math.max(0, num(raw.bestDistance, 0))
+	profile.bestZone = math.clamp(math.floor(num(raw.bestZone, 1)), 1, #Config.Zones)
+	if typeof(raw.index) == "table" then
+		for id, value in raw.index do
+			if typeof(id) == "string" and value == true and Config.FishById[id] then
+				profile.index[id] = true
+			end
+		end
+	end
+	profile.lastOnline = num(raw.lastOnline, os.time())
+	return profile
+end
+
+-- Показатели для интерфейса: числа атрибутами, список рыб — JSON.
+local function publish(player: Player, profile: Profile)
+	player:SetAttribute("Money", profile.money)
+	player:SetAttribute("Strength", profile.strength)
+	player:SetAttribute("Rod", profile.rod)
+	player:SetAttribute("Income", PlayerData.totalIncome(profile))
+	player:SetAttribute("BestDistance", profile.bestDistance)
+	player:SetAttribute("BestZone", profile.bestZone)
+	player:SetAttribute("Slots", Config.Economy.Slots)
+	for _, part in Config.Parts.List do
+		player:SetAttribute("Part_" .. part.id, profile.parts[part.id] or 0)
+	end
+	player:SetAttribute("Fish", HttpService:JSONEncode(profile.fish))
+end
+
+function PlayerData.changed(player: Player)
+	local profile = PlayerData.get(player)
+	if profile then
+		publish(player, profile)
+		changedEvent:Fire(player)
+	end
+end
+
+-- Деньги меняются каждую секунду: отдельно от полной публикации, без JSON рыб.
+local function publishMoney(player: Player, profile: Profile)
+	player:SetAttribute("Money", profile.money)
+end
+
+local function save(player: Player, entry: Entry, release: boolean)
+	if not entry.saveEnabled then
+		return
+	end
+	entry.profile.lastOnline = os.time()
+	if not Save.save(player.UserId, entry.profile :: any, release) and not release then
+		-- Игрока забрал другой сервер: дальше отсюда не пишем.
+		entry.saveEnabled = false
+	end
+end
+
+local function onPlayerAdded(player: Player)
+	local ok, raw = Save.load(player.UserId)
+	if not player.Parent then
+		return
+	end
+	local profile = sanitize(raw)
+	entries[player] = { profile = profile, saveEnabled = ok }
+
+	-- Офлайн-доход: до 8 часов, половина скорости.
+	if raw then
+		local away = math.clamp(os.time() - profile.lastOnline, 0, Config.Economy.OfflineMaxSeconds)
+		local earned = away * PlayerData.totalIncome(profile) * Config.Economy.OfflineShare
+		if earned >= 1 then
+			profile.money += earned
+			task.delay(
+				3,
+				PlayerData.toast,
+				player,
+				"While you were away: +$" .. Format.big(earned),
+				"good"
+			)
+		end
+	end
+	PlayerData.changed(player)
+	if not ok then
+		task.delay(3, PlayerData.toast, player, "Saving is unavailable right now", "bad")
+	end
+end
+
+local function onPlayerRemoving(player: Player)
+	local entry = entries[player]
+	entries[player] = nil
+	if entry then
+		task.spawn(save, player, entry, true)
+	end
+end
+
+function PlayerData.start()
+	Players.PlayerAdded:Connect(onPlayerAdded)
+	Players.PlayerRemoving:Connect(onPlayerRemoving)
+	for _, player in Players:GetPlayers() do
+		task.spawn(onPlayerAdded, player)
+	end
+
+	-- Доход аквариума раз в секунду.
+	task.spawn(function()
+		while true do
+			task.wait(1)
+			for player, entry in entries do
+				local income = PlayerData.totalIncome(entry.profile)
+				if income > 0 then
+					entry.profile.money += income
+					publishMoney(player, entry.profile)
+				end
+			end
+		end
+	end)
+
+	task.spawn(function()
+		while true do
+			task.wait(Config.AUTOSAVE_INTERVAL)
+			for player, entry in entries do
+				task.spawn(save, player, entry, false)
+			end
+		end
+	end)
+
+	game:BindToClose(function()
+		local pending = 0
+		for player, entry in entries do
+			pending += 1
+			task.spawn(function()
+				save(player, entry, true)
+				pending -= 1
+			end)
+		end
+		local deadline = os.clock() + 25
+		while pending > 0 and os.clock() < deadline do
+			task.wait(0.1)
+		end
+	end)
+end
+
+return PlayerData
