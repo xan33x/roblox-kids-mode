@@ -33,6 +33,42 @@ export type Size = { id: string, name: string, weight: number, income: number }
 export type Mutation =
 	{ id: string, name: string, oneIn: number, income: number, onlyLayer: string? }
 
+-- Игрок ------------------------------------------------------------------------
+
+-- Пойманная рыба в аквариуме. income — $/сек, посчитан сервером при поимке.
+export type CaughtFish = {
+	uid: string,
+	id: string,
+	size: string,
+	mutation: string?,
+	income: number,
+}
+
+-- Прогресс игрока; это же сохраняется в DataStore.
+export type Profile = {
+	version: number,
+	money: number,
+	strength: number,
+	rod: number, -- тир удочки
+	parts: { [string]: number }, -- уровни деталей текущей удочки
+	fish: { CaughtFish },
+	bestDistance: number,
+	bestZone: number, -- номер самой дальней достигнутой зоны
+	index: { [string]: boolean }, -- какие виды уже ловил
+	lastOnline: number, -- os.time() при последнем сохранении
+}
+
+-- Результат одного заброса.
+export type CatchResult = {
+	fish: CaughtFish,
+	zone: number,
+	layer: number,
+	timing: string, -- normal / good / perfect / frame
+	distance: number,
+	oneIn: number, -- «1 из N» для показа
+	shadow: boolean,
+}
+
 -- Карта -------------------------------------------------------------------------
 
 export type AquariumInfo = {

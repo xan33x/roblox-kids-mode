@@ -165,6 +165,93 @@ local Harbor = {
 	Buoys = { StartZ = 60, StudsPerDecade = 55, SideX = 26 },
 }
 
+-- Заброс (раздел 3.1). Полоса силы ходит вверх-вниз; фаза 0..1 — её высота.
+local Cast = {
+	BarPeriod = 1.6, -- секунд на полный ход вверх и вниз
+	Good = 0.72, -- от этой высоты — Good
+	Perfect = 0.88, -- PERFECT (Прицел удочки опускает порог)
+	FramePerfect = 0.97, -- FRAME PERFECT
+	Bonus = { normal = 1, good = 1.1, perfect = 1.25, frame = 1.5 } :: { [string]: number },
+	Luck = { normal = 1, good = 1, perfect = 1.1, frame = 1.25 } :: { [string]: number },
+	MinHold = 0.15, -- короче — не заброс, а случайный тап
+	MaxHold = 8,
+	HoldTolerance = 0.35, -- насколько время удержания у клиента может отличаться от сервера
+	Cooldown = 0.8,
+}
+
+-- Погружение (раздел 3.2) и слои глубины (4.2).
+local Sink = {
+	FastZones = 2, -- в зонах 1–2 погружение почти мгновенное (решение 2)
+	FastTime = 0.5,
+	MinTime = 1.5,
+	MaxTime = 3,
+	ShadowChance = 0.2, -- шанс светящейся тени при полном погружении
+	ShadowWindow = 0.35, -- ± секунд на тап (решение 3)
+}
+local Layers = {
+	{ id = "surface", name = "Surface", luck = 1 },
+	{ id = "midwater", name = "Midwater", luck = 1.5 },
+	{ id = "deep", name = "Deep", luck = 2.5 },
+	{ id = "abyss", name = "Abyss", luck = 5 },
+}
+
+-- Вытягивание (раздел 3.3): рыба не срывается, быстрое вытягивание даёт переброс размера.
+local Reel = {
+	SkipBelow = 0.4, -- если вытягивание короче, рыба ловится сразу
+	MaxTime = 3,
+	TapsPerSecondCap = 15,
+	FastShare = 0.7, -- быстрым считается вытягивание, если набрано ≥ 70% нужных тапов
+}
+
+-- Удочки (раздел 4.5): 12 тиров. Цена первой 0, дальше ×11 за тир.
+local Rods = {}
+for tier = 1, 12 do
+	table.insert(Rods, {
+		tier = tier,
+		name = if tier == 1 then "Bamboo Rod" else "Rod Mk." .. tier,
+		price = if tier == 1 then 0 else 150 * 11 ^ (tier - 2),
+		distance = 1.8 ^ (tier - 1),
+		luck = 1 + 0.15 * (tier - 1),
+	})
+end
+
+-- Детали удочки (решено 21.12.2026): 4 детали по 5 уровней, новая удочка сбрасывает уровни.
+local Parts = {
+	MaxLevel = 5,
+	List = {
+		{ id = "aim", name = "Sight" }, -- шире PERFECT
+		{ id = "line", name = "Line" }, -- глубже: открывает слои
+		{ id = "handle", name = "Handle" }, -- дальше
+		{ id = "reel", name = "Reel" }, -- тяга: быстрее вытягивание
+	},
+	AimPerLevel = 0.015, -- на столько опускается порог PERFECT за уровень
+	HandlePerLevel = 0.12, -- +12% дальности за уровень
+	ReelPerLevel = 0.25, -- +25% тяги за уровень
+	-- Уровень лески → сколько слоёв открыто: 0 — только поверхность, 5 — до бездны.
+	LineLayers = { [0] = 1, [1] = 2, [2] = 2, [3] = 3, [4] = 3, [5] = 4 },
+	-- Все 5 уровней всех 4 деталей вместе стоят как следующая удочка; каждый уровень ×2.
+	CostShare = 0.25,
+	MinCost = 25,
+}
+
+-- Тренировка «Вытащи со дна» (решено 21.12.2026): прибавка силы за рывок по лучшей зоне.
+local Training = {
+	Gain = { 1, 5, 25, 150, 1000, 8000 },
+	TapCooldown = 0.25,
+	AutoInterval = 1.5, -- бесплатная катушка: рывок сам, пока стоишь на мостках
+	Loads = { "Old Boot", "Bucket", "Tire", "Barrel", "Boat Anchor", "Treasure Chest" },
+}
+
+local Economy = {
+	StartStrength = 10,
+	StartMoney = 0,
+	BaseIncome = 1, -- $/сек у Common Причала
+	SellSeconds = 30, -- продажа рыбы = её доход за 30 секунд
+	Slots = 12,
+	OfflineMaxSeconds = 8 * 3600,
+	OfflineShare = 0.5,
+}
+
 local RarityById: { [string]: Types.Rarity } = {}
 for _, rarity in Rarities do
 	RarityById[rarity.id] = rarity
@@ -189,4 +276,12 @@ return table.freeze({
 	Sizes = Sizes,
 	Mutations = Mutations,
 	Harbor = Harbor,
+	Cast = Cast,
+	Sink = Sink,
+	Layers = Layers,
+	Reel = Reel,
+	Rods = Rods,
+	Parts = Parts,
+	Training = Training,
+	Economy = Economy,
 })
