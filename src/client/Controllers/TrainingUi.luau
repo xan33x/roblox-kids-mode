@@ -66,7 +66,7 @@ function TrainingUi.start()
 		end
 		local text = Ui.label({
 			AnchorPoint = Vector2.new(0.5, 1),
-			Position = UDim2.new(0.5, 0, 0, 0),
+			Position = UDim2.fromScale(0.5, 0),
 			Size = UDim2.fromOffset(140, 36),
 			TextColor3 = Ui.ACCENT,
 			TextStrokeTransparency = 0,
