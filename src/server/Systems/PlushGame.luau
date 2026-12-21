@@ -48,6 +48,13 @@ local function toast(player: Player?, text: string, kind: string?)
 	end
 end
 
+-- Звук события у одного игрока (Config.Sounds.Events), с голосом плюша, если указан.
+local function sfx(player: Player?, name: string, plushId: string?)
+	if player and player.Parent then
+		Remotes.Sfx:FireClient(player, name, plushId)
+	end
+end
+
 local function humanoidOf(player: Player): Humanoid?
 	local character = player.Character
 	return if character then character:FindFirstChildOfClass("Humanoid") else nil
@@ -121,6 +128,7 @@ local function questEvent(state: PlayerState, kind: string, amount: number)
 	if completed then
 		state.coins += completed.reward
 		syncStats(state)
+		task.delay(1.6, sfx, state.player, "quest_done", nil)
 		-- Чуть позже основной надписи («УКРАДЕНО!», «ПОБЕДА»), чтобы не перебить её.
 		task.delay(
 			1.6,
@@ -284,6 +292,8 @@ local function onStealPrompt(
 	entry.part:Destroy()
 	syncStats(ownerState)
 	toast(thief, "Беги на свою базу!", "info")
+	sfx(thief, "steal", entry.plushId)
+	sfx(owner, "alarm")
 	toast(
 		owner,
 		thief.DisplayName .. " несёт твоего плюша! Догони вора!",
@@ -454,6 +464,7 @@ local function spawnWild(zone: ZoneInfo)
 		if attachCarry(state, plushId, variant, nil, nil) then
 			remove()
 			toast(player, "Неси на свою базу!", "info")
+			sfx(player, "pickup", plushId)
 		end
 	end)
 	task.delay(Config.Wild.LifetimeSeconds, remove)
@@ -491,6 +502,7 @@ local function openGift(state: PlayerState)
 	local slot = freeSlot(state)
 	local reward = GiftStorm.roll(slot ~= nil)
 	local plushId = reward.plushId
+	sfx(state.player, "gift_open", if plushId and slot then plushId else nil)
 	if plushId and slot then
 		placeOnShelf(state, slot, plushId, PlushModel.rollVariant(plushId))
 		toast(state.player, "ПОДАРОК: " .. Config.PlushById[plushId].name .. "!", "big")
@@ -537,6 +549,7 @@ local function deliver(state: PlayerState)
 	local victim = carrying.from
 	local victimState = if victim then states[victim] else nil
 	questEvent(state, if victimState then "steal" else "catch", 1)
+	sfx(state.player, if victimState then "stolen_success" else "deliver", carrying.plushId)
 	if victimState then
 		toast(state.player, "УКРАДЕНО!", "big")
 		local fromSlot = carrying.fromSlot
@@ -579,6 +592,8 @@ local function startDuel(ownerState: PlayerState, thiefState: PlayerState)
 				returnToOwner(carrying)
 			end
 			toast(owner, "ПОВТОРИЛ! Плюш спасён", "big")
+			sfx(owner, "duel_win")
+			sfx(thief, "duel_lose")
 			toast(thief, "Почти! Плюш вернулся к хозяину", "bad")
 		else
 			if carrying then
@@ -588,6 +603,8 @@ local function startDuel(ownerState: PlayerState, thiefState: PlayerState)
 			applySpeed(thiefState)
 			task.delay(Config.Duel.WinnerBoostSeconds + 0.05, applySpeed, thiefState)
 			toast(thief, "ПОВТОРИЛ! Беги на базу!", "big")
+			sfx(thief, "duel_win")
+			sfx(owner, "duel_lose")
 			toast(owner, "Вор оказался ловчее и убегает!", "bad")
 		end
 	end)
@@ -803,6 +820,7 @@ local function onBuySpeed(player: Player)
 	applySpeed(state)
 	syncStats(state)
 	toast(player, "👟 Кроссовки " .. state.speedLevel .. "!", "good")
+	sfx(player, "sneakers")
 	local character = player.Character
 	if character then
 		Sneakers.apply(character, state.speedLevel)
@@ -828,6 +846,7 @@ local function checkBiomes()
 					character:PivotTo(CFrame.new(position) * root.CFrame.Rotation)
 					if os.clock() - state.lastBarrierToast > 3 then
 						state.lastBarrierToast = os.clock()
+						sfx(player, "barrier")
 						toast(
 							player,
 							string.format(
@@ -844,6 +863,7 @@ local function checkBiomes()
 				if zi and zc and zc.minSpeedLevel > 0 and not state.biomesSeen[zi] then
 					state.biomesSeen[zi] = true
 					toast(player, "НОВЫЙ БИОМ! " .. zc.name, "big")
+					sfx(player, "new_biome")
 				end
 			end
 		end
@@ -870,6 +890,7 @@ local function rewardFreezeWinner(player: Player)
 	if state then
 		state.coins += Config.Event.FreezeReward
 		syncStats(state)
+		sfx(player, "freeze_king")
 		toast(
 			player,
 			string.format("КОРОЛЬ ПОЗЫ! +%d монет", Config.Event.FreezeReward),

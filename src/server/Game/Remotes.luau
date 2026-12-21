@@ -23,6 +23,7 @@ local Remotes = {
 	FreezeState = make("FreezeState"), -- сервер → клиент: ("start" | "out" | "end", info, winnerIds для "end")
 	FreezeRound = make("FreezeRound"), -- сервер → клиент: (roundId, number, poseId, window)
 	FreezeInput = make("FreezeInput"), -- клиент → сервер: (roundId, poseId)
+	Sfx = make("Sfx"), -- сервер → клиент: (имя звука из Config.Sounds.Events, plushId?)
 }
 
 folder.Parent = ReplicatedStorage

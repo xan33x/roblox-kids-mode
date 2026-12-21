@@ -207,8 +207,36 @@ local Quests = {
 	},
 }
 
+-- Звуки. id — rbxassetid загруженного звука; 0 — пока тишина.
+-- Только оригинальные звуки или свободные звуки Roblox из Creator Store:
+-- без чужой музыки, голосов и мемных звуков. Голос плюша звучит, когда его
+-- подбирают и ставят на полку.
+type SoundRef = { id: number, volume: number }
+local Sounds: { Events: { [string]: SoundRef }, Voices: { [string]: number } } = {
+	Events = {
+		pickup = { id = 0, volume = 0.6 }, -- подобрал плюша
+		deliver = { id = 0, volume = 0.7 }, -- поставил на полку
+		steal = { id = 0, volume = 0.7 }, -- схватил чужого плюша
+		alarm = { id = 0, volume = 0.6 }, -- у тебя крадут
+		stolen_success = { id = 0, volume = 0.8 }, -- донёс украденного
+		duel_win = { id = 0, volume = 0.8 },
+		duel_lose = { id = 0, volume = 0.6 },
+		gift_open = { id = 0, volume = 0.8 },
+		quest_done = { id = 0, volume = 0.7 },
+		sneakers = { id = 0, volume = 0.7 }, -- купил кроссовки
+		new_biome = { id = 0, volume = 0.8 },
+		barrier = { id = 0, volume = 0.5 }, -- упёрся в барьер
+		freeze_king = { id = 0, volume = 0.8 },
+	},
+	Voices = {},
+}
+for _, plush in Plushes do
+	Sounds.Voices[plush.id] = 0
+end
+
 return table.freeze({
 	AUTOSAVE_INTERVAL = 60,
+	Sounds = Sounds,
 	Quests = Quests,
 
 	Rarities = Rarities,
