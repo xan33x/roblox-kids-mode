@@ -207,10 +207,14 @@ class Kit:
     # --- Лицо ----------------------------------------------------------------------
     def eyes(self, skin, center, looks, size, bone="Body"):
         """Большие блестящие глаза: looks — направления взгляда для каждой стороны (s = -1, 1)."""
+        self.many_eyes(skin, {s: (center, look) for s, look in looks.items()}, size, bone)
+
+    def many_eyes(self, skin, places, size, bone="Body", far=2.0):
+        """Глаза в нескольких местах (гидра): places — {ключ: (центр головы, взгляд)}; far — откуда светит луч."""
         eyes, shines = [], []
-        for s, look in looks.items():
+        for s, (center, look) in places.items():
             look = Vector(look).normalized()
-            hit = skin.ray_cast(Vector(center) + look * 2, -look)[0]
+            hit = skin.ray_cast(Vector(center) + look * far, -look)[0]
             rot = basis(look, Z)
             rx, ry, depth = size
             at = hit + look * 0.01
@@ -271,9 +275,12 @@ class Kit:
             return color
         iris = rgb(self.colors.get("Iris", "#3B7BE8"))
         out = color.copy()
+        keys = np.array(list(self.eyes_info))
+        spots = np.array([info[0] for info in self.eyes_info.values()], np.float32)
+        nearest = keys[np.argmin(((p[:, None] - spots[None]) ** 2).sum(2), axis=1)]
         for s, (at, look, rx, ry) in self.eyes_info.items():
             look = np.array(look, np.float32)
-            mine = eyes & ((p[:, 0] < 0) if s < 0 else (p[:, 0] >= 0))
+            mine = eyes & (nearest == s)
             if not mine.any():
                 continue
             q = p[mine] - np.array(at, np.float32)
