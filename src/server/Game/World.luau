@@ -4,6 +4,7 @@
 -- пальмы, фонари, свет и границы площадки. Раскладка — Config.Harbor (раздел 3.8 GDD).
 -- Берег вдоль z = 0, океан в сторону +z, уровень воды y = 0.
 
+local CollectionService = game:GetService("CollectionService")
 local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -13,6 +14,7 @@ local SeaColors = require(ReplicatedStorage.Shared.SeaColors)
 local Types = require(ReplicatedStorage.Shared.Types)
 
 local SeaProps = require(script.Parent.SeaProps)
+local Skins = require(script.Parent.Skins)
 local Waterfront = require(script.Parent.Waterfront)
 local World = {}
 
@@ -318,6 +320,87 @@ end
 
 -- Пирс буквой Т ------------------------------------------------------------------------
 
+-- Одевает набросок пирса в модели из art/harbor/pier.py, если они загружены.
+local function dressPier(model: Model, stemStart: number, barZ: number)
+	local P = H.Pier
+	local top = P.DeckHeight
+	local quarter = CFrame.Angles(0, math.pi / 2, 0)
+	local function hideAll(name: string)
+		for _, child in model:GetChildren() do
+			if child.Name == name and child:IsA("BasePart") then
+				Skins.hide(child)
+			end
+		end
+	end
+	if Skins.has("pier_deck") then
+		hideAll("Stem")
+		hideAll("Bar")
+		-- Каждая вторая секция развёрнута, чтобы рисунок досок не повторялся подряд.
+		for _, sx in { 0, -P.SideStemsX, P.SideStemsX } do
+			for k = 0, (P.StemLength - stemStart) / 10 - 1 do
+				local at = CFrame.new(sx, top, stemStart + 5 + 10 * k)
+				Skins.place("pier_deck", at * CFrame.Angles(0, math.pi * (k % 2), 0), model)
+			end
+		end
+		for k = 0, P.BarLength / 10 - 1 do
+			local at = CFrame.new(-P.BarLength / 2 + 5 + 10 * k, top, barZ) * quarter
+			Skins.place("pier_deck", at * CFrame.Angles(0, math.pi * (k % 2), 0), model)
+		end
+	end
+	if Skins.has("pier_pile") then
+		hideAll("Pile")
+		-- Сваи стоят снаружи кромки, верхушки видны над настилом.
+		local edge = P.BarWidth / 2 + 0.45
+		for i = 0, math.floor((P.BarLength - 6) / 15) do
+			local x = -P.BarLength / 2 + 3 + 15 * i
+			for _, dz in { -edge, edge } do
+				-- Со стороны берега сваи не ставим там, где к перекладине подходят ножки.
+				local blocked = false
+				for _, sx in { 0, -P.SideStemsX, P.SideStemsX } do
+					if dz < 0 and math.abs(x - sx) < P.StemWidth / 2 + 1 then
+						blocked = true
+					end
+				end
+				if not blocked then
+					local at = CFrame.new(x, 0, barZ + dz) * CFrame.Angles(0, i * 1.9 + dz, 0)
+					Skins.place("pier_pile", at, model)
+				end
+			end
+		end
+	end
+	if Skins.has("pier_rail") then
+		hideAll("Rail")
+		for _, sx in { 0, -P.SideStemsX, P.SideStemsX } do
+			for _, side in { -1, 1 } do
+				for k = 0, (P.StemLength - stemStart) / 10 - 1 do
+					Skins.place(
+						"pier_rail",
+						CFrame.new(
+							sx + side * (P.StemWidth / 2 - 0.35),
+							top,
+							stemStart + 5 + 10 * k
+						),
+						model
+					)
+				end
+			end
+		end
+	end
+	if Skins.has("pier_lamp") then
+		hideAll("LampPost")
+		for _, child in model:GetChildren() do
+			if child.Name == "LampBulb" and child:IsA("BasePart") then
+				local at = child.Position
+				Skins.place("pier_lamp", CFrame.new(at.X, top, at.Z), model)
+			end
+		end
+	end
+	-- Кнехты с канатом между местами заброса.
+	for _, x in { -75, -25, 25, 75 } do
+		Skins.place("bollard", CFrame.new(x, top, barZ + P.BarWidth / 2 - 1.4) * quarter, model)
+	end
+end
+
 local function buildPier(folder: Instance): { Types.CastSpotInfo }
 	local P = H.Pier
 	local model: Model = World.create("Model", { Name = "Pier", Parent = folder })
@@ -398,6 +481,7 @@ local function buildPier(folder: Instance): { Types.CastSpotInfo }
 			Parent = bulb,
 		})
 	end
+	dressPier(model, stemStart, barZ)
 	-- Места для заброса вдоль передней кромки перекладины.
 	local spots: { Types.CastSpotInfo } = {}
 	local step = P.BarLength / P.CastSpots
@@ -418,6 +502,68 @@ local function buildPier(folder: Instance): { Types.CastSpotInfo }
 end
 
 -- Аквариумы ------------------------------------------------------------------------
+
+-- Дно аквариума: модель, место (x, z), поворот и масштаб. Середина свободна для игрока и рыб.
+local AQUARIUM_DECOR: { { any } } = {
+	{ "rock", -10, 10.5, 0.4, 1 },
+	{ "rock", 11, 8, 2.2, 0.8 },
+	{ "rock", 10.5, -10, 4, 0.6 },
+	{ "coral_branch", -6, 11.5, 0, 1.1 },
+	{ "coral_branch", 12, 2.5, 2, 0.8 },
+	{ "coral_brain", 6, 11, 1, 1 },
+	{ "coral_brain", -12, -8, 3, 0.8 },
+	{ "coral_tube", 1, 12, 0.5, 1.1 },
+	{ "coral_tube", -12, 3, 2.6, 0.9 },
+	{ "kelp", -12.5, 12.5, 0, 1.5 },
+	{ "kelp", 12.5, 12.5, 1.2, 1.7 },
+	{ "kelp", -12.5, -3, 2.4, 1.1 },
+	{ "kelp", 12.5, -5, 3.6, 1.2 },
+}
+
+-- Одевает набросок аквариума в модели из art/harbor/aquarium.py, если они загружены.
+local function dressAquarium(model: Model, at: (number, number, number) -> CFrame)
+	local A = H.Aquarium
+	local S = A.Size
+	local function hideAll(name: string)
+		for _, child in model:GetChildren() do
+			if child.Name == name and child:IsA("BasePart") then
+				Skins.hide(child)
+			end
+		end
+	end
+	if Skins.place("aquarium_base", at(0, 0, 0), model) then
+		hideAll("Base")
+	end
+	if Skins.has("aquarium_column") then
+		hideAll("Corner")
+		for _, sx in { -1, 1 } do
+			for _, sz in { -1, 1 } do
+				Skins.place("aquarium_column", at(sx * S.X / 2, 1, sz * S.Z / 2), model)
+			end
+		end
+	end
+	if Skins.has("aquarium_rim") then
+		hideAll("Rim")
+		local quarter = CFrame.Angles(0, math.pi / 2, 0)
+		for _, y in { 2, 1.5 + S.Y } do
+			for _, side in { -1, 1 } do
+				Skins.place("aquarium_rim", at(side * S.X / 2, y, 0) * quarter, model)
+				-- Внизу спереди балки нет: там вход.
+				if side == 1 or y > 2 then
+					Skins.place("aquarium_rim", at(0, y, side * S.Z / 2), model)
+				end
+			end
+		end
+	end
+	Skins.place("aquarium_door", at(0, 1.5, -S.Z / 2), model)
+	for _, item in AQUARIUM_DECOR do
+		local frame = at(item[2], 1.85, item[3]) * CFrame.Angles(0, item[4], 0)
+		local decor = Skins.place(item[1], frame, model, item[5])
+		if decor and item[1] == "kelp" then
+			CollectionService:AddTag(decor, "SeaSway")
+		end
+	end
+end
 
 local function buildAquarium(folder: Instance, index: number, center: Vector3): Types.AquariumInfo
 	local A = H.Aquarium
@@ -562,9 +708,11 @@ local function buildAquarium(folder: Instance, index: number, center: Vector3): 
 		Parent = model,
 	})
 
+	dressAquarium(model, at)
+
 	-- Дно: камни, кораллы и водоросли.
 	local decor = { rgb(255, 120, 140), rgb(255, 170, 90), rgb(150, 110, 220), rgb(120, 125, 135) }
-	for k = 1, 5 do
+	for k = 1, if Skins.has("coral_branch") then 0 else 5 do
 		local angle = k * 1.3
 		ball(
 			{
@@ -631,6 +779,7 @@ local function buildAquarium(folder: Instance, index: number, center: Vector3): 
 		Parent = model,
 	})
 	inside:SetAttribute("Aquarium", index)
+	CollectionService:AddTag(inside, "AquariumInside") -- лучи и блики рисует Controllers/AquariumFx
 
 	-- Табло у входа и подпись над дверью.
 	local board = part({
@@ -859,12 +1008,38 @@ local function buildBuoys(folder: Instance)
 		local gui = label.Parent :: BillboardGui
 		gui.Size = UDim2.fromOffset(170, 46)
 		float:SetAttribute("Distance", mark.distance)
+		local skin = Skins.place("buoy", CFrame.new(x, 0, z) * CFrame.Angles(0, i * 1.3, 0), folder)
+		if skin then
+			-- Буй качается на волнах целиком, вместе с лампой и подписью.
+			top.Position = Vector3.new(x, 5.2, z)
+			Skins.hide(float)
+			float.Parent = skin
+			top.Parent = skin
+			local stripe = folder:FindFirstChild("BuoyStripe")
+			if stripe then
+				stripe:Destroy()
+			end
+			skin:SetAttribute("Amp", 0.35)
+			skin:SetAttribute("Phase", i * 1.7)
+			CollectionService:AddTag(skin, "SeaBob")
+		end
 	end
 end
 
 -- Пальмы ---------------------------------------------------------------------------
 
 local function buildPalm(folder: Instance, base: Vector3, lean: number)
+	local turn = CFrame.Angles(0, (if lean > 0 then 0 else math.pi) + (base.X % 7 - 3) * 0.15, 0)
+	if Skins.place("palm", CFrame.new(base) * turn, folder) then
+		local trunk = pillar(
+			{ Name = "PalmTrunk", CanQuery = false, Parent = folder },
+			base + Vector3.new(0, 4, 0),
+			8,
+			1.6
+		)
+		Skins.hide(trunk)
+		return
+	end
 	local palm: Model = World.create("Model", { Name = "Palm", Parent = folder })
 	local top = base
 	for k = 0, 3 do
@@ -923,6 +1098,22 @@ local function buildBounds(folder: Instance)
 			Parent = folder,
 		})
 	end
+	-- Забор по краю суши: видно, где кончается площадка. Упирается игрок по-прежнему в Bound.
+	if Skins.has("fence") then
+		local fences: Folder = World.create("Folder", { Name = "Fence", Parent = folder })
+		local inset = 1.4
+		for k = 0, math.floor(width / 8) - 1 do
+			local at = Vector3.new(A.minX + 6 + 8 * k, H.LandHeight, A.minZ + inset)
+			Skins.place("fence", CFrame.new(at) * CFrame.Angles(0, math.pi, 0), fences)
+		end
+		for k = 0, math.floor((SHORE[1][1] - A.minZ) / 8) - 1 do
+			local z = A.minZ + 5 + 8 * k
+			local left = CFrame.new(A.minX + inset, H.LandHeight, z)
+			local right = CFrame.new(A.maxX - inset, H.LandHeight, z)
+			Skins.place("fence", left * CFrame.Angles(0, -math.pi / 2, 0), fences)
+			Skins.place("fence", right * CFrame.Angles(0, math.pi / 2, 0), fences)
+		end
+	end
 end
 
 -- Сборка ------------------------------------------------------------------------------
@@ -950,9 +1141,10 @@ function World.build(): ({ Types.AquariumInfo }, { Types.CastSpotInfo }, Folder)
 	local scenery: Folder = World.create("Folder", { Name = "Scenery", Parent = folder })
 	buildBuoys(scenery)
 	for k, x in { -195, -160, -100, -55, 55, 100, 160, 195 } do
+		local z = -6 - (k % 2) * 6
 		buildPalm(
 			scenery,
-			Vector3.new(x, H.LandHeight, -6 - (k % 2) * 6),
+			Vector3.new(x, shoreHeight(x, z), z), -- на склоне пляжа, а не над ним
 			if x < 0 then 0.5 else -0.5
 		)
 	end

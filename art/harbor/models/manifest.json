@@ -1,0 +1,240 @@
+{
+ "aquarium_base": {
+  "category": "aquarium",
+  "size": [
+   33.91,
+   1.5,
+   33.91
+  ],
+  "center": [
+   0.0,
+   0.75,
+   0.0
+  ],
+  "triangles": 4220
+ },
+ "aquarium_column": {
+  "category": "aquarium",
+  "size": [
+   2.068,
+   45.0,
+   2.068
+  ],
+  "center": [
+   0.0,
+   22.5,
+   0.0
+  ],
+  "triangles": 2796
+ },
+ "aquarium_door": {
+  "category": "aquarium",
+  "size": [
+   11.6,
+   13.22,
+   1.9
+  ],
+  "center": [
+   0.0,
+   6.61,
+   0.0
+  ],
+  "triangles": 2392
+ },
+ "aquarium_rim": {
+  "category": "aquarium",
+  "size": [
+   28.6,
+   1.18,
+   1.36
+  ],
+  "center": [
+   0.0,
+   0.0,
+   0.0
+  ],
+  "triangles": 1092
+ },
+ "bollard": {
+  "category": "harbor",
+  "size": [
+   3.72,
+   1.96,
+   2.707
+  ],
+  "center": [
+   0.91,
+   0.98,
+   0.403
+  ],
+  "triangles": 1680
+ },
+ "buoy": {
+  "category": "harbor",
+  "size": [
+   4.04,
+   7.74,
+   4.04
+  ],
+  "center": [
+   0.0,
+   2.27,
+   0.0
+  ],
+  "triangles": 1328
+ },
+ "coral_brain": {
+  "category": "aquarium",
+  "size": [
+   4.44,
+   2.779,
+   3.977
+  ],
+  "center": [
+   -0.033,
+   1.111,
+   0.011
+  ],
+  "triangles": 1920
+ },
+ "coral_branch": {
+  "category": "aquarium",
+  "size": [
+   5.237,
+   3.968,
+   4.822
+  ],
+  "center": [
+   -0.042,
+   1.984,
+   0.096
+  ],
+  "triangles": 3100
+ },
+ "coral_tube": {
+  "category": "aquarium",
+  "size": [
+   3.663,
+   3.782,
+   3.397
+  ],
+  "center": [
+   0.11,
+   1.891,
+   -0.027
+  ],
+  "triangles": 1124
+ },
+ "fence": {
+  "category": "harbor",
+  "size": [
+   8.706,
+   4.0,
+   1.006
+  ],
+  "center": [
+   0.0,
+   1.9,
+   0.0
+  ],
+  "triangles": 896
+ },
+ "kelp": {
+  "category": "aquarium",
+  "size": [
+   2.901,
+   8.937,
+   2.403
+  ],
+  "center": [
+   0.136,
+   4.469,
+   -0.009
+  ],
+  "triangles": 872
+ },
+ "palm": {
+  "category": "harbor",
+  "size": [
+   14.242,
+   15.431,
+   13.532
+  ],
+  "center": [
+   3.106,
+   7.429,
+   0.292
+  ],
+  "triangles": 9028
+ },
+ "pier_deck": {
+  "category": "harbor",
+  "size": [
+   12.24,
+   1.104,
+   10.0
+  ],
+  "center": [
+   0.0,
+   -0.518,
+   0.0
+  ],
+  "triangles": 2132
+ },
+ "pier_lamp": {
+  "category": "harbor",
+  "size": [
+   2.16,
+   9.18,
+   2.106
+  ],
+  "center": [
+   0.0,
+   4.59,
+   0.0
+  ],
+  "triangles": 1592
+ },
+ "pier_pile": {
+  "category": "harbor",
+  "size": [
+   1.76,
+   20.02,
+   1.638
+  ],
+  "center": [
+   0.04,
+   -6.597,
+   -0.0
+  ],
+  "triangles": 3004
+ },
+ "pier_rail": {
+  "category": "harbor",
+  "size": [
+   0.866,
+   3.24,
+   10.266
+  ],
+  "center": [
+   0.0,
+   1.62,
+   0.0
+  ],
+  "triangles": 1252
+ },
+ "rock": {
+  "category": "aquarium",
+  "size": [
+   6.456,
+   2.779,
+   4.574
+  ],
+  "center": [
+   0.128,
+   1.39,
+   -0.137
+  ],
+  "triangles": 2000
+ }
+}

@@ -1,0 +1,160 @@
+"""Сборная сцена из моделей на координатах игры (World.luau): проверка раскладки и вид для показа.
+
+Запуск: python art/harbor/preview.py [pier|aquarium]  ->  renders/preview_<вид>.jpg
+"""
+
+import math
+import os
+import sys
+
+import bpy
+from harborkit import HERE, TO_BLENDER, Matrix, Vector, camera, rgb, studio
+
+M4 = TO_BLENDER.to_4x4()
+CACHE = {}
+
+
+def place(name, at, yaw=0.0, scale=1.0, frame=None):
+    if name not in CACHE:
+        bpy.ops.import_scene.gltf(filepath=os.path.join(HERE, "models", name + ".glb"))
+        o = bpy.context.selected_objects[0]
+        o.data.transform(o.matrix_world)
+        CACHE[name] = o.data
+        bpy.data.objects.remove(o)
+    o = bpy.data.objects.new(name, CACHE[name])
+    bpy.context.scene.collection.objects.link(o)
+    rob = (frame or Matrix.Identity(4)) @ Matrix.Translation(at) @ Matrix.Rotation(yaw, 4, "Y") @ Matrix.Scale(scale, 4)
+    o.matrix_world = M4 @ rob @ M4.inverted()
+    return o
+
+
+def simple(name, color, rough=0.5, metal=0.0, alpha=1.0, emit=0.0, transmission=0.0, bump=0.0):
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    t = m.node_tree
+    b = t.nodes["Principled BSDF"]
+    for k, v in {"Base Color": rgb(*color), "Roughness": rough, "Metallic": metal, "Alpha": alpha,
+                 "Transmission Weight": transmission, "Emission Color": rgb(*color), "Emission Strength": emit}.items():
+        b.inputs[k].default_value = v
+    if bump:
+        n, bp = t.nodes.new("ShaderNodeTexNoise"), t.nodes.new("ShaderNodeBump")
+        g = t.nodes.new("ShaderNodeNewGeometry")
+        t.links.new(g.outputs["Position"], n.inputs["Vector"])
+        n.inputs["Scale"].default_value = 0.28
+        n.inputs["Detail"].default_value = 5
+        bp.inputs["Distance"].default_value = bump
+        t.links.new(n.outputs[0], bp.inputs["Height"])
+        t.links.new(bp.outputs[0], b.inputs["Normal"])
+    return m
+
+
+def block(center, size, mat, frame=None):
+    bpy.ops.mesh.primitive_cube_add(size=1)
+    o = bpy.context.object
+    o.matrix_world = M4 @ (frame or Matrix.Identity(4)) @ Matrix.Translation(center) @ Matrix.Diagonal((*size, 1)) @ M4.inverted()
+    o.data.materials.append(mat)
+    return o
+
+
+def ball(center, d, mat):
+    bpy.ops.mesh.primitive_uv_sphere_add(radius=d / 2, location=TO_BLENDER @ Vector(center))
+    bpy.context.object.data.materials.append(mat)
+
+
+def ground():
+    block((0, -0.4, 500), (3000, 0.4, 1000), simple("Water", (22, 128, 158), 0.06, bump=0.5))
+    sand = simple("SandLand", (226, 204, 156), 0.95, bump=0.15)
+    block((0, -4, -410), (3000, 11, 796), sand)
+    slope = Matrix.Translation((0, 1.5, -12)) @ Matrix.Rotation(math.atan2(6.5, 46), 4, "X")  # пляж под воду
+    block((0, -2, 40), (3000, 4, 80), sand, slope)
+
+
+def pier():
+    top, bar_z = 2.5, 20
+    q = math.pi / 2
+    for k in range(2):
+        place("pier_deck", (0, top, -1 + 10 * k), math.pi * k)
+        for s in (-1, 1):
+            place("pier_rail", (s * 5.65, top, -1 + 10 * k))
+    for k in range(4, 16):
+        place("pier_deck", (-95 + 10 * k, top, bar_z), q + math.pi * (k % 2))
+    lamp = simple("Bulb", (255, 226, 160), emit=6)
+    for i in range(13):
+        x = -97 + 15 * i
+        for dz in (-6.45, 6.45):
+            if -62 < x < 62 and not (dz < 0 and abs(x) < 7):
+                place("pier_pile", (x, 0, bar_z + dz), i * 1.9 + dz)
+    for x in (-57, -22, 13, 48):
+        place("pier_lamp", (x, top, bar_z - 5.2))
+        ball((x, top + 7.3, bar_z - 5.2), 1.4, lamp)
+    for x in (-25, 25):
+        place("bollard", (x, top, bar_z + 4.6), q)
+    for i, (x, z) in enumerate(((-26, 60), (26, 100), (-26, 130))):
+        place("buoy", (x, 0, z), i * 1.3)
+        ball((x, 5.2, z), 1.2, lamp)
+    for i, x in enumerate((-55, 55, -78)):
+        place("palm", (x, 1.5, -9), 0 if x < 0 else math.pi)
+    for k in range(5):
+        place("fence", (-46 + 8 * k, 1.5, -14), math.pi)
+    ground()
+    camera((-34, 13, -24), (6, 3.5, 26), 26)
+
+
+def aquarium():
+    f = Matrix.Translation((0, 1.5, -60)) @ Matrix.Rotation(math.pi, 4, "Y")  # входом (-Z) к пирсу (+z)
+    q = math.pi / 2
+    place("aquarium_base", (0, 0, 0), frame=f)
+    for sx in (-15, 15):
+        for sz in (-15, 15):
+            place("aquarium_column", (sx, 1, sz), frame=f)
+    for y in (2, 45.5):
+        for s in (-1, 1):
+            place("aquarium_rim", (s * 15, y, 0), q, frame=f)
+            if s == 1 or y > 2:
+                place("aquarium_rim", (0, y, s * 15), frame=f)
+    place("aquarium_door", (0, 1.5, -15), frame=f)
+    for name, x, z, yaw, scale in (
+        ("rock", -10, 10.5, 0.4, 1), ("rock", 11, 8, 2.2, 0.8), ("rock", 10.5, -10, 4, 0.6),
+        ("coral_branch", -6, 11.5, 0, 1.1), ("coral_branch", 12, 2.5, 2, 0.8), ("coral_brain", 6, 11, 1, 1),
+        ("coral_brain", -12, -8, 3, 0.8), ("coral_tube", 1, 12, 0.5, 1.1), ("coral_tube", -12, 3, 2.6, 0.9),
+        ("kelp", -12.5, 12.5, 0, 1.5), ("kelp", 12.5, 12.5, 1.2, 1.7), ("kelp", -12.5, -3, 2.4, 1.1), ("kelp", 12.5, -5, 3.6, 1.2),
+    ):
+        place(name, (x, 1.85, z), yaw, scale, f)
+    block((0, 1.7, 0), (30, 0.4, 30), simple("Sand", (240, 220, 170), 0.95, bump=0.2), f)
+    glass = simple("Glass", (185, 230, 255), 0.02, alpha=0.16)
+    for c, s in (((0, 23.5, 15), (30, 44, 0.6)), ((-15, 23.5, 0), (0.6, 44, 30)), ((15, 23.5, 0), (0.6, 44, 30)),
+                 ((-9.5, 23.5, -15), (11, 44, 0.6)), ((9.5, 23.5, -15), (11, 44, 0.6)), ((0, 28.5, -15), (8, 34, 0.6))):
+        block(c, s, glass, f)
+    block((0, 22, 0), (29, 41, 29), simple("Inner", (40, 140, 220), 0.1, alpha=0.1), f)
+    neon = simple("Neon", (90, 220, 255), emit=5)
+    for x in (-4, 4):
+        block((x, 6.5, -15), (0.5, 10, 0.8), neon, f)
+    block((0, 11.5, -15), (8.5, 0.5, 0.8), neon, f)
+    if os.path.exists(os.path.join(HERE, "..", "fish", "sardine", "sardine.glb")):
+        for i in range(7):
+            before = set(bpy.data.objects)
+            bpy.ops.import_scene.gltf(filepath=os.path.join(HERE, "..", "fish", "sardine", "sardine.glb"))
+            new = [o for o in bpy.data.objects if o not in before]
+            for o in [o for o in new if o.parent is None]:
+                a = i * 0.9
+                o.matrix_world = (Matrix.Translation(TO_BLENDER @ Vector((math.cos(a) * 8, 9 + (i * 5) % 17, -60 + math.sin(a) * 8)))
+                                  @ Matrix.Rotation(a, 4, "Z") @ Matrix.Scale(1.8, 4) @ o.matrix_world)
+    for x, yaw in ((-31, 0), (34, 2.5)):
+        place("palm", (x, 1.5, -58), yaw)
+    for k in range(10):
+        place("fence", (-40 + 8 * k, 1.5, -90), math.pi)
+    ground()
+    camera((-27, 11, 2), (0, 19, -60), 30)
+
+
+if __name__ == "__main__":
+    for view in [a for a in sys.argv[1:] if a in ("pier", "aquarium")] or ["pier", "aquarium"]:
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+        CACHE.clear()
+        studio(int(os.environ.get("SAMPLES", "64")))
+        globals()[view]()
+        scene = bpy.context.scene
+        scene.objects["Sun"].rotation_euler = (math.radians(52), 0, math.radians(-35))
+        scene.render.resolution_x, scene.render.resolution_y = 1600, 900
+        scene.render.filepath = os.path.join(HERE, "renders", f"preview_{view}.jpg")
+        bpy.ops.render.render(write_still=True)
