@@ -5,6 +5,16 @@
 export type Info = { category: string, size: Vector3, center: Vector3 }
 
 local ModelInfo: { [string]: Info } = {
+	aircraft_carrier = {
+		category = "sea",
+		size = Vector3.new(45, 43.023, 170),
+		center = Vector3.new(-1.5, 16.511, -1),
+	},
+	airplane = {
+		category = "sea",
+		size = Vector3.new(36.25, 11.107, 32.859),
+		center = Vector3.new(0, 2.855, 0.405),
+	},
 	aquarium_base = {
 		category = "aquarium",
 		size = Vector3.new(33.91, 1.5, 33.91),
@@ -44,6 +54,11 @@ local ModelInfo: { [string]: Info } = {
 		category = "harbor",
 		size = Vector3.new(4.04, 7.74, 4.04),
 		center = Vector3.new(0, 2.27, 0),
+	},
+	container_ship = {
+		category = "sea",
+		size = Vector3.new(22, 33, 124),
+		center = Vector3.new(0, 12.5, 0),
 	},
 	coral_brain = {
 		category = "aquarium",
@@ -90,6 +105,21 @@ local ModelInfo: { [string]: Info } = {
 		size = Vector3.new(2.5, 0.174, 1.06),
 		center = Vector3.new(1.25, 0, -0.046),
 	},
+	helicopter = {
+		category = "sea",
+		size = Vector3.new(5.3, 9.273, 19.781),
+		center = Vector3.new(0, 1.089, 5.436),
+	},
+	helicopter_rotor = {
+		category = "sea",
+		size = Vector3.new(21.9, 0.55, 21.9),
+		center = Vector3.new(0, 0.075, 0),
+	},
+	jet_ski = {
+		category = "sea",
+		size = Vector3.new(2.499, 4.29, 6.2),
+		center = Vector3.new(0, 1.645, 0),
+	},
 	kelp = {
 		category = "aquarium",
 		size = Vector3.new(2.901, 8.938, 2.403),
@@ -100,6 +130,11 @@ local ModelInfo: { [string]: Info } = {
 		size = Vector3.new(13.422, 11.87, 10.222),
 		center = Vector3.new(-0.091, 5.935, -0.869),
 	},
+	life_raft = {
+		category = "sea",
+		size = Vector3.new(7.537, 5.885, 7.537),
+		center = Vector3.new(0, 2.458, 0),
+	},
 	lounger = {
 		category = "beach",
 		size = Vector3.new(2.38, 3.196, 6.076),
@@ -109,6 +144,11 @@ local ModelInfo: { [string]: Info } = {
 		category = "harbor",
 		size = Vector3.new(3.667, 7.625, 2.122),
 		center = Vector3.new(-0.127, 3.792, 0.121),
+	},
+	oil_rig = {
+		category = "sea",
+		size = Vector3.new(60.654, 67, 48.908),
+		center = Vector3.new(0.005, 23.5, 1.916),
 	},
 	palm = {
 		category = "harbor",
@@ -145,6 +185,11 @@ local ModelInfo: { [string]: Info } = {
 		size = Vector3.new(0.866, 3.24, 10.266),
 		center = Vector3.new(0, 1.62, 0),
 	},
+	pirate_ship = {
+		category = "sea",
+		size = Vector3.new(16.2, 35.6, 49.148),
+		center = Vector3.new(0, 15.2, -3.522),
+	},
 	rock = {
 		category = "aquarium",
 		size = Vector3.new(6.456, 2.779, 4.574),
@@ -175,10 +220,20 @@ local ModelInfo: { [string]: Info } = {
 		size = Vector3.new(1.634, 0.39, 1.566),
 		center = Vector3.new(-0.004, 0.14, 0.077),
 	},
+	sunken_plane = {
+		category = "sea",
+		size = Vector3.new(17.073, 15.842, 9.79),
+		center = Vector3.new(1.568, 3.174, 0.095),
+	},
 	swim_ring = {
 		category = "beach",
 		size = Vector3.new(4.581, 1.32, 4.581),
 		center = Vector3.new(0, 0.34, 0),
+	},
+	yacht = {
+		category = "sea",
+		size = Vector3.new(7.997, 13.408, 32.048),
+		center = Vector3.new(0, 5.104, -0.024),
 	},
 }
 

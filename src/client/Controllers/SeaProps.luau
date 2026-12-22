@@ -1,5 +1,6 @@
 --!strict
--- Покачивание декора в море (тег SeaBob, атрибуты Amp и Phase) и вращение винтов
+-- Покачивание декора в море (тег SeaBob, атрибуты Amp, Phase и Tilt — доля
+-- наклона: большие суда почти не кренятся) и вращение винтов
 -- вертолётов (тег SeaSpin, атрибут Speed). Только на клиенте, только рядом с камерой.
 
 local CollectionService = game:GetService("CollectionService")
@@ -34,11 +35,17 @@ function SeaProps.start()
 			local phase = inst:GetAttribute("Phase")
 			local a = if typeof(amp) == "number" then amp else 0.3
 			local ph = if typeof(phase) == "number" then phase else 0
+			local tilt = inst:GetAttribute("Tilt")
+			local lean = if typeof(tilt) == "number" then tilt else 1
 			local wave = t * 1.4 + ph
 			inst:PivotTo(
 				b
 					* CFrame.new(0, math.sin(wave) * a, 0)
-					* CFrame.Angles(math.sin(wave * 0.8) * 0.04, 0, math.cos(wave * 0.7) * 0.05)
+					* CFrame.Angles(
+						math.sin(wave * 0.8) * 0.04 * lean,
+						0,
+						math.cos(wave * 0.7) * 0.05 * lean
+					)
 			)
 		end
 		for _, inst in CollectionService:GetTagged("SeaSpin") do

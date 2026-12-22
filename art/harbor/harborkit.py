@@ -317,7 +317,22 @@ def fur(n):
     return c, 0.85, 0.0, strands, 0.05
 
 
+def glass(n):
+    """Тёмное стекло окон: отражает небо, внутрь не видно."""
+    sky = n.step(-0.2, 1.0, n.axis(n.normal, 2))
+    c = n.mix(n.math("MULTIPLY", n.noise(n.pos, 0.5, 2), 0.5), rgb(24, 44, 66), rgb(74, 118, 150))
+    return n.mix(n.math("MULTIPLY", sky, 0.4), c, rgb(120, 170, 200)), 0.08, 0.2, 0.0, 0.0
+
+
 MATERIALS = {
+    "glass": glass,
+    "v_navy": vinyl(34, 58, 112),
+    "orange_metal": lambda n: painted_metal(n, rgb(236, 124, 40), 0.35),
+    "grey_paint": lambda n: painted_metal(n, rgb(136, 144, 156), 0.25),
+    "steel_blue": lambda n: painted_metal(n, rgb(158, 170, 186), 0.1),
+    "old_paint": lambda n: painted_metal(n, rgb(168, 178, 176), 1.0),
+    "asphalt": lambda n: stone(n, rgb(78, 82, 90), rgb(52, 54, 62)),
+    "lamp": lambda n: flat(n, rgb(255, 206, 110), 0.3, 0, 0),
     "wet_sand": wet_sand,
     "fur": fur,
     "fur_light": lambda n: cloth(n, rgb(252, 232, 200), rgb(232, 200, 158), 9),
