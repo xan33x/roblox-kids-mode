@@ -1,27 +1,25 @@
 --!strict
--- Формулы рыбалки без побочных эффектов: тайминг, дальность, зона, слой, удача,
--- розыгрыш редкости, размера и мутации, доход. Сервер ими считает результат,
--- клиент — подсказки на экране. Случайность приходит снаружи (Random), чтобы
--- формулы можно было проверить.
+-- Формулы рыбалки без побочных эффектов: тайминг, глубина, биом, удача, розыгрыш редкости,
+-- размера и мутации, доход. Сервер ими считает результат, клиент — подсказки на экране.
+-- Случайность приходит снаружи (Random), чтобы формулы можно было проверить.
 
 local Config = require(script.Parent.Config)
 local Types = require(script.Parent.Types)
 
 local Fishing = {}
 
--- Высота полосы силы (0..1) через hold секунд после нажатия: вверх, потом вниз.
-function Fishing.barPhase(hold: number): number
-	local t = (hold % Config.Cast.BarPeriod) / Config.Cast.BarPeriod
-	return if t < 0.5 then t * 2 else (1 - t) * 2
+-- Высота маркера (0..1) через t секунд после старта полосы: вверх, потом вниз.
+function Fishing.barPhase(t: number): number
+	local x = (t % Config.Cast.BarPeriod) / Config.Cast.BarPeriod
+	return if x < 0.5 then x * 2 else (1 - x) * 2
 end
 
--- Оценка тайминга по высоте полосы; уровень Прицела опускает порог PERFECT.
-function Fishing.timing(phase: number, aimLevel: number): string
+-- Оценка скилл-теста по высоте маркера.
+function Fishing.timing(phase: number): string
 	local cast = Config.Cast
-	local perfect = cast.Perfect - aimLevel * Config.Parts.AimPerLevel
 	if phase >= cast.FramePerfect then
 		return "frame"
-	elseif phase >= perfect then
+	elseif phase >= cast.Perfect then
 		return "perfect"
 	elseif phase >= cast.Good then
 		return "good"
@@ -33,50 +31,41 @@ function Fishing.rod(tier: number): typeof(Config.Rods[1])
 	return Config.Rods[math.clamp(tier, 1, #Config.Rods)]
 end
 
--- Дальность заброса в метрах.
-function Fishing.distance(
-	strength: number,
-	rodTier: number,
-	handleLevel: number,
-	timing: string
-): number
-	local rod = Fishing.rod(rodTier)
-	local handle = 1 + handleLevel * Config.Parts.HandlePerLevel
-	return strength * rod.distance * handle * Config.Cast.Bonus[timing]
+-- Глубина погружения в метрах.
+function Fishing.depth(strength: number, rodTier: number, timing: string): number
+	return strength * Fishing.rod(rodTier).depth * Config.Cast.Bonus[timing]
 end
 
--- Номер зоны по дальности: самая дальняя, до которой долетел.
-function Fishing.zoneFor(distance: number): number
+-- Номер биома по глубине: самый глубокий, до которого дошёл.
+function Fishing.zoneFor(depth: number): number
 	local index = 1
 	for i, zone in Config.Zones do
-		if distance >= zone.distance then
+		if depth >= zone.depth then
 			index = i
 		end
 	end
 	return index
 end
 
--- Сколько слоёв глубины открывает уровень лески (1 — только поверхность).
-function Fishing.maxLayer(lineLevel: number): number
-	return Config.Parts.LineLayers[math.clamp(lineLevel, 0, Config.Parts.MaxLevel)] or 1
+-- Сколько секунд крючок уходит вглубь.
+function Fishing.diveTime(zone: number): number
+	return Config.Dive.DiveMin + Config.Dive.DivePerZone * (zone - 1)
 end
 
--- Время погружения: в первых зонах почти мгновенно, дальше по числу слоёв.
-function Fishing.sinkTime(zone: number, layers: number): number
-	local sink = Config.Sink
-	if zone <= sink.FastZones then
-		return sink.FastTime
+-- Глубина на счётчике, когда прошла доля t (0..1) погружения. Растёт по степени, поэтому
+-- мелкие биомы пролетают за секунду каждый, а не съедаются первым кадром.
+function Fishing.depthAt(total: number, t: number): number
+	if total <= 1 then
+		return total * t
 	end
-	return sink.MinTime + (sink.MaxTime - sink.MinTime) * (layers - 1) / (#Config.Layers - 1)
+	return (total + 1) ^ t - 1
 end
 
 -- Веса редкостей с учётом удачи: удача умножает всё от Rare и выше.
--- minIndex отрезает редкости ниже (светящаяся тень — от Epic).
-function Fishing.rarityWeights(luck: number, minIndex: number?): { number }
+function Fishing.rarityWeights(luck: number): { number }
 	local weights = {}
 	for i, rarity in Config.Rarities do
-		local w = rarity.weight * (if i >= 3 then luck else 1)
-		weights[i] = if minIndex and i < minIndex then 0 else w
+		weights[i] = rarity.weight * (if i >= 3 then luck else 1)
 	end
 	return weights
 end
@@ -99,8 +88,8 @@ local function pick(weights: { number }, roll: number): (number, number)
 end
 
 -- Индекс редкости и её вероятность (для «1 из N»).
-function Fishing.rollRarity(rng: Random, luck: number, minIndex: number?): (number, number)
-	return pick(Fishing.rarityWeights(luck, minIndex), rng:NextNumber())
+function Fishing.rollRarity(rng: Random, luck: number): (number, number)
+	return pick(Fishing.rarityWeights(luck), rng:NextNumber())
 end
 
 function Fishing.rollSize(rng: Random): number
@@ -111,22 +100,18 @@ function Fishing.rollSize(rng: Random): number
 	return (pick(weights, rng:NextNumber()))
 end
 
--- Мутация или nil. Проверяем от самой редкой, «Бездна» только в нижнем слое.
-function Fishing.rollMutation(rng: Random, layer: number): string?
-	local layerId = Config.Layers[layer].id
+-- Мутация или nil. Проверяем от самой редкой; minZone — с какого биома она бывает.
+function Fishing.rollMutation(rng: Random, zone: number): string?
 	for i = #Config.Mutations, 1, -1 do
 		local mutation = Config.Mutations[i]
-		if
-			(mutation.onlyLayer == nil or mutation.onlyLayer == layerId)
-			and rng:NextNumber() < 1 / mutation.oneIn
-		then
+		if zone >= (mutation.minZone or 1) and rng:NextNumber() < 1 / mutation.oneIn then
 			return mutation.id
 		end
 	end
 	return nil
 end
 
--- Рыба зоны с данной редкостью.
+-- Рыба биома с данной редкостью.
 function Fishing.fishFor(zone: number, rarityIndex: number): Types.Fish
 	local zoneId = Config.Zones[zone].id
 	local rarityId = Config.Rarities[rarityIndex].id
@@ -170,25 +155,6 @@ function Fishing.income(fishId: string, sizeId: string, mutationId: string?): nu
 		* rarity.income
 		* Fishing.sizeById(sizeId).income
 		* (if mutation then mutation.income else 1)
-end
-
--- Сколько секунд длится вытягивание; 0 — рыба ловится сразу.
-function Fishing.reelTime(rarityIndex: number, sizeIndex: number, reelLevel: number): number
-	local base = 0.6 + (rarityIndex - 1) * 0.3 + (sizeIndex - 1) * 0.3
-	local pull = 1 + reelLevel * Config.Parts.ReelPerLevel
-	local t = math.min(base / pull, Config.Reel.MaxTime)
-	return if t < Config.Reel.SkipBelow then 0 else t
-end
-
--- Цена следующего уровня детали (level — текущий уровень, 0..4).
--- Пять уровней одной детали вместе стоят четверть следующей удочки, каждый уровень ×2.
-function Fishing.partCost(rodTier: number, level: number): number
-	local nextRod = Config.Rods[math.min(rodTier + 1, #Config.Rods)]
-	local base = math.max(
-		Config.Parts.MinCost,
-		nextRod.price * Config.Parts.CostShare / (2 ^ Config.Parts.MaxLevel - 1)
-	)
-	return math.floor(base * 2 ^ level)
 end
 
 return Fishing

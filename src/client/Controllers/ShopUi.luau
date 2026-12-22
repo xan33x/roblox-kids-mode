@@ -1,30 +1,87 @@
 --!strict
--- Магазин удочек: следующая удочка и 4 детали с уровнями и ценами. Открывается кнопкой 🛒
--- под панелью денег и у киоска снастей. Рыб продают на экране у аквариума (AquariumUi).
+-- Магазин удочек: слева своя удочка, справа следующая, под ней — насколько вырастут глубина,
+-- удача и рывок на тренировке. Деталей нет: новая удочка и есть улучшение (раздел 11 GDD).
+-- Открывается кнопкой 🛒 под панелью денег и у киоска снастей.
 -- Цены и проверки — на сервере (Systems/Shop); здесь только показ и намерение.
 
 local Players = game:GetService("Players")
+local ProximityPromptService = game:GetService("ProximityPromptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
-local Fishing = require(ReplicatedStorage.Shared.Fishing)
 local Format = require(ReplicatedStorage.Shared.Format)
+local RodModel = require(ReplicatedStorage.Shared.RodModel)
 local Ui = require(script.Parent.Parent.Ui)
 
 local ShopUi = {}
 
-local PART_ICON: { [string]: string } =
-	{ aim = "🎯", line = "🧵", handle = "💪", reel = "🌀" }
-local PART_HINT: { [string]: string } = {
-	aim = "Wider PERFECT",
-	line = "Deeper water",
-	handle = "Longer cast",
-	reel = "Faster reel",
+local GREY = Color3.fromRGB(90, 90, 110)
+local STATS: { { key: string, text: string } } = {
+	{ key = "depth", text = "🌊 DEPTH" },
+	{ key = "luck", text = "🍀 LUCK" },
+	{ key = "pull", text = "💪 PULL SPEED" },
 }
 
 local function attr(player: Player, name: string, default: number): number
 	local value = player:GetAttribute(name)
 	return if typeof(value) == "number" then value else default
+end
+
+local function times(value: number): string
+	return "×" .. (if value >= 100 then Format.big(value) else string.format("%.4g", value))
+end
+
+-- Карточка удочки с 3D-моделью.
+local function card(parent: Instance, x: number, caption: string)
+	local frame = Ui.new("Frame", {
+		Position = UDim2.fromOffset(x, 66),
+		Size = UDim2.fromOffset(250, 190),
+		BackgroundColor3 = Color3.fromRGB(34, 62, 104),
+		Parent = parent,
+	})
+	Ui.corner(frame, 16)
+	Ui.label({
+		Position = UDim2.fromOffset(10, 6),
+		Size = UDim2.new(1, -20, 0, 20),
+		Font = Enum.Font.GothamBold,
+		TextColor3 = Color3.fromRGB(170, 205, 245),
+		Text = caption,
+		Parent = frame,
+	})
+	local view = Ui.new("ViewportFrame", {
+		Position = UDim2.fromOffset(8, 28),
+		Size = UDim2.new(1, -16, 0, 118),
+		BackgroundTransparency = 1,
+		Ambient = Color3.fromRGB(205, 215, 230),
+		LightDirection = Vector3.new(-0.5, -1, 0.6),
+		Parent = frame,
+	})
+	local camera = Ui.new("Camera", { FieldOfView = 24, Parent = view })
+	view.CurrentCamera = camera
+	local name = Ui.label({
+		Position = UDim2.new(0, 10, 1, -42),
+		Size = UDim2.new(1, -20, 0, 34),
+		Parent = frame,
+	})
+	return function(tier: number?)
+		local old = view:FindFirstChildOfClass("Model")
+		if old then
+			old:Destroy()
+		end
+		local rod = if tier then Config.Rods[tier] else nil
+		name.Text = if rod then rod.name else "MAX!"
+		if rod then
+			local model = RodModel.build(rod.tier)
+			model:PivotTo(CFrame.Angles(0.32, 0, 0) * model:GetPivot())
+			model.Parent = view
+			-- Камера сбоку, удочка целиком: по длине или по высоте, что не влезает.
+			local size, center = model:GetExtentsSize(), model:GetBoundingBox().Position
+			local aspect = math.max(1, view.AbsoluteSize.X / math.max(1, view.AbsoluteSize.Y))
+			local half = math.max(size.Z / 2 / aspect, size.Y / 2) * 1.2
+			local away = half / math.tan(math.rad(camera.FieldOfView / 2)) + size.X / 2
+			camera.CFrame = CFrame.lookAt(center + Vector3.new(away, away * 0.06, 0), center)
+		end
+	end
 end
 
 function ShopUi.start()
@@ -37,7 +94,7 @@ function ShopUi.start()
 		Position = UDim2.fromOffset(12, 194),
 		Size = UDim2.fromOffset(120, 56),
 		BackgroundColor3 = Color3.fromRGB(255, 160, 40),
-		Text = "🛒 SHOP",
+		Text = "🎣 RODS",
 		Parent = gui,
 	})
 	Ui.scaled(open)
@@ -45,7 +102,7 @@ function ShopUi.start()
 	local window = Ui.new("Frame", {
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromOffset(360, 480),
+		Size = UDim2.fromOffset(590, 470),
 		BackgroundColor3 = Ui.PANEL,
 		Visible = false,
 		Parent = gui,
@@ -53,6 +110,13 @@ function ShopUi.start()
 	Ui.corner(window, 20)
 	Ui.stroke(window, Ui.BLUE, 3)
 	Ui.scaled(window)
+	Ui.label({
+		Position = UDim2.fromOffset(24, 14),
+		Size = UDim2.fromOffset(400, 40),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Text = "🎣 ROD SHOP",
+		Parent = window,
+	})
 	local close = Ui.button({
 		AnchorPoint = Vector2.new(1, 0),
 		Position = UDim2.new(1, -10, 0, 10),
@@ -61,105 +125,97 @@ function ShopUi.start()
 		Text = "X",
 		Parent = window,
 	})
-	open.Activated:Connect(function()
-		window.Visible = not window.Visible
-	end)
-	close.Activated:Connect(function()
-		window.Visible = false
-	end)
-	-- Киоск снастей у входа на причал открывает этот же магазин.
-	game:GetService("ProximityPromptService").PromptTriggered
-		:Connect(function(prompt: ProximityPrompt)
-			if prompt.Name == "ShopPrompt" then
-				window.Visible = true
-			end
-		end)
+	local showMine = card(window, 20, "BEST ROD YOU OWN")
+	local showNext = card(window, 320, "NEXT ROD")
+	Ui.label({
+		Position = UDim2.fromOffset(272, 132),
+		Size = UDim2.fromOffset(46, 46),
+		TextColor3 = Ui.ACCENT,
+		Text = ">",
+		Parent = window,
+	})
 
-	-- Левая колонка: удочка и детали.
-	local rodTitle = Ui.label({
-		Position = UDim2.fromOffset(20, 14),
-		Size = UDim2.fromOffset(330, 36),
-		TextXAlignment = Enum.TextXAlignment.Left,
+	local rows: { [string]: { now: TextLabel, after: TextLabel } } = {}
+	for i, stat in STATS do
+		local y = 266 + (i - 1) * 36
+		local function cell(
+			x: number,
+			width: number,
+			align: Enum.TextXAlignment,
+			color: Color3
+		): TextLabel
+			return Ui.label({
+				Position = UDim2.fromOffset(x, y),
+				Size = UDim2.fromOffset(width, 28),
+				TextXAlignment = align,
+				TextColor3 = color,
+				Parent = window,
+			})
+		end
+		cell(24, 210, Enum.TextXAlignment.Left, Ui.WHITE).Text = stat.text
+		rows[stat.key] = {
+			now = cell(240, 110, Enum.TextXAlignment.Right, Color3.fromRGB(200, 210, 225)),
+			after = cell(380, 190, Enum.TextXAlignment.Left, Ui.GOOD),
+		}
+	end
+	local buy = Ui.button({
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 0, 1, -16),
+		Size = UDim2.fromOffset(340, 66),
+		BackgroundColor3 = Ui.GOOD,
 		Parent = window,
 	})
-	local rodButton = Ui.button({
-		Position = UDim2.fromOffset(20, 56),
-		Size = UDim2.fromOffset(300, 52),
-		BackgroundColor3 = Color3.fromRGB(60, 170, 90),
-		Parent = window,
-	})
-	rodButton.Activated:Connect(function()
+	buy.Activated:Connect(function()
 		Buy:FireServer("rod")
 	end)
-	local partRows: { [string]: { level: TextLabel, button: TextButton } } = {}
-	for i, part in Config.Parts.List do
-		local y = 120 + (i - 1) * 84
-		Ui.label({
-			Position = UDim2.fromOffset(20, y),
-			Size = UDim2.fromOffset(190, 30),
-			TextXAlignment = Enum.TextXAlignment.Left,
-			Text = PART_ICON[part.id] .. " " .. part.name,
-			Parent = window,
-		})
-		local level = Ui.label({
-			Position = UDim2.fromOffset(20, y + 32),
-			Size = UDim2.fromOffset(190, 24),
-			TextXAlignment = Enum.TextXAlignment.Left,
-			Font = Enum.Font.GothamBold,
-			TextColor3 = Ui.ACCENT,
-			Parent = window,
-		})
-		local button = Ui.button({
-			Position = UDim2.fromOffset(214, y + 6),
-			Size = UDim2.fromOffset(110, 48),
-			BackgroundColor3 = Ui.BLUE,
-			Parent = window,
-		})
-		button.Activated:Connect(function()
-			Buy:FireServer("part", part.id)
-		end)
-		partRows[part.id] = { level = level, button = button }
-	end
 
+	local shownTier = 0
 	local function refresh()
-		local rodTier = attr(player, "Rod", 1)
-		local rod = Fishing.rod(rodTier)
-		local money = attr(player, "Money", 0)
-		rodTitle.Text = "🎣 " .. rod.name
-		local nextRod = Config.Rods[rodTier + 1]
-		if nextRod then
-			rodButton.Text = string.format("NEW ROD $%s", Format.big(nextRod.price))
-			rodButton.BackgroundColor3 = if money >= nextRod.price
-				then Color3.fromRGB(60, 170, 90)
-				else Color3.fromRGB(90, 90, 110)
-		else
-			rodButton.Text = "BEST ROD!"
-			rodButton.BackgroundColor3 = Color3.fromRGB(90, 90, 110)
+		if not window.Visible then
+			return
 		end
-		for _, part in Config.Parts.List do
-			local row = partRows[part.id]
-			local lvl = attr(player, "Part_" .. part.id, 0)
-			row.level.Text = string.rep("●", lvl)
-				.. string.rep("○", Config.Parts.MaxLevel - lvl)
-				.. "  "
-				.. PART_HINT[part.id]
-			if lvl >= Config.Parts.MaxLevel then
-				row.button.Text = "MAX"
-				row.button.BackgroundColor3 = Color3.fromRGB(90, 90, 110)
-			else
-				local cost = Fishing.partCost(rodTier, lvl)
-				row.button.Text = "$" .. Format.big(cost)
-				row.button.BackgroundColor3 = if money >= cost
-					then Ui.BLUE
-					else Color3.fromRGB(90, 90, 110)
-			end
+		local tier = attr(player, "Rod", 1)
+		local mine = Config.Rods[tier]
+		local after = Config.Rods[tier + 1]
+		if tier ~= shownTier then
+			shownTier = tier
+			showMine(tier)
+			showNext(if after then tier + 1 else nil)
+		end
+		for _, stat in STATS do
+			local row = rows[stat.key]
+			row.now.Text = times((mine :: any)[stat.key])
+			row.after.Text = if after then "> " .. times((after :: any)[stat.key]) else ""
+		end
+		if after then
+			buy.Text = "BUY $" .. Format.big(after.price)
+			buy.BackgroundColor3 = if attr(player, "Money", 0) >= after.price
+				then Color3.fromRGB(60, 170, 90)
+				else GREY
+		else
+			buy.Text = "BEST ROD!"
+			buy.BackgroundColor3 = GREY
 		end
 	end
-
-	for _, name in { "Money", "Rod", "Part_aim", "Part_line", "Part_handle", "Part_reel" } do
+	local function show(visible: boolean)
+		window.Visible = visible
+		refresh()
+	end
+	open.Activated:Connect(function()
+		show(not window.Visible)
+	end)
+	close.Activated:Connect(function()
+		show(false)
+	end)
+	-- Киоск снастей у входа на причал открывает этот же магазин.
+	ProximityPromptService.PromptTriggered:Connect(function(prompt: ProximityPrompt)
+		if prompt.Name == "ShopPrompt" then
+			show(true)
+		end
+	end)
+	for _, name in { "Money", "Rod" } do
 		player:GetAttributeChangedSignal(name):Connect(refresh)
 	end
-	refresh()
 end
 
 return ShopUi

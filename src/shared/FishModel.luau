@@ -1,17 +1,17 @@
 --!strict
 -- Рыба для показа: в аквариуме, над головой игрока и на карточке улова.
--- Есть src/shared/FishModels/<id>.rbxm — берётся она, иначе шар цвета редкости.
+-- Есть src/shared/FishModels/<id>.rbxm — берётся она, иначе набросок фигуры (Shared/FishSketch).
 -- Модель смотрит в −Z; тело — все сетки, кроме глаз (<Имя>Eyes): мутация красит только тело.
 -- Рисунок чешуи скриптом не перекрасить, поэтому в шаблоне лежит MutationSkin —
 -- SurfaceAppearance с одним рельефом, а цвет и материал мутации задаёт сама деталь.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local Config = require(ReplicatedStorage.Shared.Config)
+local FishSketch = require(ReplicatedStorage.Shared.FishSketch)
 
 local FishModel = {}
 
--- Рыба вытянута, а шар — нет: при той же «величине» модель делаем длиннее.
+-- Во сколько раз длина рыбы больше её «величины».
 local LENGTH = 1.6
 local SWING = 4.5 -- взмахи хвоста, радиан в секунду
 
@@ -32,18 +32,6 @@ local function template(id: string): Model?
 	local folder = if shared then shared:FindFirstChild("FishModels") else nil
 	local found = if folder then folder:FindFirstChild(id) else nil
 	return if found and found:IsA("Model") then found else nil
-end
-
-local function ball(id: string, size: number): Model
-	local model = Instance.new("Model")
-	local part = Instance.new("Part")
-	part.Shape = Enum.PartType.Ball
-	part.Size = Vector3.new(size, size, size)
-	part.Color = Config.RarityById[Config.FishById[id].rarity].color
-	part.Material = Enum.Material.SmoothPlastic
-	part.Parent = model
-	model.PrimaryPart = part
-	return model
 end
 
 local function mutate(model: Model, mutation: string)
@@ -96,7 +84,8 @@ function FishModel.create(id: string, size: number, mutation: string?): Model
 			model:GetScale() * size * LENGTH / math.max(extents.X, extents.Y, extents.Z, 0.1)
 		)
 	else
-		model = ball(id, size)
+		-- Нет ни модели, ни наброска — пустышка, чтобы код вокруг не падал.
+		model = FishSketch.create(id, size * LENGTH) or Instance.new("Model")
 	end
 	if mutation then
 		mutate(model, mutation)

@@ -156,7 +156,8 @@ function Carry.start()
 			for _, player in Players:GetPlayers() do
 				local profile = PlayerData.get(player)
 				local fish = if profile then profile.carry else nil
-				if not profile or not fish then
+				-- Во время катсцены заброса улов ещё не показан (Systems/Fishing).
+				if not profile or not fish or player:GetAttribute("Casting") then
 					continue
 				end
 				-- После возрождения или входа в игру вернуть рыбу над голову.

@@ -2,7 +2,7 @@
 -- Декор моря и пляжа. Пляж и ближняя вода — модели из art/harbor/beach.py, если они загружены
 -- (Shared/Skins), иначе эскизы из деталей; дальнее пока эскизы:
 --   пляж (z < 0): песочные замки, вёдра с песком, детские формочки, лопатки, крабы, камушки;
---   близко (z 35–140, куда долетают первые забросы): надувные круги, фламинго, буйки,
+--   близко (z 35–140, вокруг места заброса): надувные круги, фламинго, буйки,
 --   собачка на каяке, мяч;
 --   далеко (z 150–900): яхты, контейнеровозы, пиратские корабли, гидроциклы с ездоками,
 --   спасательные плоты с вещами, нефтяные платформы, авианосец с истребителями,
@@ -583,6 +583,7 @@ end
 function SeaProps.build(
 	folder: Instance,
 	groundAt: (number, number) -> number, -- высота берега в точке: у воды он уже идёт вниз
+	bayAt: (number, number) -> Vector3, -- точка на воде залива: путь от пляжа, сдвиг вбок
 	sideX: number
 )
 	local f = Instance.new("Folder")
@@ -628,9 +629,10 @@ function SeaProps.build(
 		sunSpot(f, CFrame.new(x, groundAt(x, -20), -20))
 	end
 
-	-- Близко: куда долетают первые забросы.
-	for i = 1, 26 do
-		local at = CFrame.new(rng:NextNumber(-110, 110), 0, rng:NextNumber(36, 140)) * yaw()
+	-- Близко: вокруг места заброса, но не на пути крючка.
+	for i = 1, 22 do
+		local side = if rng:NextNumber() < 0.5 then -1 else 1
+		local at = CFrame.new(side * rng:NextNumber(24, 88), 0, rng:NextNumber(38, 135)) * yaw()
 		local k = i % 6
 		if k == 0 then
 			flamingo(f, at)
@@ -645,142 +647,23 @@ function SeaProps.build(
 		end
 	end
 
-	-- Далеко: чем дальше, тем крупнее. Не прямо на линии заброса — по бокам.
-	local function side(min: number, max: number): number
-		return (if rng:NextNumber() < 0.5 then -1 else 1) * rng:NextNumber(min, max)
+	-- Дальше по заливу до поворота: путь от пляжа, сдвиг вбок, разворот. За поворотом не видно,
+	-- туда ничего не ставим.
+	local function at(s: number, side: number, turn: number): CFrame
+		return CFrame.new(bayAt(s, side)) * CFrame.Angles(0, turn, 0)
 	end
-	local far: { { z: number, build: (CFrame) -> () } } = {
-		{
-			z = 160,
-			build = function(at)
-				jetSki(f, at, pick())
-			end,
-		},
-		{
-			z = 175,
-			build = function(at)
-				lifeRaft(f, at)
-			end,
-		},
-		{
-			z = 190,
-			build = function(at)
-				jetSki(f, at, pick())
-			end,
-		},
-		{
-			z = 210,
-			build = function(at)
-				yacht(f, at)
-			end,
-		},
-		{
-			z = 230,
-			build = function(at)
-				lifeRaft(f, at)
-			end,
-		},
-		{
-			z = 250,
-			build = function(at)
-				sunkenWing(f, at)
-			end,
-		},
-		{
-			z = 270,
-			build = function(at)
-				yacht(f, at)
-			end,
-		},
-		{
-			z = 300,
-			build = function(at)
-				pirateShip(f, at)
-			end,
-		},
-		{
-			z = 330,
-			build = function(at)
-				jetSki(f, at, pick())
-			end,
-		},
-		{
-			z = 360,
-			build = function(at)
-				containerShip(f, at)
-			end,
-		},
-		{
-			z = 400,
-			build = function(at)
-				sunkenWing(f, at)
-			end,
-		},
-		{
-			z = 430,
-			build = function(at)
-				oilRig(f, at)
-			end,
-		},
-		{
-			z = 470,
-			build = function(at)
-				pirateShip(f, at)
-			end,
-		},
-		{
-			z = 520,
-			build = function(at)
-				lifeRaft(f, at)
-			end,
-		},
-		{
-			z = 560,
-			build = function(at)
-				carrier(f, at)
-			end,
-		},
-		{
-			z = 620,
-			build = function(at)
-				containerShip(f, at)
-			end,
-		},
-		{
-			z = 680,
-			build = function(at)
-				oilRig(f, at)
-			end,
-		},
-		{
-			z = 740,
-			build = function(at)
-				yacht(f, at)
-			end,
-		},
-		{
-			z = 800,
-			build = function(at)
-				sunkenWing(f, at)
-			end,
-		},
-		{
-			z = 860,
-			build = function(at)
-				carrier(f, at)
-			end,
-		},
-	}
-	for i, item in far do
-		local spread = 30 + item.z * 0.12
-		item.build(CFrame.new(side(spread, spread + 70), 0, item.z) * yaw())
-		-- В небе: вертолёты и самолёты.
-		if i % 4 == 0 then
-			helicopter(f, CFrame.new(side(20, 80), rng:NextNumber(35, 60), item.z + 20) * yaw())
-		elseif i % 4 == 2 then
-			plane(f, CFrame.new(side(0, 120), rng:NextNumber(70, 110), item.z) * yaw(), pick())
-		end
-	end
+	jetSki(f, at(165, -52, 0.8), pick())
+	lifeRaft(f, at(200, -66, 0.3))
+	jetSki(f, at(235, 40, 2.4), pick())
+	sunkenWing(f, at(262, -58, 0.7))
+	yacht(f, at(290, 38, 2.1))
+	pirateShip(f, at(330, -28, 1.1))
+	yacht(f, at(420, -46, 1.9))
+	containerShip(f, at(505, 10, 1.62))
+	helicopter(f, CFrame.new(-46, 62, 210) * CFrame.Angles(0, 0.9, 0))
 end
+
+-- Нефтяная платформа, авианосец и самолёт в залив не помещаются: ждут мира с открытым морем.
+SeaProps.OpenSea = { oilRig = oilRig, carrier = carrier, plane = plane }
 
 return SeaProps

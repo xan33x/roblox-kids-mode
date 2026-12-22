@@ -47,8 +47,16 @@ function Format.big(n: number): string
 	return sign .. text .. SUFFIXES[tier + 1]
 end
 
+-- Глубина и расстояния: 850 m, 12.4 km, 3.2M km.
 function Format.meters(n: number): string
-	return Format.big(n) .. " m"
+	if n < 1000 then
+		return tostring(math.floor(n)) .. " m"
+	end
+	local km = n / 1000
+	if km < 1000 then
+		return string.format(if km < 100 then "%.1f km" else "%.0f km", km)
+	end
+	return Format.big(km) .. " km"
 end
 
 return Format

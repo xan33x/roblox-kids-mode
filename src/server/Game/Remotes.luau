@@ -17,15 +17,13 @@ end
 
 local Remotes = {
 	Toast = make("Toast"), -- сервер → клиент: (text, kind: "big" | "good" | "bad" | "info")
-	CastPress = make("CastPress"), -- клиент → сервер: начал держать кнопку заброса
-	CastRelease = make("CastRelease"), -- клиент → сервер: (clientHold: number) отпустил
-	CastFlight = make("CastFlight"), -- сервер → клиент: (castId, info) полёт и погружение
-	ShadowTap = make("ShadowTap"), -- клиент → сервер: (castId) тап по светящейся тени
-	ReelStart = make("ReelStart"), -- сервер → клиент: (castId, seconds, taps) началось вытягивание
-	ReelTap = make("ReelTap"), -- клиент → сервер: (castId) тап при вытягивании
-	Reveal = make("Reveal"), -- сервер → клиент: (castId, CatchResult)
-	CastCancel = make("CastCancel"), -- сервер → клиент: (reason) заброс не состоялся
-	Buy = make("Buy"), -- клиент → сервер: ("rod") или ("part", partId)
+	CastStart = make("CastStart"), -- клиент → сервер: зашёл за белую линию на пирсе
+	CastBegin = make("CastBegin"), -- сервер → клиент: (castId, phase) катсцена; phase — с какой точки идёт маркер
+	CastTap = make("CastTap"), -- клиент → сервер: (castId, t) тап по полосе, t — секунд от её старта
+	CastResult = make("CastResult"), -- сервер → клиент: (castId, CatchResult, extra) глубина и икринка
+	CastFinish = make("CastFinish"), -- клиент → сервер: (castId) досмотрел, вернуть на пирс
+	CastCancel = make("CastCancel"), -- клиент → сервер: (castId) кнопка CANCEL; сервер → клиент: (reason)
+	Buy = make("Buy"), -- клиент → сервер: ("rod") купить следующую удочку
 	Sell = make("Sell"), -- клиент → сервер: (uid)
 	TrainToggle = make("TrainToggle"), -- клиент → сервер: (on: boolean) начать / закончить тренировку
 	TrainPull = make("TrainPull"), -- клиент → сервер: тап, лишний рывок на тренировке

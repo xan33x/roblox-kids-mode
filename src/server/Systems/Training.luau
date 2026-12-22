@@ -10,6 +10,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local Fishing = require(ReplicatedStorage.Shared.Fishing)
 local TrainingStages = require(ReplicatedStorage.Shared.TrainingStages)
 local Types = require(ReplicatedStorage.Shared.Types)
 local Buckets = require(script.Parent.Parent.Game.Buckets)
@@ -290,10 +291,11 @@ local function tug(player: Player, state: State, tap: boolean)
 	end
 	local tier = TrainingStages.tier(profile.trainLevel)
 	local need = T.TugsPerItem[math.clamp(tier.stage, 1, #T.TugsPerItem)]
-	state.tugs += 1
+	-- Удочка сильнее — рывок двигает шкалу дальше, предмет вылетает быстрее.
+	state.tugs += Fishing.rod(profile.equipped).pull
 	Remotes.TrainTug:FireAllClients(player, tier.stage, tap)
 	if state.tugs >= need then
-		state.tugs = 0
+		state.tugs -= need
 		reward(player, tap)
 	end
 	player:SetAttribute("TrainProgress", state.tugs / need)
@@ -325,7 +327,7 @@ local function tick()
 		if info and profile then
 			refresh(info, profile.trainLevel, false)
 		end
-		if not state.on then
+		if not state.on or not profile then
 			continue
 		end
 		if not nearSpot(player) then

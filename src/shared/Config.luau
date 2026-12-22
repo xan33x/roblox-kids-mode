@@ -21,29 +21,30 @@ local Rarities: { Types.Rarity } = {
 	{ id = "monster", name = "Monster", weight = 0.01, income = 2500, color = rgb(255, 40, 40) },
 }
 
--- Зоны океана (раздел 4.1). Дальность выбирает зону.
+-- Биомы глубины (раздел 4.1). Заброс всегда в одну точку, а биом выбирает глубина погружения.
+-- Пока всё это океан; ниже него появятся другие измерения (Config.BelowOcean — дразнилка).
 local Zones: { Types.Zone } = {
-	{ id = "pier", name = "Pier", distance = 0, income = 1, water = rgb(60, 170, 220) },
-	{ id = "reef", name = "Coral Reef", distance = 1e3, income = 20, water = rgb(40, 210, 200) },
+	{ id = "pier", name = "Sunny Shallows", depth = 0, income = 1, water = rgb(60, 170, 220) },
+	{ id = "reef", name = "Coral Reef", depth = 1e3, income = 20, water = rgb(40, 210, 200) },
 	{
 		id = "mangrove",
-		name = "Mangrove Swamp",
-		distance = 2.5e4,
+		name = "Kelp Jungle",
+		depth = 2.5e4,
 		income = 400,
-		water = rgb(90, 140, 90),
+		water = rgb(90, 160, 90),
 	},
-	{ id = "ocean", name = "Open Ocean", distance = 5e5, income = 8e3, water = rgb(30, 80, 170) },
+	{ id = "ocean", name = "Deep Blue", depth = 5e5, income = 8e3, water = rgb(30, 80, 170) },
 	{
 		id = "frozen",
-		name = "Frozen Sea",
-		distance = 1e7,
+		name = "Frozen Trench",
+		depth = 1e7,
 		income = 1.6e5,
-		water = rgb(170, 220, 245),
+		water = rgb(150, 210, 245),
 	},
 	{
 		id = "volcanic",
 		name = "Volcanic Rift",
-		distance = 2.5e8,
+		depth = 2.5e8,
 		income = 3.2e6,
 		water = rgb(200, 70, 40),
 	},
@@ -133,7 +134,8 @@ local Mutations: { Types.Mutation } = {
 	{ id = "gold", name = "Gold", oneIn = 50, income = 3 },
 	{ id = "diamond", name = "Diamond", oneIn = 250, income = 8 },
 	{ id = "rainbow", name = "Rainbow", oneIn = 1000, income = 20 },
-	{ id = "abyssal", name = "Abyssal", oneIn = 5000, income = 50, onlyLayer = "abyss" },
+	-- Только в тёмной глубине: с биома Deep Blue.
+	{ id = "abyssal", name = "Abyssal", oneIn = 5000, income = 50, minZone = 4 },
 }
 
 -- Раскладка гавани (раздел 3.8). Берег вдоль z = 0, океан в сторону +z, уровень воды y = 0.
@@ -141,16 +143,19 @@ local Harbor = {
 	WaterLevel = 0,
 	LandHeight = 1.5, -- высота берега над водой
 	ShoreZ = -2, -- кромка воды на пляже (замерено в Studio): здесь накатывает прибой
-	PlayArea = { minX = -210, maxX = 210, minZ = -210, maxZ = 90 },
-	-- Пирс буквой Т: короткая ножка от берега и длинная перекладина вдоль воды.
+	PlayArea = { minX = -196, maxX = 196, minZ = -186, maxZ = 90 },
+	-- Пирс: короткая прямая ножка в середине и перекладина вдоль воды; к её концам от берега
+	-- закручиваются два боковых входа дугой (Game/World).
 	Pier = {
 		StemWidth = 12,
 		StemLength = 14,
-		BarLength = 200,
-		SideStemsX = 84, -- ещё два входа ближе к краям: ножки на x = ±84
+		StemStart = -6,
+		BarLength = 130,
 		BarWidth = 12,
+		SideWidth = 10,
 		DeckHeight = 2.5,
-		CastSpots = 8,
+		-- Белая линия: зашёл за неё — началась катсцена заброса (Controllers/Cast).
+		LineInset = 3.6, -- от кромки перекладины до линии
 	},
 	-- Аквариумы полукругом вокруг пирса, по 4 с каждой стороны, входом к пирсу.
 	Aquarium = {
@@ -163,86 +168,82 @@ local Harbor = {
 		DoorWidth = 8,
 		DoorHeight = 10,
 	},
-	-- Буйки с дальностями зон в воде перед пирсом (логарифмическая шкала).
-	Buoys = { StartZ = 60, StudsPerDecade = 55, SideX = 26 },
+	-- Место заброса одно на всех: середина перекладины у воды. LandZ — куда падает крючок.
+	Cast = { X = 0, LandZ = 72 },
+	-- Залив: белые скалы по бокам уходят в море и заворачивают вправо, за поворотом вода кончается.
+	Bay = { minX = -280, maxX = 520, maxZ = 470 },
+	-- Стеклянные ворота Кракена в полу между пирсом и аквариумами.
+	Kraken = { X = 0, Z = -84, Radius = 20 },
 }
 
--- Заброс (раздел 3.1). Полоса силы ходит вверх-вниз; фаза 0..1 — её высота.
+-- Заброс (раздел 3.1): зашёл за линию → замах → полёт → замедление у воды → скилл-тест.
+-- Маркер ходит по полосе вверх-вниз; высота 0..1 в момент тапа — оценка.
 local Cast = {
-	BarPeriod = 1.6, -- секунд на полный ход вверх и вниз
-	Good = 0.72, -- от этой высоты — Good
-	Perfect = 0.88, -- PERFECT (Прицел удочки опускает порог)
-	FramePerfect = 0.97, -- FRAME PERFECT
-	Bonus = { normal = 1, good = 1.1, perfect = 1.25, frame = 1.5 } :: { [string]: number },
-	Luck = { normal = 1, good = 1, perfect = 1.1, frame = 1.25 } :: { [string]: number },
-	MinHold = 0.15, -- короче — не заброс, а случайный тап
-	MaxHold = 8,
-	HoldTolerance = 0.35, -- насколько время удержания у клиента может отличаться от сервера
-	Cooldown = 0.8,
+	WindUp = 1.1, -- замах
+	Flight = 1.5, -- полёт крючка до замедления
+	BarPeriod = 1.5, -- секунд на полный ход маркера вверх и вниз
+	Good = 0.62, -- от этой высоты — Good
+	Perfect = 0.84, -- PERFECT
+	FramePerfect = 0.955, -- FRAME PERFECT, радужный верх полосы
+	Bonus = { normal = 1, good = 1.1, perfect = 1.25, frame = 1.5 } :: { [string]: number }, -- к глубине
+	Luck = { normal = 1, good = 1.25, perfect = 1.75, frame = 3 } :: { [string]: number },
+	TapLimit = 9, -- не тапнул за столько секунд — засчитан обычный бросок
+	TapTolerance = 0.35, -- насколько время тапа у клиента может отличаться от сервера
+	Cooldown = 0.6,
+	-- После улова игрок появляется на пирсе ближе к своему аквариуму: сдвиг вдоль перекладины.
+	ReturnShift = 18,
 }
 
--- Погружение (раздел 3.2) и слои глубины (4.2).
-local Sink = {
-	FastZones = 2, -- в зонах 1–2 погружение почти мгновенное (решение 2)
-	FastTime = 0.5,
-	MinTime = 1.5,
-	MaxTime = 3,
-	ShadowChance = 0.2, -- шанс светящейся тени при полном погружении
-	ShadowWindow = 0.35, -- ± секунд на тап (решение 3)
-}
-local Layers = {
-	{ id = "surface", name = "Surface", luck = 1 },
-	{ id = "midwater", name = "Midwater", luck = 1.5 },
-	{ id = "deep", name = "Deep", luck = 2.5 },
-	{ id = "abyss", name = "Abyss", luck = 5 },
+-- Погружение: счётчик глубины крутится DiveMin секунд и ещё DivePerZone за каждый биом.
+local Dive = {
+	DiveMin = 2.2,
+	DivePerZone = 1.1,
+	HatchTime = 5.2, -- икринка: поймали, силуэт крутится, редкость выбирается (Controllers/Hatch)
 }
 
--- Вытягивание (раздел 3.3): рыба не срывается, быстрое вытягивание даёт переброс размера.
-local Reel = {
-	SkipBelow = 0.4, -- если вытягивание короче, рыба ловится сразу
-	MaxTime = 3,
-	TapsPerSecondCap = 15,
-	FastShare = 0.7, -- быстрым считается вытягивание, если набрано ≥ 70% нужных тапов
+-- Икринки: какую вытянул, решает скилл-тест. Удача — та же, что Cast.Luck.
+local Roe: { [string]: Types.Roe } = {
+	normal = { name = "Pearl Roe", color = rgb(255, 170, 120) },
+	good = { name = "Glowing Roe", color = rgb(90, 230, 190) },
+	perfect = { name = "Golden Roe", color = rgb(255, 200, 60) },
+	frame = { name = "Rainbow Roe", color = rgb(255, 90, 200) },
 }
 
--- Удочки (раздел 4.5): 12 тиров. Цена первой 0, дальше ×11 за тир.
+-- Удочки (раздел 4.5): 12 тиров, цена первой 0, дальше ×11 за тир. Деталей и прокачки нет:
+-- все статы даёт новая удочка. depth — множитель глубины, luck — удачи, pull — во сколько раз
+-- быстрее тянешь предметы на тренировке.
+local ROD_NAMES = {
+	"Bamboo Rod",
+	"Driftwood Rod",
+	"Copper Rod",
+	"Coral Rod",
+	"Tide Rod",
+	"Storm Rod",
+	"Frost Rod",
+	"Magma Rod",
+	"Phantom Rod",
+	"Abyss Rod",
+	"Kraken Rod",
+	"Poseidon Rod",
+}
 local Rods = {}
-for tier = 1, 12 do
+for tier, name in ROD_NAMES do
 	table.insert(Rods, {
 		tier = tier,
-		name = if tier == 1 then "Bamboo Rod" else "Rod Mk." .. tier,
+		name = name,
 		price = if tier == 1 then 0 else 150 * 11 ^ (tier - 2),
-		distance = 1.8 ^ (tier - 1),
-		luck = 1 + 0.15 * (tier - 1),
+		depth = 1.9 ^ (tier - 1),
+		luck = 1 + 0.35 * (tier - 1),
+		pull = 1 + 0.15 * (tier - 1),
 	})
 end
 
--- Детали удочки (решено 21.12.2026): 4 детали по 5 уровней, новая удочка сбрасывает уровни.
-local Parts = {
-	MaxLevel = 5,
-	List = {
-		{ id = "aim", name = "Sight" }, -- шире PERFECT
-		{ id = "line", name = "Line" }, -- глубже: открывает слои
-		{ id = "handle", name = "Handle" }, -- дальше
-		{ id = "reel", name = "Reel" }, -- тяга: быстрее вытягивание
-	},
-	AimPerLevel = 0.015, -- на столько опускается порог PERFECT за уровень
-	HandlePerLevel = 0.12, -- +12% дальности за уровень
-	ReelPerLevel = 0.25, -- +25% тяги за уровень
-	-- Уровень лески → сколько слоёв открыто: 0 — только поверхность, 5 — до бездны.
-	LineLayers = { [0] = 1, [1] = 2, [2] = 2, [3] = 3, [4] = 3, [5] = 4 },
-	-- Все 5 уровней всех 4 деталей вместе стоят как следующая удочка; каждый уровень ×2.
-	CostShare = 0.25,
-	MinCost = 25,
-}
-
--- Тренировка «Вытащи со дна» (решено 21.12.2026): прибавка силы за рывок по лучшей зоне.
 -- Тренировка «Вытащи со дна» (раздел 3.6). Место у аквариума растёт по уровню тренировки:
 -- 1 вытянутый предмет = +1 уровень. Этапы идут по порядку, внутри этапа — грейды.
 -- grade.level — с какого уровня тренировки открывается грейд, gain — сила за предмет.
 -- Новый этап добавляется сюда же: вид места рисует Systems/Training (STAGE_BUILDERS по id).
 local Training = {
-	PullInterval = 1.1, -- секунд на предмет в AFK
+	PullInterval = 1.1, -- секунд между рывками в AFK; сам рывок сильнее с удочкой (Rods.pull)
 	TapCooldown = 0.2, -- тап — лишний рывок, не чаще этого
 	Range = 9, -- студов от мостков
 	BoostEvery = { 15, 30 }, -- через сколько секунд появляется кнопка ×2
@@ -405,17 +406,16 @@ return table.freeze({
 	RarityById = RarityById,
 	Zones = Zones,
 	ZoneById = ZoneById,
+	BelowOcean = "THE UNDERWORLD", -- следующее измерение, пока закрыто
 	Fish = Fish,
 	FishById = FishById,
 	Sizes = Sizes,
 	Mutations = Mutations,
 	Harbor = Harbor,
 	Cast = Cast,
-	Sink = Sink,
-	Layers = Layers,
-	Reel = Reel,
+	Dive = Dive,
+	Roe = Roe,
 	Rods = Rods,
-	Parts = Parts,
 	Training = Training,
 	Economy = Economy,
 })

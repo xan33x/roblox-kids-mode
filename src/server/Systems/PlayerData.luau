@@ -54,9 +54,8 @@ local function fresh(): Profile
 		trainLevel = 0,
 		rod = 1,
 		equipped = 1,
-		parts = {},
 		fish = {},
-		bestDistance = 0,
+		bestDepth = 0,
 		bestZone = 1,
 		index = {},
 		lastOnline = os.time(),
@@ -94,12 +93,6 @@ local function sanitize(raw: { [string]: any }?): Profile
 		math.max(Config.Economy.StartStrength, num(raw.strength, Config.Economy.StartStrength))
 	profile.trainLevel = math.max(0, math.floor(num(raw.trainLevel, 0)))
 	profile.rod = math.clamp(math.floor(num(raw.rod, 1)), 1, #Config.Rods)
-	if typeof(raw.parts) == "table" then
-		for _, part in Config.Parts.List do
-			profile.parts[part.id] =
-				math.clamp(math.floor(num(raw.parts[part.id], 0)), 0, Config.Parts.MaxLevel)
-		end
-	end
 	if typeof(raw.fish) == "table" then
 		for _, fish in raw.fish do
 			local parsed = readFish(fish)
@@ -110,7 +103,8 @@ local function sanitize(raw: { [string]: any }?): Profile
 	end
 	profile.carry = readFish(raw.carry)
 	profile.equipped = math.clamp(math.floor(num(raw.equipped, profile.rod)), 1, profile.rod)
-	profile.bestDistance = math.max(0, num(raw.bestDistance, 0))
+	-- До 22.12.2026 рекорд хранился как bestDistance (дальность заброса).
+	profile.bestDepth = math.max(0, num(raw.bestDepth, num(raw.bestDistance, 0)))
 	profile.bestZone = math.clamp(math.floor(num(raw.bestZone, 1)), 1, #Config.Zones)
 	if typeof(raw.index) == "table" then
 		for id, value in raw.index do
@@ -131,12 +125,9 @@ local function publish(player: Player, profile: Profile)
 	player:SetAttribute("Rod", profile.rod)
 	player:SetAttribute("RodEquipped", profile.equipped)
 	player:SetAttribute("Income", PlayerData.totalIncome(profile))
-	player:SetAttribute("BestDistance", profile.bestDistance)
+	player:SetAttribute("BestDepth", profile.bestDepth)
 	player:SetAttribute("BestZone", profile.bestZone)
 	player:SetAttribute("Slots", Config.Economy.Slots)
-	for _, part in Config.Parts.List do
-		player:SetAttribute("Part_" .. part.id, profile.parts[part.id] or 0)
-	end
 	player:SetAttribute("Fish", HttpService:JSONEncode(profile.fish))
 end
 

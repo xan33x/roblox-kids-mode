@@ -101,9 +101,11 @@ function RodRackUi.start()
 				TextXAlignment = Enum.TextXAlignment.Left,
 				Font = Enum.Font.GothamBold,
 				TextColor3 = Color3.fromRGB(230, 210, 170),
-				Text = "Cast ×" .. Format.big(rod.distance) .. " · Luck ×" .. string.format(
-					"%.2f",
-					rod.luck
+				Text = string.format(
+					"Depth ×%s · Luck ×%.2f · Pull ×%.2f",
+					Format.big(rod.depth),
+					rod.luck,
+					rod.pull
 				),
 				Parent = row,
 			})

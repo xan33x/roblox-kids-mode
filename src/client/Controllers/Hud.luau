@@ -1,6 +1,6 @@
 --!strict
--- Главный интерфейс: деньги и доход в секунду, сила, рекорд дальности, полоса
--- «до следующей зоны» (решение 5), крупные надписи от сервера (Toast).
+-- Главный интерфейс: деньги и доход в секунду, сила, рекорд глубины, полоса
+-- «до следующего биома» (решение 5), крупные надписи от сервера (Toast).
 -- Всё показанное — только отражение атрибутов игрока; считает сервер.
 
 local Players = game:GetService("Players")
@@ -63,7 +63,7 @@ function Hud.start()
 		Parent = stats,
 	})
 
-	-- Полоса «до следующей зоны» сверху по центру.
+	-- Полоса «до следующего биома» сверху по центру.
 	local goal = Ui.new("Frame", {
 		AnchorPoint = Vector2.new(0.5, 0),
 		Position = UDim2.new(0.5, 0, 0, 10),
@@ -92,19 +92,18 @@ function Hud.start()
 		money.Text = "$" .. Format.big(attr(player, "Money", 0))
 		income.Text = "+$" .. Format.big(attr(player, "Income", 0)) .. "/s"
 		strength.Text = "💪 Strength " .. Format.big(attr(player, "Strength", 0))
-		best.Text = "🎣 Best " .. Format.meters(attr(player, "BestDistance", 0))
+		best.Text = "🎣 Best " .. Format.meters(attr(player, "BestDepth", 0))
 
-		-- Сколько можно забросить с PERFECT сейчас и сколько нужно до следующей зоны.
-		local reach = Fishing.distance(
+		-- До какой глубины крючок дойдёт с PERFECT сейчас и сколько нужно до следующего биома.
+		local reach = Fishing.depth(
 			attr(player, "Strength", Config.Economy.StartStrength),
-			attr(player, "Rod", 1),
-			attr(player, "Part_handle", 0),
+			attr(player, "RodEquipped", 1),
 			"perfect"
 		)
 		local bestZone = attr(player, "BestZone", 1)
 		local nextZone = Config.Zones[bestZone + 1]
 		if nextZone then
-			local share = math.clamp(reach / nextZone.distance, 0, 1)
+			local share = math.clamp(reach / nextZone.depth, 0, 1)
 			goalFill.Size = UDim2.fromScale(share, 1)
 			goalText.Text = string.format(
 				"Next: %s · %d%%",
@@ -113,12 +112,10 @@ function Hud.start()
 			)
 		else
 			goalFill.Size = UDim2.fromScale(1, 1)
-			goalText.Text = "All zones reached!"
+			goalText.Text = "All biomes reached!"
 		end
 	end
-	for _, name in
-		{ "Money", "Income", "Strength", "BestDistance", "BestZone", "Rod", "Part_handle" }
-	do
+	for _, name in { "Money", "Income", "Strength", "BestDepth", "BestZone", "RodEquipped" } do
 		player:GetAttributeChangedSignal(name):Connect(refresh)
 	end
 	refresh()

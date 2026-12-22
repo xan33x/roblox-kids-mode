@@ -497,20 +497,23 @@ local function kiosk(folder: Instance, at: CFrame)
 		Enum.Material.WoodPlanks,
 		"Shelf"
 	)
-	local upgrades: { { name: string, color: Color3 } } = {
-		{ name = "Sight", color = Color3.fromRGB(60, 160, 230) },
-		{ name = "Line", color = Color3.fromRGB(240, 200, 30) },
-		{ name = "Handle", color = Color3.fromRGB(200, 90, 50) },
-		{ name = "Reel", color = Color3.fromRGB(150, 80, 210) },
-	}
-	for i, u in upgrades do
-		box(
+	-- Катушки лески и банки с наживкой.
+	for i, color in
+		{
+			Color3.fromRGB(60, 160, 230),
+			Color3.fromRGB(240, 200, 30),
+			Color3.fromRGB(200, 90, 50),
+			Color3.fromRGB(150, 80, 210),
+		}
+	do
+		cyl(
 			m,
-			at * CFrame.new(0.4 + (i - 1) * 0.95, 3.7, wallZ - 0.2),
-			Vector3.new(0.7, 0.75, 0.6),
-			u.color,
+			at * CFrame.new(0.4 + (i - 1) * 0.95, 3.68, wallZ - 0.2),
+			0.7,
+			0.62,
+			color,
 			nil,
-			"Upgrade" .. u.name
+			"Tackle"
 		)
 	end
 	-- Рыба на деревянной табличке (трофей).

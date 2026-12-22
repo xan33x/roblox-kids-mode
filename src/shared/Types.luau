@@ -16,9 +16,9 @@ export type Rarity = {
 export type Zone = {
 	id: string,
 	name: string,
-	distance: number, -- нужная дальность заброса, метров
+	depth: number, -- с какой глубины начинается биом, метров
 	income: number, -- множитель дохода зоны
-	water: Color3, -- цвет воды и буйка зоны
+	water: Color3, -- цвет воды биома
 }
 
 export type Fish = {
@@ -30,8 +30,10 @@ export type Fish = {
 
 export type Size = { id: string, name: string, weight: number, income: number }
 
-export type Mutation =
-	{ id: string, name: string, oneIn: number, income: number, onlyLayer: string? }
+export type Mutation = { id: string, name: string, oneIn: number, income: number, minZone: number? }
+
+-- Икринка, которую поднимает крючок; вид зависит от скилл-теста.
+export type Roe = { name: string, color: Color3 }
 
 -- Игрок ------------------------------------------------------------------------
 
@@ -53,10 +55,9 @@ export type Profile = {
 	rod: number, -- лучший купленный тир удочки (куплены все до него)
 	equipped: number, -- какая удочка в руках (меняется на стойке у аквариума)
 	carry: CaughtFish?, -- пойманная рыба, которую игрок несёт в аквариум
-	parts: { [string]: number }, -- уровни деталей текущей удочки
 	fish: { CaughtFish },
-	bestDistance: number,
-	bestZone: number, -- номер самой дальней достигнутой зоны
+	bestDepth: number,
+	bestZone: number, -- номер самого глубокого достигнутого биома
 	index: { [string]: boolean }, -- какие виды уже ловил
 	lastOnline: number, -- os.time() при последнем сохранении
 }
@@ -65,11 +66,9 @@ export type Profile = {
 export type CatchResult = {
 	fish: CaughtFish,
 	zone: number,
-	layer: number,
 	timing: string, -- normal / good / perfect / frame
-	distance: number,
+	depth: number,
 	oneIn: number, -- «1 из N» для показа
-	shadow: boolean,
 }
 
 -- Карта -------------------------------------------------------------------------
@@ -87,11 +86,6 @@ export type AquariumInfo = {
 	training: BasePart,
 	-- Куда ставить игрока у его аквариума, лицом к входу.
 	spawn: CFrame,
-}
-
-export type CastSpotInfo = {
-	index: number,
-	part: BasePart,
 }
 
 return Types

@@ -1,6 +1,5 @@
 --!strict
 -- Вид моря на клиенте:
---   цвет воды плавно меняется, когда камера улетает за поплавком в дальние зоны;
 --   под водой и внутри аквариума — синий тон, мягкая даль и взвесь в воде;
 --   у берега накатывает пена прибоя.
 
@@ -20,19 +19,6 @@ local WHITE = Color3.new(1, 1, 1)
 local SURF_Y = 0.7
 -- Насколько сильно красит вода: в океане полностью, в аквариуме слабее — цвета рыб важнее.
 local OCEAN, TANK = 1, 0.4
-
--- Зона под камерой: та же логарифмическая шкала, что у буйков.
-local function zoneAt(z: number): number
-	local B = H.Buoys
-	local found = 1
-	for i = 2, #Config.Zones do
-		local start = B.StartZ + B.StudsPerDecade * math.log10(Config.Zones[i].distance / 100)
-		if z >= start - 12 then
-			found = i
-		end
-	end
-	return found
-end
 
 local function inside(part: BasePart, point: Vector3): boolean
 	local p = part.CFrame:PointToObjectSpace(point)
@@ -67,18 +53,19 @@ local function buildSurf(): (number, number) -> ()
 			SpreadAngle = Vector2.zero,
 			Speed = NumberRange.new(0.02),
 			LockedToPart = true,
-			Rate = 55,
+			Rate = 26,
 			Lifetime = NumberRange.new(2.5, 4),
 			Rotation = NumberRange.new(0, 360),
-			LightInfluence = 0.8,
+			LightInfluence = 1,
+			Color = ColorSequence.new(Color3.fromRGB(206, 220, 228)), -- чистый белый выгорал
 			Size = NumberSequence.new({
 				NumberSequenceKeypoint.new(0, 1.8),
 				NumberSequenceKeypoint.new(1, 4),
 			}),
 			Transparency = NumberSequence.new({
 				NumberSequenceKeypoint.new(0, 1),
-				NumberSequenceKeypoint.new(0.25, 0.25),
-				NumberSequenceKeypoint.new(0.6, 0.3),
+				NumberSequenceKeypoint.new(0.25, 0.58),
+				NumberSequenceKeypoint.new(0.6, 0.64),
 				NumberSequenceKeypoint.new(1, 1),
 			}),
 			Parent = part,
@@ -100,7 +87,6 @@ local function buildSurf(): (number, number) -> ()
 end
 
 function SeaView.start()
-	local terrain = workspace.Terrain
 	local harbor = workspace:WaitForChild("Harbor")
 	local backing = workspace:WaitForChild("WaterBehindGlass") :: BasePart
 	local tanks: { BasePart } = {}
@@ -156,7 +142,6 @@ function SeaView.start()
 
 	local surf = buildSurf()
 	local depth = 0
-	local zone = 1
 	local water = SeaColors.water(Config.Zones[1].water)
 
 	RunService.RenderStepped:Connect(function(dt: number)
@@ -166,20 +151,6 @@ function SeaView.start()
 		end
 		local eye = camera.CFrame.Position
 		surf(os.clock(), eye.X)
-
-		zone = zoneAt(eye.Z)
-		local goal = SeaColors.water(Config.Zones[zone].water)
-		if goal ~= water then
-			water = water:Lerp(goal, 1 - math.exp(-2.5 * dt))
-			local left = math.abs(water.R - goal.R)
-				+ math.abs(water.G - goal.G)
-				+ math.abs(water.B - goal.B)
-			if left < 0.004 then
-				water = goal
-			end
-			terrain.WaterColor = water
-			backing.Color = water
-		end
 
 		local target = 0
 		if eye.Z > H.ShoreZ and eye.Y < H.WaterLevel - 0.1 then

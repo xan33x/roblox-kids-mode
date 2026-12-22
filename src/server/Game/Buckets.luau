@@ -12,6 +12,7 @@ local RB = 1.7 -- радиус дна
 local RT = 2.1 -- радиус верха
 local TILT = math.atan((RT - RB) / H)
 local WATER = H - 0.35
+local FACETS = 28 -- граней у металлических вёдер: с 18 были видны швы
 
 Buckets.Radius = RT + 0.2
 
@@ -149,8 +150,11 @@ local function handle(
 	return points
 end
 
-local WATER_BLUE =
-	{ Color = Color3.fromRGB(80, 170, 235), Material = Enum.Material.Glass, Transparency = 0.15 }
+local WATER_BLUE = {
+	Color = Color3.fromRGB(46, 116, 160),
+	Material = Enum.Material.SmoothPlastic,
+	Reflectance = 0.18,
+}
 
 -- Грейды ------------------------------------------------------------------------------
 
@@ -197,11 +201,11 @@ local function wooden(m: Model, base: CFrame)
 	}, 12)
 end
 
-local TIN = Color3.fromRGB(160, 168, 176)
+local TIN = Color3.fromRGB(150, 156, 162)
 
 local function tin(m: Model, base: CFrame)
-	local metal = { Name = "Wall", Color = TIN, Material = Enum.Material.Metal, Reflectance = 0.12 }
-	ring(m, base, 18, H / 2, H / math.cos(TILT), 0.15, 0, metal)
+	local metal = { Name = "Wall", Color = TIN, Material = Enum.Material.Metal, Reflectance = 0.06 }
+	ring(m, base, FACETS, H / 2, H / math.cos(TILT), 0.15, 0, metal)
 	bottom(m, base, { Color = TIN:Lerp(Color3.new(0, 0, 0), 0.2), Material = Enum.Material.Metal })
 	local rib = {
 		Name = "Rib",
@@ -209,10 +213,10 @@ local function tin(m: Model, base: CFrame)
 		Material = Enum.Material.Metal,
 	}
 	for _, y in { 1.7, 1.95, 2.2 } do
-		ring(m, base, 18, y, 0.08, 0.08, 0.05, rib)
+		ring(m, base, FACETS, y, 0.08, 0.08, 0.05, rib)
 	end
-	ring(m, base, 18, H - 0.05, 0.22, 0.22, 0.08, rib) -- закатанный край
-	ring(m, base, 18, 0.12, 0.2, 0.14, 0.05, rib)
+	ring(m, base, FACETS, H - 0.05, 0.22, 0.22, 0.08, rib) -- закатанный край
+	ring(m, base, FACETS, 0.12, 0.2, 0.14, 0.05, rib)
 	-- Наклейка-рыбка спереди справа.
 	local sticker = wall(base, math.pi - 0.55, 1.0, 0.03)
 	blob(m, sticker * CFrame.new(0.1, 0, 0), Vector3.new(0.95, 0.5, 0.04), {
@@ -258,12 +262,12 @@ local function tin(m: Model, base: CFrame)
 	end
 end
 
-local COPPER = Color3.fromRGB(235, 140, 85)
+local COPPER = Color3.fromRGB(206, 112, 64)
 
 local function copper(m: Model, base: CFrame)
 	local metal =
 		{ Name = "Wall", Color = COPPER, Material = Enum.Material.Metal, Reflectance = 0.15 }
-	ring(m, base, 18, H / 2, H / math.cos(TILT), 0.16, 0, metal)
+	ring(m, base, FACETS, H / 2, H / math.cos(TILT), 0.16, 0, metal)
 	bottom(
 		m,
 		base,
@@ -280,10 +284,10 @@ local function copper(m: Model, base: CFrame)
 		Reflectance = 0.2,
 	}
 	for _, y in { 0.35, H - 0.55 } do
-		ring(m, base, 18, y, 0.5, 0.1, 0.06, band)
+		ring(m, base, FACETS, y, 0.5, 0.1, 0.06, band)
 		rivets(m, base, 14, y, 0.12, 0.17, stud)
 	end
-	ring(m, base, 18, H - 0.05, 0.2, 0.22, 0.08, band)
+	ring(m, base, FACETS, H - 0.05, 0.2, 0.22, 0.08, band)
 	-- Пятна патины.
 	for i, a in { 0.6, 2.4, 4.1 } do
 		blob(m, wall(base, a, 0.9 + i * 0.4, 0.01), Vector3.new(0.8, 0.35, 0.04), {
@@ -343,7 +347,7 @@ local function copper(m: Model, base: CFrame)
 	end
 end
 
-local GOLD = Color3.fromRGB(200, 125, 10)
+local GOLD = Color3.fromRGB(196, 134, 28)
 
 local function sparkles(part: BasePart, color: Color3, rate: number)
 	local e = Instance.new("ParticleEmitter")
@@ -363,27 +367,22 @@ local function sparkles(part: BasePart, color: Color3, rate: number)
 end
 
 local function golden(m: Model, base: CFrame)
-	local metal =
-		{ Name = "Wall", Color = GOLD, Material = Enum.Material.SmoothPlastic, Reflectance = 0.08 }
-	ring(m, base, 18, H / 2, H / math.cos(TILT), 0.18, 0, metal)
-	bottom(
-		m,
-		base,
-		{ Color = GOLD:Lerp(Color3.new(0, 0, 0), 0.2), Material = Enum.Material.SmoothPlastic }
-	)
+	local metal = { Name = "Wall", Color = GOLD, Material = Enum.Material.Foil, Reflectance = 0.05 }
+	ring(m, base, FACETS, H / 2, H / math.cos(TILT), 0.18, 0, metal)
+	bottom(m, base, { Color = GOLD:Lerp(Color3.new(0, 0, 0), 0.2), Material = Enum.Material.Metal })
 	local trim = {
 		Name = "Trim",
 		Color = GOLD:Lerp(Color3.new(1, 1, 1), 0.2),
-		Material = Enum.Material.SmoothPlastic,
+		Material = Enum.Material.Metal,
 		Reflectance = 0.08,
 	}
-	ring(m, base, 18, H - 0.1, 0.35, 0.28, 0.1, trim)
-	ring(m, base, 18, 0.25, 0.4, 0.14, 0.06, trim)
+	ring(m, base, FACETS, H - 0.1, 0.35, 0.28, 0.1, trim)
+	ring(m, base, FACETS, 0.25, 0.4, 0.14, 0.06, trim)
 	-- Волна по кругу из выпуклых бусин.
 	local wave = {
 		Name = "Wave",
-		Color = Color3.fromRGB(235, 160, 30),
-		Material = Enum.Material.SmoothPlastic,
+		Color = Color3.fromRGB(222, 158, 44),
+		Material = Enum.Material.Metal,
 		Reflectance = 0.08,
 	}
 	for i = 0, 47 do
@@ -391,21 +390,21 @@ local function golden(m: Model, base: CFrame)
 		local y = 1.45 + 0.28 * math.sin(a * 6)
 		ball(m, wall(base, a, y, 0.05).Position, 0.24, table.clone(wave))
 	end
-	local w = water(
-		m,
-		base,
-		{ Color = Color3.fromRGB(70, 220, 210), Material = Enum.Material.SmoothPlastic }
-	)
+	local w = water(m, base, {
+		Color = Color3.fromRGB(40, 150, 150),
+		Material = Enum.Material.SmoothPlastic,
+		Reflectance = 0.15,
+	})
 	local light = Instance.new("PointLight")
 	light.Color = Color3.fromRGB(120, 255, 230)
-	light.Range = 8
-	light.Brightness = 1.5
+	light.Range = 7
+	light.Brightness = 0.35
 	light.Parent = w
 	sparkles(w, Color3.fromRGB(255, 240, 150), 4)
 	local points = handle(m, base, H - 0.1, RT + 0.15, 0.2, 0.34, {
 		Name = "Handle",
 		Color = GOLD,
-		Material = Enum.Material.SmoothPlastic,
+		Material = Enum.Material.Metal,
 		Reflectance = 0.08,
 	}, 12)
 	local top = points[7]
@@ -413,7 +412,7 @@ local function golden(m: Model, base: CFrame)
 	cyl(m, CFrame.lookAt(top, top + dir) * CFrame.Angles(math.pi / 2, 0, 0), 1.1, 0.55, {
 		Name = "Grip",
 		Color = GOLD:Lerp(Color3.new(1, 1, 1), 0.15),
-		Material = Enum.Material.SmoothPlastic,
+		Material = Enum.Material.Metal,
 		Reflectance = 0.08,
 	})
 end
@@ -421,39 +420,37 @@ end
 local function diamond(m: Model, base: CFrame)
 	local crystal = {
 		Name = "Wall",
-		Color = Color3.fromRGB(150, 215, 255),
-		Material = Enum.Material.Glass,
-		Transparency = 0.3,
-		Reflectance = 0.25,
+		Color = Color3.fromRGB(96, 170, 222),
+		Material = Enum.Material.Ice,
+		Transparency = 0.12,
+		Reflectance = 0.1,
 	}
 	ring(m, base, 10, H / 2, H / math.cos(TILT), 0.3, 0, crystal)
 	ring(m, base, 10, H - 0.3, 0.7, 0.5, 0.12, {
 		Name = "Facet",
-		Color = Color3.fromRGB(185, 235, 255),
-		Material = Enum.Material.Glass,
-		Transparency = 0.2,
-		Reflectance = 0.3,
+		Color = Color3.fromRGB(140, 202, 236),
+		Material = Enum.Material.Ice,
+		Reflectance = 0.14,
 	}, 0.5)
 	ring(m, base, 10, 0.2, 0.4, 0.4, 0.05, {
 		Name = "Facet",
-		Color = Color3.fromRGB(130, 200, 255),
-		Material = Enum.Material.Glass,
-		Transparency = 0.25,
+		Color = Color3.fromRGB(80, 150, 210),
+		Material = Enum.Material.Ice,
 	}, 0.5)
 	bottom(m, base, {
 		Color = Color3.fromRGB(140, 205, 255),
 		Material = Enum.Material.Glass,
 		Transparency = 0.3,
 	})
-	local w = water(
-		m,
-		base,
-		{ Color = Color3.fromRGB(120, 230, 255), Material = Enum.Material.Neon, Transparency = 0.2 }
-	)
+	local w = water(m, base, {
+		Color = Color3.fromRGB(70, 170, 205),
+		Material = Enum.Material.SmoothPlastic,
+		Reflectance = 0.2,
+	})
 	local light = Instance.new("PointLight")
 	light.Color = Color3.fromRGB(140, 230, 255)
-	light.Range = 12
-	light.Brightness = 2
+	light.Range = 9
+	light.Brightness = 0.45
 	light.Parent = w
 	sparkles(w, Color3.new(1, 1, 1), 7)
 	local points = handle(m, base, H - 0.6, RT + 0.3, 1.8, 0.18, {
@@ -467,7 +464,7 @@ local function diamond(m: Model, base: CFrame)
 			m,
 			points[i],
 			0.32,
-			{ Name = "Gem", Color = Color3.fromRGB(150, 235, 255), Material = Enum.Material.Neon }
+			{ Name = "Gem", Color = Color3.fromRGB(90, 200, 235), Material = Enum.Material.Neon }
 		)
 	end
 end
@@ -488,15 +485,15 @@ local function puddle(m: Model, base: CFrame)
 		local off = ({ Vector3.zero, Vector3.new(1.2, 0, 0.7), Vector3.new(-0.9, 0, -0.9) })[i]
 		cyl(m, spot * CFrame.new(off.X, 0.03, off.Z), 0.05, d, {
 			Name = "Puddle",
-			Color = Color3.fromRGB(60, 150, 225),
+			Color = Color3.fromRGB(70, 124, 150),
 			Material = Enum.Material.SmoothPlastic,
-			Transparency = 0.2,
-			Reflectance = 0.15,
+			Transparency = 0.35,
+			Reflectance = 0.3,
 		})
 	end
 	local fish = Instance.new("Model")
 	fish.Name = "GoldFish"
-	local gold = Color3.fromRGB(255, 160, 0)
+	local gold = Color3.fromRGB(226, 122, 14)
 	-- Лежит на боку: длина по X, «высота» рыбы по Z, толщина по Y.
 	local body = blob(fish, spot * CFrame.new(0, 0.22, 0), Vector3.new(1.7, 0.5, 0.95), {
 		Name = "Body",

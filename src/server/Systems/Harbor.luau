@@ -1,6 +1,6 @@
 --!strict
 -- Гавань: строит мир при старте сервера и закрепляет за каждым игроком свой аквариум.
--- Другие системы получают аквариумы и места заброса через Harbor.aquariumOf / Harbor.spots.
+-- Другие системы получают аквариум игрока через Harbor.aquariumOf.
 
 local Players = game:GetService("Players")
 
@@ -12,7 +12,6 @@ local Harbor = {}
 local aquariums: { Types.AquariumInfo } = {}
 local owners: { [number]: Player } = {}
 local byPlayer: { [Player]: Types.AquariumInfo } = {}
-Harbor.spots = {} :: { Types.CastSpotInfo }
 
 function Harbor.aquariumOf(player: Player): Types.AquariumInfo?
 	return byPlayer[player]
@@ -41,9 +40,7 @@ local function release(player: Player)
 end
 
 function Harbor.init()
-	local built, spots = World.build()
-	aquariums = built
-	Harbor.spots = spots
+	aquariums = World.build()
 end
 
 function Harbor.start()

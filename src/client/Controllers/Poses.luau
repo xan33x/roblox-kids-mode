@@ -30,7 +30,10 @@ local RANGE = 150 -- дальше этого позы не считаем
 type Rig = { lean: Instance?, right: Instance?, left: Instance? }
 type Current = { lean: number, right: number, left: number }
 
-local current: { [Player]: Current } = {}
+-- Фигуры не игроков, которым тоже нужна поза: двойник в катсцене заброса (Controllers/Cast).
+Poses.actors = {} :: { [Model]: string }
+
+local current: { [Instance]: Current } = {}
 local jerkAt: { [Player]: number } = {}
 -- Transform пишет аниматор каждый кадр; мы поворачиваем поверх. Если аниматор этот сустав
 -- не трогал, берём его прошлое значение, чтобы поворот не накапливался.
@@ -63,7 +66,7 @@ local function rigOf(character: Model): Rig
 end
 
 -- Поворот на angle вокруг оси X туловища (а не сустава), поверх анимации.
-local function apply(j: Instance?, angle: number)
+local function apply(j: Instance?, angle: number, still: boolean)
 	if not j then
 		return
 	end
@@ -77,7 +80,11 @@ local function apply(j: Instance?, angle: number)
 	end
 	local motor = j :: any
 	local now: CFrame = motor.Transform
-	local anim = if written[j] and now == written[j] then source[j] or now else now
+	-- У двойника аниматора нет: его сустав крутим от нуля, иначе угол копился бы каждый кадр.
+	local anim = if still
+		then CFrame.identity
+		elseif written[j] and now:FuzzyEq(written[j], 1e-3) then source[j] or now
+		else now
 	source[j] = anim
 	local r = frame.Rotation
 	local result = r:Inverse() * CFrame.Angles(angle, 0, 0) * r * anim
@@ -113,9 +120,45 @@ function Poses.start()
 		jerkAt[player] = nil
 	end)
 
+	local function step(key: Instance, character: Model, name: string, dt: number, jerkTime: number)
+		local still = not key:IsA("Player")
+		local t = os.clock()
+		local cur = current[key]
+		if name == "idle" and not cur then
+			return
+		end
+		if not cur then
+			cur = { lean = 0, right = 0, left = 0 }
+			current[key] = cur
+		end
+		local target = POSES[name]
+		local k = 1 - math.exp(-target.speed * dt)
+		local jerk = 0
+		if name == "train" then
+			jerk = 0.35 * math.exp(-(t - jerkTime) * 9)
+		end
+		local shake = target.shake * math.sin(t * 40)
+		cur.lean += (target.lean + jerk - cur.lean) * k
+		cur.right += (target.right - jerk - cur.right) * k
+		cur.left += (target.left - jerk - cur.left) * k
+		local rig = rigOf(character)
+		apply(rig.lean, cur.lean + shake, still)
+		apply(rig.right, cur.right + shake, still)
+		apply(rig.left, cur.left - shake, still)
+		-- Вернулся в покой — больше не трогаем суставы.
+		if
+			name == "idle"
+			and math.abs(cur.lean) + math.abs(cur.right) + math.abs(cur.left) < 0.01
+		then
+			apply(rig.lean, 0, still)
+			apply(rig.right, 0, still)
+			apply(rig.left, 0, still)
+			current[key] = nil
+		end
+	end
+
 	-- После аниматора и до физики: здесь Transform уже посчитан на этот кадр.
 	RunService.PreSimulation:Connect(function(dt: number)
-		local t = os.clock()
 		for _, player in Players:GetPlayers() do
 			local character = player.Character
 			local root = if character then character:FindFirstChild("HumanoidRootPart") else nil
@@ -125,38 +168,14 @@ function Poses.start()
 			if camera and (root.Position - camera.CFrame.Position).Magnitude > RANGE then
 				continue
 			end
-			local name = poseOf(player)
-			local cur = current[player]
-			if name == "idle" and not cur then
-				continue
-			end
-			if not cur then
-				cur = { lean = 0, right = 0, left = 0 }
-				current[player] = cur
-			end
-			local target = POSES[name]
-			local k = 1 - math.exp(-target.speed * dt)
-			local jerk = 0
-			if name == "train" then
-				jerk = 0.35 * math.exp(-(t - (jerkAt[player] or -10)) * 9)
-			end
-			local shake = target.shake * math.sin(t * 40)
-			cur.lean += (target.lean + jerk - cur.lean) * k
-			cur.right += (target.right - jerk - cur.right) * k
-			cur.left += (target.left - jerk - cur.left) * k
-			local rig = rigOf(character)
-			apply(rig.lean, cur.lean + shake)
-			apply(rig.right, cur.right + shake)
-			apply(rig.left, cur.left - shake)
-			-- Вернулся в покой — больше не трогаем суставы.
-			if
-				name == "idle"
-				and math.abs(cur.lean) + math.abs(cur.right) + math.abs(cur.left) < 0.01
-			then
-				apply(rig.lean, 0)
-				apply(rig.right, 0)
-				apply(rig.left, 0)
-				current[player] = nil
+			step(player, character, poseOf(player), dt, jerkAt[player] or -10)
+		end
+		for actor, name in Poses.actors do
+			if actor.Parent then
+				step(actor, actor, name, dt, -10)
+			else
+				Poses.actors[actor] = nil
+				current[actor] = nil
 			end
 		end
 	end)
