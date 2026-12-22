@@ -125,6 +125,12 @@
 
 Загружать после рифа (задача 40), нужно согласие владельца.
 
+### 42. Рыбы Deep Blue, Frozen Trench и Volcanic Rift: загрузить и проверить
+
+От: облачная сессия, 22.12.2026, для локальной сессии xan33x. Готовы последние 24 модели, теперь есть все 48 видов из `Config`. Общие виды: `art/fish/ocean.jpg`, `frozen.jpg`, `volcanic.jpg`. Общие формы — `art/fish/shapes.py`. Треугольников: tuna 4788, flying_fish 4788, swordfish 4838, hammerhead 7688, orca 7688, sea_serpent 10488, storm_whale 11588, leviathan 11958, ice_cod 4788, penguin 4758, walrus 4828, narwhal 8588, frost_shark 7526, ice_kraken 10508, aurora_whale 9888, glacier_leviathan 9524, lava_eel 4788, magma_crab 4838, obsidian_ray 4788, fire_angler 9554, phoenix_fish 10208, molten_megalodon 9054, volcano_kraken 13296, rift_titan 12370.
+
+Две сетки, 3 карты. Без кости `Tail`: penguin, magma_crab, rift_titan. Проверено скриптом: состав GLB и бюджет у всех 48. Мутации и движение не смотрели; длинный нос у swordfish и narwhal входит в размер, поэтому сама рыба чуть мельче.
+
 ## Сделано
 
 ### 34. Заброс в глубину, икринки, залив, стекло Кракена
