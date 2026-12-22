@@ -139,8 +139,8 @@
 - [x] reef: damselfish, cleaner_shrimp, angelfish, sea_slug, moray_eel, triggerfish, cuttlefish, nautilus, crystal_octopus. Без `Tail`: nautilus.
 - [x] mangrove: tadpole, perch, newt, crayfish, axolotl, snapping_turtle, archerfish, giant_frog, moss_crocodile. Без `Tail`: giant_frog. Общий вид — `kelp2.jpg`.
 - [x] ocean: herring, mackerel, squid, barracuda, sunfish, dolphin, mako_shark, blue_whale, thunder_manta.
-- [ ] frozen
-- [ ] volcanic
+- [x] frozen: krill, arctic_char, snow_crab, seal_pup, beluga, sea_otter, ice_angler, crystal_seahorse, yeti_crab. Без `Tail`: snow_crab, yeti_crab.
+- [x] volcanic: ember_guppy, ash_shrimp, coal_urchin, cinder_snail, lava_turtle, salamander, blaze_barracuda, obsidian_octopus, inferno_dragon. Без `Tail`: ash_shrimp, coal_urchin.
 
 ## Сделано
 
