@@ -1,4 +1,32 @@
 {
+ "aircraft_carrier": {
+  "category": "sea",
+  "size": [
+   45.0,
+   43.023,
+   170.0
+  ],
+  "center": [
+   -1.5,
+   16.511,
+   -1.0
+  ],
+  "triangles": 1466
+ },
+ "airplane": {
+  "category": "sea",
+  "size": [
+   36.25,
+   11.107,
+   32.859
+  ],
+  "center": [
+   0.0,
+   2.855,
+   0.405
+  ],
+  "triangles": 820
+ },
  "aquarium_base": {
   "category": "aquarium",
   "size": [
@@ -110,6 +138,20 @@
    0.0
   ],
   "triangles": 1328
+ },
+ "container_ship": {
+  "category": "sea",
+  "size": [
+   22.0,
+   33.0,
+   124.0
+  ],
+  "center": [
+   0.0,
+   12.5,
+   0.0
+  ],
+  "triangles": 898
  },
  "coral_brain": {
   "category": "aquarium",
@@ -237,6 +279,48 @@
   ],
   "triangles": 84
  },
+ "helicopter": {
+  "category": "sea",
+  "size": [
+   5.3,
+   9.273,
+   19.781
+  ],
+  "center": [
+   0.0,
+   1.089,
+   5.436
+  ],
+  "triangles": 1312
+ },
+ "helicopter_rotor": {
+  "category": "sea",
+  "size": [
+   21.9,
+   0.55,
+   21.9
+  ],
+  "center": [
+   0.0,
+   0.075,
+   0.0
+  ],
+  "triangles": 140
+ },
+ "jet_ski": {
+  "category": "sea",
+  "size": [
+   2.499,
+   4.29,
+   6.2
+  ],
+  "center": [
+   0.0,
+   1.645,
+   0.0
+  ],
+  "triangles": 1382
+ },
  "kelp": {
   "category": "aquarium",
   "size": [
@@ -265,6 +349,20 @@
   ],
   "triangles": 8682
  },
+ "life_raft": {
+  "category": "sea",
+  "size": [
+   7.537,
+   5.885,
+   7.537
+  ],
+  "center": [
+   0.0,
+   2.458,
+   0.0
+  ],
+  "triangles": 2300
+ },
  "lounger": {
   "category": "beach",
   "size": [
@@ -292,6 +390,20 @@
    0.121
   ],
   "triangles": 12840
+ },
+ "oil_rig": {
+  "category": "sea",
+  "size": [
+   60.654,
+   67.0,
+   48.908
+  ],
+  "center": [
+   0.005,
+   23.5,
+   1.916
+  ],
+  "triangles": 1988
  },
  "palm": {
   "category": "harbor",
@@ -391,6 +503,20 @@
   ],
   "triangles": 1252
  },
+ "pirate_ship": {
+  "category": "sea",
+  "size": [
+   16.2,
+   35.6,
+   49.148
+  ],
+  "center": [
+   0.0,
+   15.2,
+   -3.522
+  ],
+  "triangles": 3066
+ },
  "rock": {
   "category": "aquarium",
   "size": [
@@ -475,6 +601,20 @@
   ],
   "triangles": 1100
  },
+ "sunken_plane": {
+  "category": "sea",
+  "size": [
+   17.073,
+   15.842,
+   9.79
+  ],
+  "center": [
+   1.568,
+   3.174,
+   0.095
+  ],
+  "triangles": 816
+ },
  "swim_ring": {
   "category": "beach",
   "size": [
@@ -488,5 +628,19 @@
    0.0
   ],
   "triangles": 1620
+ },
+ "yacht": {
+  "category": "sea",
+  "size": [
+   7.997,
+   13.408,
+   32.048
+  ],
+  "center": [
+   0.0,
+   5.104,
+   -0.024
+  ],
+  "triangles": 830
  }
 }

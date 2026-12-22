@@ -1,6 +1,6 @@
 --!strict
--- Декор моря и пляжа. Пляж и ближняя вода — модели из art/harbor/beach.py, если они загружены
--- (Shared/Skins), иначе эскизы из деталей; дальнее пока эскизы:
+-- Декор моря и пляжа. Ставятся модели из art/harbor (beach.py, ships.py), если они
+-- загружены (Shared/Skins), иначе эскизы из деталей:
 --   пляж (z < 0): песочные замки, вёдра с песком, детские формочки, лопатки, крабы, камушки;
 --   близко (z 35–140, куда долетают первые забросы): надувные круги, фламинго, буйки,
 --   собачка на каяке, мяч;
@@ -364,6 +364,9 @@ end
 
 local function yacht(f: Instance, at: CFrame)
 	local m = model(f, "Yacht", "SeaBob", 0.5)
+	if skinned(m, "yacht", at) then
+		return
+	end
 	p(m, "B", Vector3.new(8, 3, 26), at * CFrame.new(0, 1, 0), WHITE)
 	p(
 		m,
@@ -380,6 +383,10 @@ end
 
 local function containerShip(f: Instance, at: CFrame)
 	local m = model(f, "ContainerShip", "SeaBob", 0.3)
+	m:SetAttribute("Tilt", 0.25)
+	if skinned(m, "container_ship", at) then
+		return
+	end
 	p(m, "B", Vector3.new(22, 8, 110), at * CFrame.new(0, 1, 0), c(40, 50, 70))
 	p(m, "B", Vector3.new(22.2, 2, 110), at * CFrame.new(0, -2.5, 0), RED)
 	p(
@@ -409,6 +416,9 @@ end
 
 local function pirateShip(f: Instance, at: CFrame)
 	local m = model(f, "PirateShip", "SeaBob", 0.6)
+	if skinned(m, "pirate_ship", at) then
+		return
+	end
 	local hull = c(90, 55, 30)
 	p(m, "B", Vector3.new(12, 6, 36), at * CFrame.new(0, 1.5, 0), hull, M.WoodPlanks)
 	p(
@@ -446,6 +456,9 @@ end
 
 local function jetSki(f: Instance, at: CFrame, color: Color3)
 	local m = model(f, "JetSki", "SeaBob", 0.4)
+	if skinned(m, "jet_ski", at) then
+		return
+	end
 	p(m, "S", Vector3.new(2.4, 1.2, 6), at * CFrame.new(0, 0.5, 0), color)
 	p(m, "B", Vector3.new(1.2, 0.6, 2.4), at * CFrame.new(0, 1.2, 0.6), BLACK)
 	p(m, "B", Vector3.new(2, 0.2, 0.2), at * CFrame.new(0, 2, -1.4), BLACK)
@@ -457,6 +470,9 @@ end
 
 local function lifeRaft(f: Instance, at: CFrame)
 	local m = model(f, "LifeRaft", "SeaBob", 0.4)
+	if skinned(m, "life_raft", at) then
+		return
+	end
 	ring(m, at * CFrame.new(0, 0.5, 0), 3, 1.6, YELLOW, ORANGE)
 	p(
 		m,
@@ -479,6 +495,9 @@ end
 
 local function oilRig(f: Instance, at: CFrame)
 	local m = model(f, "OilPlatform")
+	if skinned(m, "oil_rig", at) then
+		return
+	end
 	for _, x in { -14, 14 } do
 		for _, z in { -14, 14 } do
 			p(
@@ -506,6 +525,10 @@ end
 
 local function carrier(f: Instance, at: CFrame)
 	local m = model(f, "AircraftCarrier", "SeaBob", 0.15)
+	m:SetAttribute("Tilt", 0.15)
+	if skinned(m, "aircraft_carrier", at) then
+		return
+	end
 	p(m, "B", Vector3.new(40, 12, 160), at * CFrame.new(0, 2, 0), c(110, 115, 125))
 	p(m, "B", Vector3.new(44, 1, 164), at * CFrame.new(0, 8.5, 0), c(70, 72, 80))
 	p(m, "B", Vector3.new(0.4, 0.1, 150), at * CFrame.new(0, 9.05, 0), WHITE)
@@ -520,6 +543,9 @@ end
 
 local function sunkenWing(f: Instance, at: CFrame)
 	local m = model(f, "SunkenPlane", "SeaBob", 0.1)
+	if skinned(m, "sunken_plane", at) then
+		return
+	end
 	p(
 		m,
 		"B",
@@ -541,6 +567,12 @@ end
 
 local function helicopter(f: Instance, at: CFrame)
 	local m = model(f, "Helicopter", "SeaBob", 2)
+	if skinned(m, "helicopter", at) then
+		local spin = model(m, "Rotor", "SeaSpin", 0)
+		spin:SetAttribute("Speed", 14)
+		skinned(spin, "helicopter_rotor", at * CFrame.new(0, 3.3, 0.6))
+		return
+	end
 	p(m, "S", Vector3.new(6, 5, 9), at, RED)
 	p(m, "B", Vector3.new(5.6, 2.4, 3), at * CFrame.new(0, 0.6, -3.2), c(60, 140, 220), M.Glass)
 	p(m, "B", Vector3.new(1, 1, 10), at * CFrame.new(0, 0.8, 9), RED)
@@ -556,6 +588,9 @@ end
 
 local function plane(f: Instance, at: CFrame, color: Color3)
 	local m = model(f, "Plane", "SeaBob", 3)
+	if skinned(m, "airplane", at) then
+		return
+	end
 	p(m, "S", Vector3.new(5, 5, 30), at, WHITE)
 	p(m, "W", Vector3.new(34, 1, 8), at * CFrame.new(0, -0.5, 1), color)
 	p(m, "W", Vector3.new(0.6, 7, 5), at * CFrame.new(0, 4, 13), color)
