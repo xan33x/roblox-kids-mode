@@ -183,10 +183,8 @@ end
 
 local function shovel(f: Instance, at: CFrame, color: Color3)
 	local m = model(f, "Shovel")
-	local lie = at
-		* CFrame.new(0, 0.15, 0)
-		* CFrame.Angles(0, 0, math.pi / 2)
-		* CFrame.Angles(0, 0, math.pi / 2)
+	-- Лежит на песке плашмя: ручка вдоль земли, лезвие тонкой стороной вверх.
+	local lie = at * CFrame.new(0, 0.12, 0) * CFrame.Angles(math.pi / 2, 0, 0)
 	p(m, "B", Vector3.new(0.2, 2, 0.2), lie * CFrame.new(0, 1, 0), color)
 	p(m, "B", Vector3.new(0.9, 0.9, 0.12), lie * CFrame.new(0, -0.4, 0), color)
 end
@@ -571,12 +569,6 @@ local function free(x: number, z: number, sideX: number): boolean
 			return false
 		end
 	end
-	-- Лежаки под зонтами (sunSpot).
-	for _, sx in { -104, -62, -36, 36, 62, 104 } do
-		if math.abs(x - sx) < 6 and math.abs(z + 20) < 6 then
-			return false
-		end
-	end
 	return not (x > 8 and x < 28 and z > -24)
 end
 
@@ -615,18 +607,38 @@ function SeaProps.build(
 			rock(f, at)
 		end,
 	}
-	local placed = 0
-	while placed < 42 do
-		local x = rng:NextNumber(-140, 140)
-		local z = rng:NextNumber(-36, -6)
-		if free(x, z, sideX) then
-			placed += 1
-			beach[(placed - 1) % #beach + 1](CFrame.new(x, groundAt(x, z), z) * yaw())
-		end
+	-- Занятые места (x, z, радиус): вещи не залезают друг в друга, в лежаки и в бочку с удочками.
+	local taken: { Vector3 } = { Vector3.new(-10, 2.5, -14), Vector3.new(0, 7, -24) }
+	for _, x in { -113, -47, 47, 113 } do -- стволы пальм
+		table.insert(taken, Vector3.new(x, 1.5, -13))
+		table.insert(taken, Vector3.new(x, 1.5, -6.5))
 	end
-
 	for _, x in { -104, -62, -36, 36, 62, 104 } do
 		sunSpot(f, CFrame.new(x, groundAt(x, -20), -20))
+		table.insert(taken, Vector3.new(x, 5, -20))
+	end
+	local radius = { 4.5, 1.6, 1.2, 1.4, 2, 1 } -- по порядку списка beach
+	local function clear(x: number, z: number, r: number): boolean
+		for _, t in taken do
+			if (Vector2.new(t.X, t.Z) - Vector2.new(x, z)).Magnitude < t.Y + r then
+				return false
+			end
+		end
+		return true
+	end
+	local placed = 0
+	for _ = 1, 2000 do -- с запасом: не нашлось места — вещей просто меньше
+		if placed >= 42 then
+			break
+		end
+		local x = rng:NextNumber(-140, 140)
+		local z = rng:NextNumber(-36, -6)
+		local kind = placed % #beach + 1
+		if free(x, z, sideX) and clear(x, z, radius[kind]) then
+			placed += 1
+			table.insert(taken, Vector3.new(x, radius[kind], z))
+			beach[kind](CFrame.new(x, groundAt(x, z), z) * yaw())
+		end
 	end
 
 	-- Близко: вокруг места заброса, но не на пути крючка.
