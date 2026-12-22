@@ -54,7 +54,8 @@ local function equip(player: Player, tier: any)
 		return
 	end
 	tier = math.floor(tier)
-	if tier < 1 or tier > profile.rod or tier == profile.equipped then
+	-- Условие через not: NaN от читера не проходит ни одно сравнение и отсеивается здесь.
+	if not (tier >= 1 and tier <= profile.rod) or tier == profile.equipped then
 		return
 	end
 	profile.equipped = tier

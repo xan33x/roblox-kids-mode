@@ -118,6 +118,7 @@ function Hatch.screen(gui: ScreenGui): Screen
 		ZIndex = 5,
 		Parent = gui,
 	})
+	Ui.fullBleed(gui, frame)
 	local body = Ui.new("Frame", {
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),

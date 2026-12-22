@@ -65,6 +65,17 @@ function Ui.screen(name: string, order: number?): ScreenGui
 	})
 end
 
+-- Запас за краями безопасной зоны телефона (вырез камеры, полоска «домой»).
+Ui.BLEED = 200
+
+-- Растягивает фон на весь экран, вместе с вырезом. Интерфейс остаётся в безопасной зоне.
+function Ui.fullBleed(gui: ScreenGui, frame: GuiObject)
+	gui.ClipToDeviceSafeArea = false
+	frame.AnchorPoint = Vector2.new(0.5, 0.5)
+	frame.Position = UDim2.fromScale(0.5, 0.5)
+	frame.Size = UDim2.new(1, Ui.BLEED * 2, 1, Ui.BLEED * 2)
+end
+
 local scales: { UIScale } = {}
 local current = 1
 

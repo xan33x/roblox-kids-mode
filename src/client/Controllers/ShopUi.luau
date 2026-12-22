@@ -90,14 +90,21 @@ function ShopUi.start()
 	local Buy = remotes:WaitForChild("Buy") :: RemoteEvent
 	local gui = Ui.screen("Shop", 3)
 
-	local open = Ui.button({
-		Position = UDim2.fromOffset(12, 194),
-		Size = UDim2.fromOffset(120, 56),
-		BackgroundColor3 = Color3.fromRGB(255, 160, 40),
-		Text = "🎣 RODS",
+	-- Справа от панели денег (Hud): под панелью на телефоне лежит джойстик.
+	local corner = Ui.new("Frame", {
+		Position = UDim2.fromOffset(12, 56),
+		Size = UDim2.fromOffset(250, 128),
+		BackgroundTransparency = 1,
 		Parent = gui,
 	})
-	Ui.scaled(open)
+	Ui.scaled(corner)
+	local open = Ui.button({
+		Position = UDim2.new(1, 12, 0, 0),
+		Size = UDim2.fromOffset(120, 64),
+		BackgroundColor3 = Color3.fromRGB(255, 160, 40),
+		Text = "🎣 RODS",
+		Parent = corner,
+	})
 
 	local window = Ui.new("Frame", {
 		AnchorPoint = Vector2.new(0.5, 0.5),

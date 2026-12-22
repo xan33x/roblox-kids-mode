@@ -83,12 +83,19 @@ local function sound(id: string, volume: number, speed: number): Sound
 	})
 end
 
+-- Чёрная полоса катсцены: доля экрана плюс запас за его краем.
+local function barSize(share: number): UDim2
+	return UDim2.new(1, Ui.BLEED * 2, share, if share > 0 then Ui.BLEED else 0)
+end
+
 local function buildUi(gui: ScreenGui)
 	local function bar(top: boolean): Frame
 		return Ui.new("Frame", {
-			AnchorPoint = Vector2.new(0, if top then 0 else 1),
-			Position = UDim2.fromScale(0, if top then 0 else 1),
-			Size = UDim2.fromScale(1, 0),
+			AnchorPoint = Vector2.new(0.5, if top then 0 else 1),
+			Position = if top
+				then UDim2.new(0.5, 0, 0, -Ui.BLEED)
+				else UDim2.new(0.5, 0, 1, Ui.BLEED),
+			Size = barSize(0),
 			BackgroundColor3 = Color3.new(),
 			BorderSizePixel = 0,
 			ZIndex = 2,
@@ -201,15 +208,28 @@ local function buildUi(gui: ScreenGui)
 	Ui.corner(marker, 6)
 	Ui.border(marker, Color3.fromRGB(12, 16, 28), 3)
 
+	-- Обёртка сжимает надпись на маленьком экране, а UIScale внутри — пульсация и «прыжок».
+	local function holder(size: Vector2, anchor: Vector2, position: UDim2, z: number): Frame
+		local frame = Ui.new("Frame", {
+			AnchorPoint = anchor,
+			Position = position,
+			Size = UDim2.fromOffset(size.X, size.Y),
+			BackgroundTransparency = 1,
+			ZIndex = z,
+			Parent = gui,
+		})
+		Ui.scaled(frame)
+		return frame
+	end
+	-- Левее середины: справа полоса, надпись не должна закрывать её низ.
 	local tapText = Ui.label({
-		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 0.88, -8),
-		Size = UDim2.fromOffset(320, 84),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.new(0.5, -90, 0.5, 0),
+		Size = UDim2.fromScale(1, 1),
 		TextStrokeTransparency = 0,
 		Text = "👆 TAP!",
 		Visible = false,
-		ZIndex = 5,
-		Parent = gui,
+		Parent = holder(Vector2.new(320, 84), Vector2.new(0.5, 1), UDim2.new(0.5, 0, 0.88, -8), 5),
 	})
 	local tapScale = Ui.new("UIScale", { Parent = tapText })
 
@@ -241,11 +261,10 @@ local function buildUi(gui: ScreenGui)
 	-- Крупная надпись посередине: оценка тапа, название икринки.
 	local big = Ui.label({
 		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.43),
-		Size = UDim2.fromOffset(720, 90),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromScale(1, 1),
 		Visible = false,
-		ZIndex = 7,
-		Parent = gui,
+		Parent = holder(Vector2.new(720, 90), Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, 0.43), 7),
 	})
 	Ui.new("UIStroke", { Thickness = 5, Color = Color3.fromRGB(8, 14, 30), Parent = big })
 	local bigPop = Ui.new("UIScale", { Parent = big })
@@ -258,6 +277,7 @@ local function buildUi(gui: ScreenGui)
 		ZIndex = 20,
 		Parent = gui,
 	})
+	Ui.fullBleed(gui, cover)
 	return {
 		top = top,
 		bottom = bottom,
@@ -434,8 +454,7 @@ function Cast.start()
 
 	local function bars(size: number, seconds: number)
 		for _, frame in { ui.top, ui.bottom } do
-			TweenService:Create(frame, TweenInfo.new(seconds), { Size = UDim2.fromScale(1, size) })
-				:Play()
+			TweenService:Create(frame, TweenInfo.new(seconds), { Size = barSize(size) }):Play()
 		end
 	end
 
@@ -483,8 +502,7 @@ function Cast.start()
 		hatch.hide()
 		DiveScene.hide()
 		if double then
-			Poses.actors[double] = nil
-			double:Destroy()
+			double:Destroy() -- из Poses.actors его уберёт сам Poses вместе с памятью о позе
 			double = nil
 		end
 		if lure then
@@ -537,7 +555,7 @@ function Cast.start()
 		for _, name in { "cancel", "strength", "meter", "tapText", "title", "big", "catcher" } do
 			(ui :: any)[name].Visible = false
 		end
-		ui.top.Size, ui.bottom.Size = UDim2.fromScale(1, 0), UDim2.fromScale(1, 0)
+		ui.top.Size, ui.bottom.Size = barSize(0), barSize(0)
 		fade(ui.cover, 1, 0.3)
 		task.delay(0.32, function()
 			if not running then
@@ -890,6 +908,7 @@ function Cast.start()
 		local key = input.KeyCode
 		if
 			running
+			and not UserInputService:GetFocusedTextBox() -- печатает в чат, это не тап
 			and (key == Enum.KeyCode.Space or key == Enum.KeyCode.E or key == Enum.KeyCode.ButtonA)
 		then
 			tap()

@@ -30,6 +30,7 @@ type CastState = {
 	doneAt: number, -- раньше этого катсцену не закончить
 	character: Model,
 	from: Vector3,
+	timedOut: boolean, -- не тапнул вовремя, сервер решил сам
 	shout: string?, -- объявление на весь сервер, показать после вылупления
 }
 
@@ -106,6 +107,7 @@ local function resolve(player: Player, state: CastState, t: number?)
 		return
 	end
 	state.stage = "dive"
+	state.timedOut = t == nil
 	player:SetAttribute("CastPose", "reel")
 
 	local first = isFirstCatch(profile)
@@ -201,6 +203,7 @@ local function onStart(player: Player)
 		doneAt = 0,
 		character = character,
 		from = root.Position,
+		timedOut = false,
 		shout = nil,
 	}
 	casts[player] = state
@@ -221,9 +224,14 @@ local function onTap(player: Player, castId: any, clientT: any)
 	if t < -C.TapTolerance then
 		return -- полоса ещё не появилась
 	end
-	-- Время клиента точнее (без задержки сети), но только если оно правдоподобно.
-	if typeof(clientT) == "number" and clientT >= 0 and math.abs(clientT - t) <= C.TapTolerance then
-		t = clientT
+	-- Время клиента точнее (без задержки сети), но только если оно правдоподобно. Полоса
+	-- у клиента стартует позже на путь туда, тап приходит позже на путь обратно.
+	if typeof(clientT) == "number" and clientT >= 0 then
+		local late = t - clientT
+		local ping = math.min(player:GetNetworkPing(), C.MaxPing)
+		if late >= -C.TapTolerance and late <= C.TapTolerance + ping then
+			t = clientT
+		end
 	end
 	resolve(player, state, math.max(0, t))
 end
@@ -238,7 +246,12 @@ end
 
 local function onCancel(player: Player, castId: any)
 	local state = casts[player]
-	if state and state.id == castId and state.stage == "aim" then
+	if not state or state.id ~= castId then
+		return
+	end
+	-- timedOut: CANCEL разминулся с концом времени на тап. Клиент катсцену уже закрыл и
+	-- «досмотрел» не пришлёт, поэтому отпускаем сразу; улов остаётся у игрока.
+	if state.stage == "aim" or state.timedOut then
 		release(player, state)
 	end
 end
