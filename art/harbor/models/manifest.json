@@ -139,11 +139,39 @@
   ],
   "triangles": 896
  },
+ "gull_body": {
+  "category": "harbor",
+  "size": [
+   0.613,
+   0.607,
+   2.679
+  ],
+  "center": [
+   -0.0,
+   0.006,
+   0.013
+  ],
+  "triangles": 930
+ },
+ "gull_wing": {
+  "category": "harbor",
+  "size": [
+   2.5,
+   0.174,
+   1.06
+  ],
+  "center": [
+   1.25,
+   0.0,
+   -0.046
+  ],
+  "triangles": 84
+ },
  "kelp": {
   "category": "aquarium",
   "size": [
    2.901,
-   8.937,
+   8.938,
    2.403
   ],
   "center": [
@@ -152,6 +180,34 @@
    -0.009
   ],
   "triangles": 872
+ },
+ "kiosk": {
+  "category": "harbor",
+  "size": [
+   13.422,
+   11.87,
+   10.222
+  ],
+  "center": [
+   -0.091,
+   5.935,
+   -0.869
+  ],
+  "triangles": 8682
+ },
+ "merchant": {
+  "category": "harbor",
+  "size": [
+   3.667,
+   7.625,
+   2.122
+  ],
+  "center": [
+   -0.127,
+   3.792,
+   0.121
+  ],
+  "triangles": 12840
  },
  "palm": {
   "category": "harbor",
@@ -166,6 +222,20 @@
    0.292
   ],
   "triangles": 9028
+ },
+ "pier_arch": {
+  "category": "harbor",
+  "size": [
+   17.085,
+   18.045,
+   4.253
+  ],
+  "center": [
+   0.732,
+   7.022,
+   0.348
+  ],
+  "triangles": 8100
  },
  "pier_deck": {
   "category": "harbor",
@@ -236,5 +306,19 @@
    -0.137
   ],
   "triangles": 2000
+ },
+ "rod_barrel": {
+  "category": "harbor",
+  "size": [
+   2.733,
+   9.153,
+   2.733
+  ],
+  "center": [
+   0.0,
+   4.577,
+   0.0
+  ],
+  "triangles": 2392
  }
 }

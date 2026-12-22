@@ -11,10 +11,10 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Format = require(ReplicatedStorage.Shared.Format)
 local SeaColors = require(ReplicatedStorage.Shared.SeaColors)
+local Skins = require(ReplicatedStorage.Shared.Skins)
 local Types = require(ReplicatedStorage.Shared.Types)
 
 local SeaProps = require(script.Parent.SeaProps)
-local Skins = require(script.Parent.Skins)
 local Waterfront = require(script.Parent.Waterfront)
 local World = {}
 

@@ -1,6 +1,6 @@
 """Сборная сцена из моделей на координатах игры (World.luau): проверка раскладки и вид для показа.
 
-Запуск: python art/harbor/preview.py [pier|aquarium]  ->  renders/preview_<вид>.jpg
+Запуск: python art/harbor/preview.py [pier|aquarium|waterfront]  ->  renders/preview_<вид>.jpg
 """
 
 import math
@@ -147,14 +147,70 @@ def aquarium():
     camera((-27, 11, 2), (0, 19, -60), 30)
 
 
+def words(text, center, height, colors):
+    """Надпись лицом в −Z: в игре её рисует SurfaceGui, здесь — для вида."""
+    font = [bpy.data.materials.get("T%d" % i) or simple("T%d" % i, c, 0.6) for i, c in enumerate(colors)]
+    cu = bpy.data.curves.new("text", "FONT")
+    cu.body, cu.align_x, cu.align_y, cu.size = text, "CENTER", "CENTER", height
+    cu.extrude, cu.offset = 0.01, 0.035
+    n = 0
+    for i, ch in enumerate(text):
+        cu.body_format[i].material_index = n % len(colors)
+        n += ch != " "
+    o = bpy.data.objects.new("text", cu)
+    for m in font:
+        cu.materials.append(m)
+    bpy.context.scene.collection.objects.link(o)
+    o.matrix_world = M4 @ Matrix.Translation(center) @ Matrix.Rotation(math.pi, 4, "Y")
+
+
+def waterfront():
+    rainbow = [(230, 60, 60), (255, 150, 30), (240, 200, 30), (60, 180, 90), (40, 140, 230), (150, 80, 210)]
+    place("pier_arch", (0, 1.5, -7))
+    words("MONSTER PIER", (0, 14.2, -7.22), 2.1, rainbow)
+    place("rod_barrel", (-10, 1.5, -14))
+    place("kiosk", (17, 1.5, -15))
+    words("TACKLE SHOP", (17, 11.7, -17.75), 1.45, rainbow[:1])
+    place("merchant", (16.5, 2, -14.4))
+    warm = simple("Bulb", (255, 226, 160), emit=6)
+    for x, y, z in ((-4.2, 10.7, -7), (4.2, 10.7, -7), (13.3, 8.15, -19.3), (20.7, 8.15, -19.3)):
+        ball((x, y, z), 0.36, warm)
+    light = bpy.data.lights.new("Inside", "POINT")
+    light.energy, light.color, light.shadow_soft_size = 700, (1, 0.8, 0.5), 0.5
+    lo = bpy.data.objects.new("Inside", light)
+    lo.location = TO_BLENDER @ Vector((17, 8.6, -17.2))
+    bpy.context.scene.collection.objects.link(lo)
+    for k in range(2):
+        place("pier_deck", (0, 2.5, -1 + 10 * k), math.pi * k)
+        for s in (-1, 1):
+            place("pier_rail", (s * 5.65, 2.5, -1 + 10 * k))
+    for k in range(-3, 6):
+        place("pier_deck", (-5 + 10 * k, 2.5, 20), math.pi / 2)
+        place("pier_pile", (-3 + 10 * k, 0, 26.45), k)
+    for x in (-22, 13):
+        place("pier_lamp", (x, 2.5, 14.8))
+        ball((x, 9.8, 14.8), 1.4, warm)
+    place("palm", (-23, 1.2, -9))
+    place("palm", (33, 1.2, -8), math.pi)
+    place("buoy", (-14, 0, 60))
+    for x, y, z, yaw, flap in ((-12, 21, 0, 1.0, 0.5), (4, 25, 20, 1.9, -0.15), (13, 22, 8, 0.6, 0.35)):
+        f = Matrix.Translation((x, y, z)) @ Matrix.Rotation(yaw, 4, "Y") @ Matrix.Rotation(0.25, 4, "Z") @ Matrix.Scale(1.5, 4)
+        place("gull_body", (0, 0, 0), frame=f)
+        place("gull_wing", (0, 0, 0), frame=f @ Matrix.Translation((0.2, 0.12, -0.15)) @ Matrix.Rotation(flap, 4, "Z"))
+        place("gull_wing", (0, 0, 0), frame=f @ Matrix.Translation((-0.2, 0.12, -0.15)) @ Matrix.Rotation(math.pi - flap, 4, "Z"))
+    ground()
+    camera((3, 8, -46), (6, 9.5, 0), 30)
+
+
+VIEWS = ["pier", "aquarium", "waterfront"]
 if __name__ == "__main__":
-    for view in [a for a in sys.argv[1:] if a in ("pier", "aquarium")] or ["pier", "aquarium"]:
+    for view in [a for a in sys.argv[1:] if a in VIEWS] or VIEWS:
         bpy.ops.wm.read_factory_settings(use_empty=True)
         CACHE.clear()
         studio(int(os.environ.get("SAMPLES", "64")))
         globals()[view]()
         scene = bpy.context.scene
-        scene.objects["Sun"].rotation_euler = (math.radians(52), 0, math.radians(-35))
+        scene.objects["Sun"].rotation_euler = (math.radians(52), 0, math.radians(200 if view == "waterfront" else -35))
         scene.render.resolution_x, scene.render.resolution_y = 1600, 900
         scene.render.filepath = os.path.join(HERE, "renders", f"preview_{view}.jpg")
         bpy.ops.render.render(write_still=True)

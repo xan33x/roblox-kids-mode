@@ -3,7 +3,11 @@
 -- бочка с удочками у воды и киоск снастей с торговцем. Киоск открывает магазин удочек
 -- (ProximityPrompt «ShopPrompt», его ловит Controllers/ShopUi).
 -- Это черновой вид для ориентира: размеры и места менять здесь, детали дорабатывать потом.
--- TODO: модели торговца и киоска из Blender по art/shop/merchant-ref.png, фото в рамке.
+-- Модели — art/harbor/waterfront.py, ставятся вместо набросков (Shared/Skins). TODO: фото в рамке.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Skins = require(ReplicatedStorage.Shared.Skins)
 
 local Waterfront = {}
 
@@ -124,6 +128,42 @@ local RAINBOW = {
 	Color3.fromRGB(150, 80, 210),
 }
 
+-- Ставит модель (art/harbor/waterfront.py) вместо деталей наброска. Надписи и рамка для фото
+-- остаются: SurfaceGui видно и на прозрачной детали. false — модели нет, виден набросок.
+local function dress(m: Model, name: string, at: CFrame): boolean
+	if not Skins.has(name) then
+		return false
+	end
+	for _, inst in m:GetDescendants() do
+		if inst:IsA("BasePart") and not string.find(inst.Name, "^Photo") then
+			Skins.hide(inst)
+		end
+	end
+	return Skins.place(name, at, m) ~= nil
+end
+
+-- Тёплый свет подвесного фонарика модели.
+local function glow(m: Model, at: CFrame)
+	local lamp = Instance.new("Part")
+	lamp.Name = "LanternGlow"
+	lamp.Shape = Enum.PartType.Ball
+	lamp.Size = Vector3.new(0.36, 0.36, 0.36)
+	lamp.CFrame = at
+	lamp.Color = Color3.fromRGB(255, 214, 130)
+	lamp.Material = Enum.Material.Neon
+	lamp.Anchored = true
+	lamp.CanCollide = false
+	lamp.CanQuery = false
+	lamp.CastShadow = false
+	local light = Instance.new("PointLight")
+	light.Color = Color3.fromRGB(255, 205, 130)
+	light.Range = 11
+	light.Brightness = 1.1
+	light.Shadows = false
+	light.Parent = lamp
+	lamp.Parent = m
+end
+
 -- Арка ----------------------------------------------------------------------------------
 
 local function arch(folder: Instance, at: CFrame, width: number)
@@ -181,6 +221,11 @@ local function arch(folder: Instance, at: CFrame, width: number)
 	-- Табличка смотрит на сушу (−Z арки) и на море.
 	sign(board, Enum.NormalId.Front, "MONSTER PIER", RAINBOW)
 	sign(board, Enum.NormalId.Back, "MONSTER PIER", RAINBOW)
+	if dress(m, "pier_arch", at) then
+		for _, s in { -1, 1 } do
+			glow(m, at * CFrame.new(s * 4.2, 9.2, 0))
+		end
+	end
 end
 
 -- Бочка с удочками ------------------------------------------------------------------------
@@ -238,6 +283,7 @@ local function barrel(folder: Instance, at: CFrame)
 			"Reel"
 		)
 	end
+	dress(m, "rod_barrel", at)
 end
 
 -- Торговец (набросок по art/shop/merchant-ref.png) ----------------------------------------
@@ -320,6 +366,7 @@ local function merchant(parent: Instance, at: CFrame)
 			"BackRod"
 		)
 	end
+	dress(m, "merchant", at)
 end
 
 -- Киоск снастей -----------------------------------------------------------------------------
@@ -510,6 +557,11 @@ local function kiosk(folder: Instance, at: CFrame)
 		"PhotoCanvas"
 	)
 
+	if dress(m, "kiosk", at) then
+		for _, s in { -1, 1 } do
+			glow(m, at * CFrame.new(s * 3.7, 6.65, -4.3))
+		end
+	end
 	merchant(m, at * CFrame.new(-0.5, 0.5, 0.6))
 
 	local prompt = Instance.new("ProximityPrompt")
@@ -536,7 +588,8 @@ function Waterfront.build(
 	for _, x in { 0, -sideX, sideX } do
 		arch(m, CFrame.new(x, landY, deckStartZ - 1), deckWidth)
 	end
-	barrel(m, CFrame.new(-deckWidth / 2 - 4, landY, deckStartZ + 3))
+	-- На ровной земле: ближе к воде берег уже спускается и бочка висела бы в воздухе.
+	barrel(m, CFrame.new(-deckWidth / 2 - 4, landY, deckStartZ - 8))
 	-- Киоск справа от центрального входа, прилавком к аквариумам (на сушу, −Z).
 	local kioskAt = Vector3.new(17, landY, deckStartZ - 9)
 	kiosk(m, CFrame.lookAt(kioskAt, kioskAt - Vector3.new(0, 0, 1)))

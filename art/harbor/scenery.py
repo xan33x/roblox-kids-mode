@@ -97,7 +97,45 @@ def fence():
     m.finish(view=(0.5, 0.35, -1.2))
 
 
-ALL = [palm, buoy, fence]
+def gull_body():
+    """Корпус чайки длиной около 2.7, летит в −Z; плечи крыльев в точках (±0.2, 0.12, −0.15)."""
+    m = Model("harbor", "gull_body", 512, seed=44, bevel=0.01)
+    m.fuse("feather", [((0, 0, 0.05), (0.31, 0.3, 0.78)), ((0, 0.12, -0.84), (0.2, 0.2, 0.23)), ((0, 0.03, 0.95), (0.28, 0.05, 0.42))],
+           [[((0, 0.02, -0.4), 0.24), ((0, 0.1, -0.78), 0.17)]], 0.03, 3, 700)
+    m.tube([(0, 0.09, -1.0), (0, 0.07, -1.2), (0, 0.0, -1.32)], [0.075, 0.05, 0.012], "beak", 7)
+    for s in (-1, 1):
+        at, n = m.surface((s * 3, 0.17, -0.92), (-s, 0, 0))
+        m.blob(at, (0.022, 0.034, 0.034), "black", 2)
+        m.tube([(s * 0.12, -0.2, 0.45), (s * 0.12, -0.22, 0.95)], [0.035, 0.025], "beak", 5)
+    m.finish(view=(1, 0.4, -1))
+
+
+def gull_wing():
+    """Крыло длиной 2.5 от плеча (нулевая точка) в сторону +X. Верх и низ одинаковые:
+    второе крыло — это же, повёрнутое вокруг оси Z на 180°."""
+    m = Model("harbor", "gull_wing", 512, seed=45, bevel=0.01)
+    verts, local, faces = [], [], []
+    spans = 11
+    for i in range(spans):
+        t = i / (spans - 1)
+        lead = -0.34 + (-0.24 * math.sin(min(1, t / 0.45) * math.pi / 2) if t < 0.45 else -0.24 + 0.95 * ((t - 0.45) / 0.55) ** 1.5)
+        chord = 0.74 * (1 - t ** 3) ** 0.8 + 0.05
+        thick = 0.075 * (1 - t) + 0.012
+        x = 2.5 * t
+        saw = 0.05 if i % 2 else 0.0
+        for z, y in ((lead, 0), (lead + chord * 0.3, thick), (lead + chord + saw, 0), (lead + chord * 0.3, -thick)):
+            verts.append((x, y, z))
+            local.append((t, z, y))
+    for i in range(spans - 1):
+        for k in range(4):
+            q = (k + 1) % 4
+            faces.append((i * 4 + k, i * 4 + q, i * 4 + 4 + q, i * 4 + 4 + k))
+    faces += [(3, 2, 1, 0), tuple((spans - 1) * 4 + k for k in range(4))]
+    m.add(verts, [tuple(reversed(f)) for f in faces], "wing", local, 0)
+    m.finish(view=(0.4, 1, -0.6))
+
+
+ALL = [palm, buoy, fence, gull_body, gull_wing]
 if __name__ == "__main__":
     names = [a for a in sys.argv[1:] if not a.startswith("-") and a.isidentifier()]
     for build in ALL:

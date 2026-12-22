@@ -55,15 +55,40 @@ local ModelInfo: { [string]: Info } = {
 		size = Vector3.new(8.706, 4, 1.006),
 		center = Vector3.new(0, 1.9, 0),
 	},
+	gull_body = {
+		category = "harbor",
+		size = Vector3.new(0.613, 0.607, 2.679),
+		center = Vector3.new(-0, 0.006, 0.013),
+	},
+	gull_wing = {
+		category = "harbor",
+		size = Vector3.new(2.5, 0.174, 1.06),
+		center = Vector3.new(1.25, 0, -0.046),
+	},
 	kelp = {
 		category = "aquarium",
-		size = Vector3.new(2.901, 8.937, 2.403),
+		size = Vector3.new(2.901, 8.938, 2.403),
 		center = Vector3.new(0.136, 4.469, -0.009),
+	},
+	kiosk = {
+		category = "harbor",
+		size = Vector3.new(13.422, 11.87, 10.222),
+		center = Vector3.new(-0.091, 5.935, -0.869),
+	},
+	merchant = {
+		category = "harbor",
+		size = Vector3.new(3.667, 7.625, 2.122),
+		center = Vector3.new(-0.127, 3.792, 0.121),
 	},
 	palm = {
 		category = "harbor",
 		size = Vector3.new(14.242, 15.431, 13.532),
 		center = Vector3.new(3.106, 7.429, 0.292),
+	},
+	pier_arch = {
+		category = "harbor",
+		size = Vector3.new(17.085, 18.045, 4.253),
+		center = Vector3.new(0.732, 7.022, 0.348),
 	},
 	pier_deck = {
 		category = "harbor",
@@ -89,6 +114,11 @@ local ModelInfo: { [string]: Info } = {
 		category = "aquarium",
 		size = Vector3.new(6.456, 2.779, 4.574),
 		center = Vector3.new(0.128, 1.39, -0.137),
+	},
+	rod_barrel = {
+		category = "harbor",
+		size = Vector3.new(2.733, 9.153, 2.733),
+		center = Vector3.new(0, 4.577, 0),
 	},
 }
 

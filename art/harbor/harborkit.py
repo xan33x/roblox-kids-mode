@@ -24,6 +24,7 @@ import bpy  # раньше bmesh: при запуске через pip-моду�
 import bmesh
 import numpy as np
 from mathutils import Matrix, Vector, noise
+from mathutils.bvhtree import BVHTree
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TO_BLENDER = Matrix(((1, 0, 0), (0, 0, -1), (0, 1, 0)))  # Roblox (x, y, z) -> Blender (x, -z, y)
@@ -256,7 +257,73 @@ def flat(n, color, rough=0.5, metal=0.0, dirt=0.25):
     return c, n.math("ADD", rough, n.math("MULTIPLY", d, 0.2)), metal, d, 0.01
 
 
+def cloth(n, light, dark, weave=26.0):
+    w = n.math("MULTIPLY", n.wave(n.pos, weave, 0.3, "X"), n.wave(n.pos, weave, 0.3, "Z"))
+    folds = n.noise(n.pos, 1.6, 4, 0.5, 0.6)
+    dirt = n.step(0.55, 0.8, n.noise(n.pos, 2.4, 5))
+    c = n.mix(n.step(0.3, 0.7, folds), dark, light)
+    c = n.mix(n.math("MULTIPLY", dirt, 0.3), c, dark)
+    return c, 0.9, 0.0, n.math("ADD", n.math("MULTIPLY", w, 0.25), folds), 0.05
+
+
+def plaid(n):
+    """Клетчатая рубашка: светлые полосы по X и по высоте, в пересечениях ярче."""
+    c, rough, metal, h, depth = cloth(n, rgb(204, 58, 48), rgb(160, 38, 36))
+    for axis, k in ((0, 13.0), (2, 13.0)):
+        line = n.step(0.45, 0.62, n.math("SINE", n.math("MULTIPLY", n.axis(n.pos, axis), k)))
+        c = n.mix(n.math("MULTIPLY", line, 0.5), c, rgb(246, 214, 190))
+    return c, rough, metal, h, depth
+
+
+def skin(n):
+    blush = n.step(0.42, 0.7, n.noise(n.pos, 2.2, 3))
+    c = n.mix(n.math("MULTIPLY", blush, 0.45), rgb(240, 184, 144), rgb(226, 140, 108))
+    return c, 0.52, 0.0, n.noise(n.pos, 22, 3), 0.008
+
+
+def tentacle(n):
+    big = n.noise(n.pos, 1.4, 5)
+    spots = n.step(0.3, 0.14, n.voronoi(n.pos, 1.7))
+    c = n.mix(n.step(0.3, 0.7, big), rgb(34, 92, 118), rgb(72, 58, 150))
+    c = n.mix(n.math("MULTIPLY", spots, 0.75), c, rgb(96, 224, 206))
+    return c, 0.22, 0.0, n.math("ADD", n.math("MULTIPLY", n.noise(n.pos, 9, 3), 0.4), spots), 0.05
+
+
+def feather(n, light, dark, tip=None):
+    along = n.axis(n.lp, 0)
+    f = n.noise(n.scale(n.lp, (1.5, 12, 12)), 2, 4)
+    c = n.mix(n.math("MULTIPLY", n.step(0.35, 0.75, f), 0.5), light, dark)
+    if tip:
+        c = n.mix(n.step(0.74, 0.84, along), c, tip)
+    return c, 0.7, 0.0, f, 0.03
+
+
 MATERIALS = {
+    "feather": lambda n: feather(n, rgb(250, 250, 248), rgb(212, 218, 226)),
+    "wing": lambda n: feather(n, rgb(196, 204, 214), rgb(148, 158, 172), rgb(38, 40, 48)),
+    "beak": lambda n: flat(n, rgb(248, 176, 44), 0.35, 0, 0.1),
+    "plaid": plaid,
+    "skin": skin,
+    "tentacle": tentacle,
+    "sucker": lambda n: flat(n, rgb(244, 170, 190), 0.3),
+    "vest": lambda n: cloth(n, rgb(132, 142, 98), rgb(90, 100, 66)),
+    "khaki": lambda n: cloth(n, rgb(198, 178, 128), rgb(150, 130, 88)),
+    "trousers": lambda n: cloth(n, rgb(126, 108, 80), rgb(84, 70, 52)),
+    "cloth_red": lambda n: cloth(n, rgb(224, 58, 50), rgb(178, 36, 36), 14),
+    "cloth_white": lambda n: cloth(n, rgb(248, 242, 230), rgb(214, 204, 186), 14),
+    "leather": lambda n: stone(n, rgb(142, 90, 52), rgb(86, 52, 30), 0.0, 2.5),
+    "rubber": lambda n: flat(n, rgb(66, 100, 68), 0.32),
+    "hair": lambda n: wood(n, rgb(120, 74, 42), rgb(62, 36, 22), 0.0),
+    "eye": lambda n: flat(n, rgb(250, 250, 250), 0.12, 0, 0),
+    "iris": lambda n: flat(n, rgb(128, 78, 38), 0.1, 0, 0),
+    "black": lambda n: flat(n, rgb(18, 18, 24), 0.12, 0, 0),
+    "wood_red": lambda n: wood(n, rgb(214, 54, 46), rgb(160, 32, 32), 0.2),
+    "oak": lambda n: wood(n, rgb(214, 166, 108), rgb(150, 102, 60), 0.12),
+    "blue": lambda n: painted_metal(n, rgb(52, 140, 222), 0.25),
+    "yellow": lambda n: painted_metal(n, rgb(246, 200, 48), 0.25),
+    "green": lambda n: painted_metal(n, rgb(68, 176, 92), 0.25),
+    "purple": lambda n: painted_metal(n, rgb(146, 84, 208), 0.25),
+    "bass": lambda n: polyp(n, rgb(98, 142, 72), rgb(206, 216, 160), rgb(48, 84, 46), 9),
     "wood": lambda n: wood(n, rgb(196, 146, 96), rgb(116, 76, 46)),
     "wood_dark": lambda n: wood(n, rgb(142, 100, 66), rgb(76, 50, 32)),
     "wood_wet": lambda n: wood(n, rgb(150, 110, 74), rgb(82, 56, 38), 0.3, True),
@@ -448,6 +515,83 @@ class Model:
         self.add(verts, faces, mat, local, tint)
         self.two_sided.add(mat)
 
+    def sheet(self, grid, mat, tint=0.0):
+        """Двусторонняя ткань: grid — ряды точек, соседние точки соединяются."""
+        rows, cols = len(grid), len(grid[0])
+        verts = [Vector(p) for row in grid for p in row]
+        faces = [(r * cols + c, r * cols + c + 1, (r + 1) * cols + c + 1, (r + 1) * cols + c)
+                 for r in range(rows - 1) for c in range(cols - 1)]
+        self.add(verts, faces, mat, [tuple(v) for v in verts], tint)
+        self.two_sided.add(mat)
+
+    def fuse(self, mat, blobs=(), tubes=(), voxel=0.06, soften=5, tris=1500, cuts=(), drop=None, shell=0.0):
+        """Сплавляет овалы и трубки в одну мягкую форму (тело, рука, одежда).
+
+        blobs — [(центр, полуоси)], tubes — [[(точка, радиус), …]]. cuts — плоскости (точка, нормаль)
+        для ровных разрезов, drop(центр грани) -> True удаляет грань, shell — толщина оставшейся ткани.
+        """
+        bm = bmesh.new()
+
+        def ball(c, s):
+            made = bmesh.ops.create_icosphere(bm, subdivisions=3, radius=1)["verts"]
+            for v in made:
+                v.co = Vector(c) + Vector([v.co[i] * s[i] for i in range(3)])
+
+        for c, s in blobs:
+            ball(c, s)
+        for path in tubes:
+            for (a, ra), (b, rb) in zip(path, path[1:]):
+                a, b = Vector(a), Vector(b)
+                steps = max(1, int((b - a).length / (min(ra, rb) * 0.35)))
+                for k in range(steps + 1):
+                    t = k / steps
+                    r = ra + (rb - ra) * t
+                    ball(a.lerp(b, t), (r, r, r))
+        me = bpy.data.meshes.new("fuse")
+        bm.to_mesh(me)
+        bm.free()
+        o = bpy.data.objects.new("fuse", me)
+        bpy.context.scene.collection.objects.link(o)
+        mod = o.modifiers.new("v", "REMESH")
+        mod.mode, mod.voxel_size = "VOXEL", voxel
+        mod = o.modifiers.new("s", "SMOOTH")
+        mod.factor, mod.iterations = 0.5, soften
+        me = self._apply(o, me)
+        mod = o.modifiers.new("d", "DECIMATE")
+        mod.ratio = min(1, tris / max(1, len(me.polygons) * 2))
+        me = self._apply(o, me)
+        if cuts or drop:
+            bm = bmesh.new()
+            bm.from_mesh(me)
+            for co, no in cuts:
+                bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=co, plane_no=no)
+            if drop:
+                bmesh.ops.delete(bm, geom=[f for f in bm.faces if drop(f.calc_center_median())], context="FACES")
+            bm.to_mesh(me)
+            bm.free()
+            if shell:
+                mod = o.modifiers.new("t", "SOLIDIFY")
+                mod.thickness, mod.offset = shell, -1
+                me = self._apply(o, me)
+        verts = [v.co.copy() for v in me.vertices]
+        self.add(verts, [tuple(p.vertices) for p in me.polygons], mat, verts, 0.0)
+        bpy.data.objects.remove(o)
+
+    def _apply(self, o, me):
+        bpy.context.view_layer.update()
+        new = bpy.data.meshes.new_from_object(o.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+        o.modifiers.clear()
+        o.data = new
+        return new
+
+    def surface(self, origin, direction):
+        """Точка и нормаль на уже собранной модели по лучу — чтобы посадить глаз или карман на форму."""
+        self.bm.faces.ensure_lookup_table()
+        tree = BVHTree.FromBMesh(self.bm)
+        at, normal, _, _ = tree.ray_cast(TO_BLENDER @ Vector(origin), (TO_BLENDER @ Vector(direction)).normalized())
+        back = TO_BLENDER.transposed()
+        return back @ at, back @ normal
+
     # --- Запекание ------------------------------------------------------------------
     def finish(self, view=(1.0, 0.55, -1.3), angle=40):
         me = bpy.data.meshes.new(self.name)
@@ -580,7 +724,12 @@ class Model:
         bm.faces.ensure_lookup_table()
         geom = [bm.faces[i] for i in self.two_faces]
         new = bmesh.ops.duplicate(bm, geom=geom)["geom"]
-        bmesh.ops.reverse_faces(bm, faces=[g for g in new if isinstance(g, bmesh.types.BMFace)])
+        back = [g for g in new if isinstance(g, bmesh.types.BMFace)]
+        # Изнанка чуть отстоит от лица: совпадающие грани мерцают и чернеют.
+        bm.normal_update()
+        for v in [g for g in new if isinstance(g, bmesh.types.BMVert)]:
+            v.co -= v.normal * 0.02
+        bmesh.ops.reverse_faces(bm, faces=back)
         bm.to_mesh(obj.data)
         bm.free()
 
