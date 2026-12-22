@@ -35,7 +35,11 @@
 - **Проверка кода** — `engineering:code-review`, план тестов — `engineering:testing-strategy`.
 - **3D-модели рыб и предметов** — Blender на компьютере участника (скрипты в `art/`); скилы Meshy для черновых моделей, если нужно быстро.
 - **Схема игры и заметки** — скилы Obsidian (`obsidian:obsidian-markdown`, `obsidian:json-canvas`); хранилище в `obsidian/`.
-- **Интерфейс и тексты для детей** — `design:design-critique`, `design:ux-copy`, `design:accessibility-review` (контраст, размер кнопок, читаемость с 7 лет).
+- **Интерфейс игры** — скил `stud-ui-clean-roblox`, лежит в проекте: `.claude/skills/stud-ui-clean-roblox/`. Это главный ориентир для любого экрана, кнопки, окна и значка: сначала прочитай `SKILL.md`, возьми ближайший пример из `examples/`, в конце пройди `references/checklist.md`. Решение владельца от 23.12.2026. Где скил расходится с правилами проекта, важнее правила:
+  - шаблоны ящиков и наборов со случайным содержимым за Robux не берём;
+  - берём стиль и детали, а не чужой бренд: рыбы, портреты и названия только наши;
+  - на телефоне текст не мельче 12 пикселей, кнопки крупные, мигание не чаще трёх раз в секунду.
+- **Удобство интерфейса и тексты для детей** — `design:design-critique`, `design:ux-copy`, `design:accessibility-review` (контраст, размер кнопок, читаемость с 7 лет).
 - **Макеты интерфейса** — коннектор Figma (`figma:figma-use`, `figma:figma-generate-design`).
 - **Промо для TikTok и Reels**: короткие ролики, обложки, превью игры — `codesign:launch-video`, `codesign:create`, `codesign:video-thumbnail-template` или коннектор Canva.
 - **Звуки и озвучка** — коннектор ElevenLabs, если включён в чате: только оригинальные звуки, без чужих треков и голосов.
