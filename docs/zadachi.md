@@ -142,6 +142,17 @@
 - [x] frozen: krill, arctic_char, snow_crab, seal_pup, beluga, sea_otter, ice_angler, crystal_seahorse, yeti_crab. Без `Tail`: snow_crab, yeti_crab.
 - [x] volcanic: ember_guppy, ash_shrimp, coal_urchin, cinder_snail, lava_turtle, salamander, blaze_barracuda, obsidian_octopus, inferno_dragon. Без `Tail`: ash_shrimp, coal_urchin.
 
+### 44. Вёдра, предметы тренировки и рукояти удочек: загрузить и проверить
+
+От: облачная сессия, 22.12.2026, для локальной сессии xan33x. Готовы 46 моделей: 5 вёдер (`training`), 29 предметов (`items`), 12 рукоятей с катушкой (`rods`). Скрипты — `art/harbor/buckets.py`, `items.py`, `rods.py`, вид — `art/harbor/renders/preview_training.jpg`.
+
+Код уже подключён и без моделей работает как раньше:
+- `Game/Buckets` — модель вместо деталей, остаётся только деталь `Water`;
+- `client/ItemModels` — модель `item_<имя>`; у предметов пруда и разлома, которые вылетали цветным кубиком, появились эскизы;
+- `RodModel` — модель заменяет рукоять и катушку, удилище по-прежнему из деталей и гнётся. Цвета удочек приведены к названиям: Frost теперь ледяная, Magma — лавовая.
+
+Проверено: типы, сборка Rojo, у каждого предмета из `Config` есть модель. В Studio не проверено. Посмотреть: рукоять лежит в кулаке, катушка снизу, удилище растёт из рукояти; вода видна в ведре; предметы не слишком мелкие. Скорее всего, нужен `Yaw = 180`, как у остальной гавани.
+
 ## Сделано
 
 ### 34. Заброс в глубину, икринки, залив, стекло Кракена

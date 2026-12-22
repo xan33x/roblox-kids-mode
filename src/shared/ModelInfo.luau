@@ -50,6 +50,31 @@ local ModelInfo: { [string]: Info } = {
 		size = Vector3.new(3.72, 1.96, 2.707),
 		center = Vector3.new(0.91, 0.98, 0.403),
 	},
+	bucket_copper = {
+		category = "training",
+		size = Vector3.new(5.12, 3.27, 4.659),
+		center = Vector3.new(0, 1.635, 0.062),
+	},
+	bucket_diamond = {
+		category = "training",
+		size = Vector3.new(5.48, 3.2, 4.748),
+		center = Vector3.new(0, 1.6, 0.017),
+	},
+	bucket_golden = {
+		category = "training",
+		size = Vector3.new(5, 5.608, 4.654),
+		center = Vector3.new(0, 2.804, 0),
+	},
+	bucket_tin = {
+		category = "training",
+		size = Vector3.new(4.96, 5.436, 4.515),
+		center = Vector3.new(0, 2.718, 0),
+	},
+	bucket_wooden = {
+		category = "training",
+		size = Vector3.new(5.507, 5.684, 4.247),
+		center = Vector3.new(0.001, 2.842, 0),
+	},
 	buoy = {
 		category = "harbor",
 		size = Vector3.new(4.04, 7.74, 4.04),
@@ -114,6 +139,146 @@ local ModelInfo: { [string]: Info } = {
 		category = "sea",
 		size = Vector3.new(21.9, 0.55, 21.9),
 		center = Vector3.new(0, 0.075, 0),
+	},
+	item_banana_peel = {
+		category = "items",
+		size = Vector3.new(2.482, 1.373, 2.482),
+		center = Vector3.new(0, 0.222, 0),
+	},
+	item_barrel = {
+		category = "items",
+		size = Vector3.new(1.371, 1.858, 1.456),
+		center = Vector3.new(0, 0, -0.042),
+	},
+	item_broken_sunglasses = {
+		category = "items",
+		size = Vector3.new(2.432, 0.766, 1.32),
+		center = Vector3.new(0.196, -0.057, 0.58),
+	},
+	item_captain_hat = {
+		category = "items",
+		size = Vector3.new(1.874, 0.978, 1.957),
+		center = Vector3.new(0, 0.148, -0.044),
+	},
+	item_car_tire = {
+		category = "items",
+		size = Vector3.new(2.22, 2.233, 0.805),
+		center = Vector3.new(0, 0, -0.042),
+	},
+	item_diving_helmet = {
+		category = "items",
+		size = Vector3.new(1.92, 2.045, 1.92),
+		center = Vector3.new(0, 0.122, 0),
+	},
+	item_fish_bone = {
+		category = "items",
+		size = Vector3.new(2.524, 0.908, 0.46),
+		center = Vector3.new(0.023, 0, 0),
+	},
+	item_flip_flop = {
+		category = "items",
+		size = Vector3.new(1.79, 0.547, 0.827),
+		center = Vector3.new(-0.025, 0.033, 0),
+	},
+	item_message_in_a_bottle = {
+		category = "items",
+		size = Vector3.new(2.04, 0.843, 0.801),
+		center = Vector3.new(0.16, 0.031, -0.021),
+	},
+	item_money_bag = {
+		category = "items",
+		size = Vector3.new(1.62, 1.842, 1.602),
+		center = Vector3.new(-0.021, 0.023, -0.111),
+	},
+	item_old_bike = {
+		category = "items",
+		size = Vector3.new(2.78, 1.66, 1.049),
+		center = Vector3.new(0, -0.094, -0.001),
+	},
+	item_old_boot = {
+		category = "items",
+		size = Vector3.new(2.069, 1.877, 1.031),
+		center = Vector3.new(0.085, 0.158, -0.016),
+	},
+	item_old_compass = {
+		category = "items",
+		size = Vector3.new(1.6, 2.064, 0.38),
+		center = Vector3.new(0, 0.238, -0.03),
+	},
+	item_old_phone = {
+		category = "items",
+		size = Vector3.new(1.124, 1.698, 0.23),
+		center = Vector3.new(0.152, 0.099, -0.005),
+	},
+	item_pearl_clam = {
+		category = "items",
+		size = Vector3.new(1.962, 1.209, 1.311),
+		center = Vector3.new(0, -0.073, 0.129),
+	},
+	item_rusty_anchor = {
+		category = "items",
+		size = Vector3.new(2.2, 2.287, 0.432),
+		center = Vector3.new(0, 0.175, -0.003),
+	},
+	item_rusty_teapot = {
+		category = "items",
+		size = Vector3.new(2.371, 1.45, 1.43),
+		center = Vector3.new(0.072, 0.105, -0.015),
+	},
+	item_seaweed_clump = {
+		category = "items",
+		size = Vector3.new(1.465, 1.655, 1.427),
+		center = Vector3.new(0.006, -0.082, 0.025),
+	},
+	item_ship_cannon = {
+		category = "items",
+		size = Vector3.new(2.127, 1.694, 1.4),
+		center = Vector3.new(0.069, -0.148, 0),
+	},
+	item_ship_wheel = {
+		category = "items",
+		size = Vector3.new(2.4, 2.4, 0.46),
+		center = Vector3.new(0, 0, -0.07),
+	},
+	item_soda_bottle = {
+		category = "items",
+		size = Vector3.new(0.71, 1.76, 0.699),
+		center = Vector3.new(0, 0.04, 0),
+	},
+	item_sunken_statue = {
+		category = "items",
+		size = Vector3.new(1.347, 2.31, 0.98),
+		center = Vector3.new(0.048, 0.105, -0.02),
+	},
+	item_tin_can = {
+		category = "items",
+		size = Vector3.new(1.08, 1.263, 1.092),
+		center = Vector3.new(0, 0.011, -0.014),
+	},
+	item_torn_suitcase = {
+		category = "items",
+		size = Vector3.new(1.98, 1.688, 0.785),
+		center = Vector3.new(0, 0.089, -0.053),
+	},
+	item_toy_sailboat = {
+		category = "items",
+		size = Vector3.new(1.874, 2.16, 0.849),
+		center = Vector3.new(0.065, 0.2, 0),
+	},
+	item_traffic_cone = {
+		category = "items",
+		size = Vector3.new(1.35, 1.78, 1.35),
+		center = Vector3.new(0, 0.01, 0),
+	},
+	item_treasure_chest = {
+		category = "items",
+		size = Vector3.new(1.72, 1.838, 1.457),
+		center = Vector3.new(0, 0.159, 0.039),
+	},
+	item_worn_sneaker = {
+		category = "items",
+		size = Vector3.new(2.14, 1.148, 0.928),
+		center = Vector3.new(0.04, 0.074, -0.004),
 	},
 	jet_ski = {
 		category = "sea",
@@ -195,10 +360,70 @@ local ModelInfo: { [string]: Info } = {
 		size = Vector3.new(6.456, 2.704, 4.574),
 		center = Vector3.new(0.128, 1.352, -0.137),
 	},
+	rod_abyss = {
+		category = "rods",
+		size = Vector3.new(0.89, 1.26, 2.66),
+		center = Vector3.new(0.085, -0.22, 0.11),
+	},
+	rod_bamboo = {
+		category = "rods",
+		size = Vector3.new(0.801, 1.22, 2.433),
+		center = Vector3.new(0.13, -0.19, -0.116),
+	},
 	rod_barrel = {
 		category = "harbor",
 		size = Vector3.new(2.733, 9.153, 2.733),
 		center = Vector3.new(0, 4.577, 0),
+	},
+	rod_copper = {
+		category = "rods",
+		size = Vector3.new(0.8, 1.044, 2.3),
+		center = Vector3.new(0.13, -0.308, -0.07),
+	},
+	rod_coral = {
+		category = "rods",
+		size = Vector3.new(0.898, 1.275, 2.514),
+		center = Vector3.new(0.081, -0.192, 0.034),
+	},
+	rod_driftwood = {
+		category = "rods",
+		size = Vector3.new(0.8, 1.253, 2.322),
+		center = Vector3.new(0.13, -0.184, -0.052),
+	},
+	rod_frost = {
+		category = "rods",
+		size = Vector3.new(0.8, 1.095, 2.573),
+		center = Vector3.new(0.13, -0.238, 0.067),
+	},
+	rod_kraken = {
+		category = "rods",
+		size = Vector3.new(0.822, 1.182, 2.737),
+		center = Vector3.new(0.119, -0.259, 0.148),
+	},
+	rod_magma = {
+		category = "rods",
+		size = Vector3.new(0.849, 1.175, 2.538),
+		center = Vector3.new(0.106, -0.253, 0.049),
+	},
+	rod_phantom = {
+		category = "rods",
+		size = Vector3.new(0.811, 1.11, 2.62),
+		center = Vector3.new(0.124, -0.285, 0.09),
+	},
+	rod_poseidon = {
+		category = "rods",
+		size = Vector3.new(1.006, 1.13, 2.96),
+		center = Vector3.new(0.027, -0.305, 0.26),
+	},
+	rod_storm = {
+		category = "rods",
+		size = Vector3.new(0.8, 1.024, 2.54),
+		center = Vector3.new(0.13, -0.282, 0.05),
+	},
+	rod_tide = {
+		category = "rods",
+		size = Vector3.new(0.834, 1.123, 2.552),
+		center = Vector3.new(0.113, -0.279, 0.056),
 	},
 	sand_bucket = {
 		category = "beach",

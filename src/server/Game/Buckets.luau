@@ -4,6 +4,11 @@
 -- поверх — обручи, заклёпки, ободок, вода и ручка. С медного ведра рядом лужа с золотой рыбкой.
 -- Анимации (подскок, брызги, капли, щупальце, рыбка) делает клиент: Controllers/TrainingFx.
 -- Имена деталей и атрибуты Bucket (Rim, Height) читает клиент — не менять без него.
+-- Есть модель (art/harbor/buckets.py) — ставится она, а из деталей остаётся только вода.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Skins = require(ReplicatedStorage.Shared.Skins)
 
 local Buckets = {}
 
@@ -526,13 +531,59 @@ end
 
 local GRADES = { wooden, tin, copper, golden, diamond }
 
+type Skin = { model: string, water: Color3, light: Color3?, glow: number?, sparkles: number? }
+-- Модели грейдов; у золотого и алмазного вода светится и искрится, как в наброске.
+local SKINS: { Skin } = {
+	{ model = "bucket_wooden", water = WATER_BLUE.Color },
+	{ model = "bucket_tin", water = WATER_BLUE.Color },
+	{ model = "bucket_copper", water = WATER_BLUE.Color },
+	{
+		model = "bucket_golden",
+		water = Color3.fromRGB(40, 150, 150),
+		light = Color3.fromRGB(120, 255, 230),
+		glow = 0.35,
+		sparkles = 4,
+	},
+	{
+		model = "bucket_diamond",
+		water = Color3.fromRGB(70, 170, 205),
+		light = Color3.fromRGB(140, 230, 255),
+		glow = 0.45,
+		sparkles = 7,
+	},
+}
+
+local function modelled(m: Model, base: CFrame, skin: Skin): boolean
+	if not Skins.place(skin.model, base, m) then
+		return false
+	end
+	local w = water(m, base, {
+		Color = skin.water,
+		Material = Enum.Material.SmoothPlastic,
+		Reflectance = 0.18,
+	})
+	if skin.light then
+		local light = Instance.new("PointLight")
+		light.Color = skin.light
+		light.Range = 8
+		light.Brightness = skin.glow or 0.4
+		light.Shadows = false
+		light.Parent = w
+		sparkles(w, Color3.new(1, 1, 0.9), skin.sparkles or 4)
+	end
+	return true
+end
+
 -- Строит ведро грейда grade: подмодель Bucket (её подбрасывает клиент) и, с медного, лужу.
 function Buckets.build(stage: Model, base: CFrame, grade: number)
 	local bucket = Instance.new("Model")
 	bucket.Name = "Bucket"
 	bucket:SetAttribute("Rim", RT)
 	bucket:SetAttribute("Height", H)
-	GRADES[math.clamp(grade, 1, #GRADES)](bucket, base)
+	local i = math.clamp(grade, 1, #GRADES)
+	if not modelled(bucket, base, SKINS[i]) then
+		GRADES[i](bucket, base)
+	end
 	bucket.Parent = stage
 	if grade >= 3 then
 		puddle(stage, base)

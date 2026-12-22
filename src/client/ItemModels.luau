@@ -2,9 +2,20 @@
 -- Модели предметов, которые вылетают из места тренировки (набросок из деталей).
 -- Каждый предмет — список деталей: вид, размер, сдвиг, цвет, поворот (градусы), материал, прозрачность.
 -- Вид: B — блок, S — шар, C — цилиндр вдоль X, V — цилиндр стоя, W — клин, E — эллипсоид.
--- Неизвестное имя — цветной кубик. TODO: заменить на модели из Blender (art/training/items).
+-- Есть модель item_<имя> (art/harbor/items.py) — берётся она. Неизвестное имя — цветной кубик.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Skins = require(ReplicatedStorage.Shared.Skins)
 
 local ItemModels = {}
+
+-- Предметы пруда и разлома, которые выглядят как уже готовые.
+local SAME: { [string]: string } = {
+	["Tire"] = "Car Tire",
+	["Boat Anchor"] = "Rusty Anchor",
+	["Treasure Box"] = "Treasure Chest",
+}
 
 type Spec = { any }
 
@@ -191,6 +202,31 @@ local MODELS: { [string]: { Spec } } = {
 		{ "V", v(0.12, 0.62, 0.62), v(0, 0.6, 0), c(200, 60, 55) },
 		{ "S", v(0.6, 0.6, 0.6), v(0, 0.95, 0), c(225, 195, 130), nil, M.Fabric },
 	},
+	["Barrel"] = {
+		{ "V", v(1.7, 1.25, 1.25), v(0, 0, 0), c(150, 100, 58), nil, M.Wood },
+		{ "V", v(0.14, 1.34, 1.34), v(0, 0.5, 0), GREY, nil, M.Metal },
+		{ "V", v(0.14, 1.34, 1.34), v(0, -0.5, 0), GREY, nil, M.Metal },
+	},
+	["Old Bike"] = {
+		{ "C", v(0.12, 1.1, 1.1), v(-0.8, -0.35, 0), BLACK, v(0, 90, 0) },
+		{ "C", v(0.12, 1.1, 1.1), v(0.8, -0.35, 0), BLACK, v(0, 90, 0) },
+		{ "B", v(1.5, 0.12, 0.12), v(0, 0.15, 0), c(60, 116, 150), nil, M.Metal },
+		{ "B", v(0.12, 0.9, 0.12), v(-0.35, 0.1, 0), c(60, 116, 150), nil, M.Metal },
+		{ "B", v(0.45, 0.12, 0.25), v(-0.4, 0.6, 0), BROWN },
+		{ "B", v(0.1, 0.1, 0.9), v(0.55, 0.65, 0), GREY, nil, M.Metal },
+	},
+	["Sunken Statue"] = {
+		{ "B", v(1, 0.3, 1), v(0, -0.9, 0), GREY, nil, M.Slate },
+		{ "V", v(1, 0.75, 0.75), v(0, -0.25, 0), GREY, nil, M.Slate },
+		{ "S", v(0.7, 0.7, 0.7), v(0, 0.6, 0), GREY, nil, M.Slate },
+		{ "V", v(0.2, 0.7, 0.7), v(0, 0.95, 0), GOLD, nil, M.Metal },
+	},
+	["Ship Cannon"] = {
+		{ "C", v(2, 0.6, 0.6), v(0.1, 0.15, 0), c(60, 62, 70), v(0, 0, 9), M.Metal },
+		{ "B", v(1.4, 0.45, 0.8), v(-0.2, -0.35, 0), BROWN, nil, M.Wood },
+		{ "C", v(1.1, 0.5, 0.5), v(-0.6, -0.65, 0), DARK, v(0, 90, 0), M.Wood },
+		{ "C", v(1.1, 0.5, 0.5), v(0.3, -0.65, 0), DARK, v(0, 90, 0), M.Wood },
+	},
 }
 
 local KIND: { [string]: Enum.PartType } = { S = Enum.PartType.Ball, C = Enum.PartType.Cylinder }
@@ -208,7 +244,12 @@ function ItemModels.build(name: string): Model
 	center.CanQuery = false
 	center.Parent = model
 	model.PrimaryPart = center
-	local specs = MODELS[name] or { { "B", v(1, 1, 1), v(0, 0, 0), c(200, 150, 220) } }
+	local kindName = SAME[name] or name
+	local id = "item_" .. string.gsub(string.lower(kindName), "[^%a]+", "_")
+	if Skins.place(id, CFrame.identity, model) then
+		return model
+	end
+	local specs = MODELS[kindName] or { { "B", v(1, 1, 1), v(0, 0, 0), c(200, 150, 220) } }
 	for _, spec in specs do
 		local kind, size, pos, color = spec[1], spec[2], spec[3], spec[4]
 		local rot: Vector3 = spec[5] or Vector3.zero

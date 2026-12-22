@@ -3,6 +3,12 @@
 -- Каждый тир заметно отличается: дерево → металл → светящиеся кольца → искры.
 -- Одна и та же модель в руке (Systems/Shop), на стойке (Game/World) и в магазине (ShopUi).
 -- Рукоять в нуле, кончик смотрит в −Z, катушка снизу. На кончике Attachment «RodTip».
+-- Рукоять с катушкой заменяет модель (art/harbor/rods.py), если она загружена; удилище всегда
+-- из деталей: оно гнётся. Имена Grip, Blank, Tip и длину читает client/RodBend.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Skins = require(ReplicatedStorage.Shared.Skins)
 
 local RodModel = {}
 
@@ -12,80 +18,99 @@ local function rgb(r: number, g: number, b: number): Color3
 	return Color3.fromRGB(r, g, b)
 end
 
-type Look = { blank: Color3, trim: Color3, grip: Color3, material: Enum.Material, glow: Color3? }
--- По одному виду на удочку из Config.Rods.
+type Look = {
+	handle: string,
+	blank: Color3,
+	trim: Color3,
+	grip: Color3,
+	material: Enum.Material,
+	glow: Color3?,
+}
+-- По одному виду на удочку из Config.Rods, цвета — по её названию. handle — модель рукояти.
 local LOOKS: { Look } = {
 	{
-		blank = rgb(206, 174, 104),
+		handle = "rod_bamboo",
+		blank = rgb(214, 180, 104),
 		trim = rgb(150, 112, 62),
 		grip = rgb(134, 92, 54),
 		material = M.Wood,
 	},
 	{
-		blank = rgb(122, 78, 46),
-		trim = rgb(196, 152, 82),
-		grip = rgb(196, 158, 108),
+		handle = "rod_driftwood",
+		blank = rgb(170, 152, 130),
+		trim = rgb(118, 88, 60),
+		grip = rgb(120, 82, 54),
 		material = M.Wood,
 	},
 	{
-		blank = rgb(60, 116, 172),
-		trim = rgb(230, 234, 240),
-		grip = rgb(196, 158, 108),
-		material = M.SmoothPlastic,
-	},
-	{
-		blank = rgb(224, 92, 74),
-		trim = rgb(255, 214, 150),
-		grip = rgb(60, 56, 60),
-		material = M.SmoothPlastic,
-	},
-	{
-		blank = rgb(40, 44, 52),
-		trim = rgb(110, 222, 90),
-		grip = rgb(32, 34, 40),
-		material = M.SmoothPlastic,
-	},
-	{
-		blank = rgb(150, 160, 174),
-		trim = rgb(60, 190, 255),
-		grip = rgb(40, 46, 60),
+		handle = "rod_copper",
+		blank = rgb(208, 120, 74),
+		trim = rgb(240, 198, 122),
+		grip = rgb(206, 164, 112),
 		material = M.Metal,
 	},
 	{
-		blank = rgb(240, 186, 60),
-		trim = rgb(255, 240, 176),
-		grip = rgb(98, 40, 34),
+		handle = "rod_coral",
+		blank = rgb(240, 108, 122),
+		trim = rgb(255, 228, 218),
+		grip = rgb(255, 168, 190),
+		material = M.SmoothPlastic,
+	},
+	{
+		handle = "rod_tide",
+		blank = rgb(34, 130, 150),
+		trim = rgb(150, 240, 230),
+		grip = rgb(28, 96, 116),
+		material = M.SmoothPlastic,
+	},
+	{
+		handle = "rod_storm",
+		blank = rgb(118, 130, 152),
+		trim = rgb(255, 214, 70),
+		grip = rgb(44, 48, 60),
 		material = M.Metal,
 	},
 	{
-		blank = rgb(66, 44, 116),
-		trim = rgb(170, 130, 255),
-		grip = rgb(30, 24, 48),
-		material = M.SmoothPlastic,
-		glow = rgb(170, 120, 255),
-	},
-	{
-		blank = rgb(168, 226, 250),
+		handle = "rod_frost",
+		blank = rgb(178, 226, 250),
 		trim = rgb(255, 255, 255),
-		grip = rgb(70, 110, 150),
+		grip = rgb(120, 180, 220),
 		material = M.Ice,
-		glow = rgb(140, 232, 255),
 	},
 	{
-		blank = rgb(50, 34, 34),
-		trim = rgb(255, 120, 40),
-		grip = rgb(30, 22, 24),
+		handle = "rod_magma",
+		blank = rgb(56, 40, 42),
+		trim = rgb(255, 132, 52),
+		grip = rgb(40, 28, 32),
 		material = M.Basalt,
 		glow = rgb(255, 104, 30),
 	},
 	{
-		blank = rgb(26, 28, 44),
-		trim = rgb(90, 255, 214),
-		grip = rgb(20, 20, 32),
+		handle = "rod_phantom",
+		blank = rgb(52, 40, 86),
+		trim = rgb(204, 164, 255),
+		grip = rgb(34, 30, 44),
 		material = M.SmoothPlastic,
-		glow = rgb(80, 255, 210),
+		glow = rgb(170, 120, 255),
 	},
 	{
+		handle = "rod_abyss",
+		blank = rgb(24, 34, 64),
+		trim = rgb(90, 255, 226),
+		grip = rgb(28, 96, 116),
+		material = M.SmoothPlastic,
+		glow = rgb(70, 240, 220),
+	},
+	{
+		handle = "rod_kraken",
+		blank = rgb(104, 50, 132),
+		trim = rgb(255, 176, 96),
+		grip = rgb(80, 40, 110),
+		material = M.SmoothPlastic,
+		glow = rgb(255, 110, 190),
+	},
+	{
+		handle = "rod_poseidon",
 		blank = rgb(250, 212, 92),
 		trim = rgb(86, 226, 255),
 		grip = rgb(24, 80, 130),
@@ -194,6 +219,28 @@ function RodModel.build(tier: number): Model
 		accent,
 		glowMaterial
 	)
+
+	-- Модель рукояти вместо деталей. Сетки кладём прямо в удочку: Systems/Shop приваривает
+	-- к руке только её непосредственные детали. Grip остаётся невидимым — за него держат.
+	local skin = Skins.place(look.handle, CFrame.identity, model)
+	if skin then
+		for _, part in model:GetChildren() do
+			if part ~= grip and part:IsA("BasePart") then
+				part:Destroy()
+			end
+		end
+		Skins.hide(grip)
+		for _, part in skin:GetDescendants() do
+			if part:IsA("BasePart") then
+				part.Name = "Handle"
+				part.Anchored = false
+				part.Massless = true
+				part.CastShadow = false
+				part.Parent = model
+			end
+		end
+		skin:Destroy()
+	end
 
 	-- Удилище: четыре колена, каждое тоньше; на стыках обмотка и кольца для лески.
 	local joints = { -1.15, -2.7, -4.1, -5.3, -6.3 }
