@@ -137,8 +137,8 @@
 
 - [x] pier: anchovy, hermit_crab, flounder, sea_snail, octopus, stingray, parrotfish, golden_koi, treasure_clam. Без кости `Tail`: hermit_crab, treasure_clam.
 - [x] reef: damselfish, cleaner_shrimp, angelfish, sea_slug, moray_eel, triggerfish, cuttlefish, nautilus, crystal_octopus. Без `Tail`: nautilus.
-- [ ] mangrove
-- [ ] ocean
+- [x] mangrove: tadpole, perch, newt, crayfish, axolotl, snapping_turtle, archerfish, giant_frog, moss_crocodile. Без `Tail`: giant_frog. Общий вид — `kelp2.jpg`.
+- [x] ocean: herring, mackerel, squid, barracuda, sunfish, dolphin, mako_shark, blue_whale, thunder_manta.
 - [ ] frozen
 - [ ] volcanic
 
