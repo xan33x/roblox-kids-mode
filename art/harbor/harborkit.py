@@ -298,7 +298,39 @@ def feather(n, light, dark, tip=None):
     return c, 0.7, 0.0, f, 0.03
 
 
+def wet_sand(n):
+    grain = n.noise(n.pos, 24, 3, 0.7)
+    big = n.noise(n.pos, 1.8, 5)
+    c = n.mix(n.step(0.3, 0.7, big), rgb(206, 170, 112), rgb(236, 206, 150))
+    c = n.mix(n.math("MULTIPLY", grain, 0.35), c, rgb(170, 134, 84))
+    return c, 0.95, 0.0, n.math("ADD", grain, n.math("MULTIPLY", big, 0.6)), 0.05
+
+
+def vinyl(r, g, b):
+    """Гладкий пластик надувных игрушек и ведёрок."""
+    return lambda n: flat(n, rgb(r, g, b), 0.24, 0.0, 0.08)
+
+
+def fur(n):
+    strands = n.noise(n.scale(n.pos, (9, 9, 3)), 2.4, 5, 0.65)
+    c = n.mix(n.step(0.3, 0.7, strands), rgb(176, 108, 52), rgb(232, 170, 96))
+    return c, 0.85, 0.0, strands, 0.05
+
+
 MATERIALS = {
+    "wet_sand": wet_sand,
+    "fur": fur,
+    "fur_light": lambda n: cloth(n, rgb(252, 232, 200), rgb(232, 200, 158), 9),
+    "v_red": vinyl(230, 52, 48),
+    "v_yellow": vinyl(255, 206, 44),
+    "v_blue": vinyl(48, 132, 230),
+    "v_teal": vinyl(48, 200, 190),
+    "v_pink": vinyl(255, 104, 168),
+    "v_rose": vinyl(255, 168, 204),
+    "v_orange": vinyl(255, 132, 40),
+    "v_white": vinyl(250, 250, 248),
+    "v_dough": vinyl(226, 164, 92),
+    "v_crab": lambda n: polyp(n, rgb(236, 84, 48), rgb(255, 176, 112), rgb(200, 48, 36), 9),
     "feather": lambda n: feather(n, rgb(250, 250, 248), rgb(212, 218, 226)),
     "wing": lambda n: feather(n, rgb(196, 204, 214), rgb(148, 158, 172), rgb(38, 40, 48)),
     "beak": lambda n: flat(n, rgb(248, 176, 44), 0.35, 0, 0.1),

@@ -25,6 +25,16 @@ local ModelInfo: { [string]: Info } = {
 		size = Vector3.new(28.6, 1.18, 1.36),
 		center = Vector3.new(0, 0, 0),
 	},
+	beach_ball = {
+		category = "beach",
+		size = Vector3.new(1.8, 1.785, 1.784),
+		center = Vector3.new(0, 0.55, 0),
+	},
+	beach_crab = {
+		category = "beach",
+		size = Vector3.new(3.054, 1.747, 2.085),
+		center = Vector3.new(0, 0.881, -0.076),
+	},
 	bollard = {
 		category = "harbor",
 		size = Vector3.new(3.72, 1.96, 2.707),
@@ -50,10 +60,25 @@ local ModelInfo: { [string]: Info } = {
 		size = Vector3.new(3.663, 3.782, 3.397),
 		center = Vector3.new(0.11, 1.891, -0.027),
 	},
+	dog_kayak = {
+		category = "beach",
+		size = Vector3.new(5.758, 3.38, 7.2),
+		center = Vector3.new(0, 1.49, 0),
+	},
+	donut_ring = {
+		category = "beach",
+		size = Vector3.new(4.705, 1.475, 4.706),
+		center = Vector3.new(0.001, 0.375, -0.023),
+	},
 	fence = {
 		category = "harbor",
 		size = Vector3.new(8.706, 4, 1.006),
 		center = Vector3.new(0, 1.9, 0),
+	},
+	flamingo = {
+		category = "beach",
+		size = Vector3.new(6.509, 6.819, 7.551),
+		center = Vector3.new(0, 2.981, -0.464),
 	},
 	gull_body = {
 		category = "harbor",
@@ -75,6 +100,11 @@ local ModelInfo: { [string]: Info } = {
 		size = Vector3.new(13.422, 11.87, 10.222),
 		center = Vector3.new(-0.091, 5.935, -0.869),
 	},
+	lounger = {
+		category = "beach",
+		size = Vector3.new(2.38, 3.196, 6.076),
+		center = Vector3.new(0, 1.498, 0.018),
+	},
 	merchant = {
 		category = "harbor",
 		size = Vector3.new(3.667, 7.625, 2.122),
@@ -84,6 +114,11 @@ local ModelInfo: { [string]: Info } = {
 		category = "harbor",
 		size = Vector3.new(14.242, 15.431, 13.532),
 		center = Vector3.new(3.106, 7.429, 0.292),
+	},
+	parasol = {
+		category = "beach",
+		size = Vector3.new(6.834, 8.29, 6.834),
+		center = Vector3.new(0, 3.645, 0),
 	},
 	pier_arch = {
 		category = "harbor",
@@ -119,6 +154,31 @@ local ModelInfo: { [string]: Info } = {
 		category = "harbor",
 		size = Vector3.new(2.733, 9.153, 2.733),
 		center = Vector3.new(0, 4.577, 0),
+	},
+	sand_bucket = {
+		category = "beach",
+		size = Vector3.new(2.214, 2.688, 1.957),
+		center = Vector3.new(-0.087, 1.344, 0.029),
+	},
+	sand_castle = {
+		category = "beach",
+		size = Vector3.new(7.24, 6.3, 6.825),
+		center = Vector3.new(0.033, 2.95, 0.088),
+	},
+	spawn_plaza = {
+		category = "beach",
+		size = Vector3.new(10.6, 1.13, 10.6),
+		center = Vector3.new(0, -0.035, 0),
+	},
+	starfish = {
+		category = "beach",
+		size = Vector3.new(1.634, 0.39, 1.566),
+		center = Vector3.new(-0.004, 0.14, 0.077),
+	},
+	swim_ring = {
+		category = "beach",
+		size = Vector3.new(4.581, 1.32, 4.581),
+		center = Vector3.new(0, 0.34, 0),
 	},
 }
 

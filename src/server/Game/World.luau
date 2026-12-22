@@ -790,7 +790,7 @@ local function buildAquarium(folder: Instance, index: number, center: Vector3): 
 		Material = Enum.Material.SmoothPlastic,
 		Parent = model,
 	})
-	surfaceText(board, Enum.NormalId.Front, "AQUARIUM\n$0/s")
+	surfaceText(board, Enum.NormalId.Back, "AQUARIUM\n$0/s")
 	part({
 		Name = "BoardLeg",
 		Size = Vector3.new(0.6, 3, 0.6),
@@ -1124,7 +1124,7 @@ function World.build(): ({ Types.AquariumInfo }, { Types.CastSpotInfo }, Folder)
 	buildTerrain()
 	local spots = buildPier(folder)
 	Waterfront.build(folder, H.LandHeight, -6, H.Pier.StemWidth, H.Pier.SideStemsX)
-	SeaProps.build(folder, H.LandHeight, H.Pier.SideStemsX)
+	SeaProps.build(folder, shoreHeight, H.Pier.SideStemsX)
 
 	local aquariums: { Types.AquariumInfo } = {}
 	local tanks: Folder = World.create("Folder", { Name = "Aquariums", Parent = folder })
@@ -1150,20 +1150,23 @@ function World.build(): ({ Types.AquariumInfo }, { Types.CastSpotInfo }, Folder)
 	end
 	buildBounds(folder)
 
-	World.create("SpawnLocation", {
+	-- Площадка появления: низкая, чтобы с неё сходить без прыжка.
+	local spawnFrame =
+		CFrame.lookAt(Vector3.new(0, H.LandHeight, -24), Vector3.new(0, H.LandHeight, 0))
+	local pad = World.create("SpawnLocation", {
 		Name = "Spawn",
 		Anchored = true,
-		Size = Vector3.new(10, 1, 10),
-		CFrame = CFrame.lookAt(
-			Vector3.new(0, H.LandHeight + 0.5, -24),
-			Vector3.new(0, H.LandHeight + 0.5, 0)
-		),
+		Size = Vector3.new(10, 0.4, 10),
+		CFrame = spawnFrame * CFrame.new(0, 0.2, 0),
 		Color = rgb(255, 225, 110),
 		Material = Enum.Material.SmoothPlastic,
 		Neutral = true,
 		Duration = 0,
 		Parent = folder,
 	})
+	if Skins.place("spawn_plaza", spawnFrame, folder) then
+		Skins.hide(pad)
+	end
 
 	return aquariums, spots, folder
 end

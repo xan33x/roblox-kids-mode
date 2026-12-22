@@ -1,5 +1,6 @@
 --!strict
--- Декор моря и пляжа (эскизы из деталей, потом заменить моделями):
+-- Декор моря и пляжа. Пляж и ближняя вода — модели из art/harbor/beach.py, если они загружены
+-- (Shared/Skins), иначе эскизы из деталей; дальнее пока эскизы:
 --   пляж (z < 0): песочные замки, вёдра с песком, детские формочки, лопатки, крабы, камушки;
 --   близко (z 35–140, куда долетают первые забросы): надувные круги, фламинго, буйки,
 --   собачка на каяке, мяч;
@@ -10,6 +11,9 @@
 -- Раскладка постоянная (свой seed), чтобы у всех игроков одинаково.
 
 local CollectionService = game:GetService("CollectionService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Skins = require(ReplicatedStorage.Shared.Skins)
 
 local SeaProps = {}
 
@@ -67,6 +71,11 @@ local function model(folder: Instance, name: string, tag: string?, amp: number?)
 	return m
 end
 
+-- Готовая модель вместо эскиза; false — модели нет, эскиз строится из деталей.
+local function skinned(m: Model, name: string, at: CFrame, scale: number?): boolean
+	return Skins.place(name, at, m, scale) ~= nil
+end
+
 -- Кольцо из шаров (надувной круг) радиуса r, толщины t в плоскости XZ.
 local function ring(m: Instance, at: CFrame, r: number, t: number, color: Color3, stripe: Color3?)
 	local n = 14
@@ -90,6 +99,9 @@ end
 
 local function sandCastle(f: Instance, at: CFrame)
 	local m = model(f, "SandCastle")
+	if skinned(m, "sand_castle", at) then
+		return
+	end
 	p(m, "B", Vector3.new(5, 1.6, 5), at * CFrame.new(0, 0.8, 0), SAND, M.Concrete)
 	for _, x in { -2, 2 } do
 		for _, z in { -2, 2 } do
@@ -111,6 +123,9 @@ end
 
 local function sandBucket(f: Instance, at: CFrame, color: Color3)
 	local m = model(f, "SandBucket")
+	if skinned(m, "sand_bucket", at) then
+		return
+	end
 	p(
 		m,
 		"C",
@@ -131,6 +146,9 @@ end
 
 local function mold(f: Instance, at: CFrame, shape: string, color: Color3)
 	local m = model(f, "Mold")
+	if skinned(m, "starfish", at) then
+		return
+	end
 	if shape == "star" then
 		for i = 0, 4 do
 			p(
@@ -175,6 +193,9 @@ end
 
 local function crab(f: Instance, at: CFrame)
 	local m = model(f, "Crab")
+	if skinned(m, "beach_crab", at) then
+		return
+	end
 	local red = c(235, 80, 50)
 	p(m, "S", Vector3.new(1.4, 0.6, 1), at * CFrame.new(0, 0.4, 0), red)
 	for _, s in { -1, 1 } do
@@ -196,6 +217,9 @@ end
 local function rock(f: Instance, at: CFrame)
 	local m = model(f, "Rock")
 	local s = rng:NextNumber(0.6, 1.6)
+	if skinned(m, "rock", at, 0.24 * s) then
+		return
+	end
 	p(
 		m,
 		"S",
@@ -206,15 +230,36 @@ local function rock(f: Instance, at: CFrame)
 	)
 end
 
+-- Место отдыха: зонт и два лежака. Есть только моделями, эскиза у него нет.
+local function sunSpot(f: Instance, at: CFrame)
+	if not Skins.has("parasol") or not Skins.has("lounger") then
+		return
+	end
+	local m = model(f, "SunSpot")
+	Skins.place("parasol", at * CFrame.Angles(0.08, 0, 0.06), m)
+	for _, side in { -1, 1 } do
+		-- Изголовьем к суше, ногами к морю.
+		local bed = at * CFrame.new(side * 2.4, 0, 0) * CFrame.Angles(0, math.pi + side * 0.12, 0)
+		Skins.place("lounger", bed, m)
+	end
+end
+
 -- Близко в воде ------------------------------------------------------------------------
 
 local function swimRing(f: Instance, at: CFrame, color: Color3)
 	local m = model(f, "SwimRing", "SeaBob", 0.3)
+	-- Полосатые круги вперемешку с пончиками.
+	if skinned(m, if rng:NextNumber() < 0.5 then "swim_ring" else "donut_ring", at) then
+		return
+	end
 	ring(m, at * CFrame.new(0, 0.3, 0), 1.6, 1.3, color, WHITE)
 end
 
 local function flamingo(f: Instance, at: CFrame)
 	local m = model(f, "FlamingoFloat", "SeaBob", 0.3)
+	if skinned(m, "flamingo", at) then
+		return
+	end
 	ring(m, at * CFrame.new(0, 0.4, 0), 2.2, 1.6, PINK)
 	-- Шея дугой из шаров, голова, глаз и чёрный клюв.
 	for i = 0, 7 do
@@ -239,6 +284,10 @@ end
 
 local function buoy(f: Instance, at: CFrame)
 	local m = model(f, "Buoy", "SeaBob", 0.35)
+	if skinned(m, "buoy", at, 0.75) then
+		p(m, "S", Vector3.one * 0.9, at * CFrame.new(0, 3.9, 0), YELLOW, M.Neon)
+		return
+	end
 	p(
 		m,
 		"C",
@@ -259,6 +308,9 @@ end
 
 local function dogKayak(f: Instance, at: CFrame)
 	local m = model(f, "DogKayak", "SeaBob", 0.25)
+	if skinned(m, "dog_kayak", at) then
+		return
+	end
 	p(m, "S", Vector3.new(1.6, 0.8, 7), at * CFrame.new(0, 0.3, 0), YELLOW)
 	p(
 		m,
@@ -293,6 +345,9 @@ end
 
 local function beachBall(f: Instance, at: CFrame)
 	local m = model(f, "BeachBall", "SeaBob", 0.35)
+	if skinned(m, "beach_ball", at) then
+		return
+	end
 	local colors = { RED, YELLOW, c(60, 140, 230), WHITE }
 	for i, col in colors do
 		p(
@@ -516,10 +571,20 @@ local function free(x: number, z: number, sideX: number): boolean
 			return false
 		end
 	end
+	-- Лежаки под зонтами (sunSpot).
+	for _, sx in { -104, -62, -36, 36, 62, 104 } do
+		if math.abs(x - sx) < 6 and math.abs(z + 20) < 6 then
+			return false
+		end
+	end
 	return not (x > 8 and x < 28 and z > -24)
 end
 
-function SeaProps.build(folder: Instance, landY: number, sideX: number)
+function SeaProps.build(
+	folder: Instance,
+	groundAt: (number, number) -> number, -- высота берега в точке: у воды он уже идёт вниз
+	sideX: number
+)
 	local f = Instance.new("Folder")
 	f.Name = "SeaProps"
 	f.Parent = folder
@@ -555,8 +620,12 @@ function SeaProps.build(folder: Instance, landY: number, sideX: number)
 		local z = rng:NextNumber(-36, -6)
 		if free(x, z, sideX) then
 			placed += 1
-			beach[(placed - 1) % #beach + 1](CFrame.new(x, landY, z) * yaw())
+			beach[(placed - 1) % #beach + 1](CFrame.new(x, groundAt(x, z), z) * yaw())
 		end
+	end
+
+	for _, x in { -104, -62, -36, 36, 62, 104 } do
+		sunSpot(f, CFrame.new(x, groundAt(x, -20), -20))
 	end
 
 	-- Близко: куда долетают первые забросы.

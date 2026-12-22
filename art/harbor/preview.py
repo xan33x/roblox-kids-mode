@@ -1,6 +1,6 @@
 """Сборная сцена из моделей на координатах игры (World.luau): проверка раскладки и вид для показа.
 
-Запуск: python art/harbor/preview.py [pier|aquarium|waterfront]  ->  renders/preview_<вид>.jpg
+Запуск: python art/harbor/preview.py [pier|aquarium|waterfront|beach]  ->  renders/preview_<вид>.jpg
 """
 
 import math
@@ -202,7 +202,28 @@ def waterfront():
     camera((3, 8, -46), (6, 9.5, 0), 30)
 
 
-VIEWS = ["pier", "aquarium", "waterfront"]
+def beach():
+    place("spawn_plaza", (0, 1.5, -24))
+    place("sand_castle", (-13, 1.5, -20), 0.5)
+    place("sand_bucket", (-8.4, 1.5, -25.5), 0.4)
+    place("beach_crab", (-7.4, 1.5, -21), 0.5)
+    place("beach_crab", (-19, 1.3, -11), 2.4)
+    place("starfish", (-10.5, 1.5, -27.6), 1)
+    place("starfish", (9, 1.5, -26), 0.3)
+    place("rock", (-24, 1.4, -15), 1, 0.4)
+    place("parasol", (13, 1.5, -20))
+    for s in (-1, 1):
+        place("lounger", (13 + s * 2.4, 1.5, -20), math.pi + s * 0.12)
+    for name, x, z, yaw, y in (("flamingo", -12, 9, 2.6, 0), ("dog_kayak", 5, 13, 2.1, 0), ("donut_ring", -3, 5, 0, 0),
+                               ("swim_ring", 14, 8, 0, 0), ("beach_ball", -20, 6, 0, 0), ("donut_ring", 24, 22, 0, 0), ("buoy", 2, 45, 0, 0)):
+        place(name, (x, y, z), yaw)
+    place("palm", (-27, 1.2, -11))
+    place("palm", (27, 1.2, -12), math.pi)
+    ground()
+    camera((-6, 10.5, -46), (0, 2.2, -8), 28)
+
+
+VIEWS = ["pier", "aquarium", "waterfront", "beach"]
 if __name__ == "__main__":
     for view in [a for a in sys.argv[1:] if a in VIEWS] or VIEWS:
         bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -210,7 +231,7 @@ if __name__ == "__main__":
         studio(int(os.environ.get("SAMPLES", "64")))
         globals()[view]()
         scene = bpy.context.scene
-        scene.objects["Sun"].rotation_euler = (math.radians(52), 0, math.radians(200 if view == "waterfront" else -35))
+        scene.objects["Sun"].rotation_euler = (math.radians(52), 0, math.radians(200 if view in ("waterfront", "beach") else -35))
         scene.render.resolution_x, scene.render.resolution_y = 1600, 900
         scene.render.filepath = os.path.join(HERE, "renders", f"preview_{view}.jpg")
         bpy.ops.render.render(write_still=True)

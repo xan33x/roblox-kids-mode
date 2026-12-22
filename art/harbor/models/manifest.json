@@ -55,6 +55,34 @@
   ],
   "triangles": 1092
  },
+ "beach_ball": {
+  "category": "beach",
+  "size": [
+   1.8,
+   1.785,
+   1.784
+  ],
+  "center": [
+   0.0,
+   0.55,
+   0.0
+  ],
+  "triangles": 640
+ },
+ "beach_crab": {
+  "category": "beach",
+  "size": [
+   3.054,
+   1.747,
+   2.085
+  ],
+  "center": [
+   0.0,
+   0.881,
+   -0.076
+  ],
+  "triangles": 2360
+ },
  "bollard": {
   "category": "harbor",
   "size": [
@@ -125,6 +153,34 @@
   ],
   "triangles": 1124
  },
+ "dog_kayak": {
+  "category": "beach",
+  "size": [
+   5.758,
+   3.38,
+   7.2
+  ],
+  "center": [
+   0.0,
+   1.49,
+   0.0
+  ],
+  "triangles": 5480
+ },
+ "donut_ring": {
+  "category": "beach",
+  "size": [
+   4.705,
+   1.475,
+   4.706
+  ],
+  "center": [
+   0.001,
+   0.375,
+   -0.023
+  ],
+  "triangles": 3744
+ },
  "fence": {
   "category": "harbor",
   "size": [
@@ -138,6 +194,20 @@
    0.0
   ],
   "triangles": 896
+ },
+ "flamingo": {
+  "category": "beach",
+  "size": [
+   6.509,
+   6.819,
+   7.551
+  ],
+  "center": [
+   0.0,
+   2.981,
+   -0.464
+  ],
+  "triangles": 2944
  },
  "gull_body": {
   "category": "harbor",
@@ -195,6 +265,20 @@
   ],
   "triangles": 8682
  },
+ "lounger": {
+  "category": "beach",
+  "size": [
+   2.38,
+   3.196,
+   6.076
+  ],
+  "center": [
+   0.0,
+   1.498,
+   0.018
+  ],
+  "triangles": 1108
+ },
  "merchant": {
   "category": "harbor",
   "size": [
@@ -222,6 +306,20 @@
    0.292
   ],
   "triangles": 9028
+ },
+ "parasol": {
+  "category": "beach",
+  "size": [
+   6.834,
+   8.29,
+   6.834
+  ],
+  "center": [
+   0.0,
+   3.645,
+   0.0
+  ],
+  "triangles": 952
  },
  "pier_arch": {
   "category": "harbor",
@@ -320,5 +418,75 @@
    0.0
   ],
   "triangles": 2392
+ },
+ "sand_bucket": {
+  "category": "beach",
+  "size": [
+   2.214,
+   2.688,
+   1.957
+  ],
+  "center": [
+   -0.087,
+   1.344,
+   0.029
+  ],
+  "triangles": 878
+ },
+ "sand_castle": {
+  "category": "beach",
+  "size": [
+   7.24,
+   6.3,
+   6.825
+  ],
+  "center": [
+   0.033,
+   2.95,
+   0.088
+  ],
+  "triangles": 4524
+ },
+ "spawn_plaza": {
+  "category": "beach",
+  "size": [
+   10.6,
+   1.13,
+   10.6
+  ],
+  "center": [
+   0.0,
+   -0.035,
+   0.0
+  ],
+  "triangles": 1844
+ },
+ "starfish": {
+  "category": "beach",
+  "size": [
+   1.634,
+   0.39,
+   1.566
+  ],
+  "center": [
+   -0.004,
+   0.14,
+   0.077
+  ],
+  "triangles": 1100
+ },
+ "swim_ring": {
+  "category": "beach",
+  "size": [
+   4.581,
+   1.32,
+   4.581
+  ],
+  "center": [
+   0.0,
+   0.34,
+   0.0
+  ],
+  "triangles": 1620
  }
 }
