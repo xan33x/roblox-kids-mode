@@ -2,8 +2,7 @@
 -- Рыба для показа: в аквариуме, над головой игрока и на карточке улова.
 -- Есть src/shared/FishModels/<id>.rbxm — берётся она, иначе набросок фигуры (Shared/FishSketch).
 -- Модель смотрит в −Z; тело — все сетки, кроме глаз (<Имя>Eyes): мутация красит только тело.
--- Рисунок чешуи скриптом не перекрасить, поэтому в шаблоне лежит MutationSkin —
--- SurfaceAppearance с одним рельефом, а цвет и материал мутации задаёт сама деталь.
+-- У мутанта своя кожа: рисунок чешуи убираем, вид дают цвет и материал самой детали.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -15,17 +14,27 @@ local FishModel = {}
 local LENGTH = 1.6
 local SWING = 4.5 -- взмахи хвоста, радиан в секунду
 
-type Look = { color: Color3, material: Enum.Material }
+type Look = { color: Color3, material: Enum.Material, shine: number }
+
+local function rgb(r: number, g: number, b: number): Color3
+	return Color3.fromRGB(r, g, b)
+end
 
 local LOOKS: { [string]: Look } = {
-	gold = { color = Color3.fromRGB(245, 160, 20), material = Enum.Material.Foil },
-	diamond = { color = Color3.fromRGB(105, 190, 225), material = Enum.Material.Glass },
-	rainbow = { color = Color3.fromRGB(255, 90, 200), material = Enum.Material.SmoothPlastic },
-	abyssal = { color = Color3.fromRGB(60, 25, 140), material = Enum.Material.Foil },
+	silver = { color = rgb(168, 180, 204), material = Enum.Material.Foil, shine = 0.16 },
+	gold = { color = rgb(255, 182, 34), material = Enum.Material.Foil, shine = 0.2 },
+	frost = { color = rgb(150, 212, 250), material = Enum.Material.Glacier, shine = 0.06 },
+	ember = { color = rgb(255, 124, 52), material = Enum.Material.CrackedLava, shine = 0 },
+	toxic = { color = rgb(112, 240, 60), material = Enum.Material.SmoothPlastic, shine = 0.08 },
+	diamond = { color = rgb(136, 230, 255), material = Enum.Material.Glass, shine = 0.38 },
+	shadow = { color = rgb(26, 20, 42), material = Enum.Material.SmoothPlastic, shine = 0.1 },
+	rainbow = { color = rgb(255, 90, 200), material = Enum.Material.Foil, shine = 0.14 },
+	galaxy = { color = rgb(82, 42, 190), material = Enum.Material.Foil, shine = 0.26 },
+	abyssal = { color = rgb(18, 48, 110), material = Enum.Material.Metal, shine = 0.34 },
 }
 
 -- Всё, что шевелится: кости тела и хвоста и детали, которые переливаются.
-export type Rig = { body: Bone?, tail: Bone?, rainbow: { BasePart } }
+export type Rig = { body: Bone?, tail: Bone?, rainbow: { BasePart }, galaxy: { BasePart } }
 
 local function template(id: string): Model?
 	local shared = ReplicatedStorage:FindFirstChild("Shared")
@@ -34,24 +43,30 @@ local function template(id: string): Model?
 	return if found and found:IsA("Model") then found else nil
 end
 
+-- Есть ли что показать: модель или хотя бы набросок. Без этого вид в игру не выдаём.
+function FishModel.has(id: string): boolean
+	return template(id) ~= nil or FishSketch.has(id)
+end
+
 local function mutate(model: Model, mutation: string)
 	local look = LOOKS[mutation]
 	if not look then
 		return
 	end
-	local skin = model:FindFirstChild("MutationSkin")
 	for _, part in model:GetDescendants() do
 		if part:IsA("BasePart") and part.Transparency < 1 and not part.Name:match("Eyes$") then
 			local pattern = part:FindFirstChildOfClass("SurfaceAppearance")
+			-- Без текстуры чешуи материал детали виден целиком: золото блестит, лава трескается.
 			if pattern then
 				pattern:Destroy()
-				if skin then
-					skin:Clone().Parent = part
-				end
 			end
 			part.Color = look.color
 			part.Material = look.material
-			part:SetAttribute("Rainbow", if mutation == "rainbow" then true else nil)
+			part.Reflectance = look.shine
+			part:SetAttribute(
+				"Shift",
+				if mutation == "rainbow" or mutation == "galaxy" then mutation else nil
+			)
 		end
 	end
 end
@@ -99,6 +114,9 @@ function FishModel.create(id: string, size: number, mutation: string?): Model
 		end
 	end
 	model.Name = "Fish"
+	-- По ним клиент вешает сияние редкости и искры мутации (client/FishFx).
+	model:SetAttribute("FishId", id)
+	model:SetAttribute("Mutation", mutation)
 	model:SetAttribute("Pieces", pieces(model))
 	return model
 end
@@ -106,16 +124,22 @@ end
 function FishModel.rig(model: Model): Rig
 	local body = model:FindFirstChild("Body", true)
 	local tail = model:FindFirstChild("Tail", true)
-	local rainbow: { BasePart } = {}
+	local rainbow: { BasePart }, galaxy: { BasePart } = {}, {}
 	for _, part in model:GetDescendants() do
-		if part:IsA("BasePart") and part:GetAttribute("Rainbow") then
-			table.insert(rainbow, part)
+		if part:IsA("BasePart") then
+			local shift = part:GetAttribute("Shift")
+			if shift == "rainbow" then
+				table.insert(rainbow, part)
+			elseif shift == "galaxy" then
+				table.insert(galaxy, part)
+			end
 		end
 	end
 	return {
 		body = if body and body:IsA("Bone") then body else nil,
 		tail = if tail and tail:IsA("Bone") then tail else nil,
 		rainbow = rainbow,
+		galaxy = galaxy,
 	}
 end
 
@@ -129,6 +153,10 @@ function FishModel.animate(rig: Rig, t: number)
 	end
 	for _, part in rig.rainbow do
 		part.Color = Color3.fromHSV(t * 0.15 % 1, 0.65, 1)
+	end
+	for _, part in rig.galaxy do
+		-- Туманность: медленно плывёт от синего к пурпурному.
+		part.Color = Color3.fromHSV(0.72 + 0.09 * math.sin(t * 0.8), 0.78, 0.72)
 	end
 end
 

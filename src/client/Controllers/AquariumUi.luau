@@ -14,6 +14,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Fishing = require(ReplicatedStorage.Shared.Fishing)
 local Format = require(ReplicatedStorage.Shared.Format)
+local FishArt = require(script.Parent.Parent.FishArt)
+local FishFx = require(script.Parent.Parent.FishFx)
 local Ui = require(script.Parent.Parent.Ui)
 
 local AquariumUi = {}
@@ -25,66 +27,29 @@ function AquariumUi.start()
 	local Swap = remotes:WaitForChild("Swap") :: RemoteEvent
 	local AquariumFull = remotes:WaitForChild("AquariumFull") :: RemoteEvent
 	local swapFish: any = nil -- рыба в руках, когда открыт режим замены
-	local gui = Ui.screen("AquariumMenu", 4)
+	local gui = Ui.screen("AquariumMenu", 6)
 
-	local window = Ui.new("Frame", {
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromOffset(460, 500),
-		BackgroundColor3 = Color3.fromRGB(28, 30, 38),
-		Visible = false,
-		Parent = gui,
-	})
-	Ui.corner(window, 26)
-	Ui.border(window, Color3.fromRGB(70, 75, 90), 6) -- рамка «планшета»
-	Ui.scaled(window)
-	local close = Ui.button({
-		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -12, 0, 12),
-		Size = UDim2.fromOffset(48, 48),
-		BackgroundColor3 = Color3.fromRGB(220, 70, 70),
-		Text = "X",
-		Parent = window,
-	})
-	close.Activated:Connect(function()
-		window.Visible = false
-	end)
-	local heading = Ui.label({
-		Position = UDim2.fromOffset(20, 14),
-		Size = UDim2.fromOffset(340, 34),
-		TextXAlignment = Enum.TextXAlignment.Left,
-		Text = "🐟 MY AQUARIUM",
-		Parent = window,
-	})
+	local window = Ui.window(gui, "MY AQUARIUM", "fish", 540, 510)
 	local summary = Ui.label({
-		Position = UDim2.fromOffset(20, 50),
-		Size = UDim2.fromOffset(330, 24),
+		Position = UDim2.fromOffset(18, 10),
+		Size = UDim2.new(1, -36, 0, 26),
 		TextXAlignment = Enum.TextXAlignment.Left,
-		Font = Enum.Font.GothamBold,
-		TextColor3 = Ui.GOOD,
-		Parent = window,
+		Ink = true,
+		Parent = window.board,
 	})
 	local empty = Ui.label({
-		Position = UDim2.fromOffset(20, 200),
-		Size = UDim2.new(1, -40, 0, 60),
-		TextColor3 = Color3.fromRGB(170, 180, 200),
-		Text = "No fish yet!\nCast from the pier 🎣",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.55),
+		Size = UDim2.new(1, -60, 0, 64),
+		TextColor3 = Ui.GREY,
+		Outline = 0,
+		Text = "No fish yet!\nCast from the pier",
 		Visible = false,
-		Parent = window,
+		Parent = window.board,
 	})
-	local list = Ui.new("ScrollingFrame", {
-		Position = UDim2.fromOffset(16, 86),
-		Size = UDim2.new(1, -32, 1, -102),
-		BackgroundTransparency = 1,
-		ScrollBarThickness = 8,
-		AutomaticCanvasSize = Enum.AutomaticSize.Y,
-		CanvasSize = UDim2.new(),
-		Parent = window,
-	})
-	Ui.new(
-		"UIListLayout",
-		{ Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder, Parent = list }
-	)
+	local list = Ui.list(window.board, 12)
+	list.Position = UDim2.fromOffset(8, 42)
+	list.Size = UDim2.new(1, -16, 1, -50)
 
 	local function refresh()
 		for _, child in list:GetChildren() do
@@ -104,14 +69,13 @@ function AquariumUi.start()
 		end)
 		local income = player:GetAttribute("Income")
 		summary.Text = string.format(
-			"Fish %d/%d · +$%s/s",
+			"FISH %d/%d     +$%s/s",
 			#fishList,
 			Config.Economy.Slots,
 			Format.big(if typeof(income) == "number" then income else 0)
 		)
 		empty.Visible = #fishList == 0 and not swapFish
-		heading.Text = if swapFish then "🐟 FULL! SWAP A FISH" else "🐟 MY AQUARIUM"
-		heading.TextColor3 = if swapFish then Ui.ACCENT else Ui.WHITE
+		window.title.Text = if swapFish then "FULL! SWAP ONE" else "MY AQUARIUM"
 		local rows = table.clone(fishList)
 		if swapFish then
 			table.insert(rows, 1, swapFish)
@@ -123,52 +87,70 @@ function AquariumUi.start()
 				continue
 			end
 			local rarity = Config.RarityById[info.rarity]
-			local row = Ui.new("Frame", {
-				Size = UDim2.new(1, -10, 0, 74),
-				BackgroundColor3 = if isNew
-					then Color3.fromRGB(80, 65, 25)
-					else Color3.fromRGB(40, 50, 75),
+			local tint = FishFx.color(info.rarity)
+			local row = Ui.card({
+				Size = UDim2.new(1, -6, 0, 96),
+				BackgroundColor3 = if isNew then Color3.fromRGB(255, 243, 200) else Ui.CARD,
 				LayoutOrder = i,
 				Parent = list,
+			}, tint)
+			-- Портрет рыбы в её мутации на воде своего биома.
+			local plate = FishArt.backdrop(fish.id, 12, i * 0.37 % 1, {
+				Position = UDim2.fromOffset(8, 8),
+				Size = UDim2.fromOffset(110, 80),
+				Parent = row,
 			})
-			Ui.corner(row, 12)
-			Ui.stroke(row, rarity.color, 2)
+			Ui.corner(plate, 12)
+			Ui.border(plate, Ui.INK, 2.5)
+			FishArt.portrait(fish.id, fish.mutation, true, {
+				Position = UDim2.fromScale(0.5, 0.5),
+				Size = FishArt.SMALL,
+				ZIndex = 2,
+				Parent = plate,
+			})
 			local mutation = Fishing.mutationById(fish.mutation)
+			local size = Fishing.sizeById(fish.size)
 			Ui.label({
-				Position = UDim2.fromOffset(10, 4),
-				Size = UDim2.new(1, -130, 0, 28),
+				Position = UDim2.fromOffset(128, 7),
+				Size = UDim2.new(1, -262, 0, 28),
 				TextXAlignment = Enum.TextXAlignment.Left,
-				TextColor3 = rarity.color,
-				Text = (if isNew then "NEW! " else "") .. (if mutation
-					then mutation.name .. " "
-					else "") .. info.name,
+				Ink = true,
+				Text = (if isNew then "NEW! " else "")
+					.. (if size.id == "normal" then "" else size.name .. " ")
+					.. (if mutation then mutation.name .. " " else "")
+					.. info.name,
 				Parent = row,
 			})
-			Ui.label({
-				Position = UDim2.fromOffset(10, 32),
-				Size = UDim2.new(1, -130, 0, 18),
-				TextXAlignment = Enum.TextXAlignment.Left,
-				Font = Enum.Font.GothamBold,
-				TextColor3 = Color3.fromRGB(190, 200, 220),
-				Text = rarity.name .. " · " .. Fishing.sizeById(fish.size).name,
+			local tag = Ui.new("Frame", {
+				Position = UDim2.fromOffset(128, 38),
+				Size = UDim2.fromOffset(118, 22),
+				BackgroundColor3 = tint,
 				Parent = row,
 			})
+			Ui.corner(tag, 11)
+			Ui.border(tag, Ui.INK, 2)
 			Ui.label({
-				Position = UDim2.fromOffset(10, 52),
-				Size = UDim2.new(1, -130, 0, 18),
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromScale(0.5, 0.5),
+				Size = UDim2.new(1, -12, 0.8, 0),
+				Text = string.upper(rarity.name),
+				Outline = 2,
+				Parent = tag,
+			})
+			Ui.label({
+				Position = UDim2.fromOffset(128, 64),
+				Size = UDim2.new(1, -262, 0, 24),
 				TextXAlignment = Enum.TextXAlignment.Left,
-				Font = Enum.Font.GothamBold,
-				TextColor3 = Ui.GOOD,
+				TextColor3 = Color3.fromRGB(28, 160, 60),
+				Outline = 0,
 				Text = "+$" .. Format.big(fish.income) .. "/s",
 				Parent = row,
 			})
 			local sell = Ui.button({
 				AnchorPoint = Vector2.new(1, 0.5),
-				Position = UDim2.new(1, -8, 0.5, 0),
-				Size = UDim2.fromOffset(104, 56),
-				BackgroundColor3 = if swapFish and not isNew
-					then Color3.fromRGB(60, 150, 220)
-					else Color3.fromRGB(230, 120, 50),
+				Position = UDim2.new(1, -10, 0.5, 0),
+				Size = UDim2.fromOffset(116, 66),
+				BackgroundColor3 = if swapFish and not isNew then Ui.BLUE else Ui.ORANGE,
 				Text = (if swapFish and not isNew then "SWAP\n+$" else "SELL\n$")
 					.. Format.big(fish.income * Config.Economy.SellSeconds),
 				Parent = row,
@@ -187,9 +169,10 @@ function AquariumUi.start()
 	end
 
 	local function openFrom(tablet: Instance?)
+		FishArt.preload()
 		if tablet and tablet:GetAttribute("Aquarium") == player:GetAttribute("Aquarium") then
 			refresh()
-			window.Visible = true
+			window.show(true)
 		end
 	end
 	ProximityPromptService.PromptTriggered:Connect(function(prompt: ProximityPrompt)
@@ -216,10 +199,10 @@ function AquariumUi.start()
 		if typeof(fish) == "table" and typeof(fish.id) == "string" and Config.FishById[fish.id] then
 			swapFish = fish
 			refresh()
-			window.Visible = true
+			window.show(true)
 		end
 	end)
-	close.Activated:Connect(function()
+	table.insert(window.closed, function()
 		swapFish = nil
 	end)
 
@@ -234,16 +217,16 @@ function AquariumUi.start()
 	})
 	local arrow = Ui.label({
 		Size = UDim2.fromScale(1, 0.6),
-		Text = "⬇",
+		Text = "▼",
 		TextColor3 = Ui.ACCENT,
-		TextStrokeTransparency = 0,
+		Outline = 4,
 		Parent = marker,
 	})
 	Ui.label({
 		Position = UDim2.fromScale(0, 0.6),
 		Size = UDim2.fromScale(1, 0.4),
-		Text = "🐟 HERE",
-		TextStrokeTransparency = 0,
+		Text = "HERE!",
+		Outline = 4,
 		Parent = marker,
 	})
 	game:GetService("RunService").RenderStepped:Connect(function()
@@ -261,12 +244,12 @@ function AquariumUi.start()
 		arrow.Visible = true
 		if not carrying and swapFish then
 			swapFish = nil
-			window.Visible = false
+			window.show(false)
 		end
 	end)
 
 	player:GetAttributeChangedSignal("Fish"):Connect(function()
-		if window.Visible then
+		if window.frame.Visible then
 			refresh()
 		end
 	end)

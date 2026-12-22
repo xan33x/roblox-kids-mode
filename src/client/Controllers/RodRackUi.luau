@@ -9,6 +9,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Format = require(ReplicatedStorage.Shared.Format)
+local RodModel = require(ReplicatedStorage.Shared.RodModel)
 local Ui = require(script.Parent.Parent.Ui)
 
 local RodRackUi = {}
@@ -21,49 +22,9 @@ function RodRackUi.start()
 	local player = Players.LocalPlayer
 	local EquipRod =
 		ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("EquipRod") :: RemoteEvent
-	local gui = Ui.screen("RodRack", 4)
-	local window = Ui.new("Frame", {
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromOffset(440, 500),
-		BackgroundColor3 = Color3.fromRGB(70, 45, 30),
-		Visible = false,
-		Parent = gui,
-	})
-	Ui.corner(window, 20)
-	Ui.border(window, Color3.fromRGB(150, 100, 60), 5)
-	Ui.scaled(window)
-	Ui.label({
-		Position = UDim2.fromOffset(20, 14),
-		Size = UDim2.fromOffset(300, 36),
-		TextXAlignment = Enum.TextXAlignment.Left,
-		Text = "🎣 MY RODS",
-		Parent = window,
-	})
-	local close = Ui.button({
-		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -12, 0, 12),
-		Size = UDim2.fromOffset(48, 48),
-		BackgroundColor3 = Color3.fromRGB(220, 70, 70),
-		Text = "X",
-		Parent = window,
-	})
-	close.Activated:Connect(function()
-		window.Visible = false
-	end)
-	local list = Ui.new("ScrollingFrame", {
-		Position = UDim2.fromOffset(16, 66),
-		Size = UDim2.new(1, -32, 1, -82),
-		BackgroundTransparency = 1,
-		ScrollBarThickness = 8,
-		AutomaticCanvasSize = Enum.AutomaticSize.Y,
-		CanvasSize = UDim2.new(),
-		Parent = window,
-	})
-	Ui.new(
-		"UIListLayout",
-		{ Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder, Parent = list }
-	)
+	local gui = Ui.screen("RodRack", 6)
+	local window = Ui.window(gui, "MY RODS", "rod", 540, 510)
+	local list = Ui.list(window.board, 12)
 
 	local function refresh()
 		for _, child in list:GetChildren() do
@@ -75,49 +36,54 @@ function RodRackUi.start()
 		local equipped = math.max(1, num(player:GetAttribute("RodEquipped")))
 		for _, rod in Config.Rods do
 			local have = rod.tier <= owned
-			local row = Ui.new("Frame", {
-				Size = UDim2.new(1, -10, 0, 66),
-				BackgroundColor3 = if have
-					then Color3.fromRGB(110, 75, 50)
-					else Color3.fromRGB(55, 40, 30),
+			local held = rod.tier == equipped
+			local row = Ui.card({
+				Size = UDim2.new(1, -6, 0, 84),
+				BackgroundColor3 = if held
+					then Color3.fromRGB(255, 243, 200)
+					elseif have then Ui.CARD
+					else Color3.fromRGB(206, 218, 236),
 				LayoutOrder = rod.tier,
 				Parent = list,
+			}, if held then Ui.ORANGE else Color3.fromRGB(120, 150, 200))
+			local plate = Ui.new("Frame", {
+				Position = UDim2.fromOffset(8, 8),
+				Size = UDim2.fromOffset(96, 68),
+				BackgroundColor3 = Color3.fromRGB(176, 220, 255),
+				Parent = row,
 			})
-			Ui.corner(row, 12)
-			if rod.tier == equipped then
-				Ui.stroke(row, Ui.ACCENT, 3)
-			end
+			Ui.corner(plate, 12)
+			Ui.volume(plate, 0)
+			local _, show = Ui.showcase({
+				Size = UDim2.fromScale(1, 1),
+				ImageColor3 = if have then Ui.WHITE else Color3.fromRGB(70, 84, 120),
+				Parent = plate,
+			}, 0)
+			show(RodModel.build(rod.tier))
 			Ui.label({
-				Position = UDim2.fromOffset(10, 4),
-				Size = UDim2.new(1, -140, 0, 30),
+				Position = UDim2.fromOffset(114, 9),
+				Size = UDim2.new(1, -250, 0, 30),
 				TextXAlignment = Enum.TextXAlignment.Left,
-				TextColor3 = if have then Ui.WHITE else Color3.fromRGB(150, 140, 130),
-				Text = (if have then "" else "🔒 ") .. rod.name,
+				Ink = true,
+				Text = rod.name,
 				Parent = row,
 			})
 			Ui.label({
-				Position = UDim2.fromOffset(10, 36),
-				Size = UDim2.new(1, -140, 0, 22),
+				Position = UDim2.fromOffset(114, 46),
+				Size = UDim2.new(1, -250, 0, 24),
 				TextXAlignment = Enum.TextXAlignment.Left,
-				Font = Enum.Font.GothamBold,
-				TextColor3 = Color3.fromRGB(230, 210, 170),
-				Text = string.format(
-					"Depth ×%s · Luck ×%.2f · Pull ×%.2f",
-					Format.big(rod.depth),
-					rod.luck,
-					rod.pull
-				),
+				TextColor3 = Color3.fromRGB(84, 104, 150),
+				Outline = 0,
+				Text = string.format("Depth ×%s  Luck ×%.2f", Format.big(rod.depth), rod.luck),
 				Parent = row,
 			})
 			local button = Ui.button({
 				AnchorPoint = Vector2.new(1, 0.5),
-				Position = UDim2.new(1, -8, 0.5, 0),
-				Size = UDim2.fromOffset(118, 50),
-				BackgroundColor3 = if rod.tier == equipped
-					then Color3.fromRGB(90, 90, 90)
-					elseif have then Color3.fromRGB(60, 170, 90)
-					else Color3.fromRGB(120, 90, 60),
-				Text = if rod.tier == equipped
+				Position = UDim2.new(1, -10, 0.5, 0),
+				Size = UDim2.fromOffset(122, 54),
+				BackgroundColor3 = if held then Ui.ACCENT elseif have then Ui.GOOD else Ui.GREY,
+				Icon = if have then nil else "lock",
+				Text = if held
 					then "IN HAND"
 					elseif have then "EQUIP"
 					else "$" .. Format.big(rod.price),
@@ -135,7 +101,7 @@ function RodRackUi.start()
 	local function openFrom(rack: Instance?)
 		if rack and rack:GetAttribute("Aquarium") == player:GetAttribute("Aquarium") then
 			refresh()
-			window.Visible = true
+			window.show(true)
 		end
 	end
 	ProximityPromptService.PromptTriggered:Connect(function(prompt: ProximityPrompt)
@@ -158,7 +124,7 @@ function RodRackUi.start()
 	workspace.DescendantAdded:Connect(hook)
 	for _, name in { "Rod", "RodEquipped" } do
 		player:GetAttributeChangedSignal(name):Connect(function()
-			if window.Visible then
+			if window.frame.Visible then
 				refresh()
 			end
 		end)

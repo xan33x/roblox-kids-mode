@@ -28,9 +28,16 @@ export type Fish = {
 	rarity: string,
 }
 
-export type Size = { id: string, name: string, weight: number, income: number }
+export type Size = { id: string, name: string, weight: number, income: number, scale: number }
 
-export type Mutation = { id: string, name: string, oneIn: number, income: number, minZone: number? }
+export type Mutation = {
+	id: string,
+	name: string,
+	oneIn: number,
+	income: number,
+	color: Color3, -- для подписей и индекса
+	minZone: number?,
+}
 
 -- Икринка, которую поднимает крючок; вид зависит от скилл-теста.
 export type Roe = { name: string, color: Color3 }
@@ -59,7 +66,17 @@ export type Profile = {
 	bestDepth: number,
 	bestZone: number, -- номер самого глубокого достигнутого биома
 	index: { [string]: boolean }, -- какие виды уже ловил
+	dex: { [string]: number }, -- облики вида битами: 1 — обычный, дальше мутации по порядку
 	lastOnline: number, -- os.time() при последнем сохранении
+}
+
+-- Итог вытаскивания: из каких иксов сложился бонус.
+export type HaulResult = {
+	timing: number,
+	streak: number,
+	pull: number,
+	total: number,
+	cash: number,
 }
 
 -- Результат одного заброса.

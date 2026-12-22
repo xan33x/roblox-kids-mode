@@ -443,6 +443,10 @@ function BUILD.titan(m, s)
 	eyes(m, 0.16, 1.1, -0.42, 0.17)
 end
 
+function FishSketch.has(id: string): boolean
+	return SPECS[id] ~= nil
+end
+
 -- Модель величиной около size студов по самой длинной стороне, центр в нуле.
 function FishSketch.create(id: string, size: number): Model?
 	local s = SPECS[id]

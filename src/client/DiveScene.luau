@@ -6,6 +6,7 @@
 
 local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local FishModel = require(ReplicatedStorage.Shared.FishModel)
@@ -448,7 +449,30 @@ function DiveScene.show()
 	DiveScene.mood(1, 1)
 end
 
+-- Показ рыбы: даль сильнее тонет в воде, и рыба на ней выделяется.
+local focusing: Tween? = nil
+
+function DiveScene.focus(on: boolean)
+	-- Старый переход гасим всегда: иначе он допишет подводный туман уже поверх берега.
+	if focusing then
+		focusing:Cancel()
+		focusing = nil
+	end
+	if not saved then
+		return
+	end
+	if on then
+		local tween =
+			TweenService:Create(Lighting, TweenInfo.new(0.35), { FogStart = 25, FogEnd = 78 })
+		focusing = tween
+		tween:Play()
+	else
+		Lighting.FogStart, Lighting.FogEnd = 14, VIEW
+	end
+end
+
 function DiveScene.hide()
+	DiveScene.focus(false)
 	root.Parent = nil
 	for _, band in bands do
 		putBack(band)

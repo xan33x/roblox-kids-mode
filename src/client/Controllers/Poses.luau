@@ -3,6 +3,7 @@
 -- каждый клиент ставит позы всем игрокам рядом по их атрибутам.
 --   Carrying (рыба над головой) — руки вверх;
 --   CastPose (Systems/Fishing): charge — замах, throw — бросок, hold — держит удочку, reel — тянет;
+--   haul — вытаскивает рыбу (client/HaulScene);
 --   Training — откинулся назад и тянет, на каждый рывок (TrainTug) дёргается.
 -- Набросок: потом заменить настоящими анимациями.
 
@@ -22,6 +23,7 @@ local POSES: { [string]: Pose } = {
 	throw = { lean = -0.3, right = 1.1, left = 0.2, shake = 0, speed = 30 },
 	hold = { lean = 0, right = 0.9, left = 0.35, shake = 0, speed = 8 },
 	reel = { lean = 0.25, right = 1.0, left = 0.9, shake = 0.06, speed = 10 },
+	haul = { lean = 0.42, right = 1.3, left = 1.25, shake = 0.035, speed = 9 },
 	train = { lean = 0.4, right = 1.35, left = 1.35, shake = 0.05, speed = 8 },
 }
 local RANGE = 150 -- дальше этого позы не считаем
@@ -32,6 +34,8 @@ type Current = { lean: number, right: number, left: number }
 
 -- Фигуры не игроков, которым тоже нужна поза: двойник в катсцене заброса (Controllers/Cast).
 Poses.actors = {} :: { [Model]: string }
+-- Когда двойник последний раз дёрнул удочку (os.clock): поза «haul» отвечает рывком.
+Poses.tugs = setmetatable({}, { __mode = "k" }) :: any
 
 local current: { [Instance]: Current } = {}
 local jerkAt: { [Player]: number } = {}
@@ -134,7 +138,7 @@ function Poses.start()
 		local target = POSES[name]
 		local k = 1 - math.exp(-target.speed * dt)
 		local jerk = 0
-		if name == "train" then
+		if name == "train" or name == "haul" then
 			jerk = 0.35 * math.exp(-(t - jerkTime) * 9)
 		end
 		local shake = target.shake * math.sin(t * 40)
@@ -172,7 +176,7 @@ function Poses.start()
 		end
 		for actor, name in Poses.actors do
 			if actor.Parent then
-				step(actor, actor, name, dt, -10)
+				step(actor, actor, name, dt, Poses.tugs[actor] or -10)
 			else
 				Poses.actors[actor] = nil
 				current[actor] = nil

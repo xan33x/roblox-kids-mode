@@ -8,6 +8,23 @@ local Types = require(script.Parent.Types)
 
 local Fishing = {}
 
+-- Икс рывка по числу тапов и номер ступени (1 — ещё не тянул).
+function Fishing.pullStep(taps: number): (number, number)
+	local value, step = 1, 1
+	for i, row in Config.Haul.Pull do
+		if taps >= row[1] then
+			value, step = row[2], i
+		end
+	end
+	return value, step
+end
+
+-- Икс серии: streak — сколько PERFECT подряд, считая этот.
+function Fishing.streakMultiplier(streak: number): number
+	local haul = Config.Haul
+	return math.clamp(1 + (streak - 1) * haul.StreakStep, 1, haul.StreakMax)
+end
+
 -- Высота маркера (0..1) через t секунд после старта полосы: вверх, потом вниз.
 function Fishing.barPhase(t: number): number
 	local x = (t % Config.Cast.BarPeriod) / Config.Cast.BarPeriod
@@ -92,10 +109,11 @@ function Fishing.rollRarity(rng: Random, luck: number): (number, number)
 	return pick(Fishing.rarityWeights(luck), rng:NextNumber())
 end
 
-function Fishing.rollSize(rng: Random): number
+-- luck — общая удача заброса: крупные размеры от неё чаще, но мягче, чем редкости.
+function Fishing.rollSize(rng: Random, luck: number): number
 	local weights = {}
 	for i, size in Config.Sizes do
-		weights[i] = size.weight
+		weights[i] = size.weight * (if i >= 3 then math.sqrt(luck) else 1)
 	end
 	return (pick(weights, rng:NextNumber()))
 end
@@ -111,16 +129,63 @@ function Fishing.rollMutation(rng: Random, zone: number): string?
 	return nil
 end
 
--- Рыба биома с данной редкостью.
-function Fishing.fishFor(zone: number, rarityIndex: number): Types.Fish
+-- Рыба биома с данной редкостью. allowed — какие виды уже можно показать (есть модель).
+function Fishing.fishFor(
+	zone: number,
+	rarityIndex: number,
+	rng: Random,
+	allowed: (id: string) -> boolean
+): Types.Fish
 	local zoneId = Config.Zones[zone].id
 	local rarityId = Config.Rarities[rarityIndex].id
+	local found: { Types.Fish } = {}
 	for _, fish in Config.Fish do
-		if fish.zone == zoneId and fish.rarity == rarityId then
-			return fish
+		if fish.zone == zoneId and fish.rarity == rarityId and allowed(fish.id) then
+			table.insert(found, fish)
 		end
 	end
-	return Config.Fish[1]
+	return if #found > 0 then found[rng:NextInteger(1, #found)] else Config.Fish[1]
+end
+
+-- Величина рыбы в студах: реже — крупнее, и ещё размер (Huge, Colossal…). most — потолок:
+-- в аквариуме, над головой и в кадре места разное.
+function Fishing.girth(fishId: string, sizeId: string, most: number): number
+	local rarity = Config.FishById[fishId].rarity
+	local index = 1
+	for i, info in Config.Rarities do
+		if info.id == rarity then
+			index = i
+		end
+	end
+	return math.min((1.7 + index * 0.42) * Fishing.sizeById(sizeId).scale, most)
+end
+
+-- Номер облика для индекса: 0 — обычный, дальше мутации по порядку в Config.
+function Fishing.lookOf(mutationId: string?): number
+	if mutationId then
+		for i, mutation in Config.Mutations do
+			if mutation.id == mutationId then
+				return i
+			end
+		end
+	end
+	return 0
+end
+
+-- Сколько обликов собрано во всём индексе.
+function Fishing.dexCount(dex: { [string]: number }): number
+	local total = 0
+	for _, bits in dex do
+		for look = 1, #Config.Mutations + 1 do
+			total += bit32.extract(bits, look - 1)
+		end
+	end
+	return total
+end
+
+-- Множитель удачи за коллекцию.
+function Fishing.dexLuck(count: number): number
+	return 1 + math.floor(count / Config.Index.Step) * Config.Index.Luck
 end
 
 function Fishing.sizeById(id: string): Types.Size
