@@ -63,7 +63,7 @@ local function flyItem(owner: Player, item: string, stage: number, bonus: number
 		Size = UDim2.fromScale(1, 1),
 		Text = if bonus > 0 then item .. " +$" .. Format.big(bonus) else item,
 		TextColor3 = if bonus > 0 then Ui.ACCENT else Ui.WHITE,
-		TextStrokeTransparency = 0,
+		Outline = 3,
 		Parent = tag,
 	})
 	p:PivotTo(CFrame.new(start))
@@ -94,103 +94,83 @@ function TrainingUi.start()
 	local TrainItem = remotes:WaitForChild("TrainItem") :: RemoteEvent
 	local gui = Ui.screen("Training", 2)
 
-	local trainButton = Ui.button({
-		AnchorPoint = Vector2.new(1, 1),
-		Position = UDim2.new(1, -24, 1, -150),
-		Size = UDim2.fromOffset(150, 150),
-		BackgroundColor3 = Color3.fromRGB(120, 200, 80),
-		Text = "⚓\nTRAIN",
-		Visible = false,
-		Parent = gui,
-	})
-	Ui.round(trainButton, UDim.new(0.5, 0))
-	Ui.border(trainButton, Ui.WHITE, 3)
-	Ui.scaled(trainButton)
-
-	local pullButton = Ui.button({
-		AnchorPoint = Vector2.new(1, 1),
-		Position = UDim2.new(1, -24, 1, -150),
-		Size = UDim2.fromOffset(150, 150),
-		BackgroundColor3 = Color3.fromRGB(255, 150, 50),
-		Text = "💪\nPULL!",
-		Visible = false,
-		Parent = gui,
-	})
-	Ui.round(pullButton, UDim.new(0.5, 0))
-	Ui.border(pullButton, Ui.WHITE, 3)
-	Ui.scaled(pullButton)
+	local function round(icon: string, text: string, color: Color3): TextButton
+		local button = Ui.iconButton(icon, text, color, {
+			AnchorPoint = Vector2.new(1, 1),
+			Position = UDim2.new(1, -24, 1, -150),
+			Size = UDim2.fromOffset(150, 150),
+			Visible = false,
+			Parent = gui,
+		})
+		Ui.round(button, UDim.new(0.3, 0))
+		Ui.border(button, Ui.INK, 5)
+		Ui.scaled(button)
+		return button
+	end
+	local trainButton = round("dumbbell", "TRAIN", Ui.GOOD)
+	local pullButton = round("bolt", "PULL!", Ui.ORANGE)
 
 	local stopButton = Ui.button({
 		AnchorPoint = Vector2.new(1, 1),
-		Position = UDim2.new(1, -184, 1, -150),
-		Size = UDim2.fromOffset(80, 80),
-		BackgroundColor3 = Color3.fromRGB(200, 70, 70),
+		Position = UDim2.new(1, -190, 1, -150),
+		Size = UDim2.fromOffset(92, 74),
+		BackgroundColor3 = Ui.BAD,
 		Text = "STOP",
+		Radius = 22,
 		Visible = false,
 		Parent = gui,
-	})
-	Ui.border(stopButton, Ui.WHITE, 3)
-	Ui.new("UIPadding", {
-		PaddingLeft = UDim.new(0, 10),
-		PaddingRight = UDim.new(0, 10),
-		Parent = stopButton,
 	})
 	Ui.scaled(stopButton)
 
 	-- Панель: грейд, уровень и полоса до следующего грейда или этапа.
 	local panel = Ui.new("Frame", {
 		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -24),
-		Size = UDim2.fromOffset(360, 84),
+		Position = UDim2.new(0.5, 0, 1, -20),
+		Size = UDim2.fromOffset(400, 104),
 		BackgroundColor3 = Ui.PANEL,
-		BackgroundTransparency = 0.15,
 		Visible = false,
 		Parent = gui,
 	})
-	Ui.corner(panel, 14)
+	Ui.corner(panel, 24)
+	Ui.border(panel, Ui.INK, 4)
+	Ui.volume(panel, 0)
 	Ui.scaled(panel)
 	local title = Ui.label({
-		Position = UDim2.fromOffset(12, 6),
-		Size = UDim2.new(1, -24, 0, 30),
+		Position = UDim2.fromOffset(16, 8),
+		Size = UDim2.new(1, -32, 0, 30),
+		Outline = 3,
 		Parent = panel,
 	})
-	local barBack = Ui.new("Frame", {
-		Position = UDim2.fromOffset(12, 42),
-		Size = UDim2.new(1, -24, 0, 16),
-		BackgroundColor3 = Color3.fromRGB(10, 20, 35),
+	local bar = Ui.bar({
+		Position = UDim2.fromOffset(18, 44),
+		Size = UDim2.new(1, -36, 0, 24),
 		Parent = panel,
-	})
-	Ui.corner(barBack, 8)
-	local bar = Ui.new(
-		"Frame",
-		{ Size = UDim2.fromScale(0, 1), BackgroundColor3 = Ui.GOOD, Parent = barBack }
-	)
-	Ui.corner(bar, 8)
+	}, Ui.GOOD)
 	local nextText = Ui.label({
-		Position = UDim2.fromOffset(12, 60),
-		Size = UDim2.new(1, -24, 0, 18),
-		TextColor3 = Color3.fromRGB(200, 220, 240),
+		Position = UDim2.fromOffset(16, 74),
+		Size = UDim2.new(1, -32, 0, 20),
+		Outline = 2,
 		Parent = panel,
 	})
 
 	-- Кнопка ×2 и значок действующего ×2.
 	local boostButton = Ui.button({
 		AnchorPoint = Vector2.new(0.5, 0.5),
-		Size = UDim2.fromOffset(110, 110),
-		BackgroundColor3 = Color3.fromRGB(255, 70, 160),
+		Size = UDim2.fromOffset(124, 112),
+		BackgroundColor3 = Ui.PINK,
 		Text = "×2",
+		Radius = 34,
 		Visible = false,
 		Parent = gui,
 	})
-	Ui.round(boostButton, UDim.new(0.5, 0))
-	Ui.border(boostButton, Ui.WHITE, 4)
+	Ui.border(boostButton, Ui.INK, 5)
 	local boostScale = Ui.scaled(boostButton)
 	local boostBadge = Ui.label({
 		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -116),
+		Position = UDim2.new(0.5, 0, 1, -134),
 		Size = UDim2.fromOffset(200, 34),
-		TextColor3 = Color3.fromRGB(255, 120, 200),
-		TextStrokeTransparency = 0,
+		TextColor3 = Color3.fromRGB(255, 150, 210),
+		Outline = 4,
 		Visible = false,
 		Parent = gui,
 	})
@@ -210,14 +190,13 @@ function TrainingUi.start()
 			Position = UDim2.new(0.5, math.random(-30, 30), 0, 0),
 			Size = UDim2.fromOffset(140, 36),
 			TextColor3 = Ui.ACCENT,
-			TextStrokeTransparency = 0,
-			Text = "+" .. Format.big(gain) .. " 💪",
+			Outline = 3,
+			Text = "+" .. Format.big(gain) .. " POWER",
 			Parent = pullButton,
 		})
 		TweenService:Create(text, TweenInfo.new(0.7), {
 			Position = UDim2.new(0.5, 0, 0, -60),
 			TextTransparency = 1,
-			TextStrokeTransparency = 1,
 		}):Play()
 		task.delay(0.75, function()
 			text:Destroy()
@@ -232,14 +211,6 @@ function TrainingUi.start()
 	end)
 	pullButton.Activated:Connect(function()
 		TrainPull:FireServer()
-		local s = pullButton:FindFirstChildOfClass("UIScale")
-		if s then
-			local base = s.Scale
-			s.Scale = base * 0.9
-			task.delay(0.06, function()
-				s.Scale = base
-			end)
-		end
 	end)
 	boostButton.Activated:Connect(function()
 		TrainBoost:FireServer()
@@ -288,11 +259,11 @@ function TrainingUi.start()
 			.. Format.big(level)
 			.. " · +"
 			.. Format.big(tier.gain)
-			.. " 💪"
+			.. " POWER"
 		title.TextColor3 = tier.color
 		-- Шкала — рывки до следующего предмета (сервер шлёт долю в TrainProgress).
 		local progress = math.clamp(num(player:GetAttribute("TrainProgress")), 0, 1)
-		bar.Size = bar.Size:Lerp(UDim2.fromScale(progress, 1), 0.3)
+		bar.set(bar.fill.Size.X.Scale + (progress - bar.fill.Size.X.Scale) * 0.3)
 		if tier.nextLevel then
 			nextText.Text = (if tier.nextIsStage then "NEW PLACE: " else "Next: ")
 				.. (tier.nextName or "")
@@ -306,7 +277,7 @@ function TrainingUi.start()
 		local offer = num(player:GetAttribute("TrainOffer"))
 		boostButton.Visible = training and offer > t
 		if boostButton.Visible then
-			boostScale.Scale = (boostScale.Scale > 0 and 1 or 1) * (1 + 0.08 * math.sin(t * 10))
+			boostScale.Scale = Ui.scale() * (1 + 0.08 * math.sin(t * 10))
 		end
 		local boost = num(player:GetAttribute("TrainBoost")) - t
 		boostBadge.Visible = training and boost > 0

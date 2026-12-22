@@ -24,75 +24,88 @@ function Hud.start()
 	local remotes = ReplicatedStorage:WaitForChild("Remotes")
 	local gui = Ui.screen("Hud", 1)
 
-	-- Деньги и доход: крупно, слева сверху.
+	-- Деньги с доходом, под ними сила и рекорд: один блок той же высоты, что кнопки рядом.
 	local stats = Ui.new("Frame", {
-		Position = UDim2.fromOffset(12, 56),
-		Size = UDim2.fromOffset(250, 128),
-		BackgroundColor3 = Ui.PANEL,
-		BackgroundTransparency = 0.2,
+		Position = UDim2.fromOffset(12, 14),
+		Size = UDim2.fromOffset(250, 106),
+		BackgroundTransparency = 1,
 		Parent = gui,
 	})
-	Ui.corner(stats, 14)
 	Ui.scaled(stats)
-	local money = Ui.label({
-		Position = UDim2.fromOffset(12, 6),
-		Size = UDim2.new(1, -24, 0, 40),
-		TextXAlignment = Enum.TextXAlignment.Left,
-		TextColor3 = Ui.ACCENT,
+	local moneyPill, money = Ui.pill("coin", Color3.fromRGB(40, 200, 96), {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromOffset(125, 31),
+		Size = UDim2.fromOffset(250, 62),
+		Pattern = "coins",
+		Sheen = true,
 		Parent = stats,
 	})
+	money.AnchorPoint = Vector2.new(1, 0)
+	money.Position = UDim2.new(1, -14, 0, 6)
+	money.Size = UDim2.new(1, -79, 0.5, 0)
+	local moneyScale = Ui.new("UIScale", { Parent = moneyPill })
 	local income = Ui.label({
-		Position = UDim2.fromOffset(12, 46),
-		Size = UDim2.new(1, -24, 0, 24),
+		AnchorPoint = Vector2.new(1, 1),
+		Position = UDim2.new(1, -14, 1, -6),
+		Size = UDim2.new(1, -79, 0.31, 0),
 		TextXAlignment = Enum.TextXAlignment.Left,
-		TextColor3 = Ui.GOOD,
+		TextColor3 = Color3.fromRGB(214, 255, 190),
+		Outline = 2,
+		ZIndex = 3,
+		Parent = moneyPill,
+	})
+	local _, strength = Ui.pill("dumbbell", Color3.fromRGB(255, 148, 52), {
+		Position = UDim2.fromOffset(0, 70),
+		Size = UDim2.fromOffset(121, 36),
 		Parent = stats,
 	})
-	local strength = Ui.label({
-		Position = UDim2.fromOffset(12, 72),
-		Size = UDim2.new(1, -24, 0, 22),
-		TextXAlignment = Enum.TextXAlignment.Left,
-		Font = Enum.Font.GothamBold,
-		Parent = stats,
-	})
-	local best = Ui.label({
-		Position = UDim2.fromOffset(12, 98),
-		Size = UDim2.new(1, -24, 0, 22),
-		TextXAlignment = Enum.TextXAlignment.Left,
-		Font = Enum.Font.GothamBold,
+	local _, best = Ui.pill("anchor", Color3.fromRGB(58, 142, 255), {
+		Position = UDim2.fromOffset(129, 70),
+		Size = UDim2.fromOffset(121, 36),
+		Pattern = "waves",
 		Parent = stats,
 	})
 
 	-- Полоса «до следующего биома» сверху по центру.
-	local goal = Ui.new("Frame", {
+	local goal = Ui.bar({
 		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 10),
-		Size = UDim2.fromOffset(420, 40),
-		BackgroundColor3 = Ui.PANEL,
-		BackgroundTransparency = 0.25,
+		Position = UDim2.new(0.5, 0, 0, 14),
+		Size = UDim2.fromOffset(430, 44),
 		Parent = gui,
-	})
-	Ui.corner(goal, 12)
-	Ui.scaled(goal)
-	local goalFill = Ui.new("Frame", {
-		Size = UDim2.fromScale(0, 1),
-		BackgroundColor3 = Ui.BLUE,
-		BackgroundTransparency = 0.2,
-		Parent = goal,
-	})
-	Ui.corner(goalFill, 12)
+	}, Color3.fromRGB(38, 184, 246))
+	Ui.scaled(goal.frame)
 	local goalText = Ui.label({
-		Size = UDim2.new(1, -16, 1, -8),
-		Position = UDim2.fromOffset(8, 4),
-		ZIndex = 2,
-		Parent = goal,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.new(0.5, -16, 0.5, 0),
+		Size = UDim2.new(1, -84, 0.6, 0),
+		ZIndex = 3,
+		Parent = goal.frame,
+	})
+	Ui.socket("lock", Color3.fromRGB(58, 142, 255), {
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -5, 0.5, 0),
+		Size = UDim2.new(1, -10, 1, -10),
+		ZIndex = 3,
+		Parent = goal.frame,
 	})
 
+	local lastMoney = attr(player, "Money", 0)
 	local function refresh()
-		money.Text = "$" .. Format.big(attr(player, "Money", 0))
+		local now = attr(player, "Money", 0)
+		money.Text = "$" .. Format.big(now)
+		-- Крупная прибавка: пилюля подпрыгивает. На каждый тик дохода — нет, это мельтешит.
+		if now - lastMoney > attr(player, "Income", 0) * 2 then
+			moneyScale.Scale = 1.22
+			TweenService:Create(
+				moneyScale,
+				TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
+				{ Scale = 1 }
+			):Play()
+		end
+		lastMoney = now
 		income.Text = "+$" .. Format.big(attr(player, "Income", 0)) .. "/s"
-		strength.Text = "💪 Strength " .. Format.big(attr(player, "Strength", 0))
-		best.Text = "🎣 Best " .. Format.meters(attr(player, "BestDepth", 0))
+		strength.Text = Format.big(attr(player, "Strength", 0))
+		best.Text = Format.meters(attr(player, "BestDepth", 0))
 
 		-- До какой глубины крючок дойдёт с PERFECT сейчас и сколько нужно до следующего биома.
 		local reach = Fishing.depth(
@@ -104,15 +117,15 @@ function Hud.start()
 		local nextZone = Config.Zones[bestZone + 1]
 		if nextZone then
 			local share = math.clamp(reach / nextZone.depth, 0, 1)
-			goalFill.Size = UDim2.fromScale(share, 1)
+			goal.set(share)
 			goalText.Text = string.format(
-				"Next: %s · %d%%",
+				"NEXT: %s  %d%%",
 				string.upper(nextZone.name),
 				math.floor(share * 100)
 			)
 		else
-			goalFill.Size = UDim2.fromScale(1, 1)
-			goalText.Text = "All biomes reached!"
+			goal.set(1)
+			goalText.Text = "ALL BIOMES REACHED!"
 		end
 	end
 	for _, name in { "Money", "Income", "Strength", "BestDepth", "BestZone", "RodEquipped" } do
@@ -133,7 +146,7 @@ function Hud.start()
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
 		Size = UDim2.fromOffset(760, 48),
-		TextStrokeTransparency = 0,
+		Outline = 4,
 		Visible = false,
 		Parent = holder,
 	})

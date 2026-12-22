@@ -115,11 +115,15 @@
 
 ### 40. Рыбы Coral Reef: загрузить и проверить
 
+Загружены и лежат в `src/shared/FishModels` (локальная сессия xan33x, 22.12.2026), ID — в `art/README.md`. В игре посмотрели не всех: остаток — задача 45.
+
 От: облачная сессия, 22.12.2026, для локальной сессии xan33x. Модели всех 8 рыб рифа готовы: `art/fish/<вид>/`, общий вид `art/fish/reef.jpg`. Треугольников: clownfish 4838, starfish 4788, sea_turtle 4788, lionfish 9688, manta_ray 9488, reef_dragon 10808, rainbow_eel 10288, coral_golem 13338. Две сетки (тело и `<Имя>Eyes`), 3 карты; у starfish и coral_golem нет кости `Tail`. Проверены сборка, состав GLB и рендеры; мутации и движение не смотрели.
 
 Нужно согласие владельца на загрузку, лучше после проверки в игре рыб Причала (задача 30).
 
 ### 41. Рыбы Kelp Jungle: загрузить и проверить
+
+Загружены и лежат в `src/shared/FishModels` (локальная сессия xan33x, 22.12.2026), ID — в `art/README.md`. В игре посмотрели не всех: остаток — задача 45.
 
 От: облачная сессия, 22.12.2026, для локальной сессии xan33x. Модели всех 8 рыб третьей зоны готовы: `art/fish/<вид>/`, общий вид `art/fish/kelp.jpg`. Треугольников: mudskipper 4788, catfish 4788, piranha 4790, electric_eel 9488, gator_gar 9704, swamp_serpent 11388, bog_hydra 12864, mangrove_titan 13488. Две сетки, 3 карты; у mangrove_titan нет кости `Tail`, у гидры шесть глаз в одной сетке `BogHydraEyes`. Проверены сборка, состав GLB и рендеры.
 
@@ -127,9 +131,51 @@
 
 ### 42. Рыбы Deep Blue, Frozen Trench и Volcanic Rift: загрузить и проверить
 
+Загружены и лежат в `src/shared/FishModels` (локальная сессия xan33x, 22.12.2026), ID — в `art/README.md`. В игре посмотрели не всех: остаток — задача 45.
+
 От: облачная сессия, 22.12.2026, для локальной сессии xan33x. Готовы последние 24 модели, теперь есть все 48 видов из `Config`. Общие виды: `art/fish/ocean.jpg`, `frozen.jpg`, `volcanic.jpg`. Общие формы — `art/fish/shapes.py`. Треугольников: tuna 4788, flying_fish 4788, swordfish 4838, hammerhead 7688, orca 7688, sea_serpent 10488, storm_whale 11588, leviathan 11958, ice_cod 4788, penguin 4758, walrus 4828, narwhal 8588, frost_shark 7526, ice_kraken 10508, aurora_whale 9888, glacier_leviathan 9524, lava_eel 4788, magma_crab 4838, obsidian_ray 4788, fire_angler 9554, phoenix_fish 10208, molten_megalodon 9054, volcano_kraken 13296, rift_titan 12370.
 
 Две сетки, 3 карты. Без кости `Tail`: penguin, magma_crab, rift_titan. Проверено скриптом: состав GLB и бюджет у всех 48. Мутации и движение не смотрели; длинный нос у swordfish и narwhal входит в размер, поэтому сама рыба чуть мельче.
+
+### 43. Ещё 54 вида: по 9 на зону
+
+От: локальная сессия xan33x, 22.12.2026, делает облачная. Порядок редкостей в каждой девятке: 2 Common, 2 Uncommon, 2 Rare, Epic, Legendary, Mythic. Модели — `art/fish/<вид>/`, общие виды — `art/fish/<зона>2.jpg`. Две сетки, 3 карты, бюджет проверен скриптом.
+
+- [x] pier: anchovy, hermit_crab, flounder, sea_snail, octopus, stingray, parrotfish, golden_koi, treasure_clam. Без кости `Tail`: hermit_crab, treasure_clam.
+- [x] reef: damselfish, cleaner_shrimp, angelfish, sea_slug, moray_eel, triggerfish, cuttlefish, nautilus, crystal_octopus. Без `Tail`: nautilus.
+- [x] mangrove: tadpole, perch, newt, crayfish, axolotl, snapping_turtle, archerfish, giant_frog, moss_crocodile. Без `Tail`: giant_frog. Общий вид — `kelp2.jpg`.
+- [x] ocean: herring, mackerel, squid, barracuda, sunfish, dolphin, mako_shark, blue_whale, thunder_manta.
+- [x] frozen: krill, arctic_char, snow_crab, seal_pup, beluga, sea_otter, ice_angler, crystal_seahorse, yeti_crab. Без `Tail`: snow_crab, yeti_crab.
+- [x] volcanic: ember_guppy, ash_shrimp, coal_urchin, cinder_snail, lava_turtle, salamander, blaze_barracuda, obsidian_octopus, inferno_dragon. Без `Tail`: ash_shrimp, coal_urchin.
+
+### 44. Вёдра, предметы тренировки и рукояти удочек: загрузить и проверить
+
+От: облачная сессия, 22.12.2026, для локальной сессии xan33x. Готовы 46 моделей: 5 вёдер (`training`), 29 предметов (`items`), 12 рукоятей с катушкой (`rods`). Скрипты — `art/harbor/buckets.py`, `items.py`, `rods.py`, вид — `art/harbor/renders/preview_training.jpg`.
+
+Код уже подключён и без моделей работает как раньше:
+- `Game/Buckets` — модель вместо деталей, остаётся только деталь `Water`;
+- `client/ItemModels` — модель `item_<имя>`; у предметов пруда и разлома, которые вылетали цветным кубиком, появились эскизы;
+- `RodModel` — модель заменяет рукоять и катушку, удилище по-прежнему из деталей и гнётся. Цвета удочек приведены к названиям: Frost теперь ледяная, Magma — лавовая.
+
+Проверено: типы, сборка Rojo, у каждого предмета из `Config` есть модель. В Studio не проверено. Посмотреть: рукоять лежит в кулаке, катушка снизу, удилище растёт из рукояти; вода видна в ведре; предметы не слишком мелкие. Скорее всего, нужен `Yaw = 180`, как у остальной гавани.
+
+### 45. Новый интерфейс, вытаскивание, 102 вида: доделать и выпустить
+
+От: локальная сессия xan33x, 22.12.2026. Работа приостановлена из-за лимита, код рабочий.
+
+Готово:
+- все 102 вида загружены и лежат в `src/shared/FishModels`;
+- вытаскивание рыбы тапами с иксами (`client/HaulScene`, `RodBend`, `ScreenFx`), сияние редкостей и искры мутаций (`FishFx`), 6 размеров и 10 мутаций, серия PERFECT;
+- мультяшный интерфейс (`client/Ui`), индекс (`Controllers/IndexUi`), портреты рыб и фоны биомов (`client/FishArt`, `art/ui`).
+
+Осталось, по порядку:
+1. Загрузить 14 листов `art/ui/fish_1…7.png` и `clay_1…7.png` с клеткой 256×192, заменить ссылки в `FishArt.luau`, поставить `TALL = 192`. Сейчас в игре прежние листы: работают, но на карточках чуть мыльные.
+2. Посмотреть в Studio 54 новых вида, стойку удочек, окно аквариума, панель тренировки и настоящий заброс с иксами от сервера.
+3. Телефон: раскладка в эмуляторе и частота кадров.
+4. Задача 44: предметы тренировки и удочки. `RodBend` не должен гнуть детали `Handle`.
+5. Обновить закрытую версию игры: сейчас там сборка `81cb4c7`, без рыб рифа и нового интерфейса.
+
+Не проверено никем: настоящий телефон, два игрока сразу, сохранение индекса между входами.
 
 ## Сделано
 

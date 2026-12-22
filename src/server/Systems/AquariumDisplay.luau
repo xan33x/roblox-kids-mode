@@ -22,15 +22,7 @@ local BUDGET = 8 -- «места» для плавающих рыб: мелка�
 
 -- Видимый размер рыбы в студах: растёт с редкостью и размером.
 local function displaySize(fish: Types.CaughtFish): number
-	local info = Config.FishById[fish.id]
-	local rarityIndex = 1
-	for i, rarity in Config.Rarities do
-		if rarity.id == info.rarity then
-			rarityIndex = i
-		end
-	end
-	local sizeIncome = Fishing.sizeById(fish.size).income
-	return 1.6 + rarityIndex * 0.7 + math.log(sizeIncome, 2) * 0.8
+	return Fishing.girth(fish.id, fish.size, 14)
 end
 
 local function swimmers(fishList: { Types.CaughtFish }): { Types.CaughtFish }

@@ -11,6 +11,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local FishModel = require(ReplicatedStorage.Shared.FishModel)
+local Fishing = require(ReplicatedStorage.Shared.Fishing)
 local Format = require(ReplicatedStorage.Shared.Format)
 local Types = require(ReplicatedStorage.Shared.Types)
 local Remotes = require(script.Parent.Parent.Game.Remotes)
@@ -30,9 +31,10 @@ local function sellValue(fish: Types.CaughtFish): number
 	return fish.income * Config.Economy.SellSeconds
 end
 
--- Рыба над головой: чем дороже, тем крупнее. Хвостом машет клиент (Controllers/AquariumSwim).
+-- Рыба над головой: редкая и огромная видна всей гавани. Хвостом машет клиент
+-- (Controllers/AquariumSwim).
 local function buildFish(fish: Types.CaughtFish): Model
-	local size = math.clamp(2 + math.log(math.max(fish.income, 1), 10), 2.5, 5)
+	local size = math.max(Fishing.girth(fish.id, fish.size, 8.5), 2.4)
 	local model = FishModel.create(fish.id, size, fish.mutation)
 	model.Name = "CarriedFish"
 	CollectionService:AddTag(model, "CarriedFish")

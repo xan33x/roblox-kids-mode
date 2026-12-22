@@ -114,29 +114,126 @@ local FISH_NAMES: { [string]: { string } } = {
 	},
 }
 
+-- Ещё по 9 видов на зону: 2 Common, 2 Uncommon, 2 Rare и по одному Epic, Legendary, Mythic.
+-- Вид попадает в игру, когда появляется его модель (Shared/FishModel.has).
+local MORE_RARITY = { 1, 1, 2, 2, 3, 3, 4, 5, 6 }
+local MORE_NAMES: { [string]: { string } } = {
+	pier = {
+		"Anchovy",
+		"Hermit Crab",
+		"Flounder",
+		"Sea Snail",
+		"Octopus",
+		"Stingray",
+		"Parrotfish",
+		"Golden Koi",
+		"Treasure Clam",
+	},
+	reef = {
+		"Damselfish",
+		"Cleaner Shrimp",
+		"Angelfish",
+		"Sea Slug",
+		"Moray Eel",
+		"Triggerfish",
+		"Cuttlefish",
+		"Nautilus",
+		"Crystal Octopus",
+	},
+	mangrove = {
+		"Tadpole",
+		"Perch",
+		"Newt",
+		"Crayfish",
+		"Axolotl",
+		"Snapping Turtle",
+		"Archerfish",
+		"Giant Frog",
+		"Moss Crocodile",
+	},
+	ocean = {
+		"Herring",
+		"Mackerel",
+		"Squid",
+		"Barracuda",
+		"Sunfish",
+		"Dolphin",
+		"Mako Shark",
+		"Blue Whale",
+		"Thunder Manta",
+	},
+	frozen = {
+		"Krill",
+		"Arctic Char",
+		"Snow Crab",
+		"Seal Pup",
+		"Beluga",
+		"Sea Otter",
+		"Ice Angler",
+		"Crystal Seahorse",
+		"Yeti Crab",
+	},
+	volcanic = {
+		"Ember Guppy",
+		"Ash Shrimp",
+		"Coal Urchin",
+		"Cinder Snail",
+		"Lava Turtle",
+		"Salamander",
+		"Blaze Barracuda",
+		"Obsidian Octopus",
+		"Inferno Dragon",
+	},
+}
+
 local Fish: { Types.Fish } = {}
 for _, zone in Zones do
 	for i, name in FISH_NAMES[zone.id] do
 		local id = string.lower((string.gsub(name, "%s+", "_")))
 		table.insert(Fish, { id = id, name = name, zone = zone.id, rarity = Rarities[i].id })
 	end
+	for i, name in MORE_NAMES[zone.id] do
+		local id = string.lower((string.gsub(name, "%s+", "_")))
+		local rarity = Rarities[MORE_RARITY[i]].id
+		table.insert(Fish, { id = id, name = name, zone = zone.id, rarity = rarity })
+	end
 end
 
+-- Размер внутри вида: scale — во сколько раз рыба крупнее обычной, видно везде.
 local Sizes: { Types.Size } = {
-	{ id = "normal", name = "Normal", weight = 85, income = 1 },
-	{ id = "big", name = "Big", weight = 10, income = 2 },
-	{ id = "huge", name = "Huge", weight = 4, income = 5 },
-	{ id = "colossal", name = "Colossal", weight = 0.9, income = 15 },
-	{ id = "titanic", name = "Titanic", weight = 0.1, income = 50 },
+	{ id = "normal", name = "Normal", weight = 78, income = 1, scale = 1 },
+	{ id = "big", name = "Big", weight = 13, income = 2, scale = 1.35 },
+	{ id = "huge", name = "Huge", weight = 6, income = 5, scale = 1.75 },
+	{ id = "giant", name = "Giant", weight = 2.4, income = 10, scale = 2.25 },
+	{ id = "colossal", name = "Colossal", weight = 0.52, income = 25, scale = 2.9 },
+	{ id = "titanic", name = "Titanic", weight = 0.08, income = 60, scale = 3.7 },
 }
 
+-- Мутации от частой к редкой: облик любого вида. Вид × облик — одна клетка индекса.
+-- Порядок не менять и в середину не вставлять: по номеру хранится индекс игрока.
 local Mutations: { Types.Mutation } = {
-	{ id = "gold", name = "Gold", oneIn = 50, income = 3 },
-	{ id = "diamond", name = "Diamond", oneIn = 250, income = 8 },
-	{ id = "rainbow", name = "Rainbow", oneIn = 1000, income = 20 },
+	{ id = "silver", name = "Silver", oneIn = 25, income = 2, color = rgb(196, 210, 228) },
+	{ id = "gold", name = "Gold", oneIn = 50, income = 3, color = rgb(255, 196, 40) },
+	{ id = "frost", name = "Frost", oneIn = 80, income = 4, color = rgb(140, 216, 255) },
+	{ id = "ember", name = "Fiery", oneIn = 120, income = 5, color = rgb(255, 112, 40) },
+	{ id = "toxic", name = "Toxic", oneIn = 180, income = 6, color = rgb(120, 232, 60) },
+	{ id = "diamond", name = "Diamond", oneIn = 250, income = 8, color = rgb(96, 224, 255) },
+	{ id = "shadow", name = "Shadow", oneIn = 500, income = 12, color = rgb(92, 78, 130) },
+	{ id = "rainbow", name = "Rainbow", oneIn = 1000, income = 20, color = rgb(255, 96, 190) },
+	{ id = "galaxy", name = "Galaxy", oneIn = 2500, income = 35, color = rgb(140, 92, 255) },
 	-- Только в тёмной глубине: с биома Deep Blue.
-	{ id = "abyssal", name = "Abyssal", oneIn = 5000, income = 50, minZone = 4 },
+	{
+		id = "abyssal",
+		name = "Abyssal",
+		oneIn = 5000,
+		income = 50,
+		minZone = 4,
+		color = rgb(54, 96, 190),
+	},
 }
+
+-- Коллекция: каждые Step новых клеток индекса дают навсегда +Luck к удаче.
+local Index = { Step = 10, Luck = 0.02 }
 
 -- Раскладка гавани (раздел 3.8). Берег вдоль z = 0, океан в сторону +z, уровень воды y = 0.
 local Harbor = {
@@ -200,6 +297,21 @@ local Dive = {
 	DiveMin = 2.2,
 	DivePerZone = 1.1,
 	HatchTime = 5.2, -- икринка: поймали, силуэт крутится, редкость выбирается (Controllers/Hatch)
+}
+
+-- Вытаскивание рыбы (раздел 3.4): тапы тянут её к пирсу. Три икса — точность, серия и рывок —
+-- перемножаются, и рыба сразу приносит деньги: доход × CashSeconds × общий икс.
+local Haul = {
+	PullTime = 2.6, -- секунд на рывки
+	Grace = 1.5, -- столько ещё принимаем опоздавшие тапы
+	TapRate = 14, -- больше тапов в секунду человек не сделает: остальное не считаем
+	-- Сколько тапов нужно на каждый икс рывка.
+	Pull = { { 0, 1 }, { 4, 1.5 }, { 8, 2 }, { 12, 2.5 }, { 16, 3 } } :: { { number } },
+	Timing = { normal = 1, good = 1.5, perfect = 2, frame = 3 } :: { [string]: number },
+	-- Серия: PERFECT и FRAME PERFECT подряд. Каждый следующий добавляет StreakStep.
+	StreakStep = 0.25,
+	StreakMax = 3,
+	CashSeconds = 6,
 }
 
 -- Икринки: какую вытянул, решает скилл-тест. Удача — та же, что Cast.Luck.
@@ -412,8 +524,10 @@ return table.freeze({
 	FishById = FishById,
 	Sizes = Sizes,
 	Mutations = Mutations,
+	Index = Index,
 	Harbor = Harbor,
 	Cast = Cast,
+	Haul = Haul,
 	Dive = Dive,
 	Roe = Roe,
 	Rods = Rods,

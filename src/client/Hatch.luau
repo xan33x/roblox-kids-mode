@@ -9,7 +9,10 @@ local SoundService = game:GetService("SoundService")
 local TweenService = game:GetService("TweenService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local DiveScene = require(script.Parent.DiveScene)
+local FishFx = require(script.Parent.FishFx)
 local FishModel = require(ReplicatedStorage.Shared.FishModel)
+local ScreenFx = require(script.Parent.ScreenFx)
 local Fishing = require(ReplicatedStorage.Shared.Fishing)
 local Format = require(ReplicatedStorage.Shared.Format)
 local Types = require(ReplicatedStorage.Shared.Types)
@@ -18,9 +21,10 @@ local Ui = require(script.Parent.Ui)
 local Hatch = {}
 
 local WHITE, BLACK = Color3.new(1, 1, 1), Color3.new()
--- Secret в справочнике почти чёрный: на тёмном фоне его не видно.
+local SPOT = DiveScene.Origin + Vector3.new(0, 1, 3) -- тут рыба висит перед камерой
+local RAYS = 30 -- поперечник лучей за рыбой, студов
 local function rarityColor(rarity: Types.Rarity): Color3
-	return if rarity.id == "secret" then Color3.fromRGB(225, 225, 240) else rarity.color
+	return FishFx.color(rarity.id)
 end
 
 local function sound(id: string, volume: number, speed: number): Sound
@@ -127,20 +131,35 @@ function Hatch.screen(gui: ScreenGui): Screen
 		Parent = frame,
 	})
 	Ui.scaled(body)
-	-- Лучи за существом: клинья-рамки по кругу, цвет — по редкости.
+	-- Рыба стоит прямо в подводной сцене, а не на картинке: на неё падает свет, вокруг пузыри.
+	-- За ней — лучи цвета редкости, на щите, который всегда повёрнут к камере.
+	local back = Ui.new("Part", {
+		Name = "Rays",
+		Size = Vector3.one * 0.2,
+		Transparency = 1,
+		Anchored = true,
+		CanCollide = false,
+		CanQuery = false,
+		CanTouch = false,
+	})
+	local board = Ui.new("BillboardGui", {
+		Size = UDim2.fromScale(RAYS, RAYS),
+		LightInfluence = 0,
+		Parent = back,
+	})
 	local burst = Ui.new("Frame", {
 		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.new(0.5, 0, 0, 240),
-		Size = UDim2.fromOffset(10, 10),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromScale(1, 1),
 		BackgroundTransparency = 1,
-		Parent = body,
+		Parent = board,
 	})
 	local rays: { Frame } = {}
 	for i = 1, 9 do
 		local ray = Ui.new("Frame", {
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.fromScale(0.5, 0.5),
-			Size = UDim2.fromOffset(46, 620),
+			Size = UDim2.fromScale(0.075, 0.98),
 			Rotation = i * 20,
 			BorderSizePixel = 0,
 			Parent = burst,
@@ -149,37 +168,58 @@ function Hatch.screen(gui: ScreenGui): Screen
 			Rotation = 90,
 			Transparency = NumberSequence.new({
 				NumberSequenceKeypoint.new(0, 1),
-				NumberSequenceKeypoint.new(0.5, 0.45),
+				NumberSequenceKeypoint.new(0.5, 0.3),
 				NumberSequenceKeypoint.new(1, 1),
 			}),
 			Parent = ray,
 		})
 		rays[i] = ray
 	end
-	local view = Ui.new("ViewportFrame", {
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.new(0.5, 0, 0, 240),
-		Size = UDim2.fromOffset(420, 330),
-		BackgroundTransparency = 1,
-		Ambient = Color3.fromRGB(225, 232, 245),
-		LightColor = Color3.fromRGB(255, 245, 225),
-		LightDirection = Vector3.new(-0.6, -1, 0.8),
-		ZIndex = 3,
-		Parent = body,
+	local function lamp(at: Vector3, range: number, brightness: number): PointLight
+		local part = Ui.new("Part", {
+			Size = Vector3.one * 0.2,
+			Position = SPOT + at,
+			Transparency = 1,
+			Anchored = true,
+			CanCollide = false,
+			CanQuery = false,
+			CanTouch = false,
+			Parent = back,
+		})
+		return Ui.new("PointLight", {
+			Range = range,
+			Brightness = brightness,
+			Color = Color3.fromRGB(255, 244, 226),
+			Shadows = false,
+			Parent = part,
+		})
+	end
+	lamp(Vector3.new(-7, 8, 12), 30, 2.4)
+	local rim = lamp(Vector3.new(7, 3, -8), 24, 3)
+	-- Разлетаются в миг, когда силуэт становится рыбой.
+	local sparks = Ui.new("ParticleEmitter", {
+		Texture = "rbxasset://textures/particles/sparkles_main.dds",
+		Enabled = false,
+		LightEmission = 1,
+		LightInfluence = 0,
+		Lifetime = NumberRange.new(0.6, 1.3),
+		Speed = NumberRange.new(10, 26),
+		Drag = 2.5,
+		SpreadAngle = Vector2.new(180, 180),
+		RotSpeed = NumberRange.new(-180, 180),
+		Size = NumberSequence.new(0.9, 0),
+		Parent = back,
 	})
-	local world = Ui.new("WorldModel", { Parent = view })
-	local eye = Ui.new("Camera", { FieldOfView = 30, Parent = view })
-	view.CurrentCamera = eye
 
 	local function label(y: number, height: number, z: number?): TextLabel
 		local l = Ui.label({
 			AnchorPoint = Vector2.new(0.5, 0),
 			Position = UDim2.new(0.5, 0, 0, y),
 			Size = UDim2.fromOffset(740, height),
+			Outline = if height > 45 then 6 elseif height > 32 then 4 else 3,
 			ZIndex = z or 4,
 			Parent = body,
 		})
-		Ui.new("UIStroke", { Thickness = 4, Color = Color3.fromRGB(12, 16, 30), Parent = l })
 		return l
 	end
 	local rarityText = label(0, 66)
@@ -187,7 +227,6 @@ function Hatch.screen(gui: ScreenGui): Screen
 	local odds = label(64, 34)
 	local name = label(388, 50)
 	local info = label(438, 28)
-	info.Font = Enum.Font.GothamBold
 	local income = label(466, 36)
 	income.TextColor3 = Ui.GOOD
 	local flash = Ui.new("Frame", {
@@ -203,13 +242,19 @@ function Hatch.screen(gui: ScreenGui): Screen
 	local spin: RBXScriptConnection? = nil
 	local skipped = false
 
+	local model: Model? = nil
 	local function hide()
 		frame.Visible = false
+		DiveScene.focus(false)
+		back.Parent = nil
+		if model then
+			model:Destroy()
+			model = nil
+		end
 		if spin then
 			spin:Disconnect()
 			spin = nil
 		end
-		world:ClearAllChildren()
 	end
 
 	local function play(result: Types.CatchResult, extra: any, alive: () -> boolean)
@@ -223,16 +268,29 @@ function Hatch.screen(gui: ScreenGui): Screen
 				final = i
 			end
 		end
-		local model = FishModel.create(fish.id, 2, result.fish.mutation)
-		local extents = model:GetExtentsSize()
-		local away = math.max(extents.Y * 2.6, math.max(extents.X, extents.Z) * 2)
-		model.Parent = world
-		eye.CFrame = CFrame.lookAt(Vector3.new(0, away * 0.16, -away), Vector3.zero)
-		local rig = FishModel.rig(model)
-		view.ImageColor3 = BLACK -- силуэт
+		local shown = FishModel.create(
+			fish.id,
+			4.7 * math.min(1.35, Fishing.sizeById(result.fish.size).scale ^ 0.35),
+			result.fish.mutation
+		)
+		model = shown
+		shown:PivotTo(CFrame.new(SPOT))
+		local full = shown:GetScale()
+		local rig = FishModel.rig(shown)
+		-- Чёрный силуэт с каймой: цвет каймы бежит вместе с барабаном редкостей.
+		local shade = Ui.new("Highlight", {
+			FillColor = BLACK,
+			FillTransparency = 0,
+			OutlineColor = WHITE,
+			OutlineTransparency = 0,
+			DepthMode = Enum.HighlightDepthMode.Occluded,
+			Parent = shown,
+		})
+		shown.Parent = workspace
+		back.Parent = workspace
+		DiveScene.focus(true)
 		name.Text, info.Text, income.Text, odds.Text = "???", "", "", ""
 		name.TextColor3 = WHITE
-		frame.BackgroundTransparency = 0.45
 		flash.BackgroundTransparency = 0
 		TweenService:Create(flash, TweenInfo.new(0.35), { BackgroundTransparency = 1 }):Play()
 		frame.Visible = true
@@ -242,10 +300,18 @@ function Hatch.screen(gui: ScreenGui): Screen
 		spin = RunService.RenderStepped:Connect(function(dt: number)
 			angle += whirl * dt
 			whirl += (1.5 - whirl) * math.min(1, dt * 0.9)
-			model:PivotTo(CFrame.Angles(0, angle, 0))
+			local t = os.clock() - from
+			local at = SPOT + Vector3.new(0, math.sin(t * 2) * 0.35, 0)
+			shown:PivotTo(CFrame.new(at) * CFrame.Angles(0, angle, 0))
+			local eye = workspace.CurrentCamera.CFrame.Position
+			back.Position = at + (at - eye).Unit * 7
 			FishModel.animate(rig, os.clock() - from)
 			burst.Rotation = (os.clock() - from) * 22
 		end)
+
+		-- Чем реже рыба, тем темнее вокруг и тем сильнее дрожит кадр перед раскрытием.
+		local hype = ScreenFx.hype(rarity.id)
+		local tint = rarityColor(rarity)
 
 		-- Барабан редкостей: мелькает всё медленнее и останавливается на настоящей.
 		local steps = 19
@@ -263,15 +329,23 @@ function Hatch.screen(gui: ScreenGui): Screen
 			for _, ray in rays do
 				ray.BackgroundColor3 = rarityColor(r)
 			end
+			shade.OutlineColor = rarityColor(r)
+			rim.Color = rarityColor(r)
 			pop.Scale = 1.18
 			TweenService:Create(pop, TweenInfo.new(0.1), { Scale = 1 }):Play()
 			tick.PlaybackSpeed = 1 + i * 0.04
 			tick:Play()
+			if hype > 0.4 and i > steps - 7 then
+				local near = (i - steps + 7) / 7
+				ScreenFx.rumble(near * near * hype * 0.5)
+				ScreenFx.darken(near * hype * 0.9, tint, 0.2)
+			end
 			if not skipped and i < steps then
 				task.wait(0.045 + (i / steps) ^ 3 * 0.36)
 			end
 		end
-		task.wait(if skipped then 0 else 0.45)
+		-- У легендарных и выше — пауза в темноте: вот-вот.
+		task.wait(if skipped then 0 else 0.4 + 0.7 * math.max(0, hype - 0.5))
 		if not alive() then
 			return
 		end
@@ -279,7 +353,29 @@ function Hatch.screen(gui: ScreenGui): Screen
 		-- Вспышка: силуэт становится существом.
 		flash.BackgroundTransparency = 0
 		TweenService:Create(flash, TweenInfo.new(0.4), { BackgroundTransparency = 1 }):Play()
-		view.ImageColor3 = WHITE
+		ScreenFx.rumble(0)
+		ScreenFx.shake(0.25 + 1.7 * hype)
+		ScreenFx.flash(tint:Lerp(WHITE, 0.25), 0.35 + 0.6 * hype, 0.45 + 0.5 * hype)
+		ScreenFx.darken(if hype > 0.5 then 0.45 else 0, tint, 0.6)
+		if hype > 0.6 then
+			ScreenFx.confetti(math.floor(110 * hype))
+		end
+		shade:Destroy()
+		FishFx.attach(shown, true, 1.4)
+		sparks.Color = ColorSequence.new(WHITE, rarityColor(rarity))
+		sparks:Emit(14 + final * 9)
+		-- Рыба «выпрыгивает» из силуэта: сжата, больше обычного, на месте.
+		task.spawn(function()
+			local at = os.clock()
+			while model == shown and os.clock() - at < 0.4 do
+				local u = (os.clock() - at) / 0.4
+				shown:ScaleTo(full * (1 + math.sin(u * math.pi * 1.5) * 0.28 * (1 - u)))
+				task.wait()
+			end
+			if model == shown then
+				shown:ScaleTo(full)
+			end
+		end)
 		win.PlaybackSpeed = 0.9 + final * 0.04
 		win:Play()
 		pop.Scale = 1.7
@@ -291,7 +387,7 @@ function Hatch.screen(gui: ScreenGui): Screen
 		name.Text = (if size.id == "normal" then "" else string.upper(size.name) .. " ")
 			.. (if mutation then mutation.name .. " " else "")
 			.. fish.name
-		name.TextColor3 = if mutation then Ui.ACCENT else WHITE
+		name.TextColor3 = if mutation then mutation.color:Lerp(WHITE, 0.2) else WHITE
 		info.Text = (if extra.isNew then "NEW!  ·  " else "")
 			.. Config.Zones[result.zone].name
 			.. "  ·  "

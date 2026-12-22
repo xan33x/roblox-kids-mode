@@ -7,10 +7,12 @@ local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
+local FishFx = require(script.Parent.Parent.FishFx)
 local FishModel = require(ReplicatedStorage.Shared.FishModel)
 
 local AquariumSwim = {}
 
+local FX_DISTANCE = 90 -- дальше сияния и искр не видно, выключаем
 local MAX_DISTANCE = 140 -- дальше камеры рыбы стоят на месте (раздел 3.5, производительность)
 
 type Swimmer = {
@@ -19,6 +21,7 @@ type Swimmer = {
 	radius: number,
 	speed: number,
 	phase: number,
+	fx: FishFx.Handle?, -- сияние редкости и искры мутации
 }
 
 -- Вызывать, когда рыба дошла с сервера целиком: до этого и кости, и место неизвестны.
@@ -30,6 +33,7 @@ local function settle(model: Model, swims: boolean): Swimmer
 		radius = if typeof(radius) == "number" then radius else 3,
 		speed = 0.25 + math.random() * 0.35,
 		phase = math.random() * math.pi * 2,
+		fx = FishFx.attach(model, not swims, if swims then 0.6 else 1),
 	}
 end
 
@@ -69,7 +73,11 @@ function AquariumSwim.start()
 		end
 		for model, s in swimmers do
 			local home = s.home
-			if ((home or model:GetPivot().Position) - eye).Magnitude > MAX_DISTANCE then
+			local away = ((home or model:GetPivot().Position) - eye).Magnitude
+			if s.fx then
+				s.fx.enable(away < FX_DISTANCE)
+			end
+			if away > MAX_DISTANCE then
 				continue
 			end
 			FishModel.animate(s.rig, t + s.phase)

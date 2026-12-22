@@ -2,7 +2,8 @@
 -- Катсцена заброса. Игрок зашёл за белую линию на пирсе в любом месте — и дальше всё само:
 --   замах из общей точки в середине пирса → камера летит за крючком → у воды время замедляется,
 --   скилл-тест на вертикальной полосе (TAP!) → нырок → погружение сквозь биомы со счётчиком
---   глубины → икринка → чёрный силуэт, барабан редкостей, вылупление → обратно на пирс.
+--   глубины → икринка → чёрный силуэт, барабан редкостей, вылупление → рывки, рыба вылетает
+--   из воды в руки, иксы и деньги (HaulScene) → обратно на пирс.
 -- Настоящий персонаж стоит закреплённым там, где зашёл; в кадре его двойник, а других игроков
 -- не видно, поэтому катсцены не мешают друг другу. Глубину, удачу и улов считает сервер
 -- (Systems/Fishing), клиент шлёт «зашёл», «тап», «отмена», «досмотрел».
@@ -20,7 +21,10 @@ local DiveScene = require(script.Parent.Parent.DiveScene)
 local Fishing = require(ReplicatedStorage.Shared.Fishing)
 local Format = require(ReplicatedStorage.Shared.Format)
 local Hatch = require(script.Parent.Parent.Hatch)
+local HaulScene = require(script.Parent.Parent.HaulScene)
 local Poses = require(script.Parent.Poses)
+local RodBend = require(script.Parent.Parent.RodBend)
+local ScreenFx = require(script.Parent.Parent.ScreenFx)
 local SeaFx = require(script.Parent.Parent.SeaFx)
 local Types = require(ReplicatedStorage.Shared.Types)
 local Ui = require(script.Parent.Parent.Ui)
@@ -36,6 +40,8 @@ local STAND = Vector3.new(Config.Harbor.Cast.X, P.DeckHeight, LINE_Z + 2.3)
 local LAND = Vector3.new(Config.Harbor.Cast.X, 0, Config.Harbor.Cast.LandZ)
 local HOVER = LAND + Vector3.new(0, 7, 0) -- тут крючок «застывает» над водой
 local CAMERA_STEP = "CastCamera"
+
+local HIDEABLE = { "cancel", "strength", "streak", "meter", "tapText", "title", "big", "catcher" }
 
 local RAINBOW = ColorSequence.new({
 	ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 80, 90)),
@@ -117,26 +123,39 @@ local function buildUi(gui: ScreenGui)
 	local cancel = Ui.button({
 		AnchorPoint = Vector2.new(0, 1),
 		Position = UDim2.new(0, 28, 1, -18),
-		Size = UDim2.fromOffset(170, 58),
-		BackgroundColor3 = Color3.fromRGB(214, 58, 58),
+		Size = UDim2.fromOffset(170, 60),
+		BackgroundColor3 = Ui.BAD,
 		Text = "CANCEL",
+		Radius = 22,
 		Visible = false,
 		ZIndex = 6,
 		Parent = gui,
 	})
-	Ui.border(cancel, Ui.WHITE, 3)
 	Ui.scaled(cancel)
-	local strength = Ui.label({
+	-- Сила и серия PERFECT: пилюли над кнопкой. Стоят в одной обёртке, она и сжимается.
+	local corner = Ui.new("Frame", {
 		AnchorPoint = Vector2.new(0, 1),
-		Position = UDim2.new(0, 28, 1, -86),
-		Size = UDim2.fromOffset(260, 40),
-		TextXAlignment = Enum.TextXAlignment.Left,
-		TextStrokeTransparency = 0,
-		Visible = false,
-		ZIndex = 6,
+		Position = UDim2.new(0, 28, 1, -18),
+		Size = UDim2.fromOffset(400, 240),
+		BackgroundTransparency = 1,
+		ZIndex = 5,
 		Parent = gui,
 	})
-	Ui.scaled(strength)
+	Ui.scaled(corner)
+	local strength, strengthText = Ui.pill("dumbbell", Color3.fromRGB(255, 122, 82), {
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.new(0, 12, 1, -78),
+		Size = UDim2.fromOffset(150, 42),
+		Visible = false,
+		Parent = corner,
+	})
+	local streak, streakText = Ui.pill("flame", Color3.fromRGB(255, 160, 40), {
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.new(0, 12, 1, -134),
+		Size = UDim2.fromOffset(300, 42),
+		Visible = false,
+		Parent = corner,
+	})
 
 	-- Полоса скилл-теста.
 	local meter = Ui.new("Frame", {
@@ -151,14 +170,24 @@ local function buildUi(gui: ScreenGui)
 	Ui.scaled(meter)
 	local track = Ui.new("Frame", {
 		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.new(1, -200, 0.5, 0),
-		Size = UDim2.fromOffset(66, 350),
-		BackgroundColor3 = Color3.fromRGB(12, 16, 28),
+		Position = UDim2.new(1, -196, 0.5, 0),
+		Size = UDim2.fromOffset(74, 366),
+		BackgroundColor3 = Ui.INK,
 		ZIndex = 4,
 		Parent = meter,
 	})
-	Ui.corner(track, 14)
-	Ui.border(track, Color3.fromRGB(12, 16, 28), 6)
+	Ui.corner(track, 30)
+	Ui.border(track, Ui.WHITE, 5)
+	-- Цветные зоны внутри скруглённого «градусника».
+	local tube = Ui.new("CanvasGroup", {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.new(1, -12, 1, -12),
+		BackgroundTransparency = 1,
+		ZIndex = 4,
+		Parent = track,
+	})
+	Ui.corner(tube, 24)
 	local from = 0
 	for i, band in BANDS do
 		local to = band[1] :: number
@@ -167,46 +196,71 @@ local function buildUi(gui: ScreenGui)
 			Size = UDim2.fromScale(1, to - from),
 			BackgroundColor3 = band[2],
 			BorderSizePixel = 0,
-			ZIndex = 4,
-			Parent = track,
+			ZIndex = 1,
+			Parent = tube,
 		})
 		if i == #BANDS then
 			Ui.new("UIGradient", { Color = RAINBOW, Parent = strip })
+		else
+			-- Тонкая тёмная черта между зонами.
+			Ui.new("Frame", {
+				Size = UDim2.new(1, 0, 0, 4),
+				BackgroundColor3 = Ui.INK,
+				BackgroundTransparency = 0.45,
+				BorderSizePixel = 0,
+				Parent = strip,
+			})
 		end
 		from = to
 	end
+	-- Стекло: светлая полоса слева, тень справа.
+	local glass = Ui.new("Frame", {
+		Position = UDim2.fromScale(0.14, 0.03),
+		Size = UDim2.fromScale(0.2, 0.94),
+		BackgroundColor3 = Ui.WHITE,
+		BackgroundTransparency = 0.62,
+		ZIndex = 3,
+		Parent = tube,
+	})
+	Ui.round(glass, UDim.new(0.5, 0))
 	-- Что даёт каждая зона: множитель удачи.
 	for _, row in
 		{
 			{ "good", (C.Good + C.Perfect) / 2 },
-			{ "perfect", (C.Perfect + C.FramePerfect) / 2 },
-			{ "frame", (C.FramePerfect + 1) / 2 + 0.03 },
+			{ "perfect", (C.Perfect + C.FramePerfect) / 2 - 0.01 },
+			{ "frame", (C.FramePerfect + 1) / 2 + 0.06 },
 		}
 	do
 		local timing, at = row[1] :: string, row[2] :: number
-		local tag = Ui.label({
+		local tag, text = Ui.pill("clover", TIMING[timing].color:Lerp(Ui.INK, 0.12), {
+			Name = timing,
 			AnchorPoint = Vector2.new(0, 0.5),
-			Position = UDim2.new(1, 26, 1 - at, 0),
-			Size = UDim2.fromOffset(150, 24),
-			TextXAlignment = Enum.TextXAlignment.Left,
-			TextStrokeTransparency = 0,
-			TextColor3 = TIMING[timing].color,
-			Text = "🍀 LUCK ×" .. tostring(C.Luck[timing]),
+			Position = UDim2.new(1, 46, 1 - at, 0),
+			Size = UDim2.fromOffset(112, 32),
 			ZIndex = 5,
 			Parent = track,
 		})
 		tag.Name = timing
+		text.Text = "×" .. tostring(C.Luck[timing])
 	end
 	local marker = Ui.new("Frame", {
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 1),
-		Size = UDim2.new(1, 26, 0, 13),
+		Size = UDim2.new(1, 34, 0, 22),
 		BackgroundColor3 = Ui.WHITE,
 		ZIndex = 6,
 		Parent = track,
 	})
-	Ui.corner(marker, 6)
-	Ui.border(marker, Color3.fromRGB(12, 16, 28), 3)
+	Ui.corner(marker, 11)
+	Ui.border(marker, Ui.INK, 5)
+	Ui.icon("fish", {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.new(0, -14, 0.5, 0),
+		Size = UDim2.fromOffset(66, 66),
+		Flip = true,
+		ZIndex = 7,
+		Parent = marker,
+	})
 
 	-- Обёртка сжимает надпись на маленьком экране, а UIScale внутри — пульсация и «прыжок».
 	local function holder(size: Vector2, anchor: Vector2, position: UDim2, z: number): Frame
@@ -222,14 +276,28 @@ local function buildUi(gui: ScreenGui)
 		return frame
 	end
 	-- Левее середины: справа полоса, надпись не должна закрывать её низ.
-	local tapText = Ui.label({
+	local tapText = Ui.new("Frame", {
 		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.new(0.5, -90, 0.5, 0),
+		Position = UDim2.new(0.5, -110, 0.5, 0),
 		Size = UDim2.fromScale(1, 1),
-		TextStrokeTransparency = 0,
-		Text = "👆 TAP!",
+		BackgroundTransparency = 1,
 		Visible = false,
-		Parent = holder(Vector2.new(320, 84), Vector2.new(0.5, 1), UDim2.new(0.5, 0, 0.88, -8), 5),
+		Parent = holder(Vector2.new(320, 100), Vector2.new(0.5, 1), UDim2.new(0.5, 0, 0.88, -8), 5),
+	})
+	local tapHand = Ui.icon("hand", {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.16, 0.5),
+		Size = UDim2.fromOffset(112, 112),
+		Parent = tapText,
+	})
+	Ui.label({
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.fromScale(0.34, 0.5),
+		Size = UDim2.fromScale(0.62, 0.82),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Text = "TAP!",
+		Outline = 5,
+		Parent = tapText,
 	})
 	local tapScale = Ui.new("UIScale", { Parent = tapText })
 
@@ -249,10 +317,10 @@ local function buildUi(gui: ScreenGui)
 			AnchorPoint = Vector2.new(0.5, 0),
 			Position = UDim2.new(0.5, 0, 0, y),
 			Size = UDim2.fromOffset(720, height),
+			Outline = if height > 40 then 4.5 else 3,
 			ZIndex = 4,
 			Parent = title,
 		})
-		Ui.new("UIStroke", { Thickness = 4, Color = Color3.fromRGB(8, 14, 30), Parent = l })
 		return l
 	end
 	local zone, depth, extra = line(0, 60), line(64, 46), line(118, 26)
@@ -263,10 +331,10 @@ local function buildUi(gui: ScreenGui)
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
 		Size = UDim2.fromScale(1, 1),
+		Outline = 6,
 		Visible = false,
 		Parent = holder(Vector2.new(720, 90), Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, 0.43), 7),
 	})
-	Ui.new("UIStroke", { Thickness = 5, Color = Color3.fromRGB(8, 14, 30), Parent = big })
 	local bigPop = Ui.new("UIScale", { Parent = big })
 	-- Всегда поверх: белая вспышка воды и чёрное затемнение.
 	local cover = Ui.new("Frame", {
@@ -284,6 +352,10 @@ local function buildUi(gui: ScreenGui)
 		catcher = catcher,
 		cancel = cancel,
 		strength = strength,
+		strengthText = strengthText,
+		streak = streak,
+		streakText = streakText,
+		tapHand = tapHand,
 		meter = meter,
 		marker = marker,
 		tapText = tapText,
@@ -345,6 +417,7 @@ local function tipOf(double: Model?): Attachment?
 end
 
 function Cast.start()
+	ScreenFx.bind()
 	local player = Players.LocalPlayer
 	local remotes = ReplicatedStorage:WaitForChild("Remotes")
 	local function remote(name: string): RemoteEvent
@@ -353,6 +426,7 @@ function Cast.start()
 	local CastStart, CastBegin = remote("CastStart"), remote("CastBegin")
 	local CastTap, CastResult = remote("CastTap"), remote("CastResult")
 	local CastFinish, CastCancel = remote("CastFinish"), remote("CastCancel")
+	local CastPull, CastHaul = remote("CastPull"), remote("CastHaul")
 
 	local gui = Ui.screen("Cast", 10)
 	gui.IgnoreGuiInset = true
@@ -367,7 +441,7 @@ function Cast.start()
 		Position = UDim2.fromScale(0.5, 0.4),
 		Size = UDim2.fromOffset(700, 56),
 		TextColor3 = Ui.ACCENT,
-		TextStrokeTransparency = 0,
+		Outline = 4,
 		Visible = false,
 		Parent = hintGui,
 	})
@@ -400,6 +474,7 @@ function Cast.start()
 	local tapped: (() -> ())? = nil -- что делает тап прямо сейчас
 	local result: Types.CatchResult? = nil
 	local extra: any = nil
+	local haul: Types.HaulResult? = nil
 	local castId = -1
 
 	local double: Model? = nil
@@ -482,7 +557,7 @@ function Cast.start()
 			end
 		end
 		GuiService.TouchControlsEnabled = false
-		for _, name in { "cancel", "strength", "meter", "tapText", "title", "big", "catcher" } do
+		for _, name in HIDEABLE do
 			(ui :: any)[name].Visible = false
 		end
 		ui.cover.BackgroundTransparency = 1
@@ -500,6 +575,8 @@ function Cast.start()
 		view, tapped = nil, nil
 		RunService:UnbindFromRenderStep(CAMERA_STEP)
 		hatch.hide()
+		HaulScene.clear()
+		ScreenFx.clear()
 		DiveScene.hide()
 		if double then
 			double:Destroy() -- из Poses.actors его уберёт сам Poses вместе с памятью о позе
@@ -552,7 +629,7 @@ function Cast.start()
 		end
 		close()
 		gui.Enabled = true
-		for _, name in { "cancel", "strength", "meter", "tapText", "title", "big", "catcher" } do
+		for _, name in HIDEABLE do
 			(ui :: any)[name].Visible = false
 		end
 		ui.top.Size, ui.bottom.Size = barSize(0), barSize(0)
@@ -589,6 +666,7 @@ function Cast.start()
 		lure = hook
 		local core = hook.PrimaryPart :: BasePart
 		local tip = tipOf(copy)
+		local rod = RodBend.new(copy:FindFirstChild("HeldRod"))
 		local cord = Ui.new("Beam", {
 			Attachment0 = tip,
 			Attachment1 = core:FindFirstChild("LineEnd"),
@@ -617,9 +695,19 @@ function Cast.start()
 		camera.FieldOfView = 55
 		local chest = STAND + Vector3.new(0, 3.4, 0)
 		camera.CFrame = CFrame.lookAt(chest + Vector3.new(0, 1.2, 12.5), chest)
-		ui.strength.Text = "💪 " .. Format.big(tonumber(player:GetAttribute("Strength")) or 0)
+		ui.strengthText.Text = Format.big(tonumber(player:GetAttribute("Strength")) or 0)
 		ui.strength.Visible = true
 		ui.cancel.Visible = true
+		-- Серия на кону: сколько PERFECT подряд уже есть и какой икс даст следующий.
+		local streak = tonumber(player:GetAttribute("Streak")) or 0
+		if streak > 0 then
+			ui.streakText.Text = string.format(
+				"STREAK %d   NEXT ×%.4g",
+				streak,
+				Fishing.streakMultiplier(streak + 1)
+			)
+			ui.streak.Visible = true
+		end
 		view = function(dt: number)
 			local t = (os.clock() - from) / C.WindUp
 			hook:PivotTo(CFrame.new(rodTip() - Vector3.new(0, 1.7, 0)))
@@ -631,10 +719,14 @@ function Cast.start()
 		end
 		RunService:BindToRenderStep(CAMERA_STEP, Enum.RenderPriority.Camera.Value + 1, function(dt)
 			veil(1)
+			if rod then
+				rod.step(dt)
+			end
 			local frame = view
 			if frame then
 				frame(dt)
 			end
+			camera.CFrame *= ScreenFx.offset(dt)
 		end)
 		task.wait(C.WindUp)
 		if not alive() then
@@ -643,6 +735,9 @@ function Cast.start()
 
 		-- 2. Бросок: камера обходит персонажа и летит за крючком.
 		Poses.actors[copy] = "throw"
+		if rod then
+			rod.kick(-22) -- хлыст: удочка отгибается назад и распрямляется
+		end
 		whoosh:Play()
 		local start = rodTip()
 		view = function(dt: number)
@@ -692,7 +787,8 @@ function Cast.start()
 				markAt = Fishing.barPhase(phase + (tapAt or t))
 			end
 			ui.marker.Position = UDim2.fromScale(0.5, 1 - markAt)
-			ui.tapScale.Scale = 1 + 0.09 * math.sin(t * 11)
+			ui.tapScale.Scale = 1 + 0.07 * math.sin(t * 11)
+			ui.tapHand.Rotation = -10 + 12 * math.sin(t * 11)
 			hung = Vector3.new(HOVER.X, low + (HOVER.Y - low) * math.exp(-t * 0.45), HOVER.Z)
 			hook:PivotTo(CFrame.new(hung) * CFrame.Angles(math.sin(t * 1.3) * 0.25, t * 0.5, 0))
 			local turn = smooth(t / 1.5) * math.pi
@@ -730,6 +826,8 @@ function Cast.start()
 		if caught.timing == "perfect" or caught.timing == "frame" then
 			boom.PlaybackSpeed = 1.1
 			boom:Play()
+			ScreenFx.flash(mark.color, if caught.timing == "frame" then 0.55 else 0.35, 0.45)
+			ScreenFx.shake(if caught.timing == "frame" then 1.1 else 0.6)
 		end
 		task.wait(0.5)
 		if not alive() then
@@ -738,6 +836,7 @@ function Cast.start()
 
 		-- 4. Нырок.
 		ui.strength.Visible = false
+		ui.streak.Visible = false
 		local dropAt = os.clock()
 		local dropped = hung
 		view = function(dt: number)
@@ -786,7 +885,7 @@ function Cast.start()
 			local below = Config.Zones[zone + 1]
 			ui.extra.Text = if below
 				then "NEXT: " .. string.upper(below.name) .. " · " .. Format.meters(below.depth)
-				else "BELOW: " .. Config.BelowOcean .. " 🔒"
+				else "BELOW: " .. Config.BelowOcean .. "  ???"
 			pulse:Play()
 			if zone > 1 then
 				DiveScene.cross(zone)
@@ -829,6 +928,8 @@ function Cast.start()
 			ping:Play()
 			ui.extra.Text = ""
 			shout("NEW BIOME!", Ui.ACCENT, 1)
+			ScreenFx.confetti(60)
+			ScreenFx.flash(Ui.ACCENT, 0.4, 0.5)
 		end
 
 		-- 6. Икринка всплывает из темноты на крючок и дрожит всё сильнее.
@@ -853,7 +954,7 @@ function Cast.start()
 		if not alive() then
 			return
 		end
-		ui.extra.Text = "🍀 LUCK ×" .. string.format("%.4g", tonumber(more.luck) or 1)
+		ui.extra.Text = "LUCK ×" .. string.format("%.4g", tonumber(more.luck) or 1)
 		shout(string.upper(roeInfo.name) .. "!", roeInfo.color:Lerp(Ui.WHITE, 0.25), 1.1)
 		pulse:Play()
 		task.wait(1.15)
@@ -863,6 +964,13 @@ function Cast.start()
 
 		-- 7. Вылупление. Тап ускоряет барабан, следующий тап — закрывает.
 		roe.model:Destroy()
+		for _, part in hook:GetDescendants() do
+			if part:IsA("BasePart") then
+				part.Transparency = 1 -- крючок теперь во рту у рыбы, остаётся только леска
+			elseif part:IsA("Trail") or part:IsA("PointLight") then
+				part.Enabled = false
+			end
+		end
 		view = swim
 		ui.title.Visible = false
 		ui.big.Visible = false
@@ -886,9 +994,61 @@ function Cast.start()
 			end
 		end)
 		local shownAt = os.clock()
-		while alive() and not done and os.clock() - shownAt < (if rare then 4.5 else 2.8) do
+		while alive() and not done and os.clock() - shownAt < (if rare then 3 else 1.5) do
 			task.wait()
 		end
+		if not alive() then
+			return
+		end
+
+		-- 8. Наверх: вытаскиваем её из воды.
+		tapped = nil
+		ScreenFx.darken(0, Color3.new(), 0.15)
+		ui.cover.BackgroundColor3 = Color3.fromRGB(214, 244, 255)
+		fade(ui.cover, 0, 0.15)
+		task.wait(0.17)
+		if not alive() then
+			return
+		end
+		view = nil
+		hatch.hide()
+		DiveScene.hide()
+		cord.Attachment0 = tip
+		anchor:Destroy()
+		sky = nil
+		fade(ui.cover, 1, 0.3)
+		HaulScene.play({
+			gui = gui,
+			stand = STAND,
+			land = LAND,
+			hook = hook,
+			rod = rod,
+			alive = alive,
+			view = function(frame)
+				view = frame
+			end,
+			tap = function(action)
+				tapped = action
+			end,
+			pose = function(name)
+				Poses.actors[copy] = name
+			end,
+			tug = function()
+				Poses.tugs[copy] = os.clock()
+			end,
+			cut = function()
+				cord.Enabled = false
+			end,
+			pull = function()
+				CastPull:FireServer(id)
+			end,
+			ask = function()
+				CastHaul:FireServer(id)
+			end,
+			haul = function()
+				return haul
+			end,
+		}, caught, tonumber(more.streak) or 0)
 		if alive() then
 			tapped = nil
 			leave(mine, CastFinish)
@@ -932,7 +1092,7 @@ function Cast.start()
 			close()
 		end
 		token += 1
-		castId, result, extra = id, nil, nil
+		castId, result, extra, haul = id, nil, nil, nil
 		open()
 		task.spawn(play, token, id, phase)
 	end)
@@ -940,6 +1100,11 @@ function Cast.start()
 		if id == castId and typeof(value) == "table" then
 			extra = more
 			result = value
+		end
+	end)
+	CastHaul.OnClientEvent:Connect(function(id: any, value: any)
+		if id == castId and typeof(value) == "table" then
+			haul = value
 		end
 	end)
 	CastCancel.OnClientEvent:Connect(function(reason: any)
