@@ -244,6 +244,22 @@ class Kit:
         self.scene.collection.objects.link(mouth)
         self.extra_parts.append((mouth, bone))
 
+    def split(self, fish, name):
+        """Отделяет грани с меткой face = 1 (глаза) в свой объект с тем же скелетом и тканью."""
+        other = fish.copy()
+        other.data = fish.data.copy()
+        other.name = other.data.name = name
+        self.scene.collection.objects.link(other)
+        for o, keep in ((fish, 0), (other, 1)):
+            bm = bmesh.new()
+            bm.from_mesh(o.data)
+            layer = bm.faces.layers.int["face"]
+            bmesh.ops.delete(bm, geom=[f for f in bm.faces if f[layer] != keep], context="FACES")
+            bm.to_mesh(o.data)
+            bm.free()
+            o.data.attributes.remove(o.data.attributes["face"])
+        return other
+
     def rigid(self, o, bone):
         self.extra_parts.append((o, bone))
 
@@ -314,6 +330,8 @@ class Kit:
             scene.collection.objects.link(o)
             ids = o.data.attributes.new("part", "INT", "FACE").data
             ids.foreach_set("value", [part_names.index(source.name)] * len(o.data.polygons))
+            face = o.data.attributes.new("face", "INT", "FACE").data
+            face.foreach_set("value", [int(source.name in ("EyeBalls", "EyeShine"))] * len(o.data.polygons))
             copies.append(o)
         fish = self.join(copies, self.title)
         total = sum(len(p.vertices) - 2 for p in fish.data.polygons)
@@ -333,14 +351,17 @@ class Kit:
         fabric.dress(fish, part_names, bpy.data.meshes.new("_none"), info, self.colors, painter=painter, title=self.title)
         for o in parts:
             bpy.data.objects.remove(o)
+        # Глаза — отдельная сетка с той же текстурой: мутация красит тело, а взгляд остаётся живым.
+        eyes = self.split(fish, self.title + "Eyes")
         bpy.ops.object.select_all(action="DESELECT")
-        for o in (fish, rig):
+        for o in (fish, eyes, rig):
             o.select_set(True)
         bpy.ops.export_scene.gltf(
             filepath=os.path.join(self.out, self.id + ".glb"), use_selection=True, export_animations=False,
             export_image_format="JPEG", export_image_quality=92,
         )
-        self.fish, self.rig = fish, rig
+        self.fish, self.eyes_mesh, self.rig = fish, eyes, rig
+        eyes.data.materials[0] = eyes.data.materials[0].copy()  # мутации витрины глаз не касаются
         if os.environ.get("SKIP_RENDER"):
             print("BUILD OK (без рендеров)")
             return
@@ -486,7 +507,7 @@ class Kit:
         glows, self.glows = self.glows, []
         if not glows:
             return
-        hidden = [o for o in scene.objects if o.type == "MESH" and o != self.fish and not o.hide_render]
+        hidden = [o for o in scene.objects if o.type == "MESH" and o not in (self.fish, self.eyes_mesh) and not o.hide_render]
         samples, scene.cycles.samples = scene.cycles.samples, 8
         scene.render.film_transparent = True
         for o in hidden:

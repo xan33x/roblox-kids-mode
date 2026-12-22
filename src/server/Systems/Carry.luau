@@ -5,10 +5,12 @@
 -- Рыба в руках хранится в профиле (profile.carry), поэтому не пропадает при выходе.
 -- Пока игрок несёт рыбу, забрасывать нельзя (Systems/Fishing).
 
+local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local FishModel = require(ReplicatedStorage.Shared.FishModel)
 local Format = require(ReplicatedStorage.Shared.Format)
 local Types = require(ReplicatedStorage.Shared.Types)
 local Remotes = require(script.Parent.Parent.Game.Remotes)
@@ -28,28 +30,12 @@ local function sellValue(fish: Types.CaughtFish): number
 	return fish.income * Config.Economy.SellSeconds
 end
 
--- Модель рыбы над головой: своя модель вида, если есть, иначе цветной шар.
+-- Рыба над головой: чем дороже, тем крупнее. Хвостом машет клиент (Controllers/AquariumSwim).
 local function buildFish(fish: Types.CaughtFish): Model
-	local info = Config.FishById[fish.id]
 	local size = math.clamp(2 + math.log(math.max(fish.income, 1), 10), 2.5, 5)
-	local shared = ReplicatedStorage:FindFirstChild("Shared")
-	local folder = if shared then shared:FindFirstChild("FishModels") else nil
-	local template = if folder then folder:FindFirstChild(fish.id) else nil
-	local model: Model
-	if template and template:IsA("Model") then
-		model = template:Clone()
-		model:ScaleTo(size / math.max(model:GetExtentsSize().X, 0.1))
-	else
-		model = Instance.new("Model")
-		local ball = Instance.new("Part")
-		ball.Shape = Enum.PartType.Ball
-		ball.Size = Vector3.new(size, size * 0.7, size)
-		ball.Color = Config.RarityById[info.rarity].color
-		ball.Material = Enum.Material.SmoothPlastic
-		ball.Parent = model
-		model.PrimaryPart = ball
-	end
+	local model = FishModel.create(fish.id, size, fish.mutation)
 	model.Name = "CarriedFish"
+	CollectionService:AddTag(model, "CarriedFish")
 	return model
 end
 

@@ -1,14 +1,14 @@
 --!strict
 -- Аквариум игрока: табло у входа и рыбы за стеклом (раздел 3.5).
 -- Плавают только лучшие рыбы: чем они крупнее, тем их меньше (до 8 мелких или 1–2 гиганта).
--- Если в ReplicatedStorage.Shared.FishModels (src/shared/FishModels/<id>.rbxm) есть модель вида — ставится она, иначе цветной шар
--- по редкости. Плавание рисует клиент (Controllers/AquariumSwim): рыбы помечены тегом.
+-- Рыбу строит Shared/FishModel. Плавание рисует клиент (Controllers/AquariumSwim): рыбы помечены тегом.
 
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local FishModel = require(ReplicatedStorage.Shared.FishModel)
 local Fishing = require(ReplicatedStorage.Shared.Fishing)
 local Format = require(ReplicatedStorage.Shared.Format)
 local Types = require(ReplicatedStorage.Shared.Types)
@@ -51,54 +51,9 @@ local function swimmers(fishList: { Types.CaughtFish }): { Types.CaughtFish }
 	return chosen
 end
 
-local MUTATION_MATERIAL: { [string]: Enum.Material } = {
-	gold = Enum.Material.Foil,
-	diamond = Enum.Material.Glass,
-	rainbow = Enum.Material.Neon,
-	abyssal = Enum.Material.Neon,
-}
-local MUTATION_COLOR: { [string]: Color3 } = {
-	gold = Color3.fromRGB(255, 205, 60),
-	diamond = Color3.fromRGB(190, 240, 255),
-	rainbow = Color3.fromRGB(255, 120, 220),
-	abyssal = Color3.fromRGB(70, 40, 160),
-}
-
 local function makeFish(fish: Types.CaughtFish, inside: BasePart, folder: Instance)
-	local info = Config.FishById[fish.id]
 	local size = displaySize(fish)
-	local shared = ReplicatedStorage:FindFirstChild("Shared")
-	local models = if shared then shared:FindFirstChild("FishModels") else nil
-	local template = if models then models:FindFirstChild(fish.id) else nil
-	local root: BasePart
-	if template and template:IsA("Model") then
-		local model = template:Clone()
-		model:ScaleTo(size / math.max(model:GetExtentsSize().X, 0.1))
-		for _, part in model:GetDescendants() do
-			if part:IsA("BasePart") then
-				part.Anchored = true
-				part.CanCollide = false
-			end
-		end
-		model.Parent = folder
-		root = model.PrimaryPart or (model:FindFirstChildWhichIsA("BasePart") :: BasePart)
-	else
-		local ball = Instance.new("Part")
-		ball.Shape = Enum.PartType.Ball
-		ball.Size = Vector3.new(size, size * 0.7, size)
-		ball.Color = Config.RarityById[info.rarity].color
-		ball.Material = Enum.Material.SmoothPlastic
-		ball.Anchored = true
-		ball.CanCollide = false
-		ball.Parent = folder
-		root = ball
-	end
-	local mutation = fish.mutation
-	if mutation and root:IsA("Part") then
-		root.Material = MUTATION_MATERIAL[mutation] or root.Material
-		root.Color = MUTATION_COLOR[mutation] or root.Color
-	end
-	root.Name = info.name
+	local model = FishModel.create(fish.id, size, fish.mutation)
 	-- Гиганты держатся в центре, мелкие ближе к стенкам.
 	local half = inside.Size / 2 - Vector3.new(size, size, size) / 2
 	local spread = math.clamp(1 - size / 12, 0.15, 1)
@@ -107,15 +62,10 @@ local function makeFish(fish: Types.CaughtFish, inside: BasePart, folder: Instan
 		(math.random() * 2 - 1) * half.Y * 0.6,
 		(math.random() * 2 - 1) * half.Z * spread
 	)
-	local target = if root.Parent and root.Parent:IsA("Model") then root.Parent :: Model else nil
-	if target then
-		target:PivotTo(CFrame.new(inside.Position + offset))
-	else
-		root.CFrame = CFrame.new(inside.Position + offset)
-	end
-	root:SetAttribute("Swim", true)
-	root:SetAttribute("SwimRadius", math.max(2, math.min(half.X, half.Z) * spread))
-	CollectionService:AddTag(root, TAG)
+	model:PivotTo(CFrame.new(inside.Position + offset))
+	model:SetAttribute("SwimRadius", math.max(2, math.min(half.X, half.Z) * spread))
+	CollectionService:AddTag(model, TAG)
+	model.Parent = folder
 end
 
 local function refresh(player: Player)

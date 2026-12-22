@@ -12,6 +12,7 @@ local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local FishModel = require(ReplicatedStorage.Shared.FishModel)
 local Fishing = require(ReplicatedStorage.Shared.Fishing)
 local Format = require(ReplicatedStorage.Shared.Format)
 local SeaFx = require(script.Parent.Parent.SeaFx)
@@ -167,11 +168,12 @@ function Cast.start()
 	)
 	Ui.corner(reelFill, 11)
 
-	-- Карточка пойманной рыбы.
+	-- Карточка пойманной рыбы: слева сама рыба, справа текст. Высоту не увеличивать:
+	-- выше стоят полоса «Next» и объявление о редком улове.
 	local card = Ui.new("Frame", {
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.45),
-		Size = UDim2.fromOffset(460, 250),
+		Size = UDim2.fromOffset(660, 250),
 		BackgroundColor3 = Ui.PANEL,
 		Visible = false,
 		Parent = gui,
@@ -180,34 +182,85 @@ function Cast.start()
 	local cardStroke = Ui.new("UIStroke", { Thickness = 5, Color = Ui.WHITE, Parent = card })
 	local cardScale = Ui.scaled(card)
 	local cardRarity = Ui.label({
-		Position = UDim2.fromOffset(16, 12),
-		Size = UDim2.new(1, -32, 0, 44),
+		Position = UDim2.fromOffset(302, 14),
+		Size = UDim2.new(1, -318, 0, 44),
 		Parent = card,
 	})
 	local cardName = Ui.label({
-		Position = UDim2.fromOffset(16, 60),
-		Size = UDim2.new(1, -32, 0, 56),
+		Position = UDim2.fromOffset(302, 62),
+		Size = UDim2.new(1, -318, 0, 56),
 		Parent = card,
 	})
 	local cardOdds = Ui.label({
-		Position = UDim2.fromOffset(16, 120),
-		Size = UDim2.new(1, -32, 0, 34),
+		Position = UDim2.fromOffset(302, 122),
+		Size = UDim2.new(1, -318, 0, 34),
 		Font = Enum.Font.GothamBold,
 		TextColor3 = Ui.ACCENT,
 		Parent = card,
 	})
 	local cardInfo = Ui.label({
-		Position = UDim2.fromOffset(16, 158),
-		Size = UDim2.new(1, -32, 0, 30),
+		Position = UDim2.fromOffset(302, 160),
+		Size = UDim2.new(1, -318, 0, 30),
 		Font = Enum.Font.GothamBold,
 		Parent = card,
 	})
 	local cardIncome = Ui.label({
-		Position = UDim2.fromOffset(16, 196),
-		Size = UDim2.new(1, -32, 0, 38),
+		Position = UDim2.fromOffset(302, 196),
+		Size = UDim2.new(1, -318, 0, 38),
 		TextColor3 = Ui.GOOD,
 		Parent = card,
 	})
+	-- Сама рыба крутится на карточке. Фон цвета редкости — отдельной рамкой: градиент
+	-- прямо на ViewportFrame перекрасил бы и рыбу.
+	local cardBack = Ui.new("Frame", {
+		Position = UDim2.fromOffset(16, 16),
+		Size = UDim2.fromOffset(270, 218),
+		BackgroundColor3 = Ui.WHITE,
+		Parent = card,
+	})
+	Ui.corner(cardBack, 14)
+	local cardGlow = Ui.new("UIGradient", { Rotation = 90, Parent = cardBack })
+	local cardView = Ui.new("ViewportFrame", {
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		Ambient = Color3.fromRGB(240, 245, 255),
+		LightColor = Color3.fromRGB(255, 245, 225),
+		LightDirection = Vector3.new(-0.6, -1, 0.8),
+		Parent = cardBack,
+	})
+	local cardWorld = Ui.new("WorldModel", { Parent = cardView })
+	local cardCamera = Ui.new("Camera", { FieldOfView = 30, Parent = cardView })
+	cardView.CurrentCamera = cardCamera
+	local cardSpin: RBXScriptConnection? = nil
+
+	local function hideCard()
+		card.Visible = false
+		if cardSpin then
+			cardSpin:Disconnect()
+			cardSpin = nil
+		end
+		cardWorld:ClearAllChildren()
+	end
+
+	local function showFish(id: string, mutation: string?, color: Color3)
+		hideCard()
+		cardGlow.Color = ColorSequence.new(color:Lerp(Ui.PANEL, 0.25), Ui.PANEL)
+		local model = FishModel.create(id, 2, mutation)
+		-- Кадр по высоте рыбы, но и длинная должна поместиться целиком (окно 270 × 218).
+		local extents = model:GetExtentsSize()
+		local long = math.max(extents.X, extents.Z)
+		local away = math.max(extents.Y * 2.4, long * 1.6)
+		model.Parent = cardWorld
+		cardCamera.CFrame = CFrame.lookAt(Vector3.new(0, away * 0.1, -away), Vector3.zero)
+		local rig = FishModel.rig(model)
+		local from = os.clock()
+		cardSpin = RunService.RenderStepped:Connect(function()
+			local t = os.clock() - from
+			-- Боком к игроку, слегка поворачиваясь: видно и рисунок, и мордочку.
+			model:PivotTo(CFrame.Angles(0, math.rad(68) + math.sin(t * 1.3) * 0.4, 0))
+			FishModel.animate(rig, t)
+		end)
+	end
 
 	-- Поплавок и леска.
 	local bobber = Ui.new("Part", {
@@ -418,6 +471,7 @@ function Cast.start()
 			return
 		end
 		castId = id
+		hideCard()
 		setStage("flight")
 		local tip = handAttachment()
 		local character = player.Character
@@ -566,16 +620,19 @@ function Cast.start()
 			Config.Layers[result.layer].name
 		)
 		cardIncome.Text = "+$" .. Format.big(result.fish.income) .. "/s"
+		showFish(fish.id, result.fish.mutation, rarity.color)
 		card.Visible = true
 		local base = cardScale.Scale
 		cardScale.Scale = base * 0.3
 		TweenService:Create(cardScale, TweenInfo.new(0.4, Enum.EasingStyle.Back), { Scale = base })
 			:Play()
+		local spin = cardSpin
 		local rare = Config.Rarities[7]
 		local hold = if rarity.weight <= rare.weight then 4 else 2.6
 		task.delay(hold, function()
-			if castId == nil then
-				card.Visible = false
+			-- За это время могла открыться карточка следующей рыбы: её не трогаем.
+			if cardSpin == spin then
+				hideCard()
 			end
 		end)
 	end)
