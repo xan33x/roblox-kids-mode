@@ -611,7 +611,8 @@ function SeaProps.build(
 	folder: Instance,
 	groundAt: (number, number) -> number, -- высота берега в точке: у воды он уже идёт вниз
 	bayAt: (number, number) -> Vector3, -- точка на воде залива: путь от пляжа, сдвиг вбок
-	sideX: number
+	sideX: number,
+	reserved: { Vector3 } -- занятые места (x, радиус, z): пальмы, аквариумы, тренировка
 )
 	local f = Instance.new("Folder")
 	f.Name = "SeaProps"
@@ -642,12 +643,10 @@ function SeaProps.build(
 			rock(f, at)
 		end,
 	}
-	-- Занятые места (x, z, радиус): вещи не залезают друг в друга, в лежаки и в бочку с удочками.
-	local taken: { Vector3 } = { Vector3.new(-10, 2.5, -14), Vector3.new(0, 7, -24) }
-	for _, x in { -113, -47, 47, 113 } do -- стволы пальм
-		table.insert(taken, Vector3.new(x, 1.5, -13))
-		table.insert(taken, Vector3.new(x, 1.5, -6.5))
-	end
+	-- Занятые места (x, радиус, z): вещи не залезают друг в друга, в лежаки и в бочку с удочками.
+	local taken: { Vector3 } = table.clone(reserved)
+	table.insert(taken, Vector3.new(-10, 2.5, -14))
+	table.insert(taken, Vector3.new(0, 7, -24))
 	for _, x in { -104, -62, -36, 36, 62, 104 } do
 		sunSpot(f, CFrame.new(x, groundAt(x, -20), -20))
 		table.insert(taken, Vector3.new(x, 5, -20))

@@ -20,9 +20,9 @@ def pier_deck():
         m.box(
             (r.uniform(-0.08, 0.08), -0.19 + r.uniform(-0.03, 0), z),
             (length, 0.36, 10 / count - r.uniform(0.07, 0.13)),
-            "wood", Matrix.Rotation(r.uniform(-0.006, 0.006), 3, "Y"), chamfer=0.05, warp=0.015,
+            "wood", Matrix.Rotation(r.uniform(-0.006, 0.006), 3, "Y"), chamfer=0.05,
         )
-        for x in (-4.6, 0, 4.6):
+        for x in (-4.6, 4.6):
             for dz in (-0.24, 0.24):
                 m.nail((x + r.uniform(-0.06, 0.06), -0.02, z + dz), (0, 1, 0))
     for x in (-4.6, 0, 4.6):  # лаги под досками
@@ -39,20 +39,20 @@ def pier_pile():
     m = Model("harbor", "pier_pile", 1024, seed=5)
     r = m.rng
     path = [(math.sin(y * 0.4) * 0.05, y, math.cos(y * 0.5) * 0.05) for y in (-16.6, -10, -5, -2.5, -1, 0, 1, 2, 3.1, 3.4)]
-    m.tube(path, [0.72, 0.7, 0.69, 0.68, 0.68, 0.67, 0.65, 0.64, 0.63, 0.5], "wood_wet", 14, jitter=0.03)
+    m.tube(path, [0.72, 0.7, 0.69, 0.68, 0.68, 0.67, 0.65, 0.64, 0.63, 0.5], "wood_wet", 10, jitter=0.03)
     for k in range(4):
         pts = [(math.cos(a) * 0.72, 1.75 + k * 0.23 + math.sin(a + k) * 0.03, math.sin(a) * 0.72)
-               for a in [i / 14 * math.tau for i in range(14)]]
-        m.tube(pts, 0.12, "rope", 6, closed=True)
+               for a in [i / 11 * math.tau for i in range(11)]]
+        m.tube(pts, 0.12, "rope", 5, closed=True)
     m.tube([(0.7, 1.9, 0.1), (0.82, 1.4, 0.16), (0.78, 0.9, 0.12)], [0.11, 0.1, 0.13], "rope", 6)
-    for _ in range(46):  # морские жёлуди: маленькие кратеры
+    for _ in range(24):  # морские жёлуди: маленькие кратеры
         a, y = r.uniform(0, math.tau), r.gauss(-0.4, 0.75)
         if y > 1.2:
             continue
-        s = r.uniform(0.07, 0.17)
+        s = r.uniform(0.1, 0.2)
         n = Vector((math.cos(a), r.uniform(-0.1, 0.25), math.sin(a)))
         at = Vector((math.cos(a) * 0.64, y, math.sin(a) * 0.64))
-        m.tube([at, at + n * s * 1.1, at + n * s * 1.0, at + n * s * 0.5], [s, s * 0.55, s * 0.34, s * 0.2], "barnacle", 6)
+        m.tube([at, at + n * s * 1.1, at + n * s * 0.7], [s, s * 0.55, s * 0.25], "barnacle", 5)
     m.finish(view=(1, 0.35, -1.2))
 
 

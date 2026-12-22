@@ -15,7 +15,7 @@ def aquarium_base():
     m = Model("aquarium", "aquarium_base", 1024, seed=21, bevel=0.07)
     r = m.rng
     m.box((0, 0.55, 0), (33.2, 1.1, 33.2), "stone")
-    n, size = 8, 34 / 8
+    n, size = 6, 34 / 6
     for i in range(n):
         for j in range(n):
             if 1 < i < n - 2 and 1 < j < n - 2:
@@ -26,12 +26,12 @@ def aquarium_base():
         for rot in (0, math.pi / 2):
             q = Matrix.Rotation(rot, 3, "Y")
             m.box(q @ Vector((0, 0.72, s * 16.72)), (33.6, 0.3, 0.24), "navy", q, chamfer=0.05)
-            for k in range(9):
-                m.bolt(q @ Vector((-14.4 + k * 3.6, 0.72, s * 16.84)), q @ Vector((0, 0, s)), 0.1, "brass")
+            for k in range(5):
+                m.nail(q @ Vector((-14.4 + k * 7.2, 0.72, s * 16.84)), q @ Vector((0, 0, s)), 0.15, "brass")
             for x in (-10, 10):  # решётка
                 m.box(q @ Vector((x, 0.3, s * 16.66)), (4.2, 0.5, 0.16), "iron", q)
-                for k in range(7):
-                    m.box(q @ Vector((x - 1.8 + k * 0.6, 0.3, s * 16.78)), (0.16, 0.42, 0.12), "steel", q)
+                for k in range(5):
+                    m.box(q @ Vector((x - 1.7 + k * 0.85, 0.3, s * 16.78)), (0.2, 0.42, 0.12), "steel", q)
     m.finish(view=(1, 0.6, -1.2))
 
 
@@ -45,12 +45,11 @@ def aquarium_column():
     for y in (0.9, 15.2, 29.8, 44.1):
         m.box((0, y, 0), (1.86, 1.5, 1.86), "navy", chamfer=0.1)
         for dy in (-0.78, 0.78):
-            m.box((0, y + dy, 0), (1.94, 0.16, 1.94), "brass", chamfer=0.04)
+            m.box((0, y + dy, 0), (1.94, 0.16, 1.94), "brass")
         for ax in range(4):
             q = Matrix.Rotation(ax * math.pi / 2, 3, "Y")
-            for bx in (-0.6, 0.6):
-                for by in (-0.42, 0.42):
-                    m.bolt(q @ Vector((bx, y + by, 0.93)), q @ Vector((0, 0, 1)), 0.13, "steel")
+            for b in (-1, 1):
+                m.nail(q @ Vector((b * 0.55, y + b * 0.36, 0.93)), q @ Vector((0, 0, 1)), 0.19, "steel")
     m.finish(view=(1, 0.2, -1.4))
 
 
@@ -62,8 +61,8 @@ def aquarium_rim():
         m.box((0, y, 0), (28.6, 0.14, 1.34), "navy", chamfer=0.04)
     for s in (-1, 1):
         m.box((0, 0.3, s * 0.58), (28.6, 0.1, 0.1), "brass", chamfer=0.03)
-        for k in range(19):
-            m.nail((-13.5 + k * 1.5, -0.08, s * 0.55), (0, 0, s), 0.12, "steel")
+        for k in range(10):
+            m.nail((-13.5 + k * 3, -0.08, s * 0.55), (0, 0, s), 0.16, "steel")
         for x in (-9.5, 0, 9.5):
             m.box((x, 0, s * 0.6), (0.9, 1.0, 0.16), "navy", chamfer=0.05)
     m.finish(view=(0.5, 0.5, -1.2))
@@ -109,7 +108,7 @@ def branches(m, mat, start, direction, length, radius, depth, spread):
     if depth == 0:
         path.append(p + d * radius * 0.45)
         tips.append(radius * 0.25)
-    m.tube(path, tips, mat, 7, caps=True, tip=(1 - (depth + 1) / 3, 1 - depth / 3), jitter=0.06)
+    m.tube(path, tips, mat, 5, caps=True, tip=(1 - (depth + 1) / 3, 1 - depth / 3), jitter=0.06)
     if depth:
         for k in range(3 if depth > 1 else 2):
             nd = d + Vector((r.uniform(-1, 1), r.uniform(0.1, 0.7), r.uniform(-1, 1))) * spread
@@ -155,7 +154,7 @@ def coral_tube():
 def rock():
     """Группа камней для дна и берега, ширина около 6."""
     m = Model("aquarium", "rock", 1024, seed=34, bevel=0.08)
-    m.blob((0, 0.9, 0), (2.4, 1.9, 1.9), "rock", 4, 0.5, 0.8, flat_below=0)
+    m.blob((0, 0.9, 0), (2.4, 1.9, 1.9), "rock", 3, 0.5, 0.8, flat_below=0)
     m.blob((2.1, 0.5, 0.9), (1.3, 1.0, 1.1), "rock", 3, 0.5, 0.9, flat_below=0)
     m.blob((-1.9, 0.4, 1.1), (1.0, 0.8, 1.1), "rock", 3, 0.5, 0.9, flat_below=0)
     m.blob((1.2, 0.25, -1.7), (0.7, 0.5, 0.6), "rock", 2, 0.4, 1.0, flat_below=0)

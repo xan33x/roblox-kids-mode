@@ -11,19 +11,19 @@ def palm():
     m = Model("harbor", "palm", 1024, seed=41, bevel=0.03)
     r = m.rng
     path, radii = [], []
-    steps = 26
+    steps = 14
     for i in range(steps + 1):  # кольца от старых листьев
         t = i / steps
         base = 0.95 - 0.5 * t ** 0.7 + 0.45 * math.exp(-t * 14)
         path.append((3.2 * t ** 1.8, 14.5 * t - 0.2, 0.3 * math.sin(t * 3)))
         radii.append(base * (1.07 if i % 2 else 0.95))
-    m.tube(path, radii, "bark", 12, jitter=0.02)
+    m.tube(path, radii, "bark", 9, jitter=0.02)
     top = Vector(path[-1])
     m.blob(top + Vector((0, 0.1, 0)), (0.65, 0.7, 0.65), "bark", 2, 0.2)
     for k in range(5):
         a = k / 5 * math.tau
         m.blob(top + Vector((math.cos(a) * 0.75, -0.45, math.sin(a) * 0.75)), (0.45, 0.52, 0.45), "coconut", 2, 0.05)
-    fronds = 13
+    fronds = 12
     for k in range(fronds):
         a = k / fronds * math.tau * 1.0 + r.uniform(-0.15, 0.15)
         lift = (0.95, 0.45, 0.1)[k % 3] + r.uniform(-0.1, 0.1)
@@ -34,9 +34,9 @@ def palm():
         for i in range(9):
             t = i / 8
             spine.append(top + Vector((0, 0.3, 0)) + out * length * (t - 0.12 * t * t) + Vector((0, lift * 3.4 * t - (3.6 + lift * 2.4) * t * t, 0)))
-        m.tube(spine, [0.13 - 0.1 * i / 8 for i in range(9)], "palm", 4, caps=False, tint=0.6)
-        for i in range(15):  # перья листа по обе стороны
-            t = 0.1 + 0.9 * i / 14
+        m.tube(spine[::2], [0.13 - 0.1 * i / 4 for i in range(5)], "palm", 3, caps=False, tint=0.6)
+        for i in range(10):  # перья листа по обе стороны
+            t = 0.1 + 0.9 * i / 9
             f = t * 8
             j = min(7, int(f))
             p = spine[j].lerp(spine[j + 1], f - j)
@@ -45,7 +45,7 @@ def palm():
             for s in (-1, 1):
                 tip = p + side * s * size * 0.8 + d * size * 0.62 + Vector((0, -size * r.uniform(0.28, 0.5), 0))
                 mid = p.lerp(tip, 0.5) + Vector((0, size * 0.1, 0))
-                m.strip([p, mid, tip], [0.16, 0.42, 0.03], (0, 1, 0), "palm", cup=0.12)
+                m.strip([p, mid, tip], [0.24, 0.66, 0.04], (0, 1, 0), "palm", flat=True)
     m.finish(view=(0.6, 0.15, -1.3))
 
 
@@ -80,10 +80,10 @@ def fence():
     m = Model("harbor", "fence", 1024, seed=43, bevel=0.05)
     r = m.rng
     for x in (-3.85, 3.85):
-        m.box((x, 1.7, 0), (0.6, 3.6, 0.6), "wood_dark", chamfer=0.07)
-        m.lathe((x, 3.48, 0), [(0.42, 0), (0.44, 0.12), (0.2, 0.34), (0.03, 0.42)], "wood_dark", 8)
-        ring = [(x + math.cos(a) * 0.43, 2.95, math.sin(a) * 0.43) for a in [i / 8 * math.tau for i in range(8)]]
-        m.tube(ring, 0.09, "rope", 5, closed=True)
+        m.box((x, 1.7, 0), (0.6, 3.6, 0.6), "wood_dark")
+        m.lathe((x, 3.48, 0), [(0.42, 0), (0.44, 0.12), (0.03, 0.42)], "wood_dark", 6)
+        ring = [(x + math.cos(a) * 0.43, 2.95, math.sin(a) * 0.43) for a in [i / 7 * math.tau for i in range(7)]]
+        m.tube(ring, 0.09, "rope", 4, closed=True)
     for y in (0.85, 2.15):
         m.box((0, y, 0.16), (7.6, 0.36, 0.2), "wood_dark")
     for k in range(9):
@@ -92,8 +92,6 @@ def fence():
         m.box((x, h / 2 + 0.05, -0.04), (0.58, h, 0.16), "wood_white", rot)
         top = Vector((x, h + 0.02, -0.04))
         m.box(top, (0.41, 0.41, 0.155), "wood_white", rot @ Matrix.Rotation(math.pi / 4, 3, "Z"))
-        for y in (0.85, 2.15):
-            m.nail((x, y, -0.12), (0, 0, -1), 0.07)
     m.finish(view=(0.5, 0.35, -1.2))
 
 

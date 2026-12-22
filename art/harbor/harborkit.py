@@ -542,8 +542,11 @@ class Model:
         at, nrm = Vector(at), Vector(normal).normalized()
         self.tube([at - nrm * 0.02, at + nrm * r * 0.6], [r, r * 0.7], mat, 5)
 
-    def strip(self, points, widths, normal, mat, tint=None, cup=0.0):
-        """Двусторонняя лента: лист пальмы или водоросль. cup — жёлоб вдоль середины."""
+    def strip(self, points, widths, normal, mat, tint=None, cup=0.0, flat=False):
+        """Двусторонняя лента: лист пальмы или водоросль. cup — жёлоб вдоль середины,
+        flat — плоская лента без средней линии, вдвое меньше треугольников."""
+        across = (-1, 1) if flat else (-1, 0, 1)
+        cols = len(across)
         pts = [Vector(p) for p in points]
         verts, local, faces = [], [], []
         up = Vector(normal)
@@ -552,13 +555,13 @@ class Model:
             side = d.cross(up).normalized()
             n2 = side.cross(d).normalized()
             t = i / (len(pts) - 1)
-            for s in (-1, 0, 1):
+            for s in across:
                 verts.append(p + side * s * w / 2 + n2 * (cup * w if s else 0))
                 local.append((t, s, 0))
         for i in range(len(pts) - 1):
-            for k in (0, 1):
-                a = i * 3 + k
-                faces.append((a, a + 1, a + 4, a + 3))
+            for k in range(cols - 1):
+                a = i * cols + k
+                faces.append((a, a + 1, a + cols + 1, a + cols))
         self.add(verts, faces, mat, local, tint)
         self.two_sided.add(mat)
 

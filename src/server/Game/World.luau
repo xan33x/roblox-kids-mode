@@ -917,6 +917,19 @@ end
 
 -- Пальмы ---------------------------------------------------------------------------
 
+-- Места (x, z). Крона радиусом около 7 наклонена к середине пляжа на 3 студа: рядом не должно
+-- быть аквариумов, мест тренировки и боковых входов на пирс (x = ±91).
+local PALMS = {
+	Vector2.new(-176, -12),
+	Vector2.new(-150, -6),
+	Vector2.new(-112, -5),
+	Vector2.new(-50, -6),
+	Vector2.new(50, -12),
+	Vector2.new(112, -6),
+	Vector2.new(136, -4),
+	Vector2.new(176, -6),
+}
+
 local function buildPalm(folder: Instance, base: Vector3, lean: number)
 	local turn = CFrame.Angles(0, (if lean > 0 then 0 else math.pi) + (base.X % 7 - 3) * 0.15, 0)
 	if Skins.place("palm", CFrame.new(base) * turn, folder) then
@@ -998,7 +1011,6 @@ function World.build(): { Types.AquariumInfo }
 	buildWaterBehindGlass()
 	buildPier(folder)
 	Waterfront.build(folder, H.LandHeight, H.Pier.StemStart, H.Pier.StemWidth, SIDE_X)
-	SeaProps.build(folder, Bay.shore, Bay.point, SIDE_X)
 	KrakenGate.build(folder)
 
 	local aquariums: { Types.AquariumInfo } = {}
@@ -1015,14 +1027,23 @@ function World.build(): { Types.AquariumInfo }
 
 	local scenery: Folder = World.create("Folder", { Name = "Scenery", Parent = folder })
 	buildBuoys(scenery)
-	for k, x in { -176, -150, -116, -50, 50, 116, 150, 176 } do
-		local z = -6 - (k % 2) * 6
+	-- Занятые места пляжа (x, радиус, z): пальмы, аквариумы и их тренировка.
+	local reserved: { Vector3 } = {}
+	for _, at in PALMS do
+		local x, z = at.X, at.Y
 		buildPalm(
 			scenery,
 			Vector3.new(x, Bay.shore(x, z), z), -- на склоне пляжа, а не над ним
 			if x < 0 then 0.5 else -0.5
 		)
+		table.insert(reserved, Vector3.new(x, 1.5, z))
 	end
+	for _, info in aquariums do
+		local tank, training = info.inside.Position, info.training.Position
+		table.insert(reserved, Vector3.new(tank.X, 25, tank.Z))
+		table.insert(reserved, Vector3.new(training.X, 9, training.Z))
+	end
+	SeaProps.build(folder, Bay.shore, Bay.point, SIDE_X, reserved)
 	buildBounds(folder)
 
 	-- Площадка появления: низкая, чтобы с неё сходить без прыжка.

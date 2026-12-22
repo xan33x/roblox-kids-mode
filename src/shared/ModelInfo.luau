@@ -22,7 +22,7 @@ local ModelInfo: { [string]: Info } = {
 	},
 	aquarium_column = {
 		category = "aquarium",
-		size = Vector3.new(2.068, 45, 2.068),
+		size = Vector3.new(2.088, 45, 2.088),
 		center = Vector3.new(0, 22.5, 0),
 	},
 	aquarium_door = {
@@ -67,8 +67,8 @@ local ModelInfo: { [string]: Info } = {
 	},
 	coral_branch = {
 		category = "aquarium",
-		size = Vector3.new(5.237, 3.968, 4.822),
-		center = Vector3.new(-0.042, 1.984, 0.096),
+		size = Vector3.new(4.406, 4.13, 3.935),
+		center = Vector3.new(-0.084, 2.065, 0.144),
 	},
 	coral_tube = {
 		category = "aquarium",
@@ -87,8 +87,8 @@ local ModelInfo: { [string]: Info } = {
 	},
 	fence = {
 		category = "harbor",
-		size = Vector3.new(8.706, 4, 1.006),
-		center = Vector3.new(0, 1.9, 0),
+		size = Vector3.new(8.689, 4, 1.014),
+		center = Vector3.new(0.026, 1.9, 0),
 	},
 	flamingo = {
 		category = "beach",
@@ -152,8 +152,8 @@ local ModelInfo: { [string]: Info } = {
 	},
 	palm = {
 		category = "harbor",
-		size = Vector3.new(14.242, 15.431, 13.532),
-		center = Vector3.new(3.106, 7.429, 0.292),
+		size = Vector3.new(13.83, 15.469, 14.841),
+		center = Vector3.new(3.035, 7.448, -0.125),
 	},
 	parasol = {
 		category = "beach",
@@ -177,8 +177,8 @@ local ModelInfo: { [string]: Info } = {
 	},
 	pier_pile = {
 		category = "harbor",
-		size = Vector3.new(1.76, 20.02, 1.638),
-		center = Vector3.new(0.04, -6.597, -0),
+		size = Vector3.new(1.766, 20.02, 1.676),
+		center = Vector3.new(0.036, -6.597, -0.009),
 	},
 	pier_rail = {
 		category = "harbor",
@@ -192,8 +192,8 @@ local ModelInfo: { [string]: Info } = {
 	},
 	rock = {
 		category = "aquarium",
-		size = Vector3.new(6.456, 2.779, 4.574),
-		center = Vector3.new(0.128, 1.39, -0.137),
+		size = Vector3.new(6.456, 2.704, 4.574),
+		center = Vector3.new(0.128, 1.352, -0.137),
 	},
 	rod_barrel = {
 		category = "harbor",

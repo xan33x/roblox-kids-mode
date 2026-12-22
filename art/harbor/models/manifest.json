@@ -39,21 +39,21 @@
    0.75,
    0.0
   ],
-  "triangles": 4220
+  "triangles": 2492
  },
  "aquarium_column": {
   "category": "aquarium",
   "size": [
-   2.068,
+   2.088,
    45.0,
-   2.068
+   2.088
   ],
   "center": [
    0.0,
    22.5,
    0.0
   ],
-  "triangles": 2796
+  "triangles": 1004
  },
  "aquarium_door": {
   "category": "aquarium",
@@ -81,7 +81,7 @@
    0.0,
    0.0
   ],
-  "triangles": 1092
+  "triangles": 804
  },
  "beach_ball": {
   "category": "beach",
@@ -170,16 +170,16 @@
  "coral_branch": {
   "category": "aquarium",
   "size": [
-   5.237,
-   3.968,
-   4.822
+   4.406,
+   4.13,
+   3.935
   ],
   "center": [
-   -0.042,
-   1.984,
-   0.096
+   -0.084,
+   2.065,
+   0.144
   ],
-  "triangles": 3100
+  "triangles": 2180
  },
  "coral_tube": {
   "category": "aquarium",
@@ -226,16 +226,16 @@
  "fence": {
   "category": "harbor",
   "size": [
-   8.706,
+   8.689,
    4.0,
-   1.006
+   1.014
   ],
   "center": [
-   0.0,
+   0.026,
    1.9,
    0.0
   ],
-  "triangles": 896
+  "triangles": 440
  },
  "flamingo": {
   "category": "beach",
@@ -408,16 +408,16 @@
  "palm": {
   "category": "harbor",
   "size": [
-   14.242,
-   15.431,
-   13.532
+   13.83,
+   15.469,
+   14.841
   ],
   "center": [
-   3.106,
-   7.429,
-   0.292
+   3.035,
+   7.448,
+   -0.125
   ],
-  "triangles": 9028
+  "triangles": 3242
  },
  "parasol": {
   "category": "beach",
@@ -459,7 +459,7 @@
    -0.518,
    0.0
   ],
-  "triangles": 2132
+  "triangles": 1492
  },
  "pier_lamp": {
   "category": "harbor",
@@ -478,16 +478,16 @@
  "pier_pile": {
   "category": "harbor",
   "size": [
-   1.76,
+   1.766,
    20.02,
-   1.638
+   1.676
   ],
   "center": [
-   0.04,
+   0.036,
    -6.597,
-   -0.0
+   -0.009
   ],
-  "triangles": 3004
+  "triangles": 1292
  },
  "pier_rail": {
   "category": "harbor",
@@ -521,15 +521,15 @@
   "category": "aquarium",
   "size": [
    6.456,
-   2.779,
+   2.704,
    4.574
   ],
   "center": [
    0.128,
-   1.39,
+   1.352,
    -0.137
   ],
-  "triangles": 2000
+  "triangles": 1040
  },
  "rod_barrel": {
   "category": "harbor",
