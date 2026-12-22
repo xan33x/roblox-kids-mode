@@ -36,7 +36,7 @@ function IndexUi.start()
 		LayoutOrder = 2,
 		Parent = Ui.dock(),
 	})
-	local window = Ui.window(gui, "FISH INDEX", "book", 780, 510)
+	local window = Ui.window(gui, "FISH INDEX", "book", 796, 510)
 	local board = window.board
 
 	-- Общий счёт: сколько клеток собрано и сколько это даёт удачи.
