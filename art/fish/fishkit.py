@@ -349,6 +349,8 @@ class Kit:
         def painter(names, part, p, n, dark, edge, info, colors):
             which = {name: part == i for i, name in enumerate(names)}
             color, height, rough = paint(which, p, n, colors)
+            # Ошибка в формуле (корень из минуса) даёт чёрные пятна: лучше остановить сборку.
+            assert np.isfinite(color).all() and np.isfinite(height).all(), "в раскраске есть не-числа"
             color = kit.paint_eyes(which, p, n, color, rough, height)
             depth = step(0.02, 0.6, dark)[:, None]
             color = color * (1 - depth * np.array([0.3, 0.26, 0.18], np.float32))

@@ -168,3 +168,94 @@ def white(which, name, color, height, hex_color="#FFFFFF"):
 def grin(half, z, curve, tilt=0.0):
     """Точки улыбки: полуширина, высота, кривизна."""
     return [(half * k / 3, z + curve * (half * k / 3) ** 2 + tilt * k) for k in range(-3, 4)]
+
+
+# --- Ещё формы: щёчки, раковины, кристаллы, осьминоги --------------------------------------
+
+
+def cheeks(kit, x, y, z, r=0.17):
+    for s in (-1, 1):
+        kit.blob((s * x, y, z), (r, r * 1.1, r * 0.95))
+
+
+def forked(kit, stem, reach, spread, r0=0.12, r1=0.06, z=0.0, power=1.4, thick=0.036):
+    """Раздвоенный хвост."""
+    for s in (1, -1):
+        kit.fin([((0, stem + reach * t**power, z + s * spread * t), r0 + (r1 - r0) * t) for t in [k / 8 for k in range(9)]], thick, 0)
+
+
+def fan(kit, stem, reach, spread, r0=0.09, r1=0.13, z=0.0, thick=0.036, rows=3):
+    """Хвост-веер из нескольких лопастей."""
+    for j in range(rows):
+        s = -1 + 2 * j / (rows - 1)
+        kit.fin([((0, stem + reach * t, z + s * spread * t), r0 + (r1 - r0) * t) for t in [k / 6 for k in range(7)]], thick, 0)
+
+
+def scales(y, z, size):
+    """Расстояние до середины чешуйки: 0 в центре, около 0.7 на стыках."""
+    u, v = y / size, z / size + (np.floor(y / size) % 2) * 0.5
+    return np.hypot(np.mod(u, 1) - 0.5, np.mod(v, 1) - 0.5)
+
+
+def crystal(kit, at, d, length, r, mat="Ice"):
+    """Гранёный кристалл: шестигранная призма с остриём."""
+    d = Vector(d).normalized()
+    side = d.cross(Vector((0.23, 1, 0.17))).normalized()
+    up = side.cross(d)
+    verts = []
+    for along, k in ((-0.15, 0.82), (0.55, 1.0)):
+        for i in range(6):
+            a = i / 6 * TAU
+            verts.append(Vector(at) + d * length * along + (side * math.cos(a) + up * math.sin(a)) * r * k)
+    verts.append(Vector(at) + d * length)
+    faces = [tuple(range(6))] + [(i, (i + 1) % 6, 6 + (i + 1) % 6, 6 + i) for i in range(6)] + [(6 + i, 6 + (i + 1) % 6, 12) for i in range(6)]
+    o = kit.make("_crystal", verts, faces, mat)
+    o.data.polygons.foreach_set("use_smooth", [False] * len(o.data.polygons))
+    return o
+
+
+def coil(kit, center, size, turns=2.4, group="Shell", wide=1.0, flip=1, n=44, cone=0.0, start=0.0, tube=0.42):
+    """Раковина-спираль в плоскости YZ: растёт от центра к устью. cone — вытянутость вбок.
+    Возвращает [(точка, радиус, доля пути)] — по ним раковину красят."""
+    path = []
+    for i in range(n):
+        t = i / (n - 1)
+        grow = math.exp(-2.1 * (1 - t))
+        a = start + flip * t * turns * TAU
+        r = size * grow * 0.58
+        path.append((Vector(center) + Vector((cone * size * (1 - t), math.cos(a) * r, math.sin(a) * r)), size * grow * tube, t))
+    for at, r, _ in path:
+        kit.blob(at, (r * wide, r, r), None, group)
+    return path
+
+
+def on_path(p, path):
+    """Для каждой точки: доля пути по спирали и расстояние до оси в радиусах."""
+    a = np.array([tuple(q[0]) for q in path], np.float32)
+    r = np.array([q[1] for q in path], np.float32)
+    t = np.array([q[2] for q in path], np.float32)
+    d = np.linalg.norm(p[:, None] - a[None], axis=2) / r[None]
+    k = np.argmin(d, axis=1)
+    return t[k], d[np.arange(len(p)), k]
+
+
+def octo_bones():
+    return {"Root": (None, (0, 0, 0), (0, 0, 0.2)), "Body": ("Root", (0, 0, 0.1), (0, 0.2, 1.1)), "Tail": ("Body", (0, 0, 0.1), (0, 0, -0.7))}
+
+
+def octo_weights(co):
+    r = math.hypot(co.x, co.y)
+    k = fishkit.smooth(0.4, 1.0, r) * (1 - fishkit.smooth(0.2, 0.45, co.z)) * 0.55
+    return {"Body": 1 - k, "Tail": k}
+
+
+def stand(low=-0.4, high=0.6):
+    """Скелет без хвоста — для крабов, моллюсков и великанов."""
+    return {"Root": (None, (0, 0, low - 0.2), (0, 0, low)), "Body": ("Root", (0, 0, low), (0, 0, high))}
+
+
+def tint(tone, which, name, color, height, rough, r=0.4, relief=0.0):
+    """Готовый цвет отдельной сетки."""
+    m = which[name]
+    color[m], rough[m] = tone[m], r
+    height[m] = relief[m] if isinstance(relief, np.ndarray) else relief

@@ -131,6 +131,17 @@
 
 Две сетки, 3 карты. Без кости `Tail`: penguin, magma_crab, rift_titan. Проверено скриптом: состав GLB и бюджет у всех 48. Мутации и движение не смотрели; длинный нос у swordfish и narwhal входит в размер, поэтому сама рыба чуть мельче.
 
+### 43. Ещё 54 вида: по 9 на зону
+
+От: локальная сессия xan33x, 22.12.2026, делает облачная. Порядок редкостей в каждой девятке: 2 Common, 2 Uncommon, 2 Rare, Epic, Legendary, Mythic. Модели — `art/fish/<вид>/`, общие виды — `art/fish/<зона>2.jpg`. Две сетки, 3 карты, бюджет проверен скриптом.
+
+- [x] pier: anchovy, hermit_crab, flounder, sea_snail, octopus, stingray, parrotfish, golden_koi, treasure_clam. Без кости `Tail`: hermit_crab, treasure_clam.
+- [x] reef: damselfish, cleaner_shrimp, angelfish, sea_slug, moray_eel, triggerfish, cuttlefish, nautilus, crystal_octopus. Без `Tail`: nautilus.
+- [ ] mangrove
+- [ ] ocean
+- [ ] frozen
+- [ ] volcanic
+
 ## Сделано
 
 ### 34. Заброс в глубину, икринки, залив, стекло Кракена
