@@ -121,6 +121,12 @@ function FishModel.create(id: string, size: number, mutation: string?): Model
 	return model
 end
 
+-- Наклон к камере, радиан: плоскую рыбу сбоку почти не видно, поворачиваем спиной.
+function FishModel.tilt(model: Model): number
+	local size = model:GetExtentsSize()
+	return if size.Y < 0.4 * math.max(size.X, size.Z) and size.X > size.Y * 1.8 then 0.62 else 0
+end
+
 function FishModel.rig(model: Model): Rig
 	local body = model:FindFirstChild("Body", true)
 	local tail = model:FindFirstChild("Tail", true)

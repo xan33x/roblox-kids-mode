@@ -15,6 +15,7 @@ local TrainingStages = require(ReplicatedStorage.Shared.TrainingStages)
 local Types = require(ReplicatedStorage.Shared.Types)
 local Buckets = require(script.Parent.Parent.Game.Buckets)
 local Remotes = require(script.Parent.Parent.Game.Remotes)
+local World = require(script.Parent.Parent.Game.World)
 local Harbor = require(script.Parent.Harbor)
 local PlayerData = require(script.Parent.PlayerData)
 
@@ -199,12 +200,11 @@ local function swap(info: Types.AquariumInfo, tier: TrainingStages.Tier, animate
 	local label = Instance.new("TextLabel")
 	label.Size = UDim2.fromScale(1, 1)
 	label.BackgroundTransparency = 1
-	label.Font = Enum.Font.GothamBlack
 	label.TextScaled = true
-	label.TextColor3 = tier.color
-	label.TextStrokeTransparency = 0
+	label.TextColor3 = tier.color:Lerp(Color3.new(1, 1, 1), 0.5) -- медь и дерево темны для надписи
 	label.Text = tier.name
 	label.Parent = gui
+	World.inked(label, 3)
 
 	if animate then
 		local delayTime = if old then 0.5 else 0

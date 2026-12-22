@@ -60,6 +60,8 @@ local function makeFish(fish: Types.CaughtFish, inside: BasePart, folder: Instan
 	model.Parent = folder
 end
 
+local shown: { [Player]: string } = {} -- какие рыбы уже плавают: те же — не пересоздаём
+
 local function refresh(player: Player)
 	local info = Harbor.aquariumOf(player)
 	local profile = PlayerData.get(player)
@@ -67,14 +69,23 @@ local function refresh(player: Player)
 		return
 	end
 	local folder = info.model:FindFirstChild("Fish")
-	if folder then
-		folder:Destroy()
+	local swims = swimmers(profile.fish)
+	local ids = {}
+	for _, fish in swims do
+		table.insert(ids, fish.uid)
 	end
-	local newFolder = Instance.new("Folder")
-	newFolder.Name = "Fish"
-	newFolder.Parent = info.model
-	for _, fish in swimmers(profile.fish) do
-		makeFish(fish, info.inside, newFolder)
+	local key = table.concat(ids, " ")
+	if not folder or shown[player] ~= key then
+		shown[player] = key
+		if folder then
+			folder:Destroy()
+		end
+		local newFolder = Instance.new("Folder")
+		newFolder.Name = "Fish"
+		newFolder.Parent = info.model
+		for _, fish in swims do
+			makeFish(fish, info.inside, newFolder)
+		end
 	end
 
 	local best: Types.CaughtFish? = nil
@@ -99,6 +110,7 @@ local function refresh(player: Player)
 end
 
 local function clear(player: Player)
+	shown[player] = nil
 	local info = Harbor.aquariumOf(player)
 	if not info then
 		return

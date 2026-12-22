@@ -277,6 +277,7 @@ function Hatch.screen(gui: ScreenGui): Screen
 		shown:PivotTo(CFrame.new(SPOT))
 		local full = shown:GetScale()
 		local rig = FishModel.rig(shown)
+		local tilt = FishModel.tilt(shown)
 		-- Чёрный силуэт с каймой: цвет каймы бежит вместе с барабаном редкостей.
 		local shade = Ui.new("Highlight", {
 			FillColor = BLACK,
@@ -302,7 +303,7 @@ function Hatch.screen(gui: ScreenGui): Screen
 			whirl += (1.5 - whirl) * math.min(1, dt * 0.9)
 			local t = os.clock() - from
 			local at = SPOT + Vector3.new(0, math.sin(t * 2) * 0.35, 0)
-			shown:PivotTo(CFrame.new(at) * CFrame.Angles(0, angle, 0))
+			shown:PivotTo(CFrame.new(at) * CFrame.Angles(tilt, angle, 0))
 			local eye = workspace.CurrentCamera.CFrame.Position
 			back.Position = at + (at - eye).Unit * 7
 			FishModel.animate(rig, os.clock() - from)
@@ -314,7 +315,10 @@ function Hatch.screen(gui: ScreenGui): Screen
 		local tint = rarityColor(rarity)
 
 		-- Барабан редкостей: мелькает всё медленнее и останавливается на настоящей.
+		-- Название мелькает быстро, а большие лучи меняют цвет не чаще трёх раз в секунду:
+		-- частое мигание во весь экран опасно для глаз.
 		local steps = 19
+		local tintAt = 0
 		for i = 1, steps do
 			if not alive() then
 				return
@@ -326,11 +330,14 @@ function Hatch.screen(gui: ScreenGui): Screen
 			local r = Config.Rarities[index]
 			rarityText.Text = string.upper(r.name)
 			rarityText.TextColor3 = rarityColor(r)
-			for _, ray in rays do
-				ray.BackgroundColor3 = rarityColor(r)
+			if i == steps or os.clock() - tintAt >= 0.36 then
+				tintAt = os.clock()
+				for _, ray in rays do
+					ray.BackgroundColor3 = rarityColor(r)
+				end
+				shade.OutlineColor = rarityColor(r)
+				rim.Color = rarityColor(r)
 			end
-			shade.OutlineColor = rarityColor(r)
-			rim.Color = rarityColor(r)
 			pop.Scale = 1.18
 			TweenService:Create(pop, TweenInfo.new(0.1), { Scale = 1 }):Play()
 			tick.PlaybackSpeed = 1 + i * 0.04

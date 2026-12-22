@@ -26,6 +26,7 @@ local H = Config.Haul
 local WATER = Config.Harbor.WaterLevel
 local WHITE = Color3.new(1, 1, 1)
 local LEAP = 1.55 -- секунд летит рыба
+local EDGE = Config.Harbor.Pier.StemLength + Config.Harbor.Pier.BarWidth -- край пирса, дальше вода
 -- Цвет ступени рывка: ×1 → ×3.
 local STEP_COLOR = {
 	Color3.fromRGB(230, 238, 250),
@@ -204,7 +205,11 @@ local function moveCoins(coins: { Coin }, dt: number)
 	for _, coin in coins do
 		coin.speed -= Vector3.new(0, 38 * dt, 0)
 		coin.at += coin.speed * dt
-		if coin.at.Y < coin.floor and coin.speed.Y < 0 then
+		if coin.at.Z > EDGE then
+			if coin.at.Y < WATER then
+				coin.part.Transparency = 1 -- улетела за край и утонула
+			end
+		elseif coin.at.Y < coin.floor and coin.speed.Y < 0 then
 			coin.at = Vector3.new(coin.at.X, coin.floor, coin.at.Z)
 			coin.speed *= Vector3.new(0.55, -0.38, 0.55)
 			coin.spin *= 0.6
@@ -321,6 +326,7 @@ function HaulScene.play(stage: Stage, caught: Types.CatchResult, streak: number)
 		caught.fish.mutation
 	)
 	local extents = fish:GetExtentsSize()
+	local tilt = FishModel.tilt(fish)
 	local long = math.max(extents.X, extents.Y, extents.Z)
 	fish.Parent = place
 	FishFx.attach(fish, true, 1.6)
@@ -430,7 +436,7 @@ function HaulScene.play(stage: Stage, caught: Types.CatchResult, streak: number)
 				then icon(H.Pull[step][2]) .. " MAX!"
 				else icon(H.Pull[step][2]) .. " PULL!"
 			ui.call.TextColor3 = STEP_COLOR[step]
-			ui.bar.fill.BackgroundColor3 = STEP_COLOR[step]
+			ui.bar.set(ui.bar.fill.Size.X.Scale, STEP_COLOR[step])
 			local badge = ui.badges[step]
 			badge.frame.BackgroundColor3 = STEP_COLOR[step]
 			badge.scale.Scale = 1.7
@@ -569,6 +575,8 @@ function HaulScene.play(stage: Stage, caught: Types.CatchResult, streak: number)
 		local bob = math.sin(t * 2.4) * 0.18 - 0.5 * punch
 		local cf = CFrame.lookAt(top, top + Vector3.new(-0.42, 0, 1))
 			* CFrame.Angles(0, math.sin(t * 1.1) * 0.55, 0)
+		-- Плоских — ската, мант — показываем спиной к камере, а не ребром.
+		cf = CFrame.new(top) * CFrame.Angles(tilt * smooth(t / 0.4), 0, 0) * cf.Rotation
 		fish:PivotTo(cf + Vector3.new(0, bob, 0))
 		carrier.CFrame = CFrame.new(top)
 		FishModel.animate(rig, t * 1.6)
@@ -590,13 +598,19 @@ function HaulScene.play(stage: Stage, caught: Types.CatchResult, streak: number)
 	end
 	local done = false
 	local function rest(seconds: number)
+		done = false -- один тап пролистывает один шаг
 		local at = os.clock()
 		while alive() and not done and os.clock() - at < seconds do
 			task.wait()
 		end
 	end
-	stage.tap(function()
-		done = true -- тап пролистывает подсчёт
+	-- Не сразу: ребёнок ещё тапает по инерции после рывка и пролистал бы все иксы.
+	task.delay(0.6, function()
+		if alive() then
+			stage.tap(function()
+				done = true
+			end)
+		end
 	end)
 
 	-- Иксы встают справа и слева от рыбы, каждый со своим ударом.
@@ -720,7 +734,6 @@ function HaulScene.play(stage: Stage, caught: Types.CatchResult, streak: number)
 	end
 	cash.value.Text = "+$" .. Format.big(haul.cash)
 	play("step", 1.5)
-	done = false
 	rest(0.7 + 0.7 * power)
 	stage.tap(nil)
 end

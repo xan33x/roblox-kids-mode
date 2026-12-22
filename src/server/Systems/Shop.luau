@@ -13,6 +13,9 @@ local PlayerData = require(script.Parent.PlayerData)
 
 local Shop = {}
 
+local EQUIP_COOLDOWN = 0.3 -- чаще удочку руками не меняют, а каждая смена видна всем
+local equippedAt: { [Player]: number } = {}
+
 local function buyRod(player: Player)
 	local profile = PlayerData.get(player)
 	if not profile or profile.rod >= #Config.Rods then
@@ -58,6 +61,11 @@ local function equip(player: Player, tier: any)
 	if not (tier >= 1 and tier <= profile.rod) or tier == profile.equipped then
 		return
 	end
+	local now = os.clock()
+	if now - (equippedAt[player] or 0) < EQUIP_COOLDOWN then
+		return
+	end
+	equippedAt[player] = now
 	profile.equipped = tier
 	PlayerData.changed(player)
 	PlayerData.toast(player, Config.Rods[tier].name .. " equipped!", "good")
@@ -110,6 +118,9 @@ function Shop.start()
 		end
 	end
 	Players.PlayerAdded:Connect(watch)
+	Players.PlayerRemoving:Connect(function(player: Player)
+		equippedAt[player] = nil
+	end)
 	for _, player in Players:GetPlayers() do
 		watch(player)
 	end

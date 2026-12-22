@@ -8,6 +8,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local Fishing = require(ReplicatedStorage.Shared.Fishing)
 local Format = require(ReplicatedStorage.Shared.Format)
 local Types = require(ReplicatedStorage.Shared.Types)
 local GameFolder = script.Parent.Parent.Game
@@ -114,17 +115,32 @@ local function sanitize(raw: { [string]: any }?): Profile
 			end
 		end
 	end
+	-- Улов не досмотрели до конца: деньги за него всё равно игрока.
+	profile.money += math.max(0, num(raw.due, 0))
 	if typeof(raw.dex) == "table" then
-		local most = 2 ^ (#Config.Mutations + 1) - 1
 		for id, bits in raw.dex do
 			if typeof(id) == "string" and Config.FishById[id] then
-				profile.dex[id] = math.clamp(math.floor(num(bits, 0)), 0, most)
+				-- Незнакомые биты бережём: их мог записать сервер новее этого.
+				profile.dex[id] = math.clamp(math.floor(num(bits, 0)), 0, 0xFFFFFFFF)
 			end
 		end
 	end
-	-- До 22.12.2026 индекс помнил только вид: считаем, что ловил обычный облик.
+	-- До 22.12.2026 индекс помнил только вид. Облик берём у рыб игрока, а если такой рыбы уже
+	-- нет — считаем, что ловил обычную.
+	local function mark(fish: Types.CaughtFish)
+		local look = Fishing.lookOf(fish.mutation)
+		profile.dex[fish.id] = bit32.replace(profile.dex[fish.id] or 0, 1, look)
+	end
+	for _, fish in profile.fish do
+		mark(fish)
+	end
+	if profile.carry then
+		mark(profile.carry)
+	end
 	for id in profile.index do
-		profile.dex[id] = bit32.bor(profile.dex[id] or 0, 1)
+		if profile.dex[id] == nil then
+			profile.dex[id] = 1
+		end
 	end
 	profile.lastOnline = num(raw.lastOnline, os.time())
 	return profile

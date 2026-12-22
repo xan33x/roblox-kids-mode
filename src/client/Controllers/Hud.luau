@@ -14,6 +14,8 @@ local Ui = require(script.Parent.Parent.Ui)
 
 local Hud = {}
 
+local GOAL = Color3.fromRGB(38, 184, 246) -- полоса «до следующего биома»
+
 local function attr(player: Player, name: string, default: number): number
 	local value = player:GetAttribute(name)
 	return if typeof(value) == "number" then value else default
@@ -72,7 +74,7 @@ function Hud.start()
 		Position = UDim2.new(0.5, 0, 0, 14),
 		Size = UDim2.fromOffset(430, 44),
 		Parent = gui,
-	}, Color3.fromRGB(38, 184, 246))
+	}, GOAL)
 	Ui.scaled(goal.frame)
 	local goalText = Ui.label({
 		AnchorPoint = Vector2.new(0.5, 0.5),
@@ -88,6 +90,32 @@ function Hud.start()
 		ZIndex = 3,
 		Parent = goal.frame,
 	})
+
+	-- По центру, если там свободно; иначе сразу за кнопками; совсем тесно — второй строкой.
+	local function placeGoal()
+		local k, width = Ui.scale(), gui.AbsoluteSize.X
+		if width <= 0 then
+			return
+		end
+		local from = Ui.dockEnd() + 10
+		local free = width - from - 10
+		local frame = goal.frame
+		if width / 2 - 215 * k > from then
+			frame.AnchorPoint = Vector2.new(0.5, 0)
+			frame.Position = UDim2.new(0.5, 0, 0, 14)
+			frame.Size = UDim2.fromOffset(430, 44)
+		elseif free > 230 * k then
+			frame.AnchorPoint = Vector2.zero
+			frame.Position = UDim2.fromOffset(from, 14)
+			frame.Size = UDim2.fromOffset(math.min(430, free / k), 44)
+		else
+			frame.AnchorPoint = Vector2.zero
+			frame.Position = UDim2.fromOffset(12, 14 + 114 * k)
+			frame.Size = UDim2.fromOffset(330, 40)
+		end
+	end
+	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(placeGoal)
+	placeGoal()
 
 	local lastMoney = attr(player, "Money", 0)
 	local function refresh()
@@ -115,20 +143,27 @@ function Hud.start()
 		)
 		local bestZone = attr(player, "BestZone", 1)
 		local nextZone = Config.Zones[bestZone + 1]
-		if nextZone then
+		-- Выбрал биом помельче в индексе: полоса напоминает, где он сейчас ловит.
+		local here = Config.Zones[attr(player, "FishZone", 0)]
+		if here then
+			goal.set(1, here.water)
+			goalText.Text = "FISHING: " .. string.upper(here.name)
+		elseif nextZone then
 			local share = math.clamp(reach / nextZone.depth, 0, 1)
-			goal.set(share)
+			goal.set(share, GOAL)
 			goalText.Text = string.format(
 				"NEXT: %s  %d%%",
 				string.upper(nextZone.name),
 				math.floor(share * 100)
 			)
 		else
-			goal.set(1)
+			goal.set(1, GOAL)
 			goalText.Text = "ALL BIOMES REACHED!"
 		end
 	end
-	for _, name in { "Money", "Income", "Strength", "BestDepth", "BestZone", "RodEquipped" } do
+	for _, name in
+		{ "Money", "Income", "Strength", "BestDepth", "BestZone", "RodEquipped", "FishZone" }
+	do
 		player:GetAttributeChangedSignal(name):Connect(refresh)
 	end
 	refresh()
@@ -136,7 +171,7 @@ function Hud.start()
 	-- Крупные надписи от сервера.
 	local holder = Ui.new("Frame", {
 		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.3),
+		Position = UDim2.fromScale(0.5, 0.38),
 		Size = UDim2.fromOffset(760, 96),
 		BackgroundTransparency = 1,
 		Parent = gui,

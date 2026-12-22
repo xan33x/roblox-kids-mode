@@ -64,6 +64,16 @@ function Fishing.zoneFor(depth: number): number
 	return index
 end
 
+-- Игрок выбрал биом помельче (кнопка FISH HERE в индексе): глубина упирается в его дно.
+-- chosen = 0 — без выбора, самый глубокий.
+function Fishing.dive(depth: number, chosen: number): (number, number)
+	local zone = Fishing.zoneFor(depth)
+	if chosen < 1 or chosen >= zone then
+		return depth, zone
+	end
+	return math.min(depth, Config.Zones[chosen + 1].depth - 1), chosen
+end
+
 -- Сколько секунд крючок уходит вглубь.
 function Fishing.diveTime(zone: number): number
 	return Config.Dive.DiveMin + Config.Dive.DivePerZone * (zone - 1)
@@ -170,6 +180,21 @@ function Fishing.lookOf(mutationId: string?): number
 		end
 	end
 	return 0
+end
+
+-- Бывает ли вид в этом облике: Abyssal водится только в глубоких биомах.
+function Fishing.canLook(fishId: string, look: number): boolean
+	local mutation = Config.Mutations[look]
+	if not mutation or not mutation.minZone then
+		return true
+	end
+	local zoneId = Config.FishById[fishId].zone
+	for i, zone in Config.Zones do
+		if zone.id == zoneId then
+			return i >= mutation.minZone
+		end
+	end
+	return false
 end
 
 -- Сколько обликов собрано во всём индексе.

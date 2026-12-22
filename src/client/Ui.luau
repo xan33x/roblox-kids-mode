@@ -113,6 +113,16 @@ function Ui.scaled(target: GuiObject): UIScale
 	return scale
 end
 
+-- Бесконечная анимация: остановится сама, когда элемент удалят. Без этого Roblox продолжает
+-- двигать удалённое, и анимации копятся.
+function Ui.loop(target: Instance, info: TweenInfo, goal: { [string]: any })
+	local tween = TweenService:Create(target, info, goal)
+	target.Destroying:Connect(function()
+		tween:Cancel()
+	end)
+	tween:Play()
+end
+
 -- Формы ------------------------------------------------------------------------------------------
 
 function Ui.corner(parent: Instance, radius: number)
@@ -410,7 +420,7 @@ function Ui.candy(parent: GuiObject, color: Color3, radius: UDim, pattern: strin
 		})
 		local info =
 			TweenInfo.new(0.9, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, false, 4.5)
-		TweenService:Create(band, info, { Offset = Vector2.new(1, 0) }):Play()
+		Ui.loop(band, info, { Offset = Vector2.new(1, 0) })
 	end
 end
 
@@ -537,10 +547,10 @@ function Ui.pill(icon: string, color: Color3, props: { [string]: any }): (Frame,
 	})
 	-- Число начинается сразу за гнездом, какой бы высоты ни была пилюля.
 	local function fit()
-		local k = if current > 0 then current else 1
-		local taken = socket.AbsoluteSize.X / k + 13
-		text.Size = UDim2.new(1, -taken - 14, text.Size.Y.Scale, 0)
+		local share = socket.AbsoluteSize.X / math.max(1, frame.AbsoluteSize.X)
+		text.Size = UDim2.new(1 - share, -27, text.Size.Y.Scale, 0)
 	end
+	frame:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
 	socket:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
 	fit()
 	return frame, text
@@ -549,6 +559,14 @@ end
 -- Ряд больших кнопок справа от панели денег: магазин, индекс. order — место в ряду.
 -- Под панелью им нельзя: там на телефоне лежит джойстик.
 local dock: Frame? = nil
+Ui.DOCK_LEFT = 264 -- столько слева занимает панель денег
+local DOCK_WIDTH = 214 -- две кнопки по 100 и зазор
+
+-- Правый край ряда кнопок, точек экрана.
+function Ui.dockEnd(): number
+	return 12 + (Ui.DOCK_LEFT + DOCK_WIDTH) * current
+end
+
 function Ui.dock(): Frame
 	if dock then
 		return dock
@@ -561,7 +579,7 @@ function Ui.dock(): Frame
 		Parent = gui,
 	})
 	Ui.scaled(frame)
-	Ui.new("UIPadding", { PaddingLeft = UDim.new(0, 264), Parent = frame })
+	Ui.new("UIPadding", { PaddingLeft = UDim.new(0, Ui.DOCK_LEFT), Parent = frame })
 	Ui.new("UIListLayout", {
 		FillDirection = Enum.FillDirection.Horizontal,
 		Padding = UDim.new(0, 14),
@@ -628,8 +646,18 @@ export type Window = {
 	board: Frame, -- светлая доска: сюда класть содержимое
 	title: TextLabel,
 	show: (visible: boolean) -> (),
-	closed: { () -> () }, -- что ещё сделать, когда игрок закрыл окно
+	closed: { () -> () }, -- что ещё сделать, когда окно закрылось
 }
+
+local opened: Window? = nil
+
+-- Закрыть открытое окно, если есть: началась катсцена или открывается другое.
+function Ui.closeWindow()
+	local window = opened
+	if window then
+		window.show(false)
+	end
+end
 
 function Ui.window(
 	gui: ScreenGui,
@@ -640,16 +668,33 @@ function Ui.window(
 ): Window
 	local frame = Ui.new("Frame", {
 		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.new(0.5, 0, 0.5, 14),
+		Position = UDim2.fromScale(0.5, 0.5),
 		Size = UDim2.fromOffset(width, height),
 		BackgroundColor3 = Ui.PANEL,
 		Visible = false,
+		Active = true, -- нажатие на окно не проходит к кнопкам под ним
 		Parent = gui,
 	})
 	Ui.corner(frame, 28)
 	Ui.border(frame, Ui.INK, 5)
 	Ui.volume(frame, 0)
-	local scale = Ui.scaled(frame)
+	-- Окно всегда целиком на экране: на низком телефоне уменьшается сильнее остального.
+	local scale = Ui.new("UIScale", { Parent = frame })
+	local function room(): number
+		local area = gui.AbsoluteSize
+		return math.clamp(
+			math.min(current, (area.Y - 10) / (height + 40), (area.X - 16) / (width + 16)),
+			0.4,
+			1
+		)
+	end
+	local function place()
+		scale.Scale = room()
+		frame.Position = UDim2.new(0.5, 0, 0.5, 10 * scale.Scale) -- лента выступает сверху
+	end
+	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(place)
+	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(place)
+	place()
 	local board = Ui.new("Frame", {
 		Position = UDim2.fromOffset(16, 52),
 		Size = UDim2.new(1, -32, 1, -68),
@@ -664,6 +709,7 @@ function Ui.window(
 		Position = UDim2.fromOffset(26, 10),
 		Size = UDim2.fromOffset(math.min(width - 110, 330), 58),
 		BackgroundColor3 = Ui.ORANGE,
+		Active = true,
 		ZIndex = 3,
 		Parent = frame,
 	})
@@ -707,22 +753,35 @@ function Ui.window(
 			if visible == frame.Visible then
 				return
 			end
-			frame.Visible = visible
 			if visible then
-				scale.Scale = current * 0.7
+				Ui.closeWindow() -- одно окно за раз
+				opened = self
+			elseif opened == self then
+				opened = nil
+			end
+			frame.Visible = visible
+			-- Узкий экран: окно накрывает кнопки RODS и INDEX, прячем их.
+			if dock then
+				local left = (gui.AbsoluteSize.X - width * room()) / 2
+				dock.Visible = not visible or left > Ui.dockEnd()
+			end
+			if visible then
+				place()
+				scale.Scale = room() * 0.7
 				TweenService:Create(
 					scale,
 					TweenInfo.new(0.28, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
-					{ Scale = current }
+					{ Scale = room() }
 				):Play()
+			else
+				for _, action in self.closed do
+					action()
+				end
 			end
 		end,
 	}
 	close.Activated:Connect(function()
 		self.show(false)
-		for _, action in self.closed do
-			action()
-		end
 	end)
 	return self
 end

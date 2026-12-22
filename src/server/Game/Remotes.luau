@@ -25,6 +25,7 @@ local Remotes = {
 	CastHaul = make("CastHaul"), -- клиент → сервер: (castId) вытащил; сервер → клиент: (castId, HaulResult)
 	CastFinish = make("CastFinish"), -- клиент → сервер: (castId) досмотрел, вернуть на пирс
 	CastCancel = make("CastCancel"), -- клиент → сервер: (castId) кнопка CANCEL; сервер → клиент: (reason)
+	ChooseZone = make("ChooseZone"), -- клиент → сервер: (номер биома) ловить здесь; самый глубокий — сбросить
 	Buy = make("Buy"), -- клиент → сервер: ("rod") купить следующую удочку
 	Sell = make("Sell"), -- клиент → сервер: (uid)
 	TrainToggle = make("TrainToggle"), -- клиент → сервер: (on: boolean) начать / закончить тренировку

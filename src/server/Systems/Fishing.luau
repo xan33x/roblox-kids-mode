@@ -44,6 +44,7 @@ type CastState = {
 local casts: { [Player]: CastState } = {}
 local cooldownUntil: { [Player]: number } = {}
 local streaks: { [Player]: number } = {} -- PERFECT подряд за эту сессию
+local chosen: { [Player]: number } = {} -- биом, в котором игрок хочет ловить; нет — самый глубокий
 local nextId = 0
 local rng = Random.new()
 
@@ -88,7 +89,9 @@ local function pay(player: Player, state: CastState): Types.HaulResult?
 	local H = Config.Haul
 	local timing = H.Timing[state.timing] or 1
 	local streak = Fishing.streakMultiplier(state.streak)
-	local pull = Fishing.pullStep(state.taps)
+	-- Быстрее человека не тапают. Ограничиваем итог, а не каждый тап: после заминки сети
+	-- честные тапы приходят пачкой.
+	local pull = Fishing.pullStep(math.min(state.taps, 2 + H.TapRate * H.PullTime))
 	local total = timing * streak * pull
 	local haul: Types.HaulResult = {
 		timing = timing,
@@ -99,8 +102,20 @@ local function pay(player: Player, state: CastState): Types.HaulResult?
 	}
 	state.haul = haul
 	profile.money += haul.cash
+	profile.due = nil
 	PlayerData.changed(player)
 	return haul
+end
+
+-- Secret и Monster: весь сервер узнаёт один раз, даже если герой уже вышел.
+local function announce(state: CastState)
+	local text = state.shout
+	if text then
+		state.shout = nil
+		for _, other in Players:GetPlayers() do
+			PlayerData.toast(other, text, "big")
+		end
+	end
 end
 
 -- Конец катсцены: отпустить персонажа и поставить его на пирс.
@@ -120,11 +135,7 @@ local function release(player: Player, state: CastState)
 		root.Anchored = false
 	end
 	player:SetAttribute("Casting", nil)
-	if state.shout then
-		for _, other in Players:GetPlayers() do
-			PlayerData.toast(other, state.shout, "big")
-		end
-	end
+	announce(state)
 end
 
 -- Первый в жизни заброс: всегда PERFECT и гарантированный Rare (раздел 5, первая сессия).
@@ -157,8 +168,8 @@ local function resolve(player: Player, state: CastState, t: number?)
 	streaks[player] = streak
 	player:SetAttribute("Streak", streak)
 	state.timing, state.streak = timing, streak
-	local depth = Fishing.depth(profile.strength, profile.equipped, timing)
-	local zone = Fishing.zoneFor(depth)
+	local depth, zone =
+		Fishing.dive(Fishing.depth(profile.strength, profile.equipped, timing), chosen[player] or 0)
 	local luck = Fishing.rod(profile.equipped).luck
 		* C.Luck[timing]
 		* Fishing.dexLuck(Fishing.dexCount(profile.dex))
@@ -194,6 +205,13 @@ local function resolve(player: Player, state: CastState, t: number?)
 	-- Улов сразу в профиле: выйдет из игры посреди катсцены — не потеряет.
 	-- Над головой он появится, когда катсцена кончится (Systems/Carry ждёт атрибут Casting).
 	profile.carry = caught
+	-- И деньги за него, без икса рывка: заплатит pay() или следующий вход (PlayerData).
+	profile.due = math.floor(
+		caught.income
+			* Config.Haul.CashSeconds
+			* (Config.Haul.Timing[timing] or 1)
+			* Fishing.streakMultiplier(streak)
+	)
 	PlayerData.changed(player)
 
 	-- Secret и Monster — объявление на весь сервер (раздел 3.4).
@@ -293,7 +311,7 @@ local function onTap(player: Player, castId: any, clientT: any)
 	resolve(player, state, math.max(0, t))
 end
 
--- Рывок: считаем тапы, но не быстрее, чем их может делать человек.
+-- Рывок: считаем тапы, пока идёт время на них. Сколько из них засчитать, решает pay().
 local function onPull(player: Player, castId: any)
 	local state = casts[player]
 	local now = os.clock()
@@ -305,11 +323,7 @@ local function onPull(player: Player, castId: any)
 	end
 	local from = state.pullFrom or now
 	state.pullFrom = from
-	local passed = now - from
-	if
-		passed <= Config.Haul.PullTime + Config.Haul.Grace
-		and state.taps < 2 + passed * Config.Haul.TapRate
-	then
+	if now - from <= Config.Haul.PullTime + Config.Haul.Grace then
 		state.taps += 1
 	end
 end
@@ -346,7 +360,22 @@ local function onCancel(player: Player, castId: any)
 	end
 end
 
+-- FISH HERE в индексе: ловить в уже открытом биоме помельче, чтобы добрать его страницу.
+local function onChoose(player: Player, zone: any)
+	local profile = PlayerData.get(player)
+	if not profile or typeof(zone) ~= "number" or zone % 1 ~= 0 then
+		return
+	end
+	if zone >= 1 and zone < profile.bestZone then
+		chosen[player] = zone
+	else
+		chosen[player] = nil
+	end
+	player:SetAttribute("FishZone", chosen[player] or 0)
+end
+
 function FishingSystem.start()
+	Remotes.ChooseZone.OnServerEvent:Connect(onChoose)
 	Remotes.CastStart.OnServerEvent:Connect(onStart)
 	Remotes.CastTap.OnServerEvent:Connect(onTap)
 	Remotes.CastPull.OnServerEvent:Connect(onPull)
@@ -359,6 +388,7 @@ function FishingSystem.start()
 			local state = casts[player]
 			if state then
 				pay(player, state)
+				announce(state)
 			end
 			casts[player] = nil
 			player:SetAttribute("Casting", nil)
@@ -370,7 +400,12 @@ function FishingSystem.start()
 		watch(player)
 	end
 	Players.PlayerRemoving:Connect(function(player: Player)
+		local state = casts[player]
+		if state then
+			announce(state)
+		end
 		casts[player] = nil
+		chosen[player] = nil
 		cooldownUntil[player] = nil
 		streaks[player] = nil
 	end)

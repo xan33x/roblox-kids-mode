@@ -188,7 +188,7 @@ function KrakenGate.build(folder: Instance): Model
 	label.Name = "Time"
 	label.Size = UDim2.fromScale(1, 1)
 	label.BackgroundTransparency = 1
-	label.Font = Enum.Font.GothamBlack
+	label.Font = Enum.Font.FredokaOne
 	label.TextScaled = true
 	label.TextColor3 = rgb(150, 240, 255)
 	label.TextStrokeTransparency = 0.1

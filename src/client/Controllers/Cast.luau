@@ -16,6 +16,7 @@ local SoundService = game:GetService("SoundService")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
+local AquariumSwim = require(script.Parent.AquariumSwim)
 local Config = require(ReplicatedStorage.Shared.Config)
 local DiveScene = require(script.Parent.Parent.DiveScene)
 local Fishing = require(ReplicatedStorage.Shared.Fishing)
@@ -533,8 +534,29 @@ function Cast.start()
 		end
 	end
 
+	-- Свет и искры чужих удочек: veil прячет детали, а это — нет. Зовётся после makeDouble,
+	-- чтобы двойник достался со светом.
+	local dimmed: { any } = {}
+	local function dim()
+		AquariumSwim.veiled = true
+		for _, other in Players:GetPlayers() do
+			local held = if other.Character then other.Character:FindFirstChild("HeldRod") else nil
+			if held then
+				for _, inst in held:GetDescendants() do
+					if inst:IsA("PointLight") or inst:IsA("ParticleEmitter") then
+						if inst.Enabled then
+							inst.Enabled = false
+							table.insert(dimmed, inst)
+						end
+					end
+				end
+			end
+		end
+	end
+
 	local function open()
 		running = true
+		Ui.closeWindow()
 		savedFov = workspace.CurrentCamera.FieldOfView
 		table.clear(hidden)
 		local playerGui = player:WaitForChild("PlayerGui")
@@ -543,6 +565,7 @@ function Cast.start()
 				other:IsA("ScreenGui")
 				and other ~= gui
 				and other.Name ~= "TouchGui"
+				and other.Name ~= "ScreenFx" -- вспышки и затемнение — часть катсцены
 				and other.Enabled
 			then
 				other.Enabled = false
@@ -595,6 +618,11 @@ function Cast.start()
 			sky = nil
 		end
 		veil(0)
+		AquariumSwim.veiled = false
+		for _, inst in dimmed do
+			inst.Enabled = true
+		end
+		table.clear(dimmed)
 		for _, other in hidden do
 			other.Enabled = true
 		end
@@ -661,6 +689,7 @@ function Cast.start()
 			return
 		end
 		double = copy
+		dim()
 		Poses.actors[copy] = "charge"
 		local hook = DiveScene.lure()
 		lure = hook
@@ -717,7 +746,13 @@ function Cast.start()
 				9
 			)
 		end
+		-- Тряска ложится поверх чистого кадра. Иначе следующий кадр плывёт от уже сдвинутого, и на
+		-- быстрых экранах трясёт сильнее.
+		local clean, shaken = camera.CFrame, camera.CFrame
 		RunService:BindToRenderStep(CAMERA_STEP, Enum.RenderPriority.Camera.Value + 1, function(dt)
+			if camera.CFrame:FuzzyEq(shaken, 1e-4) then
+				camera.CFrame = clean
+			end
 			veil(1)
 			if rod then
 				rod.step(dt)
@@ -726,7 +761,9 @@ function Cast.start()
 			if frame then
 				frame(dt)
 			end
-			camera.CFrame *= ScreenFx.offset(dt)
+			clean = camera.CFrame
+			shaken = clean * ScreenFx.offset(dt)
+			camera.CFrame = shaken
 		end)
 		task.wait(C.WindUp)
 		if not alive() then

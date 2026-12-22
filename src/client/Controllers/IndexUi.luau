@@ -6,7 +6,6 @@
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local TweenService = game:GetService("TweenService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local FishArt = require(script.Parent.Parent.FishArt)
@@ -28,6 +27,8 @@ end
 
 function IndexUi.start()
 	local player = Players.LocalPlayer
+	local ChooseZone =
+		ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("ChooseZone") :: RemoteEvent
 	local gui = Ui.screen("Index", 5)
 	-- Первый раз — вскоре после входа, когда мир уже загрузился.
 	task.delay(12, FishArt.preload)
@@ -42,7 +43,7 @@ function IndexUi.start()
 	-- Общий счёт: сколько клеток собрано и сколько это даёт удачи.
 	local total = Ui.bar({
 		Position = UDim2.fromOffset(14, 12),
-		Size = UDim2.new(1, -230, 0, 36),
+		Size = UDim2.new(1, -404, 0, 36),
 		Parent = board,
 	}, Ui.PURPLE)
 	local totalText = Ui.label({
@@ -56,6 +57,16 @@ function IndexUi.start()
 		AnchorPoint = Vector2.new(1, 0),
 		Position = UDim2.new(1, -14, 0, 12),
 		Size = UDim2.fromOffset(170, 36),
+		Parent = board,
+	})
+
+	-- Ловить в открытом биоме, чтобы добрать его страницу: иначе сильный игрок сюда не вернётся.
+	local fishHere = Ui.button({
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -196, 0, 10),
+		Size = UDim2.fromOffset(182, 40),
+		BackgroundColor3 = Ui.GOOD,
+		Radius = 18,
 		Parent = board,
 	})
 
@@ -181,16 +192,55 @@ function IndexUi.start()
 				true,
 				0.25 * i
 			)
-			TweenService:Create(spark, info, { Size = UDim2.fromOffset(44, 44), Rotation = 45 })
-				:Play()
+			Ui.loop(spark, info, { Size = UDim2.fromOffset(44, 44), Rotation = 45 })
 		end
 	end
 
 	local zoneShown = 1
 	local fishShown: Types.Fish? = nil
+	local lookShown = 0
+	local stale = true -- карточки устарели, пока их не было видно
+
+	local function number(key: string, default: number): number
+		local value = player:GetAttribute(key)
+		return if typeof(value) == "number" then value else default
+	end
+	local function refreshHere()
+		local best, picked = number("BestZone", 1), number("FishZone", 0)
+		local here = if picked > 0 then picked else best
+		if zoneShown > best then
+			fishHere.Text = "NOT REACHED"
+			fishHere.BackgroundColor3 = Ui.GREY
+		elseif zoneShown == here then
+			fishHere.Text = "FISHING HERE"
+			fishHere.BackgroundColor3 = Ui.ACCENT
+		else
+			fishHere.Text = "FISH HERE!"
+			fishHere.BackgroundColor3 = Ui.GOOD
+		end
+	end
+	fishHere.Activated:Connect(function()
+		if zoneShown <= number("BestZone", 1) then
+			ChooseZone:FireServer(zoneShown)
+		end
+	end)
+	for _, key in { "BestZone", "FishZone" } do
+		player:GetAttributeChangedSignal(key):Connect(refreshHere)
+	end
+
+	-- Какие облики у вида бывают.
+	local function looksOf(id: string): { number }
+		local out = {}
+		for look = 0, LOOKS - 1 do
+			if Fishing.canLook(id, look) then
+				table.insert(out, look)
+			end
+		end
+		return out
+	end
 
 	local function openFish(fish: Types.Fish, look: number)
-		fishShown = fish
+		fishShown, lookShown = fish, look
 		detail.Visible = true
 		list.Visible = false
 		local have = owned(fish.id, look)
@@ -226,6 +276,9 @@ function IndexUi.start()
 		end
 		for i = 1, LOOKS do
 			local which = i - 1
+			if not Fishing.canLook(fish.id, which) then
+				continue
+			end
 			local got = owned(fish.id, which)
 			local cell = Ui.button({
 				BackgroundColor3 = if got then lookColor(which) else Ui.GREY,
@@ -243,16 +296,22 @@ function IndexUi.start()
 		end
 	end
 
+	-- Назад к списку: карточки на месте, если за это время ничего не поймали.
+	local function closeFish()
+		detail.Visible = false
+		list.Visible = true
+		fishShown = nil
+		scene:ClearAllChildren()
+	end
+
 	local function fill()
+		stale = false
 		for _, child in list:GetChildren() do
 			if child:IsA("GuiObject") then
 				child:Destroy()
 			end
 		end
-		detail.Visible = false
-		list.Visible = true
-		fishShown = nil
-		scene:ClearAllChildren()
+		closeFish()
 		local zoneId = Config.Zones[zoneShown].id
 		for order, fish in species do
 			if fish.zone ~= zoneId then
@@ -309,20 +368,18 @@ function IndexUi.start()
 				ZIndex = 2,
 				Parent = card,
 			})
-			-- Точки обликов: горят те, что пойманы.
-			for i = 1, LOOKS do
-				local column, row = (i - 1) % 6, (i - 1) // 6
+			-- Точки обликов: горят те, что пойманы. Первые шесть в ряд, остальные под ними.
+			local dots = looksOf(fish.id)
+			for i, look in dots do
+				local row = (i - 1) // 6
+				local inRow = if row == 0 then math.min(6, #dots) else #dots - 6
+				local column = (i - 1) % 6 - (inRow - 1) / 2
 				local dot = Ui.new("Frame", {
 					AnchorPoint = Vector2.new(0.5, 0.5),
-					Position = UDim2.new(
-						0.5,
-						(column - (if row == 0 then 2.5 else 2)) * 18,
-						0,
-						127 + row * 17
-					),
+					Position = UDim2.new(0.5, column * 18, 0, 127 + row * 17),
 					Size = UDim2.fromOffset(13, 13),
-					BackgroundColor3 = if owned(fish.id, i - 1)
-						then lookColor(i - 1)
+					BackgroundColor3 = if owned(fish.id, look)
+						then lookColor(look)
 						else Ui.deep(tint, 0.6),
 					ZIndex = 2,
 					Parent = card,
@@ -339,7 +396,10 @@ function IndexUi.start()
 	local function refresh()
 		read()
 		local count = Fishing.dexCount(dex)
-		local all = #species * LOOKS
+		local all = 0
+		for _, fish in species do
+			all += #looksOf(fish.id)
+		end
 		total.set(count / math.max(1, all))
 		totalText.Text = string.format("%d / %d FOUND", count, all)
 		luckText.Text = string.format("LUCK +%d%%", (Fishing.dexLuck(count) - 1) * 100 + 0.5)
@@ -347,13 +407,14 @@ function IndexUi.start()
 			local got, most = 0, 0
 			for _, fish in species do
 				if fish.zone == Config.Zones[i].id then
-					most += LOOKS
+					most += #looksOf(fish.id)
 					got += Fishing.dexCount({ [fish.id] = dex[fish.id] or 0 })
 				end
 			end
 			tab.Text = string.format("%s\n%d/%d", Config.Zones[i].name, got, most)
 			Ui.border(tab, if i == zoneShown then Ui.WHITE else Ui.INK, 4)
 		end
+		refreshHere()
 	end
 
 	for i in Config.Zones do
@@ -378,10 +439,18 @@ function IndexUi.start()
 			zoneShown = i
 			refresh()
 			fill()
+			list.CanvasPosition = Vector2.zero
 		end)
 		tabs[i] = tab
 	end
-	back.Activated:Connect(fill)
+	back.Activated:Connect(function()
+		if stale then
+			fill()
+		else
+			closeFish()
+		end
+	end)
+	table.insert(window.closed, closeFish)
 	open.Activated:Connect(function()
 		local visible = not window.frame.Visible
 		window.show(visible)
@@ -391,11 +460,14 @@ function IndexUi.start()
 			fill()
 		end
 	end)
-	-- Поймал новое, пока окно открыто.
+	-- Поймал новое: открытую рыбу обновляем сразу, список — когда его снова увидят.
 	player:GetAttributeChangedSignal("Dex"):Connect(function()
+		stale = true
 		if window.frame.Visible then
 			refresh()
-			if not fishShown then
+			if fishShown then
+				openFish(fishShown, lookShown)
+			else
 				fill()
 			end
 		end

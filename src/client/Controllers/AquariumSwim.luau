@@ -10,7 +10,9 @@ local RunService = game:GetService("RunService")
 local FishFx = require(script.Parent.Parent.FishFx)
 local FishModel = require(ReplicatedStorage.Shared.FishModel)
 
-local AquariumSwim = {}
+local AquariumSwim = {
+	veiled = false, -- идёт катсцена: рыбы над головами не светятся (Controllers/Cast)
+}
 
 local FX_DISTANCE = 90 -- дальше сияния и искр не видно, выключаем
 local MAX_DISTANCE = 140 -- дальше камеры рыбы стоят на месте (раздел 3.5, производительность)
@@ -75,7 +77,7 @@ function AquariumSwim.start()
 			local home = s.home
 			local away = ((home or model:GetPivot().Position) - eye).Magnitude
 			if s.fx then
-				s.fx.enable(away < FX_DISTANCE)
+				s.fx.enable(away < FX_DISTANCE and (home ~= nil or not AquariumSwim.veiled))
 			end
 			if away > MAX_DISTANCE then
 				continue

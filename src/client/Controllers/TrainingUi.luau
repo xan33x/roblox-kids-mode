@@ -219,8 +219,14 @@ function TrainingUi.start()
 	player:GetAttributeChangedSignal("TrainOffer"):Connect(function()
 		if num(player:GetAttribute("TrainOffer")) > workspace:GetServerTimeNow() then
 			-- Случайное место, но не под пальцем на PULL и не поверх HUD слева.
-			boostButton.Position =
-				UDim2.fromScale(0.3 + math.random() * 0.4, 0.3 + math.random() * 0.35)
+			-- И не поверх STOP: на узком экране случайное место доставало до неё.
+			local wide = math.max(1, gui.AbsoluteSize.X)
+			local edge = stopButton.AbsolutePosition.X - gui.AbsolutePosition.X
+			local most = (edge - boostButton.AbsoluteSize.X * 0.6 - 10) / wide
+			boostButton.Position = UDim2.fromScale(
+				math.min(0.3 + math.random() * 0.4, math.max(0.2, most)),
+				0.3 + math.random() * 0.35
+			)
 		end
 	end)
 	TrainItem.OnClientEvent:Connect(
@@ -260,7 +266,7 @@ function TrainingUi.start()
 			.. " · +"
 			.. Format.big(tier.gain)
 			.. " POWER"
-		title.TextColor3 = tier.color
+		title.TextColor3 = tier.color:Lerp(Ui.WHITE, 0.55)
 		-- Шкала — рывки до следующего предмета (сервер шлёт долю в TrainProgress).
 		local progress = math.clamp(num(player:GetAttribute("TrainProgress")), 0, 1)
 		bar.set(bar.fill.Size.X.Scale + (progress - bar.fill.Size.X.Scale) * 0.3)

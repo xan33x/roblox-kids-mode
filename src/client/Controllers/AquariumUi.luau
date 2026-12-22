@@ -29,7 +29,7 @@ function AquariumUi.start()
 	local swapFish: any = nil -- рыба в руках, когда открыт режим замены
 	local gui = Ui.screen("AquariumMenu", 6)
 
-	local window = Ui.window(gui, "MY AQUARIUM", "fish", 540, 510)
+	local window = Ui.window(gui, "MY AQUARIUM", "fish", 610, 510)
 	local summary = Ui.label({
 		Position = UDim2.fromOffset(18, 10),
 		Size = UDim2.new(1, -36, 0, 26),
@@ -115,28 +115,36 @@ function AquariumUi.start()
 				Size = UDim2.new(1, -262, 0, 28),
 				TextXAlignment = Enum.TextXAlignment.Left,
 				Ink = true,
-				Text = (if isNew then "NEW! " else "")
-					.. (if size.id == "normal" then "" else size.name .. " ")
-					.. (if mutation then mutation.name .. " " else "")
-					.. info.name,
+				Text = (if isNew then "NEW! " else "") .. info.name,
 				Parent = row,
 			})
-			local tag = Ui.new("Frame", {
-				Position = UDim2.fromOffset(128, 38),
-				Size = UDim2.fromOffset(118, 22),
-				BackgroundColor3 = tint,
-				Parent = row,
-			})
-			Ui.corner(tag, 11)
-			Ui.border(tag, Ui.INK, 2)
-			Ui.label({
-				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.fromScale(0.5, 0.5),
-				Size = UDim2.new(1, -12, 0.8, 0),
-				Text = string.upper(rarity.name),
-				Outline = 2,
-				Parent = tag,
-			})
+			-- Редкость, размер и мутация — цветными плашками: имя остаётся крупным и коротким.
+			local tags = { { text = rarity.name, color = tint } }
+			if size.id ~= "normal" then
+				table.insert(tags, { text = size.name, color = Ui.PINK })
+			end
+			if mutation then
+				table.insert(tags, { text = mutation.name, color = mutation.color })
+			end
+			for k, item in tags do
+				local tag = Ui.new("Frame", {
+					Position = UDim2.fromOffset(128 + (k - 1) * 98, 38),
+					Size = UDim2.fromOffset(92, 23),
+					BackgroundColor3 = item.color,
+					Parent = row,
+				})
+				Ui.corner(tag, 11)
+				Ui.border(tag, Ui.INK, 2)
+				Ui.volume(tag, 0)
+				Ui.label({
+					AnchorPoint = Vector2.new(0.5, 0.5),
+					Position = UDim2.fromScale(0.5, 0.5),
+					Size = UDim2.new(1, -12, 0.8, 0),
+					Text = string.upper(item.text),
+					Outline = 2,
+					Parent = tag,
+				})
+			end
 			Ui.label({
 				Position = UDim2.fromOffset(128, 64),
 				Size = UDim2.new(1, -262, 0, 24),

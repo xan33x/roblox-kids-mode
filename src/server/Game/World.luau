@@ -67,6 +67,19 @@ local function ball(props: { [string]: any }, center: Vector3, diameter: number)
 	return part(props)
 end
 
+-- Надписи мира — тем же шрифтом и с тем же контуром, что интерфейс (client/Ui).
+function World.inked(label: TextLabel, thickness: number): TextLabel
+	label.Font = Enum.Font.FredokaOne
+	label.TextStrokeTransparency = 1
+	World.create("UIStroke", {
+		Color = Color3.fromRGB(27, 35, 72),
+		Thickness = thickness,
+		LineJoinMode = Enum.LineJoinMode.Round,
+		Parent = label,
+	})
+	return label
+end
+
 function World.label(adornee: BasePart, text: string, offsetY: number, color: Color3?): TextLabel
 	local gui = World.create("BillboardGui", {
 		Size = UDim2.fromOffset(260, 70),
@@ -75,16 +88,17 @@ function World.label(adornee: BasePart, text: string, offsetY: number, color: Co
 		Adornee = adornee,
 		Parent = adornee,
 	})
-	return World.create("TextLabel", {
-		Size = UDim2.fromScale(1, 1),
-		BackgroundTransparency = 1,
-		Text = text,
-		TextScaled = true,
-		Font = Enum.Font.GothamBlack,
-		TextColor3 = color or Color3.new(1, 1, 1),
-		TextStrokeTransparency = 0.2,
-		Parent = gui,
-	})
+	return World.inked(
+		World.create("TextLabel", {
+			Size = UDim2.fromScale(1, 1),
+			BackgroundTransparency = 1,
+			Text = text,
+			TextScaled = true,
+			TextColor3 = color or Color3.new(1, 1, 1),
+			Parent = gui,
+		}),
+		3
+	)
 end
 
 local function surfaceText(target: BasePart, face: Enum.NormalId, text: string): TextLabel
@@ -98,7 +112,7 @@ local function surfaceText(target: BasePart, face: Enum.NormalId, text: string):
 	return World.create("TextLabel", {
 		Size = UDim2.fromScale(1, 1),
 		BackgroundTransparency = 1,
-		Font = Enum.Font.GothamBlack,
+		Font = Enum.Font.FredokaOne,
 		TextScaled = true,
 		TextColor3 = Color3.new(1, 1, 1),
 		Text = text,
@@ -865,12 +879,15 @@ local function buildAquarium(folder: Instance, index: number, center: Vector3): 
 	})
 	training:SetAttribute("Aquarium", index)
 	-- Само место (ведро, пруд, разлом) строит Systems/Training по уровню владельца.
-	pillar(
+	local winch = pillar(
 		{ Name = "Winch", Color = rgb(70, 70, 90), Material = Enum.Material.Metal, Parent = model },
 		trainCenter + Vector3.new(0, 3, 0),
 		2.4,
 		1.6
 	)
+	if Skins.place("bollard", CFrame.new(trainCenter + Vector3.new(0, 2.1, 0)), model) then
+		Skins.hide(winch)
+	end
 
 	model.PrimaryPart = model:FindFirstChild("Base") :: BasePart
 	return {
