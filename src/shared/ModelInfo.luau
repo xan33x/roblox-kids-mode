@@ -215,6 +215,11 @@ local ModelInfo: { [string]: Info } = {
 		size = Vector3.new(1.962, 1.209, 1.311),
 		center = Vector3.new(0, -0.073, 0.129),
 	},
+	item_rubber_duck = {
+		category = "items",
+		size = Vector3.new(2.017, 1.545, 1.174),
+		center = Vector3.new(0.081, 0.137, -0.001),
+	},
 	item_rusty_anchor = {
 		category = "items",
 		size = Vector3.new(2.2, 2.287, 0.432),

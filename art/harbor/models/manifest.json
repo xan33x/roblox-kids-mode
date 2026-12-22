@@ -587,6 +587,20 @@
   ],
   "triangles": 2304
  },
+ "item_rubber_duck": {
+  "category": "items",
+  "size": [
+   2.017,
+   1.545,
+   1.174
+  ],
+  "center": [
+   0.081,
+   0.137,
+   -0.001
+  ],
+  "triangles": 1320
+ },
  "item_rusty_anchor": {
   "category": "items",
   "size": [
