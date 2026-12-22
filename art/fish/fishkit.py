@@ -19,8 +19,8 @@ import math
 import os
 import sys
 
+import bpy  # раньше bmesh: иначе набор не запускается из pip-модуля bpy
 import bmesh
-import bpy
 import numpy as np
 from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
