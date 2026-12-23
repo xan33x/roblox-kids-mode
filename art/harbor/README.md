@@ -1,12 +1,18 @@
 # Модели гавани
 
-100 моделей для пирса, аквариума и берега. Каждая — одна сетка с одной развёрткой: цвет, нормали, шероховатость, металл. Скрипты собирают их с нуля в Blender 5.2.
+175 моделей для пирса, аквариума, берега, холмов и моря. Каждая — одна сетка с одной развёрткой: цвет, нормали, шероховатость, металл. Скрипты собирают их с нуля в Blender 5.2.
 
 | Скрипт | Модели |
 | --- | --- |
 | `pier.py` | `pier_deck` (настил 12×10), `pier_pile` (свая), `pier_rail` (перила 10), `pier_lamp` (фонарь), `bollard` (кнехт с канатом) |
 | `aquarium.py` | `aquarium_base`, `aquarium_column`, `aquarium_rim`, `aquarium_door`, `coral_branch`, `coral_brain`, `coral_tube`, `rock`, `kelp` |
-| `scenery.py` | `palm`, `buoy`, `fence` (секция 8), `gull_body`, `gull_wing` (чайка: крылья машут отдельно) |
+| `scenery.py` | `palm`, `buoy`, `fence` (секция 8) |
+| `nature.py` | растения, камни, водопад, облака, дорожки, обод люка Кракена, бортик пирса: `nature_*`, категория `nature`; расставляет `Game/Nature.luau` |
+| `creatures.py` | чайка и пеликан: тело, крыло из двух частей, сидящая птица; вертолёт, гидроплан с флажками, дирижабль-рыба |
+| `boats.py` | яхта, пиратский корабль, гидроцикл, плот |
+| `kraken.py` | щупальце со скелетом `Arm1…Arm12`, голова, глаз, веко |
+| `aquarium_decor.py` | замок, корабль, водолазный колокол, сундук, амфоры, моллюск, актинии, вода со скелетом `Wave1…35`, песок, картинки `textures/` |
+| `training_spots.py` | пруды `pond_1…4` и разломы `rift_1…4` для тренировки, без текстур |
 | `waterfront.py` | `pier_arch` (арка с щупальцем), `rod_barrel`, `kiosk`, `merchant` (торговец) |
 | `beach.py` | `spawn_plaza` (площадка появления), `sand_castle`, `sand_bucket`, `beach_crab`, `starfish`, `parasol`, `lounger`, `swim_ring`, `donut_ring`, `flamingo`, `beach_ball`, `dog_kayak` |
 | `ships.py` | дальнее море, категория `sea`: `yacht`, `container_ship`, `pirate_ship`, `jet_ski`, `life_raft`, `oil_rig`, `aircraft_carrier`, `sunken_plane`, `helicopter`, `helicopter_rotor`, `airplane` |
@@ -43,3 +49,5 @@
 `lures` и `rod_parts` — это сотни мелких сеток. Studio кладёт в `.rbxm` физику каждой, и файл весит больше мегабайта. Поэтому из Studio берут только таблицу сеток, а лёгкий `.rbxmx` собирает `python art/tools/mesh_model.py <файл с выводом>`. Строка таблицы: `MESH|модель|деталь|номер сетки|MeshSize|Size|Position|true|`.
 
 Общие фигуры для моделей без текстур (`dice.py` — свои, `social.py`, `lures.py`, `rod_parts.py`) — в `toykit.py`.
+
+`listing.py` пишет размеры в `manifest.json` с замком: модели можно собирать параллельно. В Git Bash путь для рендера давайте полный (`C:/…`), иначе Blender создаст папку в корне диска.
