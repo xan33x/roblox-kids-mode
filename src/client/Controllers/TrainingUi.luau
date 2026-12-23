@@ -1,10 +1,11 @@
 --!strict
--- Тренировка «Вытащи со дна» на экране игрока (раздел 3.6).
---   * зашёл в белый круг у ведра — тренировка идёт сама (решает сервер);
---   * панель: ведро, шкала до следующего предмета и кнопка улучшения за деньги;
---   * большая кнопка PULL (тап — лишний рывок), STOP, кнопка ×2 в случайном месте экрана;
---   * из ведра любого игрока вылетают предметы (это видят все рядом).
--- Решает всё сервер; отсюда уходят только «стоп», «улучшить», тап и нажатие ×2.
+-- Тренировка «Вытащи со дна» на экране хозяина места (раздел 3.6).
+--   * табло прямо над ведром: что это за место, сколько силы даёт предмет, шкала до предмета
+--     и кнопка улучшения за деньги; чужие места показывают только имя (Systems/Training);
+--   * круглая кнопка ×2: кольцо вокруг неё — сколько осталось нажать, а потом сколько действует;
+--   * STOP и уход с места.
+-- Тянет игрок сам, нажимать для этого ничего не нужно. Удочку рисует Controllers/TrainRod.
+-- Решает всё сервер; отсюда уходят только «стоп», «улучшить» и нажатие ×2.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -13,77 +14,66 @@ local TweenService = game:GetService("TweenService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Format = require(ReplicatedStorage.Shared.Format)
-local ItemModels = require(script.Parent.Parent.ItemModels)
 local TrainingStages = require(ReplicatedStorage.Shared.TrainingStages)
 local Ui = require(script.Parent.Parent.Ui)
 
 local TrainingUi = {}
 
 local T = Config.Training
-local ITEM_DISTANCE = 150 -- дальше камеры предметы не рисуем
+local BOARD = Vector2.new(336, 172)
+local SHOW = 34 -- ближе этого к ведру табло видно
+local TICKS = 32 -- чёрточек в кольце вокруг ×2
 
 local function num(value: any): number
 	return if typeof(value) == "number" then value else 0
 end
 
-local function aquariumModel(index: any): Model?
+local function stageOf(index: any): (Model?, BasePart?)
 	local harbor = workspace:FindFirstChild("Harbor")
 	local tanks = if harbor then harbor:FindFirstChild("Aquariums") else nil
-	local model = if tanks and typeof(index) == "number"
+	local tank = if tanks and typeof(index) == "number"
 		then tanks:FindFirstChild("Aquarium" .. index)
 		else nil
-	return if model and model:IsA("Model") then model else nil
+	local stage = if tank then tank:FindFirstChild("TrainStage") else nil
+	local anchor = if stage then stage:FindFirstChild("Anchor") else nil
+	return if stage and stage:IsA("Model") then stage else nil,
+		if anchor and anchor:IsA("BasePart") then anchor else nil
 end
 
--- Предмет вылетает из ведра дугой к игроку, крутится и исчезает.
--- Модель предмета — ItemModels (набросок из деталей). TODO: звук «чпок».
-local ITEM_SCALE = { 1, 1.4, 1.8 }
-local function flyItem(owner: Player, item: string, stage: number, bonus: number)
-	local model = aquariumModel(owner:GetAttribute("Aquarium"))
-	local spot = if model then model:FindFirstChild("TrainStage") else nil
-	local anchor = if spot then spot:FindFirstChild("Anchor") else nil
-	local character = owner.Character
-	local root = if character then character:FindFirstChild("HumanoidRootPart") else nil
-	local camera = workspace.CurrentCamera
-	if not (anchor and anchor:IsA("BasePart") and root and root:IsA("BasePart") and camera) then
-		return
+-- Кольцо-таймер из чёрточек: set(доля) гасит их по часовой стрелке.
+local function ring(parent: Instance, radius: number): (share: number, color: Color3) -> ()
+	local ticks: { Frame } = {}
+	for i = 1, TICKS do
+		local a = (i - 0.5) / TICKS * math.pi * 2
+		local tick = Ui.new("Frame", {
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.new(0.5, math.sin(a) * radius, 0.5, -math.cos(a) * radius),
+			Size = UDim2.fromOffset(10, 15),
+			Rotation = math.deg(a),
+			BackgroundColor3 = Ui.WHITE,
+			ZIndex = 3,
+			Parent = parent,
+		})
+		Ui.corner(tick, 4)
+		Ui.border(tick, Ui.INK, 2)
+		ticks[i] = tick
 	end
-	if (anchor.Position - camera.CFrame.Position).Magnitude > ITEM_DISTANCE then
-		return
-	end
-	local p = ItemModels.build(item)
-	p:ScaleTo(ITEM_SCALE[math.clamp(stage, 1, #ITEM_SCALE)])
-	local start = anchor.Position + Vector3.new(0, 2, 0)
-	local finish = root.Position + Vector3.new(0, 1, 0)
-	local tag = Instance.new("BillboardGui")
-	tag.Size = UDim2.fromOffset(160, 26)
-	tag.StudsOffset = Vector3.new(0, 2, 0)
-	tag.AlwaysOnTop = true
-	tag.Parent = p.PrimaryPart
-	Ui.label({
-		Size = UDim2.fromScale(1, 1),
-		Text = if bonus > 0 then item .. " +$" .. Format.big(bonus) else item,
-		TextColor3 = if bonus > 0 then Ui.ACCENT else Ui.WHITE,
-		Outline = 3,
-		Parent = tag,
-	})
-	p:PivotTo(CFrame.new(start))
-	p.Parent = workspace
-
-	local t0 = os.clock()
-	local duration = if bonus > 0 then 1.1 else 0.6
-	local height = if bonus > 0 then 11 else 7
-	local spin = Vector3.new(math.random() * 8 - 4, math.random() * 8 - 4, 4)
-	local conn: RBXScriptConnection
-	conn = RunService.RenderStepped:Connect(function()
-		local a = math.min((os.clock() - t0) / duration, 1)
-		local pos = start:Lerp(finish, a) + Vector3.new(0, math.sin(a * math.pi) * height, 0)
-		p:PivotTo(CFrame.new(pos) * CFrame.Angles(spin.X * a, spin.Y * a, spin.Z * a))
-		if a >= 1 then
-			conn:Disconnect()
-			p:Destroy()
+	local shown, tint = -1, Ui.WHITE
+	return function(share: number, color: Color3)
+		local count = math.ceil(math.clamp(share, 0, 1) * TICKS)
+		if count == shown and color == tint then
+			return
 		end
-	end)
+		shown, tint = count, color
+		for i, tick in ticks do
+			-- Пропадают с начала круга: остаток всегда заканчивается наверху.
+			local on = i > TICKS - count
+			tick.BackgroundColor3 = if on
+				then color:Lerp(Ui.WHITE, 0.35 * (i % 2))
+				else Color3.fromRGB(38, 44, 58)
+			tick.BackgroundTransparency = if on then 0 else 0.35
+		end
+	end
 end
 
 function TrainingUi.start()
@@ -91,70 +81,89 @@ function TrainingUi.start()
 	local remotes = ReplicatedStorage:WaitForChild("Remotes")
 	local TrainStop = remotes:WaitForChild("TrainStop") :: RemoteEvent
 	local TrainUpgrade = remotes:WaitForChild("TrainUpgrade") :: RemoteEvent
-	local TrainPull = remotes:WaitForChild("TrainPull") :: RemoteEvent
 	local TrainBoost = remotes:WaitForChild("TrainBoost") :: RemoteEvent
-	local TrainItem = remotes:WaitForChild("TrainItem") :: RemoteEvent
 	local gui = Ui.screen("Training", 2)
 
-	local pullButton = Ui.tile("bolt", "PULL!", "yellow", {
-		AnchorPoint = Vector2.new(1, 1),
-		Position = UDim2.new(1, -24, 1, -150),
-		Size = UDim2.fromOffset(146, 146),
-		Visible = false,
-		Parent = gui,
-	})
-	Ui.scaled(pullButton)
 	local stopButton = Ui.button({
 		AnchorPoint = Vector2.new(1, 1),
 		Position = UDim2.new(1, -24, 1, -92),
-		Size = UDim2.fromOffset(146, 48),
+		Size = UDim2.fromOffset(130, 46),
 		Theme = "red",
 		Text = "STOP",
 		Visible = false,
 		Parent = gui,
 	})
 	Ui.scaled(stopButton)
+	stopButton.Activated:Connect(function()
+		TrainStop:FireServer()
+	end)
 
-	-- Панель: ведро, шкала до предмета и улучшение за деньги.
+	-- Табло над ведром. Висит в мире, но размер на экране постоянный: читается и с телефона.
+	local board: BillboardGui = Ui.new("BillboardGui", {
+		Name = "TrainBoard",
+		SizeOffset = Vector2.new(0, 0.5), -- низ табло у точки над ведром
+		AlwaysOnTop = true,
+		Active = true,
+		ClipsDescendants = false,
+		ResetOnSpawn = false,
+		Enabled = false,
+		MaxDistance = 120,
+		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+		Parent = player:WaitForChild("PlayerGui"),
+	})
 	local panel = Ui.inset({
-		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -16),
-		Size = UDim2.fromOffset(560, 112),
-		Visible = false,
-		Parent = gui,
+		Size = UDim2.fromOffset(BOARD.X, BOARD.Y - 14),
+		Parent = board,
 	})
 	Ui.scaled(panel)
-	local title = Ui.label({
-		Position = UDim2.fromOffset(18, 9),
-		Size = UDim2.fromOffset(340, 30),
-		TextXAlignment = Enum.TextXAlignment.Left,
-		Outline = 3,
-		ZIndex = 2,
+	Ui.placed(function()
+		board.Size = UDim2.fromOffset(BOARD.X * Ui.scale(), BOARD.Y * Ui.scale())
+	end)
+	-- Хвостик вниз, к ведру.
+	local tail = Ui.new("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.new(0.5, 0, 1, 1),
+		Size = UDim2.fromOffset(18, 18),
+		Rotation = 45,
+		BackgroundColor3 = Color3.fromRGB(20, 30, 36),
+		BackgroundTransparency = 0.12,
+		BorderSizePixel = 0,
+		ZIndex = 0,
 		Parent = panel,
 	})
+	Ui.corner(tail, 3)
+	local title = Ui.label({
+		Position = UDim2.fromOffset(14, 8),
+		Size = UDim2.fromOffset(196, 28),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Outline = 3,
+		ZIndex = 3,
+		Parent = panel,
+	})
+	Ui.extrude(title, Ui.INK, 3)
+	local _, power = Ui.pill("power", {
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -12, 0, 7),
+		Size = UDim2.fromOffset(104, 30),
+		ZIndex = 3,
+		Parent = panel,
+	})
+	power.TextColor3 = Ui.ACCENT
 	local bar = Ui.bar({
-		Position = UDim2.fromOffset(18, 46),
-		Size = UDim2.fromOffset(340, 26),
+		Position = UDim2.fromOffset(12, 44),
+		Size = UDim2.fromOffset(BOARD.X - 24, 24),
 		ZIndex = 2,
 		Parent = panel,
 	}, Color3.fromRGB(255, 176, 30))
-	local nextText = Ui.label({
-		Position = UDim2.fromOffset(18, 80),
-		Size = UDim2.fromOffset(340, 22),
-		TextXAlignment = Enum.TextXAlignment.Left,
-		TextColor3 = Ui.SOFT,
-		Outline = 2,
-		ZIndex = 2,
-		Parent = panel,
-	})
 	local upgradeButton = Ui.button({
-		AnchorPoint = Vector2.new(1, 0.5),
-		Position = UDim2.new(1, -14, 0.5, 0),
-		Size = UDim2.fromOffset(170, 84),
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 0, 1, -10),
+		Size = UDim2.fromOffset(BOARD.X - 24, 66),
 		Theme = "cash",
 		Glossy = true,
+		Icon = "upgrade",
 		Text = "",
-		TextHeight = 0.74,
+		TextHeight = 0.8,
 		ZIndex = 3,
 		Parent = panel,
 	})
@@ -162,95 +171,89 @@ function TrainingUi.start()
 		TrainUpgrade:FireServer()
 	end)
 
-	-- Кнопка ×2 и значок действующего ×2.
-	local boostButton = Ui.button({
+	-- ×2: круглая кнопка с кольцом-таймером.
+	local boost = Ui.new("Frame", {
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -26, 0.46, 0),
+		Size = UDim2.fromOffset(168, 168),
+		BackgroundTransparency = 1,
+		Visible = false,
+		Parent = gui,
+	})
+	local boostScale = Ui.scaled(boost)
+	local rays = Ui.sun(boost, Color3.fromRGB(226, 140, 255), 0.45, {
+		Size = UDim2.fromScale(1.7, 1.7),
+		ZIndex = 0,
+	})
+	local setRing = ring(boost, 72)
+	local boostButton: TextButton = Ui.new("TextButton", {
 		AnchorPoint = Vector2.new(0.5, 0.5),
-		Size = UDim2.fromOffset(120, 104),
-		Theme = "purple",
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(122, 122),
+		BackgroundColor3 = Ui.WHITE,
+		AutoButtonColor = false,
+		Text = "",
+		ZIndex = 2,
+		Parent = boost,
+	})
+	Ui.round(boostButton, UDim.new(0.5, 0))
+	Ui.border(boostButton, Color3.fromRGB(38, 4, 66), 5)
+	local paint = Ui.new("UIGradient", { Rotation = 90, Parent = boostButton })
+	local rim = Ui.new("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.new(1, -12, 1, -12),
+		BackgroundTransparency = 1,
+		ZIndex = 3,
+		Parent = boostButton,
+	})
+	Ui.round(rim, UDim.new(0.5, 0))
+	Ui.new("UIStroke", { Color = Ui.WHITE, Thickness = 2.4, Transparency = 0.35, Parent = rim })
+	-- Блик сверху, как на стеклянной кнопке.
+	local shine = Ui.new("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.fromScale(0.5, 0.07),
+		Size = UDim2.fromScale(0.7, 0.34),
+		BackgroundColor3 = Ui.WHITE,
+		ZIndex = 3,
+		Parent = boostButton,
+	})
+	Ui.round(shine, UDim.new(0.5, 0))
+	Ui.new("UIGradient", {
+		Rotation = 90,
+		Transparency = NumberSequence.new(0.45, 1),
+		Parent = shine,
+	})
+	Ui.icon("bolt", {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.4),
+		Size = UDim2.fromOffset(92, 92),
+		Rotation = 8,
+		ZIndex = 4,
+		Parent = boostButton,
+	})
+	local times = Ui.label({
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.7),
+		Size = UDim2.fromOffset(110, 52),
+		FontFace = Ui.GOTHAM,
 		Text = "×2",
-		Visible = false,
-		Parent = gui,
+		Edge = Color3.fromRGB(38, 4, 66),
+		Outline = 5,
+		ZIndex = 5,
+		Parent = boostButton,
 	})
-	local boostScale = Ui.scaled(boostButton)
-	local boostBadge = Ui.label({
-		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -138),
-		Size = UDim2.fromOffset(220, 34),
-		TextColor3 = Color3.fromRGB(230, 170, 255),
-		Outline = 4,
-		Visible = false,
-		Parent = gui,
-	})
-	Ui.scaled(boostBadge)
-
-	-- «+сила» над кнопкой при каждом предмете.
-	local lastStrength = num(player:GetAttribute("Strength"))
-	player:GetAttributeChangedSignal("Strength"):Connect(function()
-		local strength = num(player:GetAttribute("Strength"))
-		local gain = strength - lastStrength
-		lastStrength = strength
-		if gain <= 0 or not pullButton.Visible then
-			return
-		end
-		local text = Ui.label({
-			AnchorPoint = Vector2.new(0.5, 1),
-			Position = UDim2.new(0.5, math.random(-30, 30), 0, 0),
-			Size = UDim2.fromOffset(140, 36),
-			TextColor3 = Ui.ACCENT,
-			Outline = 3,
-			Text = "+" .. Format.big(gain) .. " POWER",
-			Parent = pullButton,
-		})
-		TweenService:Create(text, TweenInfo.new(0.7), {
-			Position = UDim2.new(0.5, 0, 0, -60),
-			TextTransparency = 1,
-		}):Play()
-		local outline = text:FindFirstChild("Outline")
-		if outline then
-			TweenService:Create(outline, TweenInfo.new(0.7), { Transparency = 1 }):Play()
-		end
-		task.delay(0.75, function()
-			text:Destroy()
-		end)
-	end)
-
-	stopButton.Activated:Connect(function()
-		TrainStop:FireServer()
-	end)
-	pullButton.Activated:Connect(function()
-		TrainPull:FireServer()
-	end)
+	Ui.extrude(times, Color3.fromRGB(38, 4, 66), 4)
+	Ui.springy(boostButton)
 	boostButton.Activated:Connect(function()
-		TrainBoost:FireServer()
-		boostButton.Visible = false
-	end)
-	player:GetAttributeChangedSignal("TrainOffer"):Connect(function()
 		if num(player:GetAttribute("TrainOffer")) > workspace:GetServerTimeNow() then
-			-- Случайное место, но не под пальцем на PULL и не поверх HUD слева.
-			-- И не поверх STOP: на узком экране случайное место доставало до неё.
-			local wide = math.max(1, gui.AbsoluteSize.X)
-			local edge = stopButton.AbsolutePosition.X - gui.AbsolutePosition.X
-			local most = (edge - boostButton.AbsoluteSize.X * 0.6 - 10) / wide
-			boostButton.Position = UDim2.fromScale(
-				math.min(0.3 + math.random() * 0.4, math.max(0.2, most)),
-				0.3 + math.random() * 0.35
-			)
+			TrainBoost:FireServer()
 		end
 	end)
-	TrainItem.OnClientEvent:Connect(
-		function(owner: Player, item: string, stage: number, _tap: any, bonus: any)
-			if typeof(owner) == "Instance" and owner:IsA("Player") and typeof(item) == "string" then
-				flyItem(
-					owner,
-					item,
-					if typeof(stage) == "number" then stage else 1,
-					if typeof(bonus) == "number" then bonus else 0
-				)
-			end
-		end
-	)
+	local OFFER = Ui.theme(Color3.fromRGB(176, 70, 255)).face
+	local ACTIVE = Ui.theme(Color3.fromRGB(70, 214, 60)).face
 
-	-- Сервер закрепил игрока у ведра. Сдвинул джойстик заново или прыгнул — уходит. Тот, с которым
+	-- Сервер закрепил игрока в круге. Сдвинул джойстик заново или прыгнул — уходит. Тот, с которым
 	-- он вбежал в круг, не считается, пока его не отпустят; держит две секунды — тоже уходит.
 	local since, released = 0, false
 	player:GetAttributeChangedSignal("Training"):Connect(function()
@@ -274,40 +277,72 @@ function TrainingUi.start()
 		end
 	end
 
+	local pop = Ui.new("UIScale", { Parent = power.Parent })
+	player:GetAttributeChangedSignal("Strength"):Connect(function()
+		if board.Enabled then
+			pop.Scale = 1.3
+			TweenService:Create(pop, TweenInfo.new(0.3, Enum.EasingStyle.Back), { Scale = 1 })
+				:Play()
+		end
+	end)
+
+	local offering = false -- какой вид у ×2 сейчас
+	local function paintBoost(offer: boolean)
+		offering = offer
+		paint.Color = if offer then OFFER else ACTIVE
+		rays.Visible = offer
+	end
+	paintBoost(true)
+
 	RunService.Heartbeat:Connect(function()
 		watchLeave()
-		local model = aquariumModel(player:GetAttribute("Aquarium"))
-		local dock = if model then model:FindFirstChild("TrainingSpot") else nil
+		local stage, anchor = stageOf(player:GetAttribute("Aquarium"))
 		local character = player.Character
 		local root = if character then character:FindFirstChild("HumanoidRootPart") else nil
-		local near = dock ~= nil
-			and dock:IsA("BasePart")
+		local training = player:GetAttribute("Training") == true
+		-- С рыбой в руках тренировки нет; в катсцене заброса табло тоже не нужно.
+		local near = anchor ~= nil
 			and root ~= nil
 			and root:IsA("BasePart")
-			and ((root.Position - dock.Position) * Vector3.new(1, 0, 1)).Magnitude <= T.Ring
-			and math.abs(root.Position.Y - dock.Position.Y) < 9
-		local training = player:GetAttribute("Training") == true
-		pullButton.Visible = training
-		stopButton.Visible = training
-		-- С рыбой в руках тренировки нет, а на месте панели кнопка «в рюкзак» (FishesUi).
-		panel.Visible = (near or training)
+			and (root.Position - anchor.Position).Magnitude < SHOW
 			and not player:GetAttribute("Casting")
 			and player:GetAttribute("Carrying") == nil
-		if panel.Visible then
+			and not Ui.hasWindow()
+		stopButton.Visible = training
+		if board.Enabled ~= near then
+			board.Enabled = near
+		end
+		if stage and anchor then
+			-- Своё место подписывает табло, общая подпись над ним лишняя.
+			local label = anchor:FindFirstChildOfClass("BillboardGui")
+			if label and label.Enabled then
+				label.Enabled = false
+			end
+		end
+		if near and stage and anchor then
+			if board.Adornee ~= anchor then
+				board.Adornee = anchor
+			end
+			local bucket = stage:FindFirstChild("Bucket")
+			local height = if bucket then num(bucket:GetAttribute("Height")) else 0
+			board.StudsOffsetWorldSpace = Vector3.new(0, math.max(height, 1.6) + 1.6, 0)
 			local tier = TrainingStages.tier(num(player:GetAttribute("TrainTier")))
-			title.Text = tier.name .. "  +" .. Format.big(tier.gain) .. " POWER"
-			title.TextColor3 = tier.color:Lerp(Ui.WHITE, 0.55)
+			title.Text = string.upper(tier.name)
+			title.TextColor3 = tier.color:Lerp(Ui.WHITE, 0.45)
+			power.Text = "+" .. Format.big(tier.gain)
 			-- Шкала — рывки до следующего предмета (сервер шлёт долю в TrainProgress).
 			local progress = math.clamp(num(player:GetAttribute("TrainProgress")), 0, 1)
 			bar.set(bar.fill.Size.X.Scale + (progress - bar.fill.Size.X.Scale) * 0.3)
 			local text, look = "MAX!", "gray"
 			if tier.index < TrainingStages.count then
 				local after = TrainingStages.tier(tier.index + 1)
-				nextText.Text = "Next: " .. after.name .. "  +" .. Format.big(after.gain)
-				text = "UPGRADE\n$" .. Format.big(after.price)
+				text = "UPGRADE $"
+					.. Format.big(after.price)
+					.. "\n"
+					.. after.name
+					.. " +"
+					.. Format.big(after.gain)
 				look = if num(player:GetAttribute("Money")) >= after.price then "cash" else "gray"
-			else
-				nextText.Text = "The best place in the sea!"
 			end
 			if upgradeButton.Text ~= text then
 				upgradeButton.Text = text
@@ -319,15 +354,22 @@ function TrainingUi.start()
 		end
 
 		local t = workspace:GetServerTimeNow()
-		local offer = num(player:GetAttribute("TrainOffer"))
-		boostButton.Visible = training and offer > t
-		if boostButton.Visible then
-			boostScale.Scale = Ui.scale() * (1 + 0.08 * math.sin(t * 10))
-		end
-		local boost = num(player:GetAttribute("TrainBoost")) - t
-		boostBadge.Visible = training and boost > 0
-		if boostBadge.Visible then
-			boostBadge.Text = "×2 SPEED " .. math.ceil(boost) .. "s"
+		local offer = num(player:GetAttribute("TrainOffer")) - t
+		local active = num(player:GetAttribute("TrainBoost")) - t
+		boost.Visible = training and (offer > 0 or active > 0)
+		if boost.Visible then
+			if offering ~= (active <= 0) then
+				paintBoost(active <= 0)
+			end
+			if active > 0 then
+				setRing(active / T.BoostTime, Color3.fromRGB(120, 255, 70))
+				times.Text = math.ceil(active) .. "s"
+				boostScale.Scale = Ui.scale() * 0.86
+			else
+				setRing(offer / T.BoostShow, Ui.ACCENT)
+				times.Text = "×2"
+				boostScale.Scale = Ui.scale() * (1 + 0.07 * math.sin(t * 8))
+			end
 		end
 	end)
 end

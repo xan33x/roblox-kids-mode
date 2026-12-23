@@ -1,7 +1,7 @@
 --!strict
 -- Общий икс: удача под кубиками (Controllers/Cast) и иксы улова (HaulScene). Число каждого кубика отрывается от него, летит вниз и вливается
 -- в одно общее: оно прокручивается до нового значения. Комбо прокручивает его ещё раз, а в конце
--- остаётся «LUCK ×384». Числа считает сервер, здесь только показ.
+-- остаётся «LUCK ×384» и что это даёт, а у улова — «×240 = $6.1K». Числа считает сервер, здесь только показ.
 
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
@@ -20,7 +20,10 @@ export type LuckCount = {
 	-- from — где кубик на экране (точки экрана); value — его число, total — стало всего.
 	add: (value: number, total: number, color: Color3, from: Vector3) -> (),
 	combo: (name: string, times: number, total: number) -> (),
-	final: (total: number, color: Color3) -> (),
+	-- hint — что эта удача даёт: «RARE OR BETTER 37%».
+	final: (total: number, color: Color3, hint: string) -> (),
+	-- Во что превратился общий икс: «×240 = $6.1K».
+	worth: (total: number, cash: number) -> (),
 	hide: () -> (),
 }
 
@@ -136,12 +139,27 @@ function LuckCount.new(gui: ScreenGui, holder: Frame): LuckCount
 			roll(sum, "", 0.55)
 			bounce(pop, 1.6, 0.4)
 		end,
-		final = function(sum: number, color: Color3)
+		final = function(sum: number, color: Color3, hint: string)
 			run += 1 -- недолетевшие числа уже не нужны
-			note.Visible = false
+			note.Text = hint
+			note.TextColor3 = Ui.WHITE
+			note.Visible = true
+			notePop.Scale = 0.62
 			total.TextColor3 = color
 			roll(sum, "LUCK ", 0.01)
 			bounce(pop, 0.5, 0.32)
+		end,
+		worth = function(sum: number, cash: number)
+			run += 1
+			if spin then
+				spin:Disconnect()
+				spin = nil
+			end
+			total.Text = times(sum) .. " = $" .. Format.big(cash)
+			total.TextColor3 = Ui.GOOD
+			total.Rotation = 0
+			total.Visible = true
+			bounce(pop, 1.5, 0.3)
 		end,
 		hide = function()
 			run += 1

@@ -38,6 +38,11 @@ function Fishing.depth(strength: number, rodTier: number): number
 	return strength * Fishing.rod(rodTier).depth
 end
 
+-- Сколько силы нужно с этой удочкой, чтобы крючок достал до биома.
+function Fishing.powerFor(zone: number, rodTier: number): number
+	return Config.Zones[zone].depth / Fishing.rod(rodTier).depth
+end
+
 -- Кубики на этот бросок: свои у удочки и ещё один за точный тап (последним).
 function Fishing.diceFor(rodTier: number, timing: string): { string }
 	local kinds = table.clone(Fishing.rod(rodTier).dice)
@@ -150,6 +155,18 @@ end
 -- Индекс редкости и её вероятность (для «1 из N»).
 function Fishing.rollRarity(rng: Random, luck: number, bonus: number): (number, number)
 	return pick(Fishing.rarityWeights(luck, bonus), rng:NextNumber())
+end
+
+-- Шанс Rare и реже при такой удаче (0…1): показываем после кубиков.
+function Fishing.rareChance(luck: number, bonus: number): number
+	local rare, total = 0, 0
+	for i, weight in Fishing.rarityWeights(luck, bonus) do
+		total += weight
+		if i >= 3 then
+			rare += weight
+		end
+	end
+	return rare / total
 end
 
 -- Крупные размеры от удачи тоже чаще, но мягче, чем редкости.

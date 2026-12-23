@@ -967,7 +967,12 @@ function Cast.start()
 				summed = function()
 					boom.PlaybackSpeed = 1
 					boom:Play()
-					ui.luck.final(tonumber(more.luck) or 1, lucky)
+					local rare = tonumber(more.rare) or 0
+					ui.luck.final(
+						tonumber(more.luck) or 1,
+						lucky,
+						string.format("RARE OR BETTER  %d%%", math.floor(rare * 100 + 0.5))
+					)
 				end,
 			}
 		)

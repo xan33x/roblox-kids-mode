@@ -1,9 +1,10 @@
 --!strict
 -- Тренировка «Вытащи со дна» (раздел 3.6, решено 21.12.2026).
--- У аквариума игрока — ведро в белом круге. Зашёл в круг — встал к ведру и тянет сам (AFK):
+-- У аквариума игрока — ведро, перед ним белый круг. Зашёл в круг — тянет из ведра удочкой сам (AFK):
 -- каждый цикл из места вылетает предмет и растёт сила. Место улучшают за деньги: ведро → пруд →
--- разлом, внутри грейды. Тап — лишний рывок, иногда появляется кнопка ×2.
--- Всё считает сервер; клиент шлёт только «стоп / улучшить / тап / ×2».
+-- разлом, внутри грейды. Иногда появляется кнопка ×2. Удочку, леску и предмет на крючке рисует
+-- клиент (Controllers/TrainRod), табло над ведром — Controllers/TrainingUi.
+-- Всё считает сервер; клиент шлёт только «стоп / улучшить / ×2».
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -12,6 +13,7 @@ local TweenService = game:GetService("TweenService")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Fishing = require(ReplicatedStorage.Shared.Fishing)
 local Format = require(ReplicatedStorage.Shared.Format)
+local Skins = require(ReplicatedStorage.Shared.Skins)
 local TrainingStages = require(ReplicatedStorage.Shared.TrainingStages)
 local Types = require(ReplicatedStorage.Shared.Types)
 local Buckets = require(script.Parent.Parent.Game.Buckets)
@@ -26,13 +28,12 @@ local Training = {}
 type State = {
 	on: boolean,
 	nextPull: number,
-	lastTap: number,
 	boostUntil: number,
 	offerUntil: number,
 	nextOffer: number,
 	tugs: number, -- рывков к текущему предмету
 	armed: boolean, -- вышел из круга после прошлого раза: следующий вход начнёт тренировку
-	spot: Vector3?, -- где стоит у ведра
+	spot: Vector3?, -- где стоит в круге
 }
 
 local states: { [Player]: State } = {}
@@ -53,18 +54,25 @@ local function flat(a: Vector3, b: Vector3): number
 	return Vector3.new(a.X - b.X, 0, a.Z - b.Z).Magnitude
 end
 
-local function inRing(player: Player): boolean
+-- Середина круга: перед ведром, со стороны пирса. Смотрит на ведро.
+local function ringOf(info: Types.AquariumInfo): CFrame
+	return info.training.CFrame * CFrame.new(0, 0, -T.Ahead) * CFrame.Angles(0, math.pi, 0)
+end
+
+-- radius — если нужно не «в самом круге», а рядом с ним.
+local function inRing(player: Player, radius: number?): boolean
 	local info, root = Harbor.aquariumOf(player), rootOf(player)
 	if not info or not root then
 		return false
 	end
-	local center = info.training.Position
-	return flat(root.Position, center) <= T.Ring and math.abs(root.Position.Y - center.Y) < 9
+	local center = ringOf(info).Position
+	return flat(root.Position, center) <= (radius or T.Ring)
+		and math.abs(root.Position.Y - center.Y) < 9
 end
 
 -- Вид места ---------------------------------------------------------------------------
--- Простые детали-заглушки: финальные модели подставляются здесь по id этапа.
--- TODO: модели ведра, пруда и разлома из art/, искры и звук смены грейда.
+-- Ведро собирает Game/Buckets, пруд и разлом — модели pond_1…4 и rift_1…4
+-- (art/harbor/training_spots.py). Нет модели — остаётся простой круг.
 
 local function piece(model: Model, props: { [string]: any }): Part
 	local p = Instance.new("Part")
@@ -102,6 +110,37 @@ type Builder = {
 	build: (model: Model, base: CFrame, tier: TrainingStages.Tier) -> (),
 }
 
+local M = Enum.Material
+local function rgb(r: number, g: number, b: number): Color3
+	return Color3.fromRGB(r, g, b)
+end
+
+-- Подробная модель места; Accent и Glow красит цвет грейда.
+local function dressSpot(
+	model: Model,
+	base: CFrame,
+	name: string,
+	tier: TrainingStages.Tier,
+	looks: { [string]: { any } }
+): boolean
+	local skin = Skins.place(name, base, model)
+	if not skin then
+		return false
+	end
+	looks.Glow = { tier.color, M.Neon }
+	looks.Accent = looks.Accent or { tier.color:Lerp(Color3.new(1, 1, 1), 0.35), M.SmoothPlastic }
+	Kit.paint(skin, looks)
+	return true
+end
+
+-- Вода пруда по грейдам: мутная, чистая, светящаяся, хрустальная.
+local POND_WATER: { { any } } = {
+	{ rgb(116, 104, 58), M.SmoothPlastic, 0.18 },
+	{ rgb(56, 176, 232), M.SmoothPlastic, 0.36 },
+	{ rgb(40, 214, 170), M.Neon, 0.42 },
+	{ rgb(176, 128, 255), M.SmoothPlastic, 0.3 },
+}
+
 local STAGE_BUILDERS: { [string]: Builder } = {
 	bucket = {
 		radius = Buckets.Radius,
@@ -111,61 +150,85 @@ local STAGE_BUILDERS: { [string]: Builder } = {
 		end,
 	},
 	pond = {
-		radius = 4.5,
+		radius = 5,
 		build = function(model, base, tier)
-			disc(model, base, 0.25, 9, {
+			local water = POND_WATER[tier.grade]
+			local top = disc(model, base * CFrame.new(0, 0.12, 0), 0.14, 8, {
 				Name = "Water",
-				Color = Color3.fromRGB(50, 140, 220):Lerp(tier.color, 0.35),
-				Material = Enum.Material.Glass,
-				Transparency = 0.25,
+				Color = water[1],
+				Material = water[2],
+				Transparency = water[3],
+				Reflectance = 0.12,
 			})
-			for i = 1, 10 do
-				local a = i / 10 * math.pi * 2
-				piece(model, {
-					Name = "Stone",
-					Shape = Enum.PartType.Ball,
-					Size = Vector3.one * (1.3 + (i % 3) * 0.3),
-					CFrame = base * CFrame.new(math.cos(a) * 4.7, 0.3, math.sin(a) * 4.7),
-					Color = tier.color,
-					Material = if tier.grade >= 3 then Enum.Material.Neon else Enum.Material.Slate,
-				})
+			if tier.grade >= 3 then
+				local light = Instance.new("PointLight")
+				light.Color = tier.color
+				light.Range = 14
+				light.Brightness = 1.1
+				light.Parent = top
 			end
+			dressSpot(model, base, "pond_" .. tier.grade, tier, {
+				Bed = { rgb(134, 112, 78), M.Mud },
+				Stone = { rgb(150, 150, 146), M.Slate },
+				Moss = { rgb(92, 158, 62), M.Grass },
+				Reed = { rgb(112, 170, 70), M.SmoothPlastic },
+				Wood = { rgb(112, 76, 48), M.Wood },
+				-- Лотосы розовые, ножки грибов кремовые, кристаллы прозрачнее свечения.
+				Accent = if tier.grade == 2
+					then { rgb(255, 150, 200), M.SmoothPlastic }
+					elseif tier.grade == 3 then { rgb(236, 246, 226), M.SmoothPlastic }
+					elseif tier.grade == 4 then { rgb(214, 180, 255), M.Glacier }
+					else { rgb(150, 142, 126), M.Slate },
+			})
 		end,
 	},
 	rift = {
-		radius = 5,
+		radius = 5.2,
 		build = function(model, base, tier)
-			disc(model, base, 0.2, 10, {
-				Name = "Ground",
-				Color = Color3.fromRGB(45, 40, 50),
-				Material = Enum.Material.Slate,
+			local dark = rgb(66, 58, 72)
+			local done = dressSpot(model, base, "rift_" .. tier.grade, tier, {
+				Ground = { dark, M.Basalt },
+				Rock = { rgb(78, 68, 86), M.Rock },
+				Accent = if tier.grade == 3
+					then { rgb(120, 44, 168), M.SmoothPlastic }
+					elseif tier.grade == 1 then { rgb(120, 104, 100), M.Rock }
+					else { tier.color:Lerp(Color3.new(1, 1, 1), 0.3), M.Glacier },
 			})
-			for i = -2, 2 do
-				piece(model, {
-					Name = "Crack",
-					Size = Vector3.new(0.6 + 0.3 * tier.grade, 0.3, 2.6),
-					CFrame = base
-						* CFrame.new(i * 1.7, 0.25, (i % 2) * 0.8 - 0.4)
-						* CFrame.Angles(0, 0.5 * (i % 2 == 0 and 1 or -1), 0),
-					Color = tier.color,
-					Material = Enum.Material.Neon,
-				})
+			if not done then
+				disc(model, base, 0.2, 10, { Color = dark, Material = M.Slate })
 			end
+			-- Отсюда уходит леска: колодец посередине.
+			local hole = disc(model, base * CFrame.new(0, -0.1, 0), 0.12, 2.6, {
+				Name = "Water",
+				Color = tier.color,
+				Material = M.Neon,
+			})
 			local light = Instance.new("PointLight")
 			light.Color = tier.color
 			light.Range = 10 + 3 * tier.grade
 			light.Brightness = 2
-			light.Parent = model:FindFirstChild("Ground")
+			light.Parent = hole
+			local spark = Instance.new("ParticleEmitter")
+			spark.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+			spark.Color = ColorSequence.new(tier.color)
+			spark.LightEmission = 0.8
+			spark.Rate = 8
+			spark.Lifetime = NumberRange.new(1.4, 2.4)
+			spark.Speed = NumberRange.new(2, 5)
+			spark.SpreadAngle = Vector2.new(24, 24)
+			spark.EmissionDirection = Enum.NormalId.Right -- цилиндр лежит на боку: вверх — это X
+			spark.Size = NumberSequence.new(0.35, 0)
+			spark.Parent = hole
 		end,
 	},
 }
 
--- Середина круга на земле.
+-- Середина ведра на земле.
 local function anchorFor(info: Types.AquariumInfo): CFrame
 	return info.training.CFrame
 end
 
--- Белый круг на земле: видно, куда встать. Рисуется один раз.
+-- Белый круг на земле перед ведром: видно, куда встать. Рисуется один раз.
 local function buildRing(info: Types.AquariumInfo)
 	local side = T.Ring * 2 + 1
 	local plate = Instance.new("Part")
@@ -177,7 +240,7 @@ local function buildRing(info: Types.AquariumInfo)
 	plate.CastShadow = false
 	plate.Transparency = 1
 	plate.Size = Vector3.new(side, 0.1, side)
-	plate.CFrame = anchorFor(info) * CFrame.new(0, 0.12, 0)
+	plate.CFrame = ringOf(info) * CFrame.new(0, 0.12, 0)
 	local gui = Instance.new("SurfaceGui")
 	gui.Face = Enum.NormalId.Top
 	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
@@ -201,6 +264,36 @@ local function buildRing(info: Types.AquariumInfo)
 	line.Thickness = 12
 	line.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	line.Parent = circle
+	-- Внутри — тонкое кольцо, гантель и слово: понятно без чтения.
+	local thin = circle:Clone()
+	thin.Size = UDim2.new(1, -70, 1, -70)
+	thin.BackgroundTransparency = 1
+	local thinLine = thin:FindFirstChildOfClass("UIStroke")
+	if thinLine then
+		thinLine.Thickness = 4
+		thinLine.Transparency = 0.4
+	end
+	thin.Parent = gui
+	local icon = Instance.new("ImageLabel")
+	icon.Name = "Icon"
+	icon.AnchorPoint = Vector2.new(0.5, 0.5)
+	icon.Position = UDim2.fromScale(0.5, 0.4)
+	icon.Size = UDim2.fromScale(0.36, 0.36)
+	icon.BackgroundTransparency = 1
+	icon.Image = "rbxassetid://90496710740794" -- гантель (client/Ui, STICKERS)
+	icon.ImageRectOffset = Vector2.new(256, 256)
+	icon.ImageRectSize = Vector2.new(256, 256)
+	icon.Parent = gui
+	local word = Instance.new("TextLabel")
+	word.AnchorPoint = Vector2.new(0.5, 0.5)
+	word.Position = UDim2.fromScale(0.5, 0.68)
+	word.Size = UDim2.fromScale(0.6, 0.17)
+	word.BackgroundTransparency = 1
+	word.TextScaled = true
+	word.TextColor3 = Color3.new(1, 1, 1)
+	word.Text = "TRAIN"
+	word.Parent = gui
+	Kit.inked(word, 6)
 	plate.Parent = info.model
 end
 
@@ -242,6 +335,7 @@ local function swap(info: Types.AquariumInfo, tier: TrainingStages.Tier, animate
 	})
 	model.PrimaryPart = anchor
 	local gui = Instance.new("BillboardGui")
+	gui.Name = "StageLabel" -- хозяин видит вместо неё своё табло (Controllers/TrainingUi)
 	gui.Size = UDim2.fromOffset(230, 62)
 	gui.StudsOffsetWorldSpace = Vector3.new(0, builder.label or (builder.radius + 3), 0)
 	gui.MaxDistance = 90
@@ -254,17 +348,15 @@ local function swap(info: Types.AquariumInfo, tier: TrainingStages.Tier, animate
 	label.Text = tier.name
 	label.Parent = gui
 	Kit.inked(label, 3)
-	-- Под именем — цена следующего улучшения.
-	local cost = label:Clone()
-	cost:ClearAllChildren()
-	cost.Position = UDim2.fromScale(0, 0.52)
-	cost.Size = UDim2.fromScale(1, 0.44)
-	cost.TextColor3 = Color3.fromRGB(126, 255, 128)
-	cost.Text = if tier.index < TrainingStages.count
-		then "UPGRADE $" .. Format.big(TrainingStages.tier(tier.index + 1).price)
-		else "MAX!"
-	cost.Parent = gui
-	Kit.inked(cost, 3)
+	-- Под именем — сколько силы даёт предмет отсюда.
+	local power = label:Clone()
+	power:ClearAllChildren()
+	power.Position = UDim2.fromScale(0, 0.52)
+	power.Size = UDim2.fromScale(1, 0.44)
+	power.TextColor3 = Color3.fromRGB(255, 214, 90)
+	power.Text = "+" .. Format.big(tier.gain) .. " POWER"
+	power.Parent = gui
+	Kit.inked(power, 3)
 
 	if animate then
 		local delayTime = if old then 0.5 else 0
@@ -318,7 +410,7 @@ local function setOn(player: Player, state: State, on: boolean)
 	end
 end
 
-local function reward(player: Player, tap: boolean)
+local function reward(player: Player)
 	local profile = PlayerData.get(player)
 	local info = Harbor.aquariumOf(player)
 	if not profile or not info then
@@ -337,16 +429,16 @@ local function reward(player: Player, tap: boolean)
 			math.max(T.MoneyBagMin, math.floor(PlayerData.totalIncome(profile) * T.MoneyBagSeconds))
 		profile.money += bonus
 		PlayerData.changed(player)
-		PlayerData.toast(player, "MONEY BAG! +$" .. bonus, "big")
+		PlayerData.toast(player, "MONEY BAG! +$" .. Format.big(bonus), "big")
 	else
 		local pool = TrainingStages.items(tier)
 		item = pool[rng:NextInteger(1, #pool)]
 	end
-	Remotes.TrainItem:FireAllClients(player, item, tier.stage, tap, bonus)
+	Remotes.TrainItem:FireAllClients(player, item, tier.stage, tier.gain, bonus)
 end
 
 -- Рывок: шкала растёт, полная шкала — предмет и сила.
-local function tug(player: Player, state: State, tap: boolean)
+local function tug(player: Player, state: State)
 	local profile = PlayerData.get(player)
 	if not profile then
 		return
@@ -355,10 +447,10 @@ local function tug(player: Player, state: State, tap: boolean)
 	local need = T.TugsPerItem[math.clamp(tier.stage, 1, #T.TugsPerItem)]
 	-- Удочка сильнее — рывок двигает шкалу дальше, предмет вылетает быстрее.
 	state.tugs += Fishing.rod(profile.equipped).pull
-	Remotes.TrainTug:FireAllClients(player, tier.stage, tap)
+	Remotes.TrainTug:FireAllClients(player, tier.stage)
 	if state.tugs >= need then
 		state.tugs -= need
-		reward(player, tap)
+		reward(player)
 	end
 	player:SetAttribute("TrainProgress", state.tugs / need)
 end
@@ -371,7 +463,6 @@ local function stateOf(player: Player): State
 	local state: State = {
 		on = false,
 		nextPull = 0,
-		lastTap = 0,
 		boostUntil = 0,
 		offerUntil = 0,
 		nextOffer = 0,
@@ -383,26 +474,22 @@ local function stateOf(player: Player): State
 	return state
 end
 
--- Поставить игрока к ведру, лицом к нему и к своему аквариуму.
+-- Поставить игрока в середину круга, лицом к ведру и к своему аквариуму.
 local function stand(player: Player, state: State): boolean
 	local info, root, character = Harbor.aquariumOf(player), rootOf(player), player.Character
-	local profile = PlayerData.get(player)
-	if not info or not root or not character or not profile then
+	if not info or not root or not character then
 		return false
 	end
-	local tier = TrainingStages.tier(profile.trainTier)
-	local radius = STAGE_BUILDERS[T.Stages[tier.stage].id].radius
-	local center = info.training.Position
-	local out = info.training.CFrame.LookVector
-	local at = center + out * (radius + 1.6)
+	local ring = ringOf(info)
+	local center = ring.Position
 	-- Высота от земли, а не как вошёл: в прыжке игрок завис бы над ведром.
 	local humanoid = character:FindFirstChildOfClass("Humanoid")
 	local tall = if humanoid and humanoid.RigType == Enum.HumanoidRigType.R15
 		then humanoid.HipHeight + root.Size.Y / 2
 		else 3
-	at = Vector3.new(at.X, center.Y + tall, at.Z)
+	local at = Vector3.new(center.X, center.Y + tall, center.Z)
 	local toRoot = root.CFrame:ToObjectSpace(character:GetPivot())
-	character:PivotTo(CFrame.lookAt(at, at - out) * toRoot)
+	character:PivotTo(CFrame.lookAlong(at, ring.LookVector) * toRoot)
 	root.AssemblyLinearVelocity = Vector3.zero
 	-- Закреплён: в круг часто заходят с зажатым джойстиком, и игрока уносило бы от ведра.
 	-- Отпускает клиент: сдвинул джойстик заново или нажал STOP (Controllers/TrainingUi).
@@ -427,7 +514,7 @@ local function upgrade(player: Player)
 	if not profile or not info or profile.trainTier >= TrainingStages.count then
 		return
 	end
-	if not inRing(player) then
+	if not inRing(player, T.Reach) then
 		return
 	end
 	local tier = TrainingStages.tier(profile.trainTier + 1)
@@ -442,11 +529,6 @@ local function upgrade(player: Player)
 	PlayerData.changed(player)
 	PlayerData.toast(player, string.upper(tier.name) .. "!", "big")
 	refresh(info, tier.index, true)
-	-- Новое место бывает шире: отодвинуть, чтобы игрок не стоял в пруду.
-	local state = stateOf(player)
-	if state.on then
-		stand(player, state)
-	end
 end
 
 local function tick()
@@ -480,7 +562,7 @@ local function tick()
 		end
 		local boosted = t < state.boostUntil
 		if t >= state.nextPull then
-			tug(player, state, false)
+			tug(player, state)
 			state.nextPull = t + T.PullInterval / (if boosted then 2 else 1)
 		end
 		-- Кнопка ×2: появляется сама, ждёт BoostShow секунд, пропуск без штрафа.
@@ -500,14 +582,6 @@ function Training.start()
 		end
 	end)
 	Remotes.TrainUpgrade.OnServerEvent:Connect(upgrade)
-	Remotes.TrainPull.OnServerEvent:Connect(function(player: Player)
-		local state = stateOf(player)
-		local t = now()
-		if state.on and t - state.lastTap >= T.TapCooldown then
-			state.lastTap = t
-			tug(player, state, true)
-		end
-	end)
 	Remotes.TrainBoost.OnServerEvent:Connect(function(player: Player)
 		local state = stateOf(player)
 		local t = now()
@@ -521,10 +595,10 @@ function Training.start()
 	Players.PlayerRemoving:Connect(function(player: Player)
 		states[player] = nil
 	end)
-	for _, spot in workspace:WaitForChild("Harbor"):WaitForChild("Aquariums"):GetChildren() do
-		local center = spot:FindFirstChild("TrainingSpot")
+	for _, tank in workspace:WaitForChild("Harbor"):WaitForChild("Aquariums"):GetChildren() do
+		local center = tank:FindFirstChild("TrainingSpot")
 		if center and center:IsA("BasePart") then
-			buildRing({ training = center, model = spot } :: any)
+			buildRing({ training = center, model = tank } :: any)
 		end
 	end
 	task.spawn(function()

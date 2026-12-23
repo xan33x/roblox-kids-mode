@@ -10,6 +10,7 @@ local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
 local SoundService = game:GetService("SoundService")
 local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
 
 local Ui = {}
 
@@ -425,6 +426,13 @@ end
 
 -- Текст и значки ---------------------------------------------------------------------------------
 
+local CANDY = seq({
+	{ 0, Color3.new(1, 1, 1) },
+	{ 0.5, Color3.new(1, 1, 1) },
+	{ 0.54, rgb(222, 230, 244) },
+	{ 1, rgb(196, 208, 230) },
+})
+
 -- Свои поля: Outline — толщина обводки (0 — без неё), Edge — её цвет, Tone — переход цвета текста.
 function Ui.label(props: { [string]: any }): TextLabel
 	local outline, edge, tone = props.Outline, props.Edge, props.Tone
@@ -445,9 +453,8 @@ function Ui.label(props: { [string]: any }): TextLabel
 			Parent = label,
 		})
 	end
-	if tone then
-		Ui.tone(label, tone)
-	end
+	-- Без своего перехода — конфетный: верх светлый, низ чуть темнее, граница посередине резкая.
+	Ui.tone(label, tone or CANDY)
 	return label
 end
 
@@ -723,7 +730,8 @@ function Ui.springy(button: GuiButton)
 		TweenService:Create(spring, info, { Scale = rest * k }):Play()
 	end
 	button.MouseEnter:Connect(function()
-		if not over then
+		-- У пальца нет «навёл»: после нажатия кнопка осталась бы крупнее соседних.
+		if not over and UserInputService.PreferredInput ~= Enum.PreferredInput.Touch then
 			over = true
 			to(1.04, RELEASE)
 		end
@@ -735,7 +743,6 @@ function Ui.springy(button: GuiButton)
 		end
 	end)
 	button.MouseButton1Down:Connect(function()
-		over = true
 		Ui.sound("click")
 		to(0.92, PRESS)
 	end)
@@ -914,6 +921,7 @@ end
 
 -- Ряд кнопок слева на экране: магазин, рыбы, индекс.
 local dock: Frame? = nil
+local TILE = Vector2.new(106, 96)
 Ui.DOCK_WIDTH = 224
 Ui.DOCK_TOP = 142 -- выше — деньги
 
@@ -927,7 +935,7 @@ function Ui.dock(): Frame
 	end
 	local gui = Ui.screen("Dock", 3)
 	local frame = Ui.new("Frame", {
-		Size = UDim2.fromOffset(Ui.DOCK_WIDTH, 190),
+		Size = UDim2.fromOffset(Ui.DOCK_WIDTH, TILE.Y * 2 + 12),
 		BackgroundTransparency = 1,
 		Parent = gui,
 	})
@@ -937,6 +945,16 @@ function Ui.dock(): Frame
 	end)
 	dock = frame
 	return frame
+end
+
+-- Кнопка меню: место 1–4, все одного размера, со значком одной величины.
+function Ui.dockTile(place: number, icon: string, text: string, theme: any): TextButton
+	local column, row = (place - 1) % 2, (place - 1) // 2
+	return Ui.tile(icon, text, theme, {
+		Position = UDim2.fromOffset(column * (TILE.X + 12), row * (TILE.Y + 12)),
+		Size = UDim2.fromOffset(TILE.X, TILE.Y),
+		Parent = Ui.dock(),
+	})
 end
 
 -- Модель в рамке: рыба или удочка крутится в окне магазина и списках.

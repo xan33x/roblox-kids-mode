@@ -15,7 +15,7 @@ local Ui = require(script.Parent.Parent.Ui)
 local ShopUi = {}
 
 local HIGH = 184 -- высота карточки
-local TILT = 1.08 -- наклон удочки на картинке, радиан
+local TILT = 0.72 -- наклон удочки на картинке, радиан
 local STATS: { { key: string, icon: string } } = {
 	{ key = "depth", icon = "anchor" },
 	{ key = "cash", icon = "cash" },
@@ -50,7 +50,7 @@ local function picture(parent: Instance, tier: number)
 	model:PivotTo(CFrame.Angles(TILT, 0, 0))
 	model.Parent = view
 	local aim = CFrame.Angles(TILT, 0, 0) * Vector3.new(0, -0.05, -2.9)
-	camera.CFrame = CFrame.lookAt(aim + Vector3.new(20.6, 1.4, 0), aim)
+	camera.CFrame = CFrame.lookAt(aim + Vector3.new(17.4, 1.2, 0), aim)
 end
 
 function ShopUi.start()
@@ -60,13 +60,10 @@ function ShopUi.start()
 	local EquipRod = remotes:WaitForChild("EquipRod") :: RemoteEvent
 	local gui = Ui.screen("Shop", 5)
 
-	local open = Ui.tile("rod", "RODS", "red", {
-		Size = UDim2.fromOffset(106, 88),
-		Parent = Ui.dock(),
-	})
+	local open = Ui.dockTile(1, "rod", "RODS", "red")
 	-- «!» на кнопке: хватает денег на удочку лучше своей.
 	local alert = Ui.badge(open)
-	local window = Ui.window(gui, "ROD SHOP", "rod", 700, 530, "pink")
+	local window = Ui.window(gui, "ROD SHOP", "rod", 900, 540, "pink")
 	local list = Ui.list({
 		Size = UDim2.fromScale(1, 1),
 		Parent = window.board,
@@ -85,14 +82,14 @@ function ShopUi.start()
 			})
 			local plate = Ui.panel({
 				Position = UDim2.fromOffset(10, 10),
-				Size = UDim2.fromOffset(116, HIGH - 20),
+				Size = UDim2.fromOffset(200, HIGH - 20),
 				ZIndex = 2,
 				Parent = card,
 			}, Ui.theme(tint).face)
 			picture(plate, tier)
 			local title = Ui.label({
-				Position = UDim2.fromOffset(142, 9),
-				Size = UDim2.fromOffset(330, 34),
+				Position = UDim2.fromOffset(228, 9),
+				Size = UDim2.fromOffset(400, 36),
 				TextXAlignment = Enum.TextXAlignment.Left,
 				Text = rod.name,
 				Edge = Color3.fromRGB(17, 13, 32),
@@ -102,8 +99,8 @@ function ShopUi.start()
 			})
 			Ui.extrude(title, Color3.fromRGB(17, 13, 32))
 			status[tier] = Ui.label({
-				Position = UDim2.fromOffset(142, 46),
-				Size = UDim2.fromOffset(330, 24),
+				Position = UDim2.fromOffset(228, 47),
+				Size = UDim2.fromOffset(400, 24),
 				TextXAlignment = Enum.TextXAlignment.Left,
 				Outline = 2.2,
 				ZIndex = 3,
@@ -111,8 +108,8 @@ function ShopUi.start()
 			})
 			for i, stat in STATS do
 				local _, value = Ui.pill(stat.icon, {
-					Position = UDim2.fromOffset(146 + (i - 1) * 112, HIGH - 46),
-					Size = UDim2.fromOffset(104, 32),
+					Position = UDim2.fromOffset(232 + (i - 1) * 126, HIGH - 46),
+					Size = UDim2.fromOffset(116, 32),
 					ZIndex = 3,
 					Parent = card,
 				})
@@ -121,7 +118,7 @@ function ShopUi.start()
 			-- Кубики удачи, которые удочка бросает перед забросом.
 			for i, kind in rod.dice do
 				Ui.icon("die_" .. kind, {
-					Position = UDim2.fromOffset(140 + (i - 1) * 60, 74),
+					Position = UDim2.fromOffset(226 + (i - 1) * 62, 74),
 					Size = UDim2.fromOffset(58, 58),
 					ZIndex = 3,
 					Parent = card,
@@ -130,7 +127,7 @@ function ShopUi.start()
 			local button = Ui.button({
 				AnchorPoint = Vector2.new(1, 0.5),
 				Position = UDim2.new(1, -14, 0.5, 0),
-				Size = UDim2.fromOffset(160, 62),
+				Size = UDim2.fromOffset(196, 70),
 				Theme = "cash",
 				Glossy = true,
 				ZIndex = 4,

@@ -253,6 +253,7 @@ local function resolve(player: Player, state: CastState, t: number)
 		newZone = newZone,
 		dice = dice,
 		luck = luck,
+		rare = if first then 1 else Fishing.rareChance(luck, bonus),
 		streak = streak,
 		diveTime = diveTime,
 	})

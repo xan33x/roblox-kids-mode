@@ -33,14 +33,13 @@ local Remotes = {
 	FishBest = make("FishBest"), -- клиент → сервер: самые доходные рыбы — в аквариум
 	TrainStop = make("TrainStop"), -- клиент → сервер: кнопка STOP. Начинается тренировка сама, в круге
 	TrainUpgrade = make("TrainUpgrade"), -- клиент → сервер: купить следующее ведро
-	TrainPull = make("TrainPull"), -- клиент → сервер: тап, лишний рывок на тренировке
 	TrainBoost = make("TrainBoost"), -- клиент → сервер: нажал появившуюся кнопку ×2
-	TrainTug = make("TrainTug"), -- сервер → все: (player, stage, tap) рывок на тренировке, шкала растёт
+	TrainTug = make("TrainTug"), -- сервер → все: (player, stage) рывок на тренировке, шкала растёт
 	EquipRod = make("EquipRod"), -- клиент → сервер: (tier) взять купленную удочку
 	OrderGive = make("OrderGive"), -- клиент → сервер: (номер заказа, uid рыбы) отдать рыбу торговцу
 	OrderSkip = make("OrderSkip"), -- клиент → сервер: (номер заказа) заменить заказ
 	LikeFx = make("LikeFx"), -- сервер → все: (номер аквариума) ему поставили лайк, летят сердечки
-	TrainItem = make("TrainItem"), -- сервер → все: (player, item, stage, tap) из места вылетел предмет; tap — рывок тапом
+	TrainItem = make("TrainItem"), -- сервер → все: (player, item, stage, gain, bonus) вытянул предмет: сила gain или деньги bonus
 }
 
 folder.Parent = ReplicatedStorage

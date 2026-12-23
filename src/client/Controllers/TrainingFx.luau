@@ -1,7 +1,6 @@
 --!strict
 -- Живое ведро тренировки (этап «Ведро»). Только вид, на игру не влияет:
---   * на каждый вытянутый предмет ведро подскакивает и из него плещет вода;
---     рывок тапом плещет сильнее;
+--   * на каждый рывок ведро подскакивает и из него плещет вода, на предмет — сильнее;
 --   * брызги падают на землю каплями, капли со временем высыхают;
 --   * иногда из воды выглядывает щупальце, ложится на бортик и прячется;
 --   * золотая рыбка в луже (с медного ведра) время от времени подпрыгивает.
@@ -19,8 +18,8 @@ local CONFIG = {
 	Distance = 120, -- дальше камеры ничего не анимируем
 	BounceHeight = 0.45,
 	BounceTime = 0.28,
-	Splash = 4, -- брызг за предмет
-	SplashTap = 8, -- брызг за рывок тапом
+	Splash = 4, -- брызг за рывок
+	SplashItem = 9, -- брызг, когда вылетел предмет
 	Gravity = 45,
 	MaxDrops = 40, -- капель на земле одновременно
 	DryTime = { 4, 7 }, -- секунд до высыхания капли
@@ -341,7 +340,7 @@ function TrainingFx.start()
 	local TrainTug =
 		ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("TrainTug") :: RemoteEvent
 	-- Рывок: ведро подскакивает, вода плещет; вылет предмета — тот же эффект сильнее.
-	local function onPull(owner: Instance?, stage: any, tap: any)
+	local function onPull(owner: Instance?, stage: any, item: boolean)
 		if not (owner and owner:IsA("Player")) or stage ~= 1 then
 			return
 		end
@@ -356,14 +355,12 @@ function TrainingFx.start()
 			return
 		end
 		bounce(bucket)
-		splash(
-			model,
-			if tap == true then CONFIG.SplashTap else CONFIG.Splash,
-			if tap == true then 1.2 else 1
-		)
+		splash(model, if item then CONFIG.SplashItem else CONFIG.Splash, if item then 1.2 else 1)
 	end
-	TrainTug.OnClientEvent:Connect(onPull)
-	TrainItem.OnClientEvent:Connect(function(owner: Instance?, _item: any, stage: any, _tap: any)
+	TrainTug.OnClientEvent:Connect(function(owner: Instance?, stage: any)
+		onPull(owner, stage, false)
+	end)
+	TrainItem.OnClientEvent:Connect(function(owner: Instance?, _item: any, stage: any)
 		onPull(owner, stage, true)
 	end)
 	RunService.Heartbeat:Connect(stepDroplets)

@@ -1,6 +1,6 @@
 --!strict
--- Главный интерфейс: деньги и доход в секунду, сила, рекорд глубины, полоса
--- «до следующего биома» (решение 5), крупные надписи от сервера (Toast).
+-- Главный интерфейс: деньги и доход в секунду, сила, рекорд глубины, полоса силы до следующего
+-- биома (решение 5), крупные надписи от сервера (Toast).
 -- Всё показанное — только отражение атрибутов игрока; считает сервер.
 
 local Players = game:GetService("Players")
@@ -80,7 +80,8 @@ function Hud.start()
 		Parent = stats,
 	})
 
-	-- Полоса «до следующего биома» сверху по центру.
+	-- Полоса сверху по центру: сколько силы накачано с этой удочкой и сколько нужно до биома,
+	-- которого крючок ещё не достаёт. Растёт на глазах от тренировки (23.12.2026).
 	local goal = Ui.bar({
 		AnchorPoint = Vector2.new(0.5, 0),
 		Position = UDim2.new(0.5, 0, 0, 14),
@@ -96,6 +97,31 @@ function Hud.start()
 		ZIndex = 4,
 		Parent = goal.frame,
 	})
+	Ui.extrude(goalText, Ui.INK, 3)
+	-- Под ней — числа силы, а если новый биом уже открыт — зовём забросить.
+	local need, needText = Ui.pill("power", {
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 1, 6),
+		Size = UDim2.fromOffset(236, 32),
+		Parent = goal.frame,
+	})
+	needText.TextXAlignment = Enum.TextXAlignment.Center
+	local needPop = Ui.new("UIScale", { Parent = need })
+	local ready = Ui.label({
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 1, 42),
+		Size = UDim2.fromOffset(430, 28),
+		TextColor3 = Ui.GOOD,
+		Outline = 3,
+		Visible = false,
+		Parent = goal.frame,
+	})
+	local readyPulse = Ui.new("UIScale", { Parent = ready })
+	Ui.loop(
+		readyPulse,
+		TweenInfo.new(0.7, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true),
+		{ Scale = 1.08 }
+	)
 	Ui.icon("anchor", {
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.new(1, -6, 0.5, 0),
@@ -127,6 +153,7 @@ function Hud.start()
 	Ui.placed(placeGoal)
 
 	local lastMoney = attr(player, "Money", 0)
+	local lastPower = attr(player, "Strength", 0)
 	local function refresh()
 		local now = attr(player, "Money", 0)
 		money.Text = "$" .. Format.big(now)
@@ -144,31 +171,37 @@ function Hud.start()
 		strength.Text = Format.big(attr(player, "Strength", 0))
 		best.Text = Format.meters(attr(player, "BestDepth", 0))
 
-		-- До какой глубины крючок дойдёт сейчас и сколько нужно до следующего биома.
-		local reach = Fishing.depth(
-			attr(player, "Strength", Config.Economy.StartStrength),
-			attr(player, "RodEquipped", 1)
-		)
-		-- Биом мог открыться другой удочкой: цель — первый, до которого сейчас не достать.
-		local bestZone = math.min(attr(player, "BestZone", 1), Fishing.zoneFor(reach))
-		local nextZone = Config.Zones[bestZone + 1]
+		-- Биом, до которого крючок сейчас не достаёт, и сколько силы для него нужно с этой удочкой.
+		local power = attr(player, "Strength", Config.Economy.StartStrength)
+		local tier = attr(player, "RodEquipped", 1)
+		local open = Fishing.zoneFor(Fishing.depth(power, tier))
+		local nextZone = Config.Zones[open + 1]
 		-- Выбрал биом помельче в индексе: полоса напоминает, где он сейчас ловит.
 		local here = Config.Zones[attr(player, "FishZone", 0)]
+		need.Visible = nextZone ~= nil and here == nil
 		if here then
 			goal.set(1, here.water)
 			goalText.Text = "FISHING: " .. string.upper(here.name)
 		elseif nextZone then
-			local share = math.clamp(reach / nextZone.depth, 0, 1)
-			goal.set(share, GOAL)
-			goalText.Text = string.format(
-				"NEXT: %s  %d%%",
-				string.upper(nextZone.name),
-				math.floor(share * 100)
-			)
+			local goalPower = Fishing.powerFor(open + 1, tier)
+			goal.set(power / goalPower, GOAL)
+			goalText.Text = "NEXT: " .. string.upper(nextZone.name)
+			needText.Text = Format.big(power) .. " / " .. Format.big(goalPower) .. " POWER"
 		else
 			goal.set(1, GOAL)
 			goalText.Text = "ALL BIOMES REACHED!"
 		end
+		local fresh = here == nil and open > attr(player, "BestZone", 1)
+		ready.Visible = fresh
+		if fresh then
+			ready.Text = string.upper(Config.Zones[open].name) .. " IS OPEN! GO CAST!"
+		end
+		if power > lastPower and need.Visible then
+			needPop.Scale = 1.2
+			TweenService:Create(needPop, TweenInfo.new(0.3, Enum.EasingStyle.Back), { Scale = 1 })
+				:Play()
+		end
+		lastPower = power
 	end
 	for _, name in
 		{ "Money", "Income", "Strength", "BestDepth", "BestZone", "RodEquipped", "FishZone" }

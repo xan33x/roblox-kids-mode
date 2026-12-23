@@ -32,11 +32,7 @@ function IndexUi.start()
 	local gui = Ui.screen("Index", 5)
 	-- Первый раз — вскоре после входа, когда мир уже загрузился.
 	task.delay(12, FishArt.preload)
-	local open = Ui.tile("book", "INDEX", "purple", {
-		Position = UDim2.fromOffset(0, 100),
-		Size = UDim2.fromOffset(106, 88),
-		Parent = Ui.dock(),
-	})
+	local open = Ui.dockTile(3, "book", "INDEX", "purple")
 	local window = Ui.window(gui, "INDEX", "book", 716, 530, "blue", 178)
 	local board = window.board
 

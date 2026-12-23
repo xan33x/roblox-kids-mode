@@ -5,7 +5,8 @@
 --   rod — просто стоит или идёт с удочкой: правая рука держит её перед собой;
 --   CastPose (Systems/Fishing): charge — замах, throw — бросок, hold — держит удочку, reel — тянет;
 --   haul — вытаскивает рыбу (client/HaulScene);
---   Training — откинулся назад и тянет, на каждый рывок (TrainTug) дёргается.
+--   Training — держит удочку двумя руками; на рывок (TrainTug) откидывается и поднимает её
+--   (саму удочку гнёт Controllers/TrainRod).
 -- Набросок: потом заменить настоящими анимациями.
 
 local Players = game:GetService("Players")
@@ -33,7 +34,7 @@ local POSES: { [string]: Pose } = {
 	hold = { lean = 0, right = 0.9, left = 0.35, shake = 0, speed = 8 },
 	reel = { lean = 0.25, right = 1.0, left = 0.9, shake = 0.06, speed = 10 },
 	haul = { lean = 0.42, right = 1.3, left = 1.25, shake = 0.035, speed = 9 },
-	train = { lean = 0.4, right = 1.35, left = 1.35, shake = 0.05, speed = 8 },
+	train = { lean = 0.06, right = 1.12, left = 1.0, shake = 0, speed = 14, firm = true },
 }
 local RANGE = 150 -- дальше этого позы не считаем
 
@@ -148,13 +149,19 @@ function Poses.start()
 		local target = POSES[name]
 		local k = 1 - math.exp(-target.speed * dt)
 		local jerk = 0
-		if name == "train" or name == "haul" then
+		if name == "haul" then
 			jerk = 0.35 * math.exp(-(t - jerkTime) * 9)
+		elseif name == "train" then
+			-- Быстро вверх, плавно обратно; руки идут вверх вместе с удочкой, а не вниз.
+			local since = t - jerkTime
+			local lift = if since < 0.16 then since / 0.16 else math.exp(-(since - 0.16) * 3.2)
+			jerk = 0.34 * lift
 		end
+		local arms = if name == "train" then jerk * 1.5 else -jerk
 		local shake = target.shake * math.sin(t * 40)
 		cur.lean += (target.lean + jerk - cur.lean) * k
-		cur.right += (target.right - jerk - cur.right) * k
-		cur.left += (target.left - jerk - cur.left) * k
+		cur.right += (target.right + arms - cur.right) * k
+		cur.left += (target.left + arms - cur.left) * k
 		local rig = rigOf(character)
 		apply(rig.lean, cur.lean + shake, still)
 		apply(rig.right, cur.right + shake, still or target.firm == true)

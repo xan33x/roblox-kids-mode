@@ -565,6 +565,9 @@ function HaulScene.play(stage: Stage, caught: Types.CatchResult, extra: any)
 	end)
 	for i = 1, 3 do
 		egg.crack(i)
+		if i == 1 then
+			ui.count.worth(total, haul.cash) -- вот что дали иксы
+		end
 		play("tug", 0.7 + i * 0.15)
 		play("slam", 0.9 + i * 0.12)
 		ScreenFx.shake(0.15 + 0.12 * i + 0.4 * power)

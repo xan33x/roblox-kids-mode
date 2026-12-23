@@ -173,11 +173,7 @@ function OrdersUi.start()
 	local OrderSkip = remotes:WaitForChild("OrderSkip") :: RemoteEvent
 
 	local gui = Ui.screen("Orders", 5)
-	local open = Ui.tile("scroll", "ORDERS", "yellow", {
-		Position = UDim2.fromOffset(118, 100),
-		Size = UDim2.fromOffset(106, 88),
-		Parent = Ui.dock(),
-	})
+	local open = Ui.dockTile(4, "scroll", "ORDERS", "yellow")
 	local alert = Ui.badge(open)
 	local window = Ui.window(gui, "ORDERS", "scroll", 834, 520, "gold")
 	local board = window.board

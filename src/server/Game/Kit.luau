@@ -54,6 +54,17 @@ function Kit.inked(label: TextLabel, thickness: number): TextLabel
 		LineJoinMode = Enum.LineJoinMode.Round,
 		Parent = label,
 	})
+	-- Как в интерфейсе (client/Ui, CANDY): низ букв чуть темнее.
+	Kit.create("UIGradient", {
+		Rotation = 90,
+		Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.new(1, 1, 1)),
+			ColorSequenceKeypoint.new(0.5, Color3.new(1, 1, 1)),
+			ColorSequenceKeypoint.new(0.54, Color3.fromRGB(222, 230, 244)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(196, 208, 230)),
+		}),
+		Parent = label,
+	})
 	return label
 end
 
