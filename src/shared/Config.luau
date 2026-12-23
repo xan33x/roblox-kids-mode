@@ -240,86 +240,77 @@ local Harbor = {
 	WaterLevel = 0,
 	LandHeight = 1.5, -- высота берега над водой
 	ShoreZ = -2, -- кромка воды на пляже (замерено в Studio): здесь накатывает прибой
-	PlayArea = { minX = -196, maxX = 196, minZ = -186, maxZ = 90 },
-	-- Пирс: короткая прямая ножка в середине и перекладина вдоль воды; к её концам от берега
-	-- закручиваются два боковых входа дугой (Game/World).
+	PlayArea = { minX = -142, maxX = 142, minZ = -150, maxZ = 60 },
+	-- Пирс: одна широкая площадка прямо от пляжа. BarLength — ширина у воды, BarWidth — глубина
+	-- передней части, где идёт белая линия.
 	Pier = {
-		StemWidth = 12,
+		StemWidth = 36,
 		StemLength = 14,
-		StemStart = -6,
-		BarLength = 130,
+		StemStart = -4,
+		BarLength = 36,
 		BarWidth = 12,
-		SideWidth = 10,
 		DeckHeight = 2.5,
 		-- Белая линия: зашёл за неё — началась катсцена заброса (Controllers/Cast).
-		LineInset = 3.6, -- от кромки перекладины до линии
+		LineInset = 17, -- от кромки до линии: она ближе к берегу, до конца идти не нужно
 	},
-	-- Аквариумы полукругом вокруг пирса, по 4 с каждой стороны, входом к пирсу.
+	-- Пять широких аквариумов полукругом, входом к пирсу. Их же число — игроков на сервере.
 	Aquarium = {
-		Count = 8,
-		-- Радиус и шаг 20° дают между центрами 52 студа: соседние баки (диагональ 42) не задевают углами.
-		ArcRadius = 150,
-		-- Углы от оси +x по часовой стрелке в сторону суши; пропуск в середине — проход к пирсу.
-		AnglesDeg = { 12, 32, 52, 72, 108, 128, 148, 168 },
-		Size = Vector3.new(30, 44, 30),
+		Count = 5,
+		ArcRadius = 116,
+		-- Углы от оси +x по часовой стрелке в сторону суши. Шаг 34° — между баками проход.
+		AnglesDeg = { 22, 56, 90, 124, 158 },
+		Size = Vector3.new(52, 20, 30), -- широкий и невысокий: рыб видно, не задирая камеру
 		DoorWidth = 8,
 		DoorHeight = 10,
+		-- Где тренировка: вбок от входа и вперёд от стены. Круг белой линии — Training.Ring.
+		TrainSide = 17,
+		TrainAhead = 12,
+		ReturnAhead = 19, -- после катсцены игрок стоит на столько студов перед входом
 	},
 	-- Место заброса одно на всех: середина перекладины у воды. LandZ — куда падает крючок.
 	Cast = { X = 0, LandZ = 72 },
 	-- Залив: белые скалы по бокам уходят в море и заворачивают вправо, за поворотом вода кончается.
 	Bay = { minX = -280, maxX = 520, maxZ = 470 },
 	-- Стеклянные ворота Кракена в полу между пирсом и аквариумами.
-	Kraken = { X = 0, Z = -84, Radius = 20 },
+	Kraken = { X = 0, Z = -57, Radius = 15 },
 }
 
 -- Заброс (раздел 3.1): зашёл за линию → замах → полёт → замедление у воды → скилл-тест.
 -- Маркер ходит по полосе вверх-вниз; высота 0..1 в момент тапа — оценка.
 local Cast = {
-	WindUp = 1.1, -- замах
-	Flight = 1.5, -- полёт крючка до замедления
-	BarPeriod = 1.5, -- секунд на полный ход маркера вверх и вниз
+	Ready = 0.55, -- секунд до того, как побежит маркер: успеть увидеть полосу
+	WindUp = 0.5, -- замах после тапа
+	Flight = 1.35, -- полёт крючка до воды
+	BarPeriod = 2.8, -- секунд на полный ход маркера вверх и вниз
 	Good = 0.62, -- от этой высоты — Good
 	Perfect = 0.84, -- PERFECT
 	FramePerfect = 0.955, -- FRAME PERFECT, радужный верх полосы
 	Bonus = { normal = 1, good = 1.1, perfect = 1.25, frame = 1.5 } :: { [string]: number }, -- к глубине
 	Luck = { normal = 1, good = 1.25, perfect = 1.75, frame = 3 } :: { [string]: number },
-	TapLimit = 9, -- не тапнул за столько секунд — засчитан обычный бросок
 	TapTolerance = 0.35, -- насколько время тапа у клиента может отличаться от сервера
 	MaxPing = 0.6, -- сверх этого прощаем задержку сети, но не больше стольких секунд
 	Cooldown = 0.6,
-	-- После улова игрок появляется на пирсе ближе к своему аквариуму: сдвиг вдоль перекладины.
-	ReturnShift = 18,
 }
 
 -- Погружение: счётчик глубины крутится DiveMin секунд и ещё DivePerZone за каждый биом.
 local Dive = {
 	DiveMin = 2.2,
 	DivePerZone = 1.1,
-	HatchTime = 5.2, -- икринка: поймали, силуэт крутится, редкость выбирается (Controllers/Hatch)
+	HatchTime = 12, -- яйцо, подъём с иксами и вылупление (client/HaulScene), не дольше
 }
 
 -- Вытаскивание рыбы (раздел 3.4): тапы тянут её к пирсу. Три икса — точность, серия и рывок —
 -- перемножаются, и рыба сразу приносит деньги: доход × CashSeconds × общий икс.
 local Haul = {
-	PullTime = 2.6, -- секунд на рывки
-	Grace = 1.5, -- столько ещё принимаем опоздавшие тапы
-	TapRate = 14, -- больше тапов в секунду человек не сделает: остальное не считаем
-	-- Сколько тапов нужно на каждый икс рывка.
-	Pull = { { 0, 1 }, { 4, 1.5 }, { 8, 2 }, { 12, 2.5 }, { 16, 3 } } :: { { number } },
+	-- Удочка сама тянет яйцо наверх, и иксы считаются по одному (client/HaulScene).
+	PullStart = 0.9, -- секунд до первого икса
+	RarityStep = 0.36, -- на каждую ступень редкости: чаще трёх раз в секунду яйцо цвет не меняет
+	ChipStep = 0.55, -- на каждый следующий икс
 	Timing = { normal = 1, good = 1.5, perfect = 2, frame = 3 } :: { [string]: number },
 	-- Серия: PERFECT и FRAME PERFECT подряд. Каждый следующий добавляет StreakStep.
 	StreakStep = 0.25,
 	StreakMax = 3,
-	CashSeconds = 6,
-}
-
--- Икринки: какую вытянул, решает скилл-тест. Удача — та же, что Cast.Luck.
-local Roe: { [string]: Types.Roe } = {
-	normal = { name = "Pearl Roe", color = rgb(255, 170, 120) },
-	good = { name = "Glowing Roe", color = rgb(90, 230, 190) },
-	perfect = { name = "Golden Roe", color = rgb(255, 200, 60) },
-	frame = { name = "Rainbow Roe", color = rgb(255, 90, 200) },
+	CashSeconds = 15, -- за сколько секунд дохода рыбы платим сразу, до иксов броска
 }
 
 -- Удочки (раздел 4.5): 12 тиров, цена первой 0, дальше ×11 за тир. Деталей и прокачки нет:
@@ -351,20 +342,20 @@ for tier, name in ROD_NAMES do
 	})
 end
 
--- Тренировка «Вытащи со дна» (раздел 3.6). Место у аквариума растёт по уровню тренировки:
--- 1 вытянутый предмет = +1 уровень. Этапы идут по порядку, внутри этапа — грейды.
--- grade.level — с какого уровня тренировки открывается грейд, gain — сила за предмет.
+-- Тренировка «Вытащи со дна» (раздел 3.6). Место у аквариума улучшают за деньги: этапы идут
+-- по порядку, внутри этапа — грейды. price — цена грейда, gain — сила за предмет.
 -- Новый этап добавляется сюда же: вид места рисует Systems/Training (STAGE_BUILDERS по id).
 local Training = {
 	PullInterval = 1.1, -- секунд между рывками в AFK; сам рывок сильнее с удочкой (Rods.pull)
 	TapCooldown = 0.2, -- тап — лишний рывок, не чаще этого
-	Range = 9, -- студов от мостков
+	Ring = 8.5, -- радиус белого круга вокруг ведра: зашёл — тренировка началась
+	Step = 3.5, -- отошёл от своего места у ведра дальше — тренировка кончилась
 	BoostEvery = { 15, 30 }, -- через сколько секунд появляется кнопка ×2
 	BoostShow = 4, -- сколько секунд кнопка ждёт нажатия
 	BoostTime = 8, -- сколько секунд действует ×2
 	-- Редкий мешок с деньгами вместо обычного предмета: доход за MoneyBagSeconds секунд, не меньше MoneyBagMin.
 	-- Рывков до предмета на каждом этапе (ведро, пруд, разлом): рывок — сам раз в PullInterval или тапом.
-	-- Шкала полная — предмет вылетает и уровень +1.
+	-- Шкала полная — предмет вылетает и сила растёт.
 	TugsPerItem = { 5, 7, 9 },
 	MoneyBagChance = 1 / 40,
 	MoneyBagSeconds = 30,
@@ -378,7 +369,7 @@ local Training = {
 				{
 					name = "Wooden Bucket",
 					items = { "Old Boot", "Banana Peel", "Tin Can", "Fish Bone", "Rubber Duck" },
-					level = 0,
+					price = 0,
 					gain = 1,
 					color = Color3.fromRGB(160, 110, 65),
 				},
@@ -391,7 +382,7 @@ local Training = {
 						"Broken Sunglasses",
 						"Seaweed Clump",
 					},
-					level = 15,
+					price = 100,
 					gain = 2,
 					color = Color3.fromRGB(150, 160, 170),
 				},
@@ -404,7 +395,7 @@ local Training = {
 						"Traffic Cone",
 						"Old Phone",
 					},
-					level = 30,
+					price = 900,
 					gain = 3,
 					color = Color3.fromRGB(205, 120, 70),
 				},
@@ -417,14 +408,14 @@ local Training = {
 						"Toy Sailboat",
 						"Rusty Anchor",
 					},
-					level = 50,
+					price = 7000,
 					gain = 4,
 					color = Color3.fromRGB(255, 200, 50),
 				},
 				{
 					name = "Diamond Bucket",
 					items = { "Pearl Clam", "Ship Wheel", "Diving Helmet", "Treasure Chest" },
-					level = 75,
+					price = 45000,
 					gain = 6,
 					color = Color3.fromRGB(120, 230, 255),
 				},
@@ -437,25 +428,25 @@ local Training = {
 			grades = {
 				{
 					name = "Muddy Pond",
-					level = 100,
+					price = 300000,
 					gain = 15,
 					color = Color3.fromRGB(110, 140, 80),
 				},
 				{
 					name = "Clear Pond",
-					level = 600,
+					price = 2500000,
 					gain = 25,
 					color = Color3.fromRGB(60, 170, 230),
 				},
 				{
 					name = "Glowing Pond",
-					level = 1000,
+					price = 20000000,
 					gain = 40,
 					color = Color3.fromRGB(90, 255, 190),
 				},
 				{
 					name = "Crystal Pond",
-					level = 1600,
+					price = 170000000,
 					gain = 60,
 					color = Color3.fromRGB(200, 150, 255),
 				},
@@ -466,22 +457,22 @@ local Training = {
 			name = "Rift",
 			items = { "Boat Anchor", "Ship Wheel", "Sunken Statue", "Ship Cannon" },
 			grades = {
-				{ name = "Crack", level = 2500, gain = 200, color = Color3.fromRGB(255, 140, 60) },
+				{ name = "Crack", price = 1.5e9, gain = 200, color = Color3.fromRGB(255, 140, 60) },
 				{
 					name = "Deep Rift",
-					level = 4000,
+					price = 1.4e10,
 					gain = 400,
 					color = Color3.fromRGB(255, 70, 70),
 				},
 				{
 					name = "Abyss Rift",
-					level = 6000,
+					price = 1.3e11,
 					gain = 700,
 					color = Color3.fromRGB(190, 60, 255),
 				},
 				{
 					name = "Void Rift",
-					level = 9000,
+					price = 1.2e12,
 					gain = 1000,
 					color = Color3.fromRGB(60, 255, 255),
 				},
@@ -495,7 +486,8 @@ local Economy = {
 	StartMoney = 0,
 	BaseIncome = 1, -- $/сек у Common Причала
 	SellSeconds = 30, -- продажа рыбы = её доход за 30 секунд
-	Slots = 12,
+	Slots = 12, -- мест в аквариуме
+	Bag = 60, -- мест для остальных рыб (кнопка FISHES)
 	OfflineMaxSeconds = 8 * 3600,
 	OfflineShare = 0.5,
 }
@@ -529,7 +521,6 @@ return table.freeze({
 	Cast = Cast,
 	Haul = Haul,
 	Dive = Dive,
-	Roe = Roe,
 	Rods = Rods,
 	Training = Training,
 	Economy = Economy,

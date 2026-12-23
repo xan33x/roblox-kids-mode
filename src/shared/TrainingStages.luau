@@ -1,49 +1,51 @@
 --!strict
--- Где игрок на лестнице тренировки: этап и грейд по уровню (раздел 3.6).
--- Общее для сервера (сила за предмет, вид места) и клиента (панель прогресса).
+-- Лестница тренировки: ведро → пруд → разлом, внутри — грейды, каждый покупают за деньги
+-- (раздел 3.6). Общее для сервера (сила за предмет, вид места) и клиента (панель улучшения).
 
 local Config = require(script.Parent.Config)
 
 local TrainingStages = {}
 
 export type Tier = {
+	index: number, -- номер на всей лестнице, с 1
 	stage: number,
 	grade: number,
 	name: string,
 	gain: number,
 	color: Color3,
-	level: number, -- с какого уровня открыт этот грейд
-	nextLevel: number?, -- уровень следующего грейда, nil на последнем
-	nextName: string?,
-	nextIsStage: boolean, -- следующий шаг меняет само место
+	price: number,
 }
 
-function TrainingStages.tier(level: number): Tier
-	local stages: { any } = Config.Training.Stages :: any
-	local found: Tier? = nil
-	for s, stage: any in stages do
-		for g: number, grade: any in stage.grades do
-			if level >= grade.level then
-				found = {
-					stage = s,
-					grade = g,
-					name = grade.name,
-					gain = grade.gain,
-					color = grade.color,
-					level = grade.level,
-					nextLevel = nil,
-					nextName = nil,
-					nextIsStage = false,
-				}
-			elseif found then
-				found.nextLevel = grade.level
-				found.nextName = grade.name
-				found.nextIsStage = g == 1
-				return found
-			end
+local TIERS: { Tier } = {}
+for s, stage: any in Config.Training.Stages :: any do
+	for g: number, grade: any in stage.grades do
+		table.insert(TIERS, {
+			index = #TIERS + 1,
+			stage = s,
+			grade = g,
+			name = grade.name,
+			gain = grade.gain,
+			color = grade.color,
+			price = grade.price,
+		})
+	end
+end
+TrainingStages.count = #TIERS
+
+function TrainingStages.tier(index: number): Tier
+	return TIERS[math.clamp(index, 1, #TIERS)]
+end
+
+-- До 23.12.2026 место росло само по уровню тренировки. Пороги — чтобы перенести старые профили.
+local OLD_LEVELS = { 0, 15, 30, 50, 75, 100, 600, 1000, 1600, 2500, 4000, 6000, 9000 }
+function TrainingStages.fromLevel(level: number): number
+	local index = 1
+	for i, from in OLD_LEVELS do
+		if level >= from then
+			index = i
 		end
 	end
-	return found :: Tier
+	return index
 end
 
 -- Предметы, которые вылетают на этом грейде (свои у грейда или общие у этапа).

@@ -132,13 +132,32 @@ function Save.load(userId: number): (boolean, { [string]: any }?)
 	return false, nil
 end
 
--- release = true при выходе игрока и закрытии сервера: блокировка снимается.
--- Возвращает false, если записать не удалось или игрока уже забрал другой сервер:
--- тогда эти данные устарели и не пишутся поверх новых.
-function Save.save(userId: number, profile: { [string]: any }, release: boolean): boolean
+-- Игрок вышел, пока загружались данные: снять блокировку, не трогая сам профиль. Иначе следующий
+-- сервер ждал бы её двадцать секунд.
+function Save.unlock(userId: number)
 	local ds = getStore()
 	if not ds then
-		return false
+		return
+	end
+	withRetries("Снятие блокировки " .. userId, function(): any
+		return ds:UpdateAsync(keyFor(userId), function(old: any): any
+			if typeof(old) ~= "table" or lockedByOther(old, os.time()) then
+				return nil
+			end
+			local record: { [string]: any } = table.clone(old)
+			record.lock = nil
+			return record
+		end)
+	end)
+end
+
+-- release = true при выходе игрока и закрытии сервера: блокировка снимается.
+-- Второе значение — true, если игрока уже забрал другой сервер: эти данные устарели, поверх новых
+-- их не пишут. Просто сбой записи (false, false) временный: в следующий раз попробуем снова.
+function Save.save(userId: number, profile: { [string]: any }, release: boolean): (boolean, boolean)
+	local ds = getStore()
+	if not ds then
+		return false, false
 	end
 	local stolen = false
 	local ok = withRetries("Сохранение прогресса " .. userId, function(): any
@@ -160,7 +179,7 @@ function Save.save(userId: number, profile: { [string]: any }, release: boolean)
 				.. " не записан: игрок уже на другом сервере"
 		)
 	end
-	return ok and not stolen
+	return ok and not stolen, stolen
 end
 
 return Save

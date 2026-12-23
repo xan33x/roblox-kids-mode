@@ -1,4 +1,5 @@
-"""Аквариум 30×44×30 по частям: основание, угловая стойка ×4, обод ×8, рама входа; декор дна.
+"""Аквариум 52×20×30 по частям: основание, угловая стойка ×4, обод (длинный и короткий), рама входа;
+декор дна. До 23.12.2026 был 30×44×30: высокий и узкий.
 
 Стекло, вода, силовое поле и неоновая рамка остаются деталями из World.luau — модели
 закрывают собой только непрозрачные части. Запуск: python art/harbor/aquarium.py [имя …]
@@ -10,39 +11,47 @@ import sys
 from harborkit import Matrix, Model, Vector
 
 
+WIDE, DEEP, TALL = 52, 30, 20
+
+
 def aquarium_base():
-    """34×1.5×34, верх y = 1.5: каменные плиты, металлический пояс, решётки фильтров."""
+    """56×1.5×34, верх y = 1.5: каменные плиты, металлический пояс, решётки фильтров."""
     m = Model("aquarium", "aquarium_base", 1024, seed=21, bevel=0.07)
     r = m.rng
-    m.box((0, 0.55, 0), (33.2, 1.1, 33.2), "stone")
-    n, size = 6, 34 / 6
-    for i in range(n):
-        for j in range(n):
-            if 1 < i < n - 2 and 1 < j < n - 2:
+    W, D = WIDE + 4, DEEP + 4
+    m.box((0, 0.55, 0), (W - 0.8, 1.1, D - 0.8), "stone")
+    nx, nz = 10, 6
+    sx, sz = W / nx, D / nz
+    for i in range(nx):
+        for j in range(nz):
+            if 1 < i < nx - 2 and 1 < j < nz - 2:
                 continue  # середину закрывает песок аквариума
-            m.box((-17 + (i + 0.5) * size, 1.28 + r.uniform(-0.03, 0), -17 + (j + 0.5) * size),
-                  (size - 0.09, 0.44, size - 0.09), "stone", chamfer=0.07)
+            m.box((-W / 2 + (i + 0.5) * sx, 1.28 + r.uniform(-0.03, 0), -D / 2 + (j + 0.5) * sz),
+                  (sx - 0.09, 0.44, sz - 0.09), "stone", chamfer=0.07)
     for s in (-1, 1):
-        for rot in (0, math.pi / 2):
+        for rot, long, out in ((0, W, D / 2), (math.pi / 2, D, W / 2)):
             q = Matrix.Rotation(rot, 3, "Y")
-            m.box(q @ Vector((0, 0.72, s * 16.72)), (33.6, 0.3, 0.24), "navy", q, chamfer=0.05)
-            for k in range(5):
-                m.nail(q @ Vector((-14.4 + k * 7.2, 0.72, s * 16.84)), q @ Vector((0, 0, s)), 0.15, "brass")
-            for x in (-10, 10):  # решётка
-                m.box(q @ Vector((x, 0.3, s * 16.66)), (4.2, 0.5, 0.16), "iron", q)
+            m.box(q @ Vector((0, 0.72, s * (out - 0.28))), (long - 0.4, 0.3, 0.24), "navy", q, chamfer=0.05)
+            n = 5 if long < 40 else 8
+            for k in range(n):
+                x = -long / 2 + 2.6 + k * (long - 5.2) / (n - 1)
+                m.nail(q @ Vector((x, 0.72, s * (out - 0.16))), q @ Vector((0, 0, s)), 0.15, "brass")
+            for x in ((-10, 10) if long < 40 else (-19, 19)):  # решётка
+                m.box(q @ Vector((x, 0.3, s * (out - 0.34))), (4.2, 0.5, 0.16), "iron", q)
                 for k in range(5):
-                    m.box(q @ Vector((x - 1.7 + k * 0.85, 0.3, s * 16.78)), (0.2, 0.42, 0.12), "steel", q)
+                    m.box(q @ Vector((x - 1.7 + k * 0.85, 0.3, s * (out - 0.22))), (0.2, 0.42, 0.12), "steel", q)
     m.finish(view=(1, 0.6, -1.2))
 
 
 def aquarium_column():
-    """Стойка угла: 1.9×45×1.9, низ y = 0, центр по осям. Рёбра, накладки с болтами, латунные пояса."""
+    """Стойка угла: 1.9×21×1.9, низ y = 0, центр по осям. Рёбра, накладки с болтами, латунные пояса."""
     m = Model("aquarium", "aquarium_column", 1024, seed=22, bevel=0.05)
-    m.box((0, 22.5, 0), (1.35, 45, 1.35), "navy", chamfer=0.14)
+    H = TALL + 1
+    m.box((0, H / 2, 0), (1.35, H, 1.35), "navy", chamfer=0.14)
     for x in (-1, 1):
         for z in (-1, 1):
-            m.box((x * 0.62, 22.5, z * 0.62), (0.34, 45, 0.34), "navy", chamfer=0.06)
-    for y in (0.9, 15.2, 29.8, 44.1):
+            m.box((x * 0.62, H / 2, z * 0.62), (0.34, H, 0.34), "navy", chamfer=0.06)
+    for y in (0.9, H / 2, H - 0.9):
         m.box((0, y, 0), (1.86, 1.5, 1.86), "navy", chamfer=0.1)
         for dy in (-0.78, 0.78):
             m.box((0, y + dy, 0), (1.94, 0.16, 1.94), "brass")
@@ -53,19 +62,29 @@ def aquarium_column():
     m.finish(view=(1, 0.2, -1.4))
 
 
-def aquarium_rim():
-    """Горизонтальная балка 28.6 (X), центр в нуле: короб, ряд заклёпок, латунная кромка, кронштейны."""
-    m = Model("aquarium", "aquarium_rim", 1024, seed=23, bevel=0.05)
-    m.box((0, 0, 0), (28.6, 1.0, 1.1), "navy", chamfer=0.1)
+def rim(name, long, seed):
+    m = Model("aquarium", name, 1024, seed=seed, bevel=0.05)
+    m.box((0, 0, 0), (long, 1.0, 1.1), "navy", chamfer=0.1)
     for y in (-0.52, 0.52):
-        m.box((0, y, 0), (28.6, 0.14, 1.34), "navy", chamfer=0.04)
+        m.box((0, y, 0), (long, 0.14, 1.34), "navy", chamfer=0.04)
+    n = round(long / 3)
     for s in (-1, 1):
-        m.box((0, 0.3, s * 0.58), (28.6, 0.1, 0.1), "brass", chamfer=0.03)
-        for k in range(10):
-            m.nail((-13.5 + k * 3, -0.08, s * 0.55), (0, 0, s), 0.16, "steel")
-        for x in (-9.5, 0, 9.5):
-            m.box((x, 0, s * 0.6), (0.9, 1.0, 0.16), "navy", chamfer=0.05)
+        m.box((0, 0.3, s * 0.58), (long, 0.1, 0.1), "brass", chamfer=0.03)
+        for k in range(n):
+            m.nail((-long / 2 + long / n * (k + 0.5), -0.08, s * 0.55), (0, 0, s), 0.16, "steel")
+        for k in range(round(long / 9.5)):
+            m.box((-long / 2 + long / round(long / 9.5) * (k + 0.5), 0, s * 0.6), (0.9, 1.0, 0.16), "navy", chamfer=0.05)
     m.finish(view=(0.5, 0.5, -1.2))
+
+
+def aquarium_rim():
+    """Боковая балка 28.6 (X), центр в нуле: короб, ряд заклёпок, латунная кромка, кронштейны."""
+    rim("aquarium_rim", DEEP - 1.4, 23)
+
+
+def aquarium_rim_long():
+    """Такая же балка для широкой стороны, 50.6."""
+    rim("aquarium_rim_long", WIDE - 1.4, 25)
 
 
 def aquarium_door():
@@ -179,7 +198,7 @@ def kelp():
     m.finish(view=(1, 0.3, -1.2))
 
 
-ALL = [aquarium_base, aquarium_column, aquarium_rim, aquarium_door, coral_branch, coral_brain, coral_tube, rock, kelp]
+ALL = [aquarium_base, aquarium_column, aquarium_rim, aquarium_rim_long, aquarium_door, coral_branch, coral_brain, coral_tube, rock, kelp]
 if __name__ == "__main__":
     names = [a for a in sys.argv[1:] if not a.startswith("-") and a.isidentifier()]
     for build in ALL:

@@ -1,0 +1,273 @@
+--!strict
+-- Яйцо, которое вытаскивают из-под воды вместо рыбы: форма настоящего яйца из множества мелких
+-- кубиков (art/harbor/egg.py). Скорлупа, узор и украшения — под биом, где клюнуло: песок и
+-- волны, кораллы, листья, огни глубины, лёд, лава. Круглые пятна показывают редкость и меняют
+-- цвет, пока считаются иксы (client/HaulScene). В конце скорлупа трескается светом и
+-- разлетается кубиками. Только вид: что внутри, уже решил сервер.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local ModelInfo = require(ReplicatedStorage.Shared.ModelInfo)
+local Ui = require(script.Parent.Ui)
+
+local Egg = {}
+
+export type Egg = {
+	folder: Folder,
+	height: number, -- высота при размере 1
+	place: (at: CFrame, size: number) -> (),
+	gems: (color: Color3, glow: boolean) -> (), -- цвет редкости; glow — пятна светятся
+	crack: (stage: number) -> (), -- 1…3, трещин всё больше
+	burst: (power: number) -> (), -- разлетается и гаснет само
+}
+
+local WHITE = Color3.new(1, 1, 1)
+local function rgb(r: number, g: number, b: number): Color3
+	return Color3.fromRGB(r, g, b)
+end
+
+type Look = {
+	shell: Color3,
+	shade: Color3, -- второй оттенок скорлупы: по нему видны кубики
+	pattern: Color3,
+	deco: Color3,
+	patternGlow: boolean?,
+	decoGlow: boolean?,
+}
+-- По биомам из Config.Zones.
+local BIOMES: { Look } = {
+	{
+		shell = rgb(255, 226, 158),
+		shade = rgb(246, 208, 132),
+		pattern = rgb(52, 196, 214),
+		deco = rgb(255, 122, 74),
+	},
+	{
+		shell = rgb(255, 150, 158),
+		shade = rgb(246, 128, 142),
+		pattern = rgb(255, 214, 206),
+		deco = rgb(190, 70, 200),
+	},
+	{
+		shell = rgb(116, 178, 86),
+		shade = rgb(98, 158, 74),
+		pattern = rgb(48, 104, 52),
+		deco = rgb(168, 230, 72),
+	},
+	{
+		shell = rgb(38, 74, 166),
+		shade = rgb(30, 60, 146),
+		pattern = rgb(96, 236, 255),
+		deco = rgb(110, 250, 230),
+		patternGlow = true,
+		decoGlow = true,
+	},
+	{
+		shell = rgb(176, 224, 250),
+		shade = rgb(156, 208, 242),
+		pattern = rgb(250, 253, 255),
+		deco = rgb(120, 206, 255),
+	},
+	{
+		shell = rgb(66, 52, 56),
+		shade = rgb(54, 42, 46),
+		pattern = rgb(255, 120, 26),
+		deco = rgb(30, 26, 32),
+		patternGlow = true,
+	},
+}
+
+local HEIGHT = 6
+local SHARDS = 230 -- кубиков разлетается
+local PLAIN, NEON = Enum.Material.SmoothPlastic, Enum.Material.Neon
+
+type Piece = { part: BasePart, at: CFrame, size: Vector3 }
+
+-- Модель ещё не загружена в проект: простое гладкое яйцо, чтобы сцена не сломалась.
+local function source(): Instance?
+	local models = ReplicatedStorage.Shared:FindFirstChild("Models")
+	local folder = if models then models:FindFirstChild("egg") else nil
+	return if folder then folder:FindFirstChild("egg") else nil
+end
+
+function Egg.build(parent: Instance, zone: number): Egg
+	local folder: Folder = Ui.new("Folder", { Name = "Egg", Parent = parent })
+	local look = BIOMES[zone] or BIOMES[1]
+	local pieces: { Piece } = {}
+	local named: { [string]: BasePart } = {}
+	local origin = source()
+	if origin then
+		local copy = origin:Clone()
+		-- Импорт в Roblox сбивает масштаб и поворот: приводим к размеру и нулю из art/harbor/egg.py.
+		local shellAt: BasePart? = copy:FindFirstChild("ShellA", true) :: BasePart?
+		local yaw = copy:GetAttribute("Yaw")
+		local turn = CFrame.Angles(0, math.rad(if typeof(yaw) == "number" then yaw else 0), 0)
+		if shellAt then
+			local k = ModelInfo.egg.size.Y / shellAt.Size.Y
+			local zero = shellAt.CFrame
+			for _, inst in copy:GetDescendants() do
+				if not inst:IsA("BasePart") then
+					continue
+				end
+				local suffix = string.match(inst.Name, "^%a+(%d)$")
+				local theme = string.match(inst.Name, "^Pattern")
+					or string.match(inst.Name, "^Deco")
+				if theme and tonumber(suffix) ~= zone then
+					continue -- узоры чужих биомов
+				end
+				local offset = zero:ToObjectSpace(inst.CFrame)
+				local at = turn * (CFrame.new(offset.Position * k) * offset.Rotation)
+				table.insert(pieces, { part = inst, at = at, size = inst.Size * k })
+				named[string.gsub(inst.Name, "%d$", "")] = inst
+				if string.match(inst.Name, "^Crack") then
+					named[inst.Name] = inst
+				end
+			end
+		end
+		for _, piece in pieces do
+			piece.part.Parent = folder
+		end
+		copy:Destroy()
+	end
+	if #pieces == 0 then
+		local ball =
+			Ui.new("Part", { Shape = Enum.PartType.Ball, Name = "ShellA", Parent = folder })
+		named.ShellA = ball
+		pieces[1] = { part = ball, at = CFrame.new(), size = Vector3.new(4.7, HEIGHT, 4.7) }
+	end
+	local function paint(name: string, color: Color3, glow: boolean?)
+		local part = named[name]
+		if part then
+			part.Color = color
+			part.Material = if glow then NEON else PLAIN
+		end
+	end
+	local parts: { BasePart } = {}
+	for _, piece in pieces do
+		local part = piece.part
+		part.Anchored = true
+		part.CanCollide = false
+		part.CanQuery = false
+		part.CanTouch = false
+		part.CastShadow = part.Name == "ShellA"
+		part.Material = PLAIN
+		table.insert(parts, part)
+	end
+	paint("ShellA", look.shell)
+	paint("ShellB", look.shade)
+	paint("Pattern", look.pattern, look.patternGlow)
+	paint("Deco", look.deco, look.decoGlow)
+	paint("Gems", rgb(226, 230, 236))
+	for stage = 1, 3 do
+		paint("Crack" .. stage, WHITE, true)
+		if named["Crack" .. stage] then
+			named["Crack" .. stage].Transparency = 1
+		end
+	end
+
+	local pivot, scale, gone = CFrame.new(), 0, false
+	local gemColor = WHITE
+	local self: Egg
+	self = {
+		folder = folder,
+		height = HEIGHT,
+		place = function(at: CFrame, size: number)
+			if gone then
+				return
+			end
+			if math.abs(size - scale) > 0.001 then
+				scale = size
+				for _, piece in pieces do
+					piece.part.Size = piece.size * size
+				end
+			end
+			pivot = at
+			local frames: { CFrame } = {}
+			for i, piece in pieces do
+				frames[i] = at * (CFrame.new(piece.at.Position * size) * piece.at.Rotation)
+			end
+			workspace:BulkMoveTo(parts, frames, Enum.BulkMoveMode.FireCFrameChanged)
+		end,
+		gems = function(color: Color3, glow: boolean)
+			gemColor = color
+			paint("Gems", color, glow)
+		end,
+		crack = function(stage: number)
+			for i = 1, math.min(stage, 3) do
+				local part = named["Crack" .. i]
+				if part then
+					part.Transparency = 0
+					part.Color = gemColor:Lerp(WHITE, 0.7)
+				end
+			end
+		end,
+		burst = function(power: number)
+			if gone then
+				return
+			end
+			gone = true
+			for _, part in parts do
+				part:Destroy()
+			end
+			-- Кубики скорлупы, узора и пятен: разложены по поверхности яйца.
+			local tints = { look.shell, look.shell, look.shade, look.pattern, look.deco, gemColor }
+			local shards: { BasePart } = {}
+			local places: { Vector3 }, speeds: { Vector3 } = {}, {}
+			local spins: { Vector3 }, sizes: { number } = {}, {}
+			for i = 1, SHARDS do
+				local s = 1 - 2 * (i - 0.5) / SHARDS
+				local a = i * 2.39996
+				local r = HEIGHT * 0.385 * math.sqrt(1 - s * s) * (1 - 0.16 * s)
+				local out = Vector3.new(math.cos(a) * r, s * HEIGHT / 2, math.sin(a) * r)
+				local which = (i * 7) % #tints + 1
+				sizes[i] = (0.16 + math.random() * 0.2) * scale
+				local shard: BasePart = Ui.new("Part", {
+					Name = "Shard",
+					Size = Vector3.one * sizes[i],
+					Color = tints[which],
+					Material = if which == 6 then NEON else PLAIN,
+					Anchored = true,
+					CanCollide = false,
+					CanQuery = false,
+					CanTouch = false,
+					CastShadow = false,
+					Parent = folder,
+				})
+				shards[i] = shard
+				places[i] = pivot * (out * scale)
+				speeds[i] = (pivot.Rotation * out.Unit)
+						* (9 + math.random() * 13)
+						* power
+						* scale ^ 0.5
+					+ Vector3.new(0, 4 + math.random() * 9, 0)
+				spins[i] = Vector3.new(
+					math.random() * 18 - 9,
+					math.random() * 18 - 9,
+					math.random() * 18 - 9
+				)
+			end
+			task.spawn(function()
+				local t = 0
+				while t < 1.4 and folder.Parent do
+					local dt = math.min(task.wait(), 0.05)
+					t += dt
+					local frames: { CFrame } = {}
+					for i, shard in shards do
+						speeds[i] -= Vector3.new(0, 40 * dt, 0)
+						places[i] += speeds[i] * dt
+						local turn = spins[i] * t
+						frames[i] = CFrame.new(places[i]) * CFrame.Angles(turn.X, turn.Y, turn.Z)
+						if t > 0.8 then
+							shard.Size = Vector3.one * sizes[i] * math.max(0.03, (1.4 - t) / 0.6)
+						end
+					end
+					workspace:BulkMoveTo(shards, frames, Enum.BulkMoveMode.FireCFrameChanged)
+				end
+				folder:Destroy()
+			end)
+		end,
+	}
+	return self
+end
+
+return Egg

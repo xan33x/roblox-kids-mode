@@ -17,6 +17,7 @@ local H = Config.Harbor
 local FOAM = "rbxasset://textures/particles/smoke_main.dds"
 local WHITE = Color3.new(1, 1, 1)
 local SURF_Y = 0.7
+local BEHIND_GLASS = -34 -- отсюда вглубь суши море уже видно сквозь стёкла аквариумов
 -- Насколько сильно красит вода: в океане полностью, в аквариуме слабее — цвета рыб важнее.
 local OCEAN, TANK = 1, 0.4
 
@@ -29,7 +30,7 @@ end
 -- Прибой: клубы пены лежат на воде вдоль кромки, накатывают на песок и отходят.
 -- Берег разбит на участки, работают только ближние к камере — так дешевле для телефона.
 local function buildSurf(): (number, number) -> ()
-	local half, length, near = 330, 60, 110
+	local half, length, near = 150, 60, 110
 	local strips: { { part: BasePart, foam: ParticleEmitter, x: number } } = {}
 	for x = -half + length / 2, half - length / 2, length do
 		local part = Ui.new("Part", {
@@ -163,9 +164,9 @@ function SeaView.start()
 				end
 			end
 		end
-		-- Непрозрачная плоскость нужна только тому, кто смотрит на океан с берега сквозь стекло:
-		-- с пирса она прятала бы дно, а под водой стала бы потолком.
-		backing.Transparency = if eye.Z < H.ShoreZ and target < OCEAN then 0 else 1
+		-- Непрозрачная плоскость нужна только тому, кто смотрит на океан сквозь стекло аквариума:
+		-- с пляжа и пирса она прятала бы дно, а под водой стала бы потолком.
+		backing.Transparency = if eye.Z < BEHIND_GLASS and target < OCEAN then 0 else 1
 
 		depth += (target - depth) * (1 - math.exp(-9 * dt))
 		if target == 0 and depth < 0.01 then

@@ -1,9 +1,9 @@
 --!strict
 -- Тренировка «Вытащи со дна» (раздел 3.6, решено 21.12.2026).
--- У аквариума игрока — место, которое растёт по уровню тренировки: ведро → пруд → разлом,
--- внутри этапа грейды. Игрок включает тренировку на мостках, дальше тянет сам (AFK):
--- каждый цикл из места вылетает предмет, +1 уровень и сила по грейду. Тап — лишний рывок,
--- иногда появляется кнопка ×2. Всё считает сервер; клиент шлёт только «вкл / тап / ×2».
+-- У аквариума игрока — ведро в белом круге. Зашёл в круг — встал к ведру и тянет сам (AFK):
+-- каждый цикл из места вылетает предмет и растёт сила. Место улучшают за деньги: ведро → пруд →
+-- разлом, внутри грейды. Тап — лишний рывок, иногда появляется кнопка ×2.
+-- Всё считает сервер; клиент шлёт только «стоп / улучшить / тап / ×2».
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -11,6 +11,7 @@ local TweenService = game:GetService("TweenService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Fishing = require(ReplicatedStorage.Shared.Fishing)
+local Format = require(ReplicatedStorage.Shared.Format)
 local TrainingStages = require(ReplicatedStorage.Shared.TrainingStages)
 local Types = require(ReplicatedStorage.Shared.Types)
 local Buckets = require(script.Parent.Parent.Game.Buckets)
@@ -30,6 +31,8 @@ type State = {
 	offerUntil: number,
 	nextOffer: number,
 	tugs: number, -- рывков к текущему предмету
+	armed: boolean, -- вышел из круга после прошлого раза: следующий вход начнёт тренировку
+	spot: Vector3?, -- где стоит у ведра
 }
 
 local states: { [Player]: State } = {}
@@ -40,14 +43,23 @@ local function now(): number
 	return workspace:GetServerTimeNow()
 end
 
-local function nearSpot(player: Player): boolean
-	local info = Harbor.aquariumOf(player)
+local function rootOf(player: Player): BasePart?
 	local character = player.Character
 	local root = if character then character:FindFirstChild("HumanoidRootPart") else nil
-	if not info or not root or not root:IsA("BasePart") then
+	return if root and root:IsA("BasePart") then root else nil
+end
+
+local function flat(a: Vector3, b: Vector3): number
+	return Vector3.new(a.X - b.X, 0, a.Z - b.Z).Magnitude
+end
+
+local function inRing(player: Player): boolean
+	local info, root = Harbor.aquariumOf(player), rootOf(player)
+	if not info or not root then
 		return false
 	end
-	return (root.Position - info.training.Position).Magnitude <= T.Range
+	local center = info.training.Position
+	return flat(root.Position, center) <= T.Ring and math.abs(root.Position.Y - center.Y) < 9
 end
 
 -- Вид места ---------------------------------------------------------------------------
@@ -148,11 +160,48 @@ local STAGE_BUILDERS: { [string]: Builder } = {
 	},
 }
 
-local function anchorFor(info: Types.AquariumInfo, radius: number): CFrame
-	local dock = info.training
-	local ground = dock.Position - Vector3.new(0, dock.Size.Y / 2, 0)
-	local pos = ground + dock.CFrame.LookVector * (dock.Size.Z / 2 + radius + 0.5)
-	return CFrame.new(pos) * dock.CFrame.Rotation
+-- Середина круга на земле.
+local function anchorFor(info: Types.AquariumInfo): CFrame
+	return info.training.CFrame
+end
+
+-- Белый круг на земле: видно, куда встать. Рисуется один раз.
+local function buildRing(info: Types.AquariumInfo)
+	local side = T.Ring * 2 + 1
+	local plate = Instance.new("Part")
+	plate.Name = "TrainRing"
+	plate.Anchored = true
+	plate.CanCollide = false
+	plate.CanQuery = false
+	plate.CanTouch = false
+	plate.CastShadow = false
+	plate.Transparency = 1
+	plate.Size = Vector3.new(side, 0.1, side)
+	plate.CFrame = anchorFor(info) * CFrame.new(0, 0.12, 0)
+	local gui = Instance.new("SurfaceGui")
+	gui.Face = Enum.NormalId.Top
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	gui.PixelsPerStud = 24
+	gui.LightInfluence = 0
+	gui.Brightness = 1.6
+	gui.MaxDistance = 260
+	gui.Parent = plate
+	local circle = Instance.new("Frame")
+	circle.AnchorPoint = Vector2.new(0.5, 0.5)
+	circle.Position = UDim2.fromScale(0.5, 0.5)
+	circle.Size = UDim2.new(1, -24, 1, -24)
+	circle.BackgroundColor3 = Color3.new(1, 1, 1)
+	circle.BackgroundTransparency = 0.88
+	circle.Parent = gui
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0.5, 0)
+	corner.Parent = circle
+	local line = Instance.new("UIStroke")
+	line.Color = Color3.new(1, 1, 1)
+	line.Thickness = 12
+	line.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	line.Parent = circle
+	plate.Parent = info.model
 end
 
 -- Старое место улетает вверх и гаснет, новое вырастает из земли.
@@ -179,7 +228,7 @@ local function swap(info: Types.AquariumInfo, tier: TrainingStages.Tier, animate
 	local builder = STAGE_BUILDERS[stage.id]
 	local model = Instance.new("Model")
 	model.Name = "TrainStage"
-	local base = anchorFor(info, builder.radius)
+	local base = anchorFor(info)
 	builder.build(model, base, tier)
 	model:SetAttribute("Stage", tier.stage)
 	model:SetAttribute("BuiltAt", workspace:GetServerTimeNow() + (if animate then 1.3 else 0))
@@ -193,18 +242,29 @@ local function swap(info: Types.AquariumInfo, tier: TrainingStages.Tier, animate
 	})
 	model.PrimaryPart = anchor
 	local gui = Instance.new("BillboardGui")
-	gui.Size = UDim2.fromOffset(200, 34)
+	gui.Size = UDim2.fromOffset(230, 62)
 	gui.StudsOffsetWorldSpace = Vector3.new(0, builder.label or (builder.radius + 3), 0)
-	gui.MaxDistance = 80
+	gui.MaxDistance = 90
 	gui.Parent = anchor
 	local label = Instance.new("TextLabel")
-	label.Size = UDim2.fromScale(1, 1)
+	label.Size = UDim2.fromScale(1, 0.5)
 	label.BackgroundTransparency = 1
 	label.TextScaled = true
 	label.TextColor3 = tier.color:Lerp(Color3.new(1, 1, 1), 0.5) -- медь и дерево темны для надписи
 	label.Text = tier.name
 	label.Parent = gui
 	World.inked(label, 3)
+	-- Под именем — цена следующего улучшения.
+	local cost = label:Clone()
+	cost:ClearAllChildren()
+	cost.Position = UDim2.fromScale(0, 0.52)
+	cost.Size = UDim2.fromScale(1, 0.44)
+	cost.TextColor3 = Color3.fromRGB(126, 255, 128)
+	cost.Text = if tier.index < TrainingStages.count
+		then "UPGRADE $" .. Format.big(TrainingStages.tier(tier.index + 1).price)
+		else "MAX!"
+	cost.Parent = gui
+	World.inked(cost, 3)
 
 	if animate then
 		local delayTime = if old then 0.5 else 0
@@ -234,8 +294,8 @@ local function swap(info: Types.AquariumInfo, tier: TrainingStages.Tier, animate
 	model.Parent = info.model
 end
 
-local function refresh(info: Types.AquariumInfo, level: number, animate: boolean)
-	local tier = TrainingStages.tier(level)
+local function refresh(info: Types.AquariumInfo, index: number, animate: boolean)
+	local tier = TrainingStages.tier(index)
 	local key = tier.stage .. ":" .. tier.grade
 	if shown[info.index] ~= key then
 		shown[info.index] = key
@@ -249,6 +309,10 @@ local function setOn(player: Player, state: State, on: boolean)
 	state.on = on
 	player:SetAttribute("Training", on)
 	if not on then
+		local root = rootOf(player)
+		if root then
+			root.Anchored = false
+		end
 		state.offerUntil = 0
 		player:SetAttribute("TrainOffer", 0)
 	end
@@ -260,11 +324,10 @@ local function reward(player: Player, tap: boolean)
 	if not profile or not info then
 		return
 	end
-	local tier = TrainingStages.tier(profile.trainLevel)
+	local tier = TrainingStages.tier(profile.trainTier)
 	profile.trainLevel += 1
 	profile.strength += tier.gain
 	player:SetAttribute("Strength", profile.strength)
-	player:SetAttribute("TrainLevel", profile.trainLevel)
 	-- Предмет решает сервер; редко вместо него мешок с деньгами.
 	local item: string
 	local bonus = 0
@@ -280,16 +343,15 @@ local function reward(player: Player, tap: boolean)
 		item = pool[rng:NextInteger(1, #pool)]
 	end
 	Remotes.TrainItem:FireAllClients(player, item, tier.stage, tap, bonus)
-	refresh(info, profile.trainLevel, true)
 end
 
--- Рывок: шкала растёт, полная шкала — предмет и уровень.
+-- Рывок: шкала растёт, полная шкала — предмет и сила.
 local function tug(player: Player, state: State, tap: boolean)
 	local profile = PlayerData.get(player)
 	if not profile then
 		return
 	end
-	local tier = TrainingStages.tier(profile.trainLevel)
+	local tier = TrainingStages.tier(profile.trainTier)
 	local need = T.TugsPerItem[math.clamp(tier.stage, 1, #T.TugsPerItem)]
 	-- Удочка сильнее — рывок двигает шкалу дальше, предмет вылетает быстрее.
 	state.tugs += Fishing.rod(profile.equipped).pull
@@ -302,20 +364,89 @@ local function tug(player: Player, state: State, tap: boolean)
 end
 
 local function stateOf(player: Player): State
-	local state = states[player]
-	if not state then
-		state = {
-			on = false,
-			nextPull = 0,
-			lastTap = 0,
-			boostUntil = 0,
-			offerUntil = 0,
-			nextOffer = 0,
-			tugs = 0,
-		}
-		states[player] = state
+	local old = states[player]
+	if old then
+		return old
 	end
+	local state: State = {
+		on = false,
+		nextPull = 0,
+		lastTap = 0,
+		boostUntil = 0,
+		offerUntil = 0,
+		nextOffer = 0,
+		tugs = 0,
+		armed = true,
+		spot = nil,
+	}
+	states[player] = state
 	return state
+end
+
+-- Поставить игрока к ведру, лицом к нему и к своему аквариуму.
+local function stand(player: Player, state: State): boolean
+	local info, root, character = Harbor.aquariumOf(player), rootOf(player), player.Character
+	local profile = PlayerData.get(player)
+	if not info or not root or not character or not profile then
+		return false
+	end
+	local tier = TrainingStages.tier(profile.trainTier)
+	local radius = STAGE_BUILDERS[T.Stages[tier.stage].id].radius
+	local center = info.training.Position
+	local out = info.training.CFrame.LookVector
+	local at = center + out * (radius + 1.6)
+	-- Высота от земли, а не как вошёл: в прыжке игрок завис бы над ведром.
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	local tall = if humanoid and humanoid.RigType == Enum.HumanoidRigType.R15
+		then humanoid.HipHeight + root.Size.Y / 2
+		else 3
+	at = Vector3.new(at.X, center.Y + tall, at.Z)
+	local toRoot = root.CFrame:ToObjectSpace(character:GetPivot())
+	character:PivotTo(CFrame.lookAt(at, at - out) * toRoot)
+	root.AssemblyLinearVelocity = Vector3.zero
+	-- Закреплён: в круг часто заходят с зажатым джойстиком, и игрока уносило бы от ведра.
+	-- Отпускает клиент: сдвинул джойстик заново или нажал STOP (Controllers/TrainingUi).
+	root.Anchored = true
+	state.spot = at
+	return true
+end
+
+local function begin(player: Player, state: State)
+	if not stand(player, state) then
+		return
+	end
+	state.armed = false
+	setOn(player, state, true)
+	local t = now()
+	state.nextPull = t + 0.6 -- стартовый рывок: схватил удочку и тянет
+	state.nextOffer = t + rng:NextNumber(T.BoostEvery[1], T.BoostEvery[2])
+end
+
+local function upgrade(player: Player)
+	local profile, info = PlayerData.get(player), Harbor.aquariumOf(player)
+	if not profile or not info or profile.trainTier >= TrainingStages.count then
+		return
+	end
+	if not inRing(player) then
+		return
+	end
+	local tier = TrainingStages.tier(profile.trainTier + 1)
+	if profile.money < tier.price then
+		PlayerData.toast(player, "Not enough money", "info")
+		return
+	end
+	profile.money -= tier.price
+	profile.trainTier = tier.index
+	stateOf(player).tugs = 0
+	player:SetAttribute("TrainProgress", 0)
+	PlayerData.changed(player)
+	PlayerData.toast(player, string.upper(tier.name) .. "!", "big")
+	refresh(info, tier.index, true)
+	-- Новое место бывает шире: отодвинуть, чтобы игрок не стоял в пруду.
+	local state = stateOf(player)
+	if state.on then
+		stand(player, state)
+	end
 end
 
 local function tick()
@@ -325,12 +456,23 @@ local function tick()
 		local info = Harbor.aquariumOf(player)
 		local profile = PlayerData.get(player)
 		if info and profile then
-			refresh(info, profile.trainLevel, false)
+			refresh(info, profile.trainTier, false)
 		end
-		if not state.on or not profile then
+		if not profile then
 			continue
 		end
-		if not nearSpot(player) then
+		local inside = inRing(player)
+		if not state.on then
+			if not inside then
+				state.armed = true
+			elseif state.armed and not player:GetAttribute("Casting") and not profile.carry then
+				begin(player, state)
+			end
+			continue
+		end
+		-- Отошёл от своего места — закончил. Начать снова: выйти из круга и зайти.
+		local root, spot = rootOf(player), state.spot
+		if not inside or not root or not spot or flat(root.Position, spot) > T.Step then
 			setOn(player, state, false)
 			continue
 		end
@@ -349,21 +491,17 @@ local function tick()
 end
 
 function Training.start()
-	Remotes.TrainToggle.OnServerEvent:Connect(function(player: Player, on: any)
+	Remotes.TrainStop.OnServerEvent:Connect(function(player: Player)
 		local state = stateOf(player)
-		if on == true and not state.on and nearSpot(player) then
-			setOn(player, state, true)
-			local t = now()
-			state.nextPull = t + 0.6 -- стартовый рывок: схватил удочку и тянет
-			state.nextOffer = t + rng:NextNumber(T.BoostEvery[1], T.BoostEvery[2])
-		elseif on == false and state.on then
+		if state.on then
 			setOn(player, state, false)
 		end
 	end)
+	Remotes.TrainUpgrade.OnServerEvent:Connect(upgrade)
 	Remotes.TrainPull.OnServerEvent:Connect(function(player: Player)
 		local state = stateOf(player)
 		local t = now()
-		if state.on and t - state.lastTap >= T.TapCooldown and nearSpot(player) then
+		if state.on and t - state.lastTap >= T.TapCooldown then
 			state.lastTap = t
 			tug(player, state, true)
 		end
@@ -381,6 +519,12 @@ function Training.start()
 	Players.PlayerRemoving:Connect(function(player: Player)
 		states[player] = nil
 	end)
+	for _, spot in workspace:WaitForChild("Harbor"):WaitForChild("Aquariums"):GetChildren() do
+		local center = spot:FindFirstChild("TrainingSpot")
+		if center and center:IsA("BasePart") then
+			buildRing({ training = center, model = spot } :: any)
+		end
+	end
 	task.spawn(function()
 		while true do
 			task.wait(0.1)

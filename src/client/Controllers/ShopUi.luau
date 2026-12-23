@@ -1,8 +1,7 @@
 --!strict
--- Магазин удочек: слева своя удочка, справа следующая, под ней — насколько вырастут глубина,
--- удача и рывок на тренировке. Деталей нет: новая удочка и есть улучшение (раздел 11 GDD).
--- Открывается кнопкой RODS рядом с деньгами и у киоска снастей.
--- Цены и проверки — на сервере (Systems/Shop); здесь только показ и намерение.
+-- Магазин удочек: все удочки игры списком. Любую можно купить сразу, даже через несколько
+-- ступеней, если хватает денег; более слабые становятся своими сами. Купленные можно брать.
+-- Открывается кнопкой RODS и у киоска снастей. Цены и проверки — на сервере (Systems/Shop).
 
 local Players = game:GetService("Players")
 local ProximityPromptService = game:GetService("ProximityPromptService")
@@ -15,10 +14,10 @@ local Ui = require(script.Parent.Parent.Ui)
 
 local ShopUi = {}
 
-local STATS: { { key: string, text: string, icon: string } } = {
-	{ key = "depth", text = "DEPTH", icon = "anchor" },
-	{ key = "luck", text = "LUCK", icon = "clover" },
-	{ key = "pull", text = "PULL", icon = "dumbbell" },
+local STATS: { { key: string, icon: string } } = {
+	{ key = "depth", icon = "anchor" },
+	{ key = "luck", icon = "clover" },
+	{ key = "pull", icon = "dumbbell" },
 }
 
 local function attr(player: Player, name: string, default: number): number
@@ -30,184 +29,161 @@ local function times(value: number): string
 	return "×" .. (if value >= 100 then Format.big(value) else string.format("%.4g", value))
 end
 
--- Карточка удочки с 3D-моделью.
-local function card(parent: Instance, x: number, caption: string, edge: Color3)
-	local frame = Ui.card({
-		Position = UDim2.fromOffset(x, 18),
-		Size = UDim2.fromOffset(238, 190),
-		Parent = parent,
-	}, edge)
-	Ui.label({
-		Position = UDim2.fromOffset(10, 8),
-		Size = UDim2.new(1, -20, 0, 20),
-		TextColor3 = edge:Lerp(Ui.INK, 0.35),
-		Outline = 0,
-		Text = caption,
-		Parent = frame,
-	})
-	local sea = Ui.biome(1, 12, 0.5, {
-		Position = UDim2.fromOffset(8, 32),
-		Size = UDim2.new(1, -16, 0, 110),
-		Parent = frame,
-	})
-	Ui.border(sea, Ui.INK, 2.5)
-	Ui.fx("glow", {
+-- Удочка наискосок: рукоять с катушкой крупно, кончик чуть уходит за край.
+local function picture(parent: Instance, tier: number)
+	local view = Ui.new("ViewportFrame", {
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromScale(1, 1.1),
-		ImageTransparency = 0.3,
-		Parent = sea,
-	})
-	local view = Ui.new("ViewportFrame", {
-		Position = UDim2.fromOffset(8, 32),
-		Size = UDim2.new(1, -16, 0, 110),
-		ZIndex = 2,
+		Size = UDim2.new(1, -8, 1, -8),
 		BackgroundTransparency = 1,
-		Ambient = Color3.fromRGB(205, 215, 230),
-		LightDirection = Vector3.new(-0.5, -1, 0.6),
-		Parent = frame,
+		Ambient = Color3.fromRGB(215, 222, 235),
+		LightColor = Color3.fromRGB(255, 250, 238),
+		LightDirection = Vector3.new(-0.6, -1, 0.4),
+		ZIndex = 3,
+		Parent = parent,
 	})
-	local camera = Ui.new("Camera", { FieldOfView = 24, Parent = view })
+	local camera = Ui.new("Camera", { FieldOfView = 20, Parent = view })
 	view.CurrentCamera = camera
-	local name = Ui.label({
-		Position = UDim2.new(0, 10, 1, -44),
-		Size = UDim2.new(1, -20, 0, 34),
-		Ink = true,
-		Parent = frame,
-	})
-	return function(tier: number?)
-		local old = view:FindFirstChildOfClass("Model")
-		if old then
-			old:Destroy()
-		end
-		local rod = if tier then Config.Rods[tier] else nil
-		name.Text = if rod then rod.name else "MAX!"
-		if rod then
-			local model = RodModel.build(rod.tier)
-			model:PivotTo(CFrame.Angles(0.32, 0, 0) * model:GetPivot())
-			model.Parent = view
-			-- Камера сбоку, удочка целиком: по длине или по высоте, что не влезает.
-			local size, center = model:GetExtentsSize(), model:GetBoundingBox().Position
-			local aspect = math.max(1, view.AbsoluteSize.X / math.max(1, view.AbsoluteSize.Y))
-			local half = math.max(size.Z / 2 / aspect, size.Y / 2) * 1.2
-			local away = half / math.tan(math.rad(camera.FieldOfView / 2)) + size.X / 2
-			camera.CFrame = CFrame.lookAt(center + Vector3.new(away, away * 0.06, 0), center)
-		end
-	end
+	local model = RodModel.build(tier)
+	model:PivotTo(CFrame.Angles(0.78, 0, 0))
+	model.Parent = view
+	local aim = CFrame.Angles(0.78, 0, 0) * Vector3.new(0, -0.1, -1.75)
+	camera.CFrame = CFrame.lookAt(aim + Vector3.new(11.6, 1.4, 0), aim)
 end
 
 function ShopUi.start()
 	local player = Players.LocalPlayer
 	local remotes = ReplicatedStorage:WaitForChild("Remotes")
 	local Buy = remotes:WaitForChild("Buy") :: RemoteEvent
+	local EquipRod = remotes:WaitForChild("EquipRod") :: RemoteEvent
 	local gui = Ui.screen("Shop", 5)
 
-	local open = Ui.iconButton("rod", "RODS", Ui.ORANGE, {
-		Size = UDim2.fromOffset(100, 106),
-		LayoutOrder = 1,
+	local open = Ui.tile("rod", "RODS", "red", {
+		Size = UDim2.fromOffset(106, 108),
 		Parent = Ui.dock(),
 	})
-	-- «!» на кнопке: хватает денег на следующую удочку.
-	local alert = Ui.new("Frame", {
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromOffset(84, 16),
-		Size = UDim2.fromOffset(30, 30),
-		BackgroundColor3 = Ui.BAD,
-		Visible = false,
-		ZIndex = 5,
-		Parent = open,
-	})
-	Ui.corner(alert, 15)
-	Ui.border(alert, Ui.INK, 3)
-	Ui.label({ Size = UDim2.fromScale(1, 1), Text = "!", ZIndex = 6, Parent = alert })
+	-- «!» на кнопке: хватает денег на удочку лучше своей.
+	local alert = Ui.badge(open)
+	local window = Ui.window(gui, "ROD SHOP", "rod", 700, 530, "pink")
+	local list = Ui.list({
+		Size = UDim2.fromScale(1, 1),
+		Parent = window.board,
+	}, 12)
 
-	local window = Ui.window(gui, "ROD SHOP", "rod", 590, 500)
-	local board = window.board
-	local showMine = card(board, 20, "YOUR BEST", Ui.BLUE)
-	local showNext = card(board, 300, "NEXT ROD", Ui.ORANGE)
-	Ui.icon("bolt", {
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromOffset(279, 112),
-		Size = UDim2.fromOffset(74, 74),
-		ZIndex = 4,
-		Parent = board,
-	})
-
-	local rows: { [string]: { now: TextLabel, after: TextLabel } } = {}
-	for i, stat in STATS do
-		local row = Ui.card({
-			Position = UDim2.fromOffset(20, 222 + (i - 1) * 42),
-			Size = UDim2.fromOffset(518, 36),
-			Parent = board,
-		}, Color3.fromRGB(170, 200, 232))
-		Ui.icon(stat.icon, {
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.new(0, 24, 0.5, 0),
-			Size = UDim2.fromOffset(44, 44),
-			Parent = row,
-		})
-		local function cell(x: number, width: number, align: Enum.TextXAlignment): TextLabel
-			return Ui.label({
-				Position = UDim2.fromOffset(x, 5),
-				Size = UDim2.fromOffset(width, 26),
-				TextXAlignment = align,
-				Ink = true,
-				Parent = row,
+	local buttons: { TextButton } = {}
+	local status: { TextLabel } = {}
+	-- Карточки строятся, когда магазин открыли впервые: двенадцать 3D-удочек.
+	local function build()
+		for tier, rod in Config.Rods do
+			local tint = RodModel.color(tier)
+			local card = Ui.card({
+				Size = UDim2.new(1, -8, 0, 136),
+				LayoutOrder = tier,
+				Parent = list,
 			})
+			local plate = Ui.panel({
+				Position = UDim2.fromOffset(10, 10),
+				Size = UDim2.fromOffset(116, 116),
+				ZIndex = 2,
+				Parent = card,
+			}, Ui.theme(tint).face)
+			picture(plate, tier)
+			local title = Ui.label({
+				Position = UDim2.fromOffset(142, 9),
+				Size = UDim2.fromOffset(330, 34),
+				TextXAlignment = Enum.TextXAlignment.Left,
+				Text = rod.name,
+				Edge = Color3.fromRGB(17, 13, 32),
+				Outline = 3,
+				ZIndex = 3,
+				Parent = card,
+			})
+			Ui.extrude(title, Color3.fromRGB(17, 13, 32))
+			status[tier] = Ui.label({
+				Position = UDim2.fromOffset(142, 46),
+				Size = UDim2.fromOffset(330, 24),
+				TextXAlignment = Enum.TextXAlignment.Left,
+				Outline = 2.2,
+				ZIndex = 3,
+				Parent = card,
+			})
+			for i, stat in STATS do
+				local _, value = Ui.pill(stat.icon, {
+					Position = UDim2.fromOffset(146 + (i - 1) * 112, 86),
+					Size = UDim2.fromOffset(104, 32),
+					ZIndex = 3,
+					Parent = card,
+				})
+				value.Text = times((rod :: any)[stat.key])
+			end
+			local button = Ui.button({
+				AnchorPoint = Vector2.new(1, 0.5),
+				Position = UDim2.new(1, -14, 0.5, 0),
+				Size = UDim2.fromOffset(160, 62),
+				Theme = "cash",
+				Glossy = true,
+				ZIndex = 4,
+				Parent = card,
+			})
+			button.Activated:Connect(function()
+				if tier <= attr(player, "Rod", 1) then
+					EquipRod:FireServer(tier)
+				elseif attr(player, "Money", 0) >= rod.price then
+					Ui.sound("buy")
+					Buy:FireServer("rod", tier)
+				end
+			end)
+			buttons[tier] = button
 		end
-		cell(54, 150, Enum.TextXAlignment.Left).Text = stat.text
-		local now = cell(210, 110, Enum.TextXAlignment.Right)
-		now.TextColor3 = Ui.GREY
-		local after = cell(340, 164, Enum.TextXAlignment.Left)
-		after.TextColor3 = Color3.fromRGB(28, 160, 60)
-		rows[stat.key] = { now = now, after = after }
 	end
-	local buy = Ui.button({
-		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -12),
-		Size = UDim2.fromOffset(330, 62),
-		BackgroundColor3 = Ui.GOOD,
-		Icon = "cash",
-		Radius = 20,
-		Parent = board,
-	})
-	buy.Activated:Connect(function()
-		Buy:FireServer("rod")
-	end)
 
-	local shownTier = 0
 	local function refresh()
-		local tier = attr(player, "Rod", 1)
-		local upcoming = Config.Rods[tier + 1]
-		alert.Visible = upcoming ~= nil and attr(player, "Money", 0) >= upcoming.price
+		local mine = attr(player, "Rod", 1)
+		local held, money = attr(player, "RodEquipped", 1), attr(player, "Money", 0)
+		local upcoming = Config.Rods[mine + 1]
+		alert.Visible = upcoming ~= nil and money >= upcoming.price
 		if not window.frame.Visible then
 			return
 		end
-		local mine = Config.Rods[tier]
-		local after = Config.Rods[tier + 1]
-		if tier ~= shownTier then
-			shownTier = tier
-			showMine(tier)
-			showNext(if after then tier + 1 else nil)
-		end
-		for _, stat in STATS do
-			local row = rows[stat.key]
-			row.now.Text = times((mine :: any)[stat.key])
-			row.after.Text = if after then "▶ " .. times((after :: any)[stat.key]) else ""
-		end
-		if after then
-			buy.Text = "BUY $" .. Format.big(after.price)
-			buy.BackgroundColor3 = if attr(player, "Money", 0) >= after.price
-				then Ui.GOOD
-				else Ui.GREY
-		else
-			buy.Text = "BEST ROD!"
-			buy.BackgroundColor3 = Ui.GREY
+		for tier, button in buttons do
+			local rod = Config.Rods[tier]
+			local note = status[tier]
+			local text, theme
+			if tier == held then
+				text, theme = "IN HAND", "gray"
+				note.Text, note.TextColor3 = "In your hand", Ui.GOOD
+			elseif tier <= mine then
+				text, theme = "TAKE", "blue"
+				note.Text, note.TextColor3 = "Yours", Ui.BLUE:Lerp(Ui.WHITE, 0.3)
+			else
+				local enough = money >= rod.price
+				text, theme = "$" .. Format.big(rod.price), if enough then "cash" else "gray"
+				note.Text = if enough
+					then "You can buy it!"
+					else "Need $" .. Format.big(rod.price - money) .. " more"
+				note.TextColor3 = if enough then Ui.ACCENT else Ui.SOFT
+			end
+			if button.Text ~= text then
+				button.Text = text
+			end
+			if button:GetAttribute("Look") ~= theme then
+				button:SetAttribute("Look", theme)
+				Ui.paint(button, theme)
+			end
 		end
 	end
+
 	local function show(visible: boolean)
+		if visible and #buttons == 0 then
+			build()
+		end
 		window.show(visible)
 		refresh()
+		if visible then
+			-- Сразу на своей лучшей удочке: следующие — под ней.
+			local mine = attr(player, "Rod", 1)
+			list.CanvasPosition = Vector2.new(0, (mine - 1) * 148 * window.scale())
+		end
 	end
 	open.Activated:Connect(function()
 		show(not window.frame.Visible)
@@ -218,9 +194,10 @@ function ShopUi.start()
 			show(true)
 		end
 	end)
-	for _, name in { "Money", "Rod" } do
+	for _, name in { "Money", "Rod", "RodEquipped" } do
 		player:GetAttributeChangedSignal(name):Connect(refresh)
 	end
+	refresh()
 end
 
 return ShopUi

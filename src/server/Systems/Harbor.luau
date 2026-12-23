@@ -22,7 +22,6 @@ local function assign(player: Player)
 		if not owners[i] then
 			owners[i] = player
 			byPlayer[player] = info
-			info.sign.Text = player.DisplayName .. "'s Aquarium"
 			player:SetAttribute("Aquarium", i)
 			return
 		end
@@ -35,12 +34,15 @@ local function release(player: Player)
 	if info then
 		owners[info.index] = nil
 		byPlayer[player] = nil
-		info.sign.Text = "Free Aquarium"
+		info.sign.Text = "FREE"
 	end
 end
 
 function Harbor.init()
 	aquariums = World.build()
+	for _, info in aquariums do
+		info.sign.Text = "FREE"
+	end
 end
 
 function Harbor.start()

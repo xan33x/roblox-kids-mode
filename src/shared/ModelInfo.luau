@@ -17,13 +17,13 @@ local ModelInfo: { [string]: Info } = {
 	},
 	aquarium_base = {
 		category = "aquarium",
-		size = Vector3.new(33.91, 1.5, 33.91),
+		size = Vector3.new(55.91, 1.5, 33.91),
 		center = Vector3.new(0, 0.75, 0),
 	},
 	aquarium_column = {
 		category = "aquarium",
-		size = Vector3.new(2.088, 45, 2.088),
-		center = Vector3.new(0, 22.5, 0),
+		size = Vector3.new(2.088, 21, 2.088),
+		center = Vector3.new(0, 10.5, 0),
 	},
 	aquarium_door = {
 		category = "aquarium",
@@ -33,6 +33,11 @@ local ModelInfo: { [string]: Info } = {
 	aquarium_rim = {
 		category = "aquarium",
 		size = Vector3.new(28.6, 1.18, 1.36),
+		center = Vector3.new(0, 0, 0),
+	},
+	aquarium_rim_long = {
+		category = "aquarium",
+		size = Vector3.new(50.6, 1.18, 1.36),
 		center = Vector3.new(0, 0, 0),
 	},
 	beach_ball = {
@@ -109,6 +114,11 @@ local ModelInfo: { [string]: Info } = {
 		category = "beach",
 		size = Vector3.new(4.705, 1.475, 4.706),
 		center = Vector3.new(0.001, 0.375, -0.023),
+	},
+	egg = {
+		category = "egg",
+		size = Vector3.new(4.636, 6, 4.636),
+		center = Vector3.new(0, 0, 0),
 	},
 	fence = {
 		category = "harbor",

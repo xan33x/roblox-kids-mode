@@ -1,6 +1,6 @@
 --!strict
--- Магазин и продажа: следующая удочка и продажа рыбы из аквариума. Цены и проверки только
--- на сервере. Прокачки деталей нет (решено 22.12.2026): все статы даёт новая удочка.
+-- Магазин удочек и рыбы игрока: купить и взять удочку, продать рыбу, переложить её между
+-- аквариумом и запасом. Цены и проверки только на сервере.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config)
 local RodModel = require(ReplicatedStorage.Shared.RodModel)
 local Format = require(ReplicatedStorage.Shared.Format)
+local Types = require(ReplicatedStorage.Shared.Types)
 local Remotes = require(script.Parent.Parent.Game.Remotes)
 local PlayerData = require(script.Parent.PlayerData)
 
@@ -16,21 +17,34 @@ local Shop = {}
 local EQUIP_COOLDOWN = 0.3 -- чаще удочку руками не меняют, а каждая смена видна всем
 local equippedAt: { [Player]: number } = {}
 
-local function buyRod(player: Player)
+-- Удочки можно покупать через одну: дешёвые, что остались позади, становятся своими даром.
+local function buyRod(player: Player, tier: any)
 	local profile = PlayerData.get(player)
-	if not profile or profile.rod >= #Config.Rods then
+	if not profile or typeof(tier) ~= "number" or tier % 1 ~= 0 then
 		return
 	end
-	local nextRod = Config.Rods[profile.rod + 1]
-	if profile.money < nextRod.price then
+	local rod = Config.Rods[tier]
+	if not rod or tier <= profile.rod then
+		return
+	end
+	if profile.money < rod.price then
 		PlayerData.toast(player, "Not enough money", "info")
 		return
 	end
-	profile.money -= nextRod.price
-	profile.rod += 1
-	profile.equipped = profile.rod
+	profile.money -= rod.price
+	profile.rod = tier
+	profile.equipped = tier
 	PlayerData.changed(player)
-	PlayerData.toast(player, "NEW ROD: " .. nextRod.name .. "!", "big")
+	PlayerData.toast(player, "NEW ROD: " .. rod.name .. "!", "big")
+end
+
+local function indexOf(list: { Types.CaughtFish }, uid: string): number?
+	for i, fish in list do
+		if fish.uid == uid then
+			return i
+		end
+	end
+	return nil
 end
 
 local function sell(player: Player, uid: any)
@@ -38,10 +52,11 @@ local function sell(player: Player, uid: any)
 	if not profile or typeof(uid) ~= "string" then
 		return
 	end
-	for i, fish in profile.fish do
-		if fish.uid == uid then
-			table.remove(profile.fish, i)
-			local price = fish.income * Config.Economy.SellSeconds
+	for _, list in { profile.fish, profile.bag } do
+		local i = indexOf(list, uid)
+		if i then
+			local price = list[i].income * Config.Economy.SellSeconds
+			table.remove(list, i)
 			profile.money += price
 			PlayerData.changed(player)
 			PlayerData.toast(player, "Sold for $" .. Format.big(price), "good")
@@ -50,7 +65,65 @@ local function sell(player: Player, uid: any)
 	end
 end
 
--- Взять купленную удочку со стойки у аквариума.
+-- Каждая перестановка пересобирает рыб в аквариуме у всех на сервере: не чаще шести в секунду.
+local actedAt: { [Player]: number } = {}
+local function tooSoon(player: Player): boolean
+	local t = os.clock()
+	if t - (actedAt[player] or 0) < 0.15 then
+		return true
+	end
+	actedAt[player] = t
+	return false
+end
+
+-- Рыба из запаса в аквариум или обратно (кнопка FISHES).
+local function move(player: Player, uid: any)
+	local profile = PlayerData.get(player)
+	if not profile or typeof(uid) ~= "string" or tooSoon(player) then
+		return
+	end
+	local inBag, inTank = indexOf(profile.bag, uid), indexOf(profile.fish, uid)
+	if inBag then
+		if #profile.fish >= Config.Economy.Slots then
+			PlayerData.toast(player, "Aquarium is full: take one out first", "info")
+			return
+		end
+		table.insert(profile.fish, table.remove(profile.bag, inBag) :: Types.CaughtFish)
+	elseif inTank then
+		if #profile.bag >= Config.Economy.Bag then
+			PlayerData.toast(player, "No room: sell some fish first", "info")
+			return
+		end
+		table.insert(profile.bag, table.remove(profile.fish, inTank) :: Types.CaughtFish)
+	else
+		return
+	end
+	PlayerData.changed(player)
+end
+
+local function best(player: Player)
+	local profile = PlayerData.get(player)
+	if not profile or tooSoon(player) then
+		return
+	end
+	local all: { Types.CaughtFish } = {}
+	for _, list in { profile.fish, profile.bag } do
+		for _, fish in list do
+			table.insert(all, fish)
+		end
+	end
+	table.sort(all, function(a: Types.CaughtFish, b: Types.CaughtFish)
+		return a.income > b.income
+	end)
+	local fish, bag = {}, {}
+	for i, one in all do
+		table.insert(if i <= Config.Economy.Slots then fish else bag, one)
+	end
+	profile.fish, profile.bag = fish, bag
+	PlayerData.changed(player)
+end
+
+-- Взять купленную удочку.
 local function equip(player: Player, tier: any)
 	local profile = PlayerData.get(player)
 	if not profile or typeof(tier) ~= "number" then
@@ -88,9 +161,10 @@ local function giveRod(player: Player)
 	tier = if typeof(tier) == "number" then tier else 1
 	local rod = RodModel.build(tier)
 	rod.Name = "HeldRod"
-	-- Рукоять в кулаке, удилище вперёд и чуть вверх.
+	-- Рукоять в кулаке. Рука поднята вперёд (client/Poses, поза rod), удилище смотрит от игрока
+	-- вперёд и вверх.
 	rod:PivotTo(
-		hand.CFrame * CFrame.new(0, -hand.Size.Y / 2, 0) * CFrame.Angles(math.rad(25), 0, 0)
+		hand.CFrame * CFrame.new(0, -hand.Size.Y / 2, 0) * CFrame.Angles(math.rad(-14), 0, 0)
 	)
 	for _, part in rod:GetChildren() do
 		if part:IsA("BasePart") then
@@ -120,15 +194,18 @@ function Shop.start()
 	Players.PlayerAdded:Connect(watch)
 	Players.PlayerRemoving:Connect(function(player: Player)
 		equippedAt[player] = nil
+		actedAt[player] = nil
 	end)
 	for _, player in Players:GetPlayers() do
 		watch(player)
 	end
-	Remotes.Buy.OnServerEvent:Connect(function(player: Player, kind: any)
+	Remotes.Buy.OnServerEvent:Connect(function(player: Player, kind: any, tier: any)
 		if kind == "rod" then
-			buyRod(player)
+			buyRod(player, tier)
 		end
 	end)
+	Remotes.FishMove.OnServerEvent:Connect(move)
+	Remotes.FishBest.OnServerEvent:Connect(best)
 	Remotes.Sell.OnServerEvent:Connect(sell)
 end
 

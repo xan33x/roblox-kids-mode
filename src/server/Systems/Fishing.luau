@@ -1,6 +1,6 @@
 --!strict
--- Рыбалка: игрок зашёл за белую линию на пирсе → катсцена заброса → скилл-тест у воды →
--- погружение → икринка и вылупление. Саму катсцену рисует клиент (Controllers/Cast), персонаж
+-- Рыбалка: игрок зашёл за белую линию на пирсе → полоса, ждём тапа сколько угодно → бросок →
+-- погружение → яйцо, иксы и вылупление. Саму катсцену рисует клиент (Controllers/Cast), персонаж
 -- на это время закреплён там, где стоял. Клиент шлёт только «зашёл», «тап» (со своим временем),
 -- «отмена» и «досмотрел»; тайминг, глубину, биом, удачу и рыбу считает сервер.
 -- Разделы 3.1–3.4 дизайн-документа и решения раздела 11 от 22.12.2026.
@@ -31,13 +31,10 @@ type CastState = {
 	doneAt: number, -- раньше этого катсцену не закончить
 	character: Model,
 	from: Vector3,
-	taps: number, -- рывков при вытаскивании
-	pullFrom: number?, -- когда пришёл первый рывок
 	timing: string,
 	streak: number, -- PERFECT подряд вместе с этим забросом
-	income: number, -- доход пойманной рыбы
+	fish: Types.CaughtFish?, -- кого поймал
 	haul: Types.HaulResult?, -- уже начисленный бонус
-	timedOut: boolean, -- не тапнул вовремя, сервер решил сам
 	shout: string?, -- объявление на весь сервер, показать после вылупления
 }
 
@@ -64,41 +61,54 @@ local function pastLine(position: Vector3): boolean
 		and position.Y <= 14
 end
 
--- Место, где игрок появится после катсцены: на пирсе за линией, ближе к своему аквариуму.
+-- Место, где игрок появится после катсцены: у своего аквариума, лицом ко входу. Рыбу над
+-- головой остаётся занести внутрь.
 local function returnFrame(player: Player, from: Vector3): CFrame
-	local x = from.X
 	local info = Harbor.aquariumOf(player)
-	if info then
-		local home = info.spawn.Position.X
-		x += math.clamp(home - x, -C.ReturnShift, C.ReturnShift)
+	if not info then
+		return CFrame.lookAt(from, from - Vector3.zAxis)
 	end
-	local edge = P.BarLength / 2 - 4
-	local at = Vector3.new(math.clamp(x, -edge, edge), from.Y, P.StemLength + 4)
-	return CFrame.lookAt(at, at - Vector3.zAxis) -- лицом к берегу: нести улов домой
+	-- Высота над землёй та же, что была над настилом пирса.
+	local tall = from.Y - P.DeckHeight
+	local spot = info.spawn.Position
+	local at = Vector3.new(spot.X, Config.Harbor.LandHeight + tall, spot.Z)
+	return CFrame.lookAt(at, at + info.spawn.LookVector * Vector3.new(1, 0, 1))
 end
 
--- Бонус за вытаскивание: один раз за заброс. Не дотянул или вышел — считаем, что есть.
+-- Перед белой линией, спиной к морю: зашёл случайно и нажал CANCEL.
+local function backFrame(from: Vector3): CFrame
+	local line = P.StemLength + P.BarWidth - P.LineInset
+	-- Не у самых перил: там фонари и тумбы ворот.
+	local wide = P.StemWidth / 2 - 6
+	local at = Vector3.new(math.clamp(from.X, -wide, wide), from.Y, line - 5)
+	return CFrame.lookAt(at, at - Vector3.zAxis)
+end
+
+-- Деньги за улов: один раз за заброс. Все иксы уже известны, рывков и тапов тут нет.
 local function pay(player: Player, state: CastState): Types.HaulResult?
 	if state.stage ~= "dive" or state.haul then
 		return state.haul
 	end
-	local profile = PlayerData.get(player)
-	if not profile then
+	local profile, fish = PlayerData.get(player), state.fish
+	if not profile or not fish then
 		return nil
 	end
 	local H = Config.Haul
 	local timing = H.Timing[state.timing] or 1
 	local streak = Fishing.streakMultiplier(state.streak)
-	-- Быстрее человека не тапают. Ограничиваем итог, а не каждый тап: после заминки сети
-	-- честные тапы приходят пачкой.
-	local pull = Fishing.pullStep(math.min(state.taps, 2 + H.TapRate * H.PullTime))
-	local total = timing * streak * pull
+	local mutation = Fishing.mutationById(fish.mutation)
+	local rarity = Config.RarityById[Config.FishById[fish.id].rarity].income
+	local size = Fishing.sizeById(fish.size).income
+	local look = if mutation then mutation.income else 1
 	local haul: Types.HaulResult = {
+		rarity = rarity,
+		size = size,
+		mutation = look,
 		timing = timing,
 		streak = streak,
-		pull = pull,
-		total = total,
-		cash = math.max(1, math.floor(state.income * H.CashSeconds * total + 0.5)),
+		total = rarity * size * look * timing * streak,
+		-- Редкость, размер и мутация уже внутри дохода рыбы.
+		cash = math.max(1, math.floor(fish.income * H.CashSeconds * timing * streak + 0.5)),
 	}
 	state.haul = haul
 	profile.money += haul.cash
@@ -118,8 +128,9 @@ local function announce(state: CastState)
 	end
 end
 
--- Конец катсцены: отпустить персонажа и поставить его на пирс.
-local function release(player: Player, state: CastState)
+-- Конец катсцены: отпустить персонажа. После улова он у своего аквариума, а если передумал
+-- (cancelled) — на пирсе перед линией, лицом к берегу.
+local function release(player: Player, state: CastState, cancelled: boolean?)
 	if casts[player] ~= state then
 		return
 	end
@@ -130,7 +141,8 @@ local function release(player: Player, state: CastState)
 	local root = rootOf(player)
 	if root and player.Character == state.character then
 		state.character:PivotTo(
-			returnFrame(player, state.from) * root.CFrame:ToObjectSpace(state.character:GetPivot())
+			(if cancelled then backFrame(state.from) else returnFrame(player, state.from))
+				* root.CFrame:ToObjectSpace(state.character:GetPivot())
 		)
 		root.Anchored = false
 	end
@@ -143,8 +155,8 @@ local function isFirstCatch(profile: Types.Profile): boolean
 	return #profile.fish == 0 and next(profile.index) == nil
 end
 
--- Скилл-тест пройден (или время вышло): считаем глубину и улов.
-local function resolve(player: Player, state: CastState, t: number?)
+-- Игрок тапнул: считаем глубину и улов.
+local function resolve(player: Player, state: CastState, t: number)
 	local profile = PlayerData.get(player)
 	if casts[player] ~= state or state.stage ~= "aim" then
 		return
@@ -154,11 +166,10 @@ local function resolve(player: Player, state: CastState, t: number?)
 		return
 	end
 	state.stage = "dive"
-	state.timedOut = t == nil
 	player:SetAttribute("CastPose", "reel")
 
 	local first = isFirstCatch(profile)
-	local timing = if t then Fishing.timing(Fishing.barPhase(state.phase + t)) else "normal"
+	local timing = Fishing.timing(Fishing.barPhase(state.phase + t))
 	if first and (timing == "normal" or timing == "good") then
 		timing = "perfect"
 	end
@@ -191,8 +202,7 @@ local function resolve(player: Player, state: CastState, t: number?)
 		income = Fishing.income(fishInfo.id, sizeId, mutationId),
 	}
 
-	state.income = caught.income
-
+	state.fish = caught
 	-- Новая клетка индекса — новый вид или знакомый вид в новом облике.
 	local bits = profile.dex[fishInfo.id] or 0
 	local look = Fishing.lookOf(mutationId)
@@ -205,7 +215,7 @@ local function resolve(player: Player, state: CastState, t: number?)
 	-- Улов сразу в профиле: выйдет из игры посреди катсцены — не потеряет.
 	-- Над головой он появится, когда катсцена кончится (Systems/Carry ждёт атрибут Casting).
 	profile.carry = caught
-	-- И деньги за него, без икса рывка: заплатит pay() или следующий вход (PlayerData).
+	-- И деньги за него: заплатит pay() или следующий вход (PlayerData).
 	profile.due = math.floor(
 		caught.income
 			* Config.Haul.CashSeconds
@@ -225,7 +235,7 @@ local function resolve(player: Player, state: CastState, t: number?)
 	end
 
 	local diveTime = Fishing.diveTime(zone)
-	state.doneAt = os.clock() + diveTime
+	state.doneAt = os.clock() + C.WindUp + C.Flight + diveTime
 	local result: Types.CatchResult = {
 		fish = caught,
 		zone = zone,
@@ -240,7 +250,13 @@ local function resolve(player: Player, state: CastState, t: number?)
 		streak = streak,
 		diveTime = diveTime,
 	})
-	task.delay(diveTime + Config.Dive.HatchTime + FINISH_GRACE, release, player, state)
+	task.delay(
+		C.WindUp + C.Flight + diveTime + Config.Dive.HatchTime + FINISH_GRACE,
+		release,
+		player,
+		state,
+		false
+	)
 end
 
 local function onStart(player: Player)
@@ -267,18 +283,15 @@ local function onStart(player: Player)
 	local state: CastState = {
 		id = nextId,
 		stage = "aim",
-		barAt = now + C.WindUp + C.Flight,
+		barAt = now + C.Ready,
 		phase = rng:NextNumber(0, C.BarPeriod * 0.25), -- маркер стартует в нижней половине
 		doneAt = 0,
 		character = character,
 		from = root.Position,
-		taps = 0,
-		pullFrom = nil,
 		timing = "normal",
 		streak = 0,
-		income = 0,
+		fish = nil,
 		haul = nil,
-		timedOut = false,
 		shout = nil,
 	}
 	casts[player] = state
@@ -287,7 +300,6 @@ local function onStart(player: Player)
 	root.Anchored = true
 	root.CFrame = CFrame.lookAt(root.Position, root.Position + Vector3.zAxis)
 	Remotes.CastBegin:FireClient(player, state.id, state.phase)
-	task.delay(C.WindUp + C.Flight + C.TapLimit, resolve, player, state, nil)
 end
 
 local function onTap(player: Player, castId: any, clientT: any)
@@ -311,23 +323,6 @@ local function onTap(player: Player, castId: any, clientT: any)
 	resolve(player, state, math.max(0, t))
 end
 
--- Рывок: считаем тапы, пока идёт время на них. Сколько из них засчитать, решает pay().
-local function onPull(player: Player, castId: any)
-	local state = casts[player]
-	local now = os.clock()
-	if not state or state.id ~= castId or state.stage ~= "dive" or state.haul then
-		return
-	end
-	if now < state.doneAt then
-		return -- рыба ещё в глубине
-	end
-	local from = state.pullFrom or now
-	state.pullFrom = from
-	if now - from <= Config.Haul.PullTime + Config.Haul.Grace then
-		state.taps += 1
-	end
-end
-
 local function onHaul(player: Player, castId: any)
 	local state = casts[player]
 	if not state or state.id ~= castId or state.stage ~= "dive" or os.clock() < state.doneAt then
@@ -345,7 +340,7 @@ local function onFinish(player: Player, castId: any)
 	if not state or state.id ~= castId or state.stage ~= "dive" then
 		return
 	end
-	task.delay(math.max(0, state.doneAt - os.clock()), release, player, state)
+	task.delay(math.max(0, state.doneAt - os.clock()), release, player, state, false)
 end
 
 local function onCancel(player: Player, castId: any)
@@ -353,10 +348,8 @@ local function onCancel(player: Player, castId: any)
 	if not state or state.id ~= castId then
 		return
 	end
-	-- timedOut: CANCEL разминулся с концом времени на тап. Клиент катсцену уже закрыл и
-	-- «досмотрел» не пришлёт, поэтому отпускаем сразу; улов остаётся у игрока.
-	if state.stage == "aim" or state.timedOut then
-		release(player, state)
+	if state.stage == "aim" then
+		release(player, state, true)
 	end
 end
 
@@ -378,7 +371,6 @@ function FishingSystem.start()
 	Remotes.ChooseZone.OnServerEvent:Connect(onChoose)
 	Remotes.CastStart.OnServerEvent:Connect(onStart)
 	Remotes.CastTap.OnServerEvent:Connect(onTap)
-	Remotes.CastPull.OnServerEvent:Connect(onPull)
 	Remotes.CastHaul.OnServerEvent:Connect(onHaul)
 	Remotes.CastFinish.OnServerEvent:Connect(onFinish)
 	Remotes.CastCancel.OnServerEvent:Connect(onCancel)

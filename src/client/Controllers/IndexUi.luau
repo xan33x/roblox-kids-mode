@@ -32,122 +32,108 @@ function IndexUi.start()
 	local gui = Ui.screen("Index", 5)
 	-- Первый раз — вскоре после входа, когда мир уже загрузился.
 	task.delay(12, FishArt.preload)
-	local open = Ui.iconButton("book", "INDEX", Ui.PURPLE, {
-		Size = UDim2.fromOffset(100, 106),
-		LayoutOrder = 2,
+	local open = Ui.button({
+		Position = UDim2.fromOffset(0, 120),
+		Size = UDim2.fromOffset(224, 62),
+		Theme = "purple",
+		Icon = "book",
+		Text = "INDEX",
 		Parent = Ui.dock(),
 	})
-	local window = Ui.window(gui, "FISH INDEX", "book", 796, 510)
+	local window = Ui.window(gui, "INDEX", "book", 716, 530, "blue", 178)
 	local board = window.board
 
 	-- Общий счёт: сколько клеток собрано и сколько это даёт удачи.
 	local total = Ui.bar({
-		Position = UDim2.fromOffset(14, 12),
-		Size = UDim2.new(1, -404, 0, 36),
+		Position = UDim2.fromOffset(6, 4),
+		Size = UDim2.fromOffset(300, 38),
 		Parent = board,
-	}, Ui.PURPLE)
+	}, Color3.fromRGB(255, 176, 30))
 	local totalText = Ui.label({
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.48),
-		Size = UDim2.new(1, -30, 0.74, 0),
-		ZIndex = 3,
+		Size = UDim2.new(1, -30, 0.66, 0),
+		ZIndex = 4,
 		Parent = total.frame,
 	})
-	local _, luckText = Ui.pill("clover", Color3.fromRGB(60, 190, 90), {
-		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -14, 0, 12),
-		Size = UDim2.fromOffset(170, 36),
+	local _, luckText = Ui.pill("clover", {
+		Position = UDim2.fromOffset(324, 4),
+		Size = UDim2.fromOffset(170, 38),
 		Parent = board,
 	})
+	luckText.TextColor3 = Color3.fromRGB(150, 255, 140)
 
 	-- Ловить в открытом биоме, чтобы добрать его страницу: иначе сильный игрок сюда не вернётся.
 	local fishHere = Ui.button({
-		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -196, 0, 10),
-		Size = UDim2.fromOffset(182, 40),
-		BackgroundColor3 = Ui.GOOD,
-		Radius = 18,
+		Position = UDim2.fromOffset(510, 0),
+		Size = UDim2.fromOffset(178, 46),
+		Theme = "green",
 		Parent = board,
 	})
 
-	-- Биомы слева, рыбы справа.
+	-- Рыбы в окне, биомы — кубиками справа от него.
 	local tabs: { TextButton } = {}
-	local list = Ui.new("ScrollingFrame", {
-		Position = UDim2.fromOffset(172, 54),
-		Size = UDim2.new(1, -182, 1, -62),
-		BackgroundTransparency = 1,
-		BorderSizePixel = 0,
-		ScrollBarThickness = 10,
-		ScrollBarImageColor3 = Ui.PANEL,
-		AutomaticCanvasSize = Enum.AutomaticSize.Y,
-		CanvasSize = UDim2.new(),
+	local list = Ui.list({
+		Position = UDim2.fromOffset(0, 54),
+		Size = UDim2.fromOffset(692, 368),
 		Parent = board,
-	})
-	Ui.new("UIPadding", {
-		PaddingTop = UDim.new(0, 6),
-		PaddingLeft = UDim.new(0, 6),
-		PaddingBottom = UDim.new(0, 8),
-		Parent = list,
-	})
-	Ui.new("UIGridLayout", {
-		CellSize = UDim2.fromOffset(130, 156),
-		CellPadding = UDim2.fromOffset(12, 12),
-		SortOrder = Enum.SortOrder.LayoutOrder,
-		Parent = list,
-	})
+	}, 14, Vector2.new(152, 176))
 
-	-- Рыба крупно поверх списка.
-	local detail = Ui.card({
-		Position = UDim2.fromOffset(172, 54),
-		Size = UDim2.new(1, -186, 1, -66),
+	-- Рыба крупно вместо списка.
+	local detail = Ui.inset({
+		Position = UDim2.fromOffset(4, 56),
+		Size = UDim2.fromOffset(682, 364),
 		Visible = false,
 		ZIndex = 5,
 		Parent = board,
-	}, Ui.INK)
+	})
 	-- Сцена с рыбой собирается заново под каждый вид и облик.
 	local stage = Ui.new("Frame", {
-		Position = UDim2.fromOffset(10, 10),
-		Size = UDim2.new(1, -20, 0, 212),
+		Position = UDim2.fromOffset(12, 12),
+		Size = UDim2.new(1, -24, 0, 204),
 		BackgroundTransparency = 1,
+		ZIndex = 2,
 		Parent = detail,
 	})
-	Ui.corner(stage, 14)
 	local scene = Ui.new("Frame", {
 		Size = UDim2.fromScale(1, 1),
 		BackgroundTransparency = 1,
 		Parent = stage,
 	})
 	local back = Ui.button({
-		Position = UDim2.fromOffset(8, 8),
-		Size = UDim2.fromOffset(84, 44),
-		BackgroundColor3 = Ui.ORANGE,
+		Position = UDim2.fromOffset(10, 10),
+		Size = UDim2.fromOffset(96, 46),
+		Theme = "red",
 		Text = "BACK",
 		ZIndex = 4,
 		Parent = stage,
 	})
 	local name = Ui.label({
 		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -8),
-		Size = UDim2.new(1, -40, 0, 38),
+		Position = UDim2.new(0.5, 0, 1, -6),
+		Size = UDim2.new(1, -40, 0, 36),
 		Outline = 4,
 		ZIndex = 4,
 		Parent = stage,
 	})
 	local hint = Ui.label({
-		Position = UDim2.fromOffset(14, 226),
-		Size = UDim2.new(1, -28, 0, 22),
-		Ink = true,
+		Position = UDim2.fromOffset(14, 220),
+		Size = UDim2.new(1, -28, 0, 27),
+		TextColor3 = Ui.SOFT,
+		Outline = 2,
+		ZIndex = 2,
 		Parent = detail,
 	})
 	local looks = Ui.new("Frame", {
-		Position = UDim2.fromOffset(12, 254),
-		Size = UDim2.new(1, -24, 0, 116),
+		Position = UDim2.fromOffset(12, 252),
+		Size = UDim2.new(1, -24, 0, 104),
 		BackgroundTransparency = 1,
+		ZIndex = 2,
 		Parent = detail,
 	})
 	Ui.new("UIGridLayout", {
-		CellSize = UDim2.fromOffset(76, 50),
-		CellPadding = UDim2.fromOffset(8, 12),
+		CellSize = UDim2.fromOffset(100, 46),
+		CellPadding = UDim2.fromOffset(9, 10),
 		SortOrder = Enum.SortOrder.LayoutOrder,
 		HorizontalAlignment = Enum.HorizontalAlignment.Center,
 		Parent = looks,
@@ -210,13 +196,13 @@ function IndexUi.start()
 		local here = if picked > 0 then picked else best
 		if zoneShown > best then
 			fishHere.Text = "NOT REACHED"
-			fishHere.BackgroundColor3 = Ui.GREY
+			Ui.paint(fishHere, "gray")
 		elseif zoneShown == here then
 			fishHere.Text = "FISHING HERE"
-			fishHere.BackgroundColor3 = Ui.ACCENT
+			Ui.paint(fishHere, "yellow")
 		else
 			fishHere.Text = "FISH HERE!"
-			fishHere.BackgroundColor3 = Ui.GOOD
+			Ui.paint(fishHere, "green")
 		end
 	end
 	fishHere.Activated:Connect(function()
@@ -246,12 +232,11 @@ function IndexUi.start()
 		local have = owned(fish.id, look)
 		local mutation = if look > 0 then Config.Mutations[look] else nil
 		scene:ClearAllChildren()
-		local back3d = FishArt.backdrop(fish.id, 14, 0.5, {
+		local back3d = FishArt.backdrop(fish.id, 4, 0.5, {
 			Size = UDim2.fromScale(1, 1),
 			Parent = scene,
 		})
-		Ui.border(back3d, Ui.INK, 3)
-		Ui.corner(back3d, 14)
+		Ui.border(back3d, Color3.fromRGB(4, 3, 2), 3)
 		local portrait = FishArt.portrait(fish.id, if mutation then mutation.id else nil, have, {
 			Position = UDim2.new(0.5, 0, 0.46, 4),
 			Size = FishArt.LARGE,
@@ -281,14 +266,14 @@ function IndexUi.start()
 			end
 			local got = owned(fish.id, which)
 			local cell = Ui.button({
-				BackgroundColor3 = if got then lookColor(which) else Ui.GREY,
+				Size = UDim2.fromOffset(100, 46),
+				Theme = if got then Ui.theme(lookColor(which)) else "gray",
 				Text = if which == 0 then "Normal" else Config.Mutations[which].name,
-				Radius = 14,
 				LayoutOrder = i,
 				Parent = looks,
 			})
 			if which == look then
-				Ui.border(cell, Ui.ORANGE, 5)
+				Ui.border(cell, Color3.fromRGB(180, 255, 25), 4)
 			end
 			cell.Activated:Connect(function()
 				openFish(fish, which)
@@ -326,23 +311,13 @@ function IndexUi.start()
 					rank = i
 				end
 			end
-			-- Карточка цвета редкости; в окошке — вода своего биома и портрет рыбы.
-			local card = Ui.new("TextButton", {
-				Text = "",
-				AutoButtonColor = false,
-				LayoutOrder = rank * 1000 + order,
-				Parent = list,
-			})
-			Ui.candy(card, Ui.deep(tint, 0.12), UDim.new(0, 18), if rank >= 5 then "coins" else nil)
-			Ui.border(card, Ui.INK, 3)
-			local plate = FishArt.backdrop(fish.id, 12, order * 0.37 % 1, {
-				Position = UDim2.fromOffset(7, 7),
-				Size = UDim2.new(1, -14, 0, 87),
-				ZIndex = 2,
+			-- Тёмная ячейка; в окошке — вода своего биома и портрет, под ним цвет редкости.
+			local card = Ui.slot({ LayoutOrder = rank * 1000 + order, Parent = list })
+			local plate = FishArt.backdrop(fish.id, 0, order * 0.37 % 1, {
+				Position = UDim2.fromOffset(5, 5),
+				Size = UDim2.new(1, -10, 0, 94),
 				Parent = card,
 			})
-			Ui.corner(plate, 12)
-			Ui.border(plate, Ui.INK, 2.5)
 			FishArt.portrait(fish.id, nil, known, {
 				Position = UDim2.fromScale(0.5, 0.5),
 				Size = FishArt.SMALL,
@@ -360,12 +335,21 @@ function IndexUi.start()
 					Parent = plate,
 				})
 			end
+			Ui.new("Frame", {
+				Position = UDim2.fromOffset(5, 99),
+				Size = UDim2.new(1, -10, 0, 4),
+				BackgroundColor3 = tint,
+				BorderSizePixel = 0,
+				ZIndex = 3,
+				Parent = card,
+			})
 			Ui.label({
-				Position = UDim2.fromOffset(8, 97),
-				Size = UDim2.new(1, -16, 0, 21),
+				Position = UDim2.fromOffset(9, 105),
+				Size = UDim2.new(1, -18, 0, 42),
+				TextWrapped = true,
 				Text = if known then fish.name else "???",
-				Outline = 2,
-				ZIndex = 2,
+				Outline = 2.4,
+				ZIndex = 4,
 				Parent = card,
 			})
 			-- Точки обликов: горят те, что пойманы. Первые шесть в ряд, остальные под ними.
@@ -376,16 +360,15 @@ function IndexUi.start()
 				local column = (i - 1) % 6 - (inRow - 1) / 2
 				local dot = Ui.new("Frame", {
 					AnchorPoint = Vector2.new(0.5, 0.5),
-					Position = UDim2.new(0.5, column * 18, 0, 127 + row * 17),
-					Size = UDim2.fromOffset(13, 13),
+					Position = UDim2.new(0.5, column * 17, 0, 154 + row * 13),
+					Size = UDim2.fromOffset(10, 10),
 					BackgroundColor3 = if owned(fish.id, look)
 						then lookColor(look)
-						else Ui.deep(tint, 0.6),
-					ZIndex = 2,
+						else Color3.fromRGB(62, 72, 84),
+					ZIndex = 4,
 					Parent = card,
 				})
-				Ui.corner(dot, 7)
-				Ui.border(dot, Ui.INK, 1.5)
+				Ui.border(dot, Color3.fromRGB(4, 3, 2), 1.5)
 			end
 			card.Activated:Connect(function()
 				openFish(fish, 0)
@@ -412,28 +395,22 @@ function IndexUi.start()
 				end
 			end
 			tab.Text = string.format("%s\n%d/%d", Config.Zones[i].name, got, most)
-			Ui.border(tab, if i == zoneShown then Ui.WHITE else Ui.INK, 4)
+			Ui.border(
+				tab,
+				if i == zoneShown then Color3.fromRGB(180, 255, 25) else Ui.INK,
+				if i == zoneShown then 4 else 2
+			)
 		end
 		refreshHere()
 	end
 
 	for i in Config.Zones do
 		local tab = Ui.button({
-			Position = UDim2.fromOffset(12, 56 + (i - 1) * 62),
-			Size = UDim2.fromOffset(146, 54),
-			Radius = 16,
-			BackgroundColor3 = Config.Zones[i].water,
-			Parent = board,
-		})
-		-- Вкладка — кусочек своего биома.
-		local shine = tab:FindFirstChild("Shine")
-		if shine then
-			shine:Destroy()
-		end
-		Ui.biome(i, 16, 0.5, {
-			Size = UDim2.fromScale(1, 1),
-			ImageColor3 = Color3.fromRGB(206, 212, 228),
-			Parent = tab,
+			Position = UDim2.fromOffset(728, 84 + (i - 1) * 64),
+			Size = UDim2.fromOffset(166, 56),
+			TextHeight = 0.74,
+			Theme = Ui.theme(Config.Zones[i].water),
+			Parent = window.frame,
 		})
 		tab.Activated:Connect(function()
 			zoneShown = i

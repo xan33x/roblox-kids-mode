@@ -144,51 +144,6 @@ local function sandBucket(f: Instance, at: CFrame, color: Color3)
 	p(m, "B", Vector3.new(1.7, 0.12, 0.12), at * CFrame.new(0, 2.2, 0), color)
 end
 
-local function mold(f: Instance, at: CFrame, shape: string, color: Color3)
-	local m = model(f, "Mold")
-	if skinned(m, "starfish", at) then
-		return
-	end
-	if shape == "star" then
-		for i = 0, 4 do
-			p(
-				m,
-				"B",
-				Vector3.new(0.5, 0.35, 1.1),
-				at * CFrame.Angles(0, i / 5 * math.pi * 2, 0) * CFrame.new(0, 0.2, -0.55),
-				color
-			)
-		end
-	elseif shape == "heart" then
-		p(m, "S", Vector3.new(0.9, 0.4, 0.9), at * CFrame.new(-0.3, 0.2, -0.2), color)
-		p(m, "S", Vector3.new(0.9, 0.4, 0.9), at * CFrame.new(0.3, 0.2, -0.2), color)
-		p(
-			m,
-			"B",
-			Vector3.new(0.9, 0.38, 0.9),
-			at * CFrame.new(0, 0.2, 0.25) * CFrame.Angles(0, math.pi / 4, 0),
-			color
-		)
-	else -- рыбка
-		p(m, "S", Vector3.new(1.2, 0.4, 0.7), at * CFrame.new(0, 0.2, 0), color)
-		p(
-			m,
-			"W",
-			Vector3.new(0.4, 0.4, 0.6),
-			at * CFrame.new(-0.75, 0.2, 0) * CFrame.Angles(0, math.pi / 2, 0),
-			color
-		)
-	end
-end
-
-local function shovel(f: Instance, at: CFrame, color: Color3)
-	local m = model(f, "Shovel")
-	-- Лежит на песке плашмя: ручка вдоль земли, лезвие тонкой стороной вверх.
-	local lie = at * CFrame.new(0, 0.12, 0) * CFrame.Angles(math.pi / 2, 0, 0)
-	p(m, "B", Vector3.new(0.2, 2, 0.2), lie * CFrame.new(0, 1, 0), color)
-	p(m, "B", Vector3.new(0.9, 0.9, 0.12), lie * CFrame.new(0, -0.4, 0), color)
-end
-
 local function crab(f: Instance, at: CFrame)
 	local m = model(f, "Crab")
 	if skinned(m, "beach_crab", at) then
@@ -210,22 +165,6 @@ local function crab(f: Instance, at: CFrame)
 			)
 		end
 	end
-end
-
-local function rock(f: Instance, at: CFrame)
-	local m = model(f, "Rock")
-	local s = rng:NextNumber(0.6, 1.6)
-	if skinned(m, "rock", at, 0.24 * s) then
-		return
-	end
-	p(
-		m,
-		"S",
-		Vector3.new(1.4 * s, 0.8 * s, 1.1 * s),
-		at * CFrame.new(0, 0.25 * s, 0),
-		c(140, 135, 130),
-		M.Slate
-	)
 end
 
 -- Место отдыха: зонт и два лежака. Есть только моделями, эскиза у него нет.
@@ -597,22 +536,23 @@ end
 
 -- Раскладка ----------------------------------------------------------------------------
 
--- Точка в стороне от пирсов и киоска: на пляже по x, z.
-local function free(x: number, z: number, sideX: number): boolean
-	for _, sx in { 0, -sideX, sideX } do
-		if math.abs(x - sx) < 11 then
-			return false
-		end
-	end
-	return not (x > 8 and x < 28 and z > -24)
+-- Невидимое тело: у моделей столкновений нет, а сквозь вещи ходить нельзя.
+local function solid(f: Instance, size: Vector3, at: CFrame)
+	local body = Instance.new("Part")
+	body.Name = "Solid"
+	body.Anchored = true
+	body.Size = size
+	body.CFrame = at * CFrame.new(0, size.Y / 2, 0)
+	body.Transparency = 1
+	body.CastShadow = false
+	body.CanQuery = false
+	body.Parent = f
 end
 
 function SeaProps.build(
 	folder: Instance,
 	groundAt: (number, number) -> number, -- высота берега в точке: у воды он уже идёт вниз
-	bayAt: (number, number) -> Vector3, -- точка на воде залива: путь от пляжа, сдвиг вбок
-	sideX: number,
-	reserved: { Vector3 } -- занятые места (x, радиус, z): пальмы, аквариумы, тренировка
+	bayAt: (number, number) -> Vector3 -- точка на воде залива: путь от пляжа, сдвиг вбок
 )
 	local f = Instance.new("Folder")
 	f.Name = "SeaProps"
@@ -621,76 +561,40 @@ function SeaProps.build(
 	local function pick(): Color3
 		return bright[rng:NextInteger(1, #bright)]
 	end
-
-	-- Пляж: полоса песка z от -36 до -6.
-	local beach: { (CFrame) -> () } = {
-		function(at)
-			sandCastle(f, at)
-		end,
-		function(at)
-			sandBucket(f, at, pick())
-		end,
-		function(at)
-			mold(f, at, ({ "star", "heart", "fish" })[rng:NextInteger(1, 3)], pick())
-		end,
-		function(at)
-			shovel(f, at, pick())
-		end,
-		function(at)
-			crab(f, at)
-		end,
-		function(at)
-			rock(f, at)
-		end,
-	}
-	-- Занятые места (x, радиус, z): вещи не залезают друг в друга, в лежаки и в бочку с удочками.
-	local taken: { Vector3 } = table.clone(reserved)
-	table.insert(taken, Vector3.new(-10, 2.5, -14))
-	table.insert(taken, Vector3.new(0, 7, -24))
-	for _, x in { -104, -62, -36, 36, 62, 104 } do
-		sunSpot(f, CFrame.new(x, groundAt(x, -20), -20))
-		table.insert(taken, Vector3.new(x, 5, -20))
-	end
-	local radius = { 4.5, 1.6, 1.2, 1.4, 2, 1 } -- по порядку списка beach
-	local function clear(x: number, z: number, r: number): boolean
-		for _, t in taken do
-			if (Vector2.new(t.X, t.Z) - Vector2.new(x, z)).Magnitude < t.Y + r then
-				return false
-			end
-		end
-		return true
-	end
-	local placed = 0
-	for _ = 1, 2000 do -- с запасом: не нашлось места — вещей просто меньше
-		if placed >= 42 then
-			break
-		end
-		local x = rng:NextNumber(-140, 140)
-		local z = rng:NextNumber(-36, -6)
-		local kind = placed % #beach + 1
-		if free(x, z, sideX) and clear(x, z, radius[kind]) then
-			placed += 1
-			table.insert(taken, Vector3.new(x, radius[kind], z))
-			beach[kind](CFrame.new(x, groundAt(x, z), z) * yaw())
-		end
+	local function beach(x: number, z: number, turn: number): CFrame
+		return CFrame.new(x, groundAt(x, z), z) * CFrame.Angles(0, turn, 0)
 	end
 
-	-- Близко: вокруг места заброса, но не на пути крючка.
-	for i = 1, 22 do
-		local side = if rng:NextNumber() < 0.5 then -1 else 1
-		local at = CFrame.new(side * rng:NextNumber(24, 88), 0, rng:NextNumber(38, 135)) * yaw()
-		local k = i % 6
-		if k == 0 then
-			flamingo(f, at)
-		elseif k == 1 or k == 2 then
-			swimRing(f, at, pick())
-		elseif k == 3 then
-			buoy(f, at)
-		elseif k == 4 then
-			beachBall(f, at)
-		else
-			dogKayak(f, at)
+	-- Пляж почти пустой: два места отдыха, один замок с ведёрком и два краба. Всё твёрдое.
+	for _, x in { -50, 60 } do
+		local at = beach(x, -19, 0)
+		sunSpot(f, at)
+		solid(f, Vector3.new(0.8, 8, 0.8), at)
+		for _, side in { -1, 1 } do
+			solid(f, Vector3.new(2.2, 1.5, 5.8), at * CFrame.new(side * 2.4, 0, 0))
 		end
+	end
+	local castle = beach(-76, -10, 0.5)
+	sandCastle(f, castle)
+	solid(f, Vector3.new(6.4, 4.4, 6.2), castle)
+	local bucket = beach(-70, -13, 0.9)
+	sandBucket(f, bucket, RED)
+	solid(f, Vector3.new(1.8, 2, 1.8), bucket)
+	for _, spot in { { -22, -7, 0.6 }, { 56, -7, 2.6 } } do
+		local at = beach(spot[1], spot[2], spot[3])
+		crab(f, at)
+		solid(f, Vector3.new(2.6, 1.1, 1.6), at)
+	end
+
+	-- На воде у пирса — по одной яркой вещи, далеко друг от друга и не на пути крючка.
+	flamingo(f, CFrame.new(-34, 0, 44) * yaw())
+	swimRing(f, CFrame.new(30, 0, 40) * yaw(), pick())
+	dogKayak(f, CFrame.new(52, 0, 70) * yaw())
+	beachBall(f, CFrame.new(-54, 0, 66) * yaw())
+	swimRing(f, CFrame.new(-40, 0, 104) * yaw(), pick())
+	flamingo(f, CFrame.new(44, 0, 112) * yaw())
+	for _, x in { -70, 70 } do
+		buoy(f, CFrame.new(x, 0, 92))
 	end
 
 	-- Дальше по заливу до поворота: путь от пляжа, сдвиг вбок, разворот. За поворотом не видно,

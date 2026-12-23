@@ -2,6 +2,7 @@
 -- Простые позы персонажей поворотом суставов (без анимаций-ассетов), видны всем:
 -- каждый клиент ставит позы всем игрокам рядом по их атрибутам.
 --   Carrying (рыба над головой) — руки вверх;
+--   rod — просто стоит или идёт с удочкой: правая рука держит её перед собой;
 --   CastPose (Systems/Fishing): charge — замах, throw — бросок, hold — держит удочку, reel — тянет;
 --   haul — вытаскивает рыбу (client/HaulScene);
 --   Training — откинулся назад и тянет, на каждый рывок (TrainTug) дёргается.
@@ -13,11 +14,19 @@ local RunService = game:GetService("RunService")
 
 local Poses = {}
 
-type Pose = { lean: number, right: number, left: number, shake: number, speed: number }
+type Pose = {
+	lean: number,
+	right: number,
+	left: number,
+	shake: number,
+	speed: number,
+	firm: boolean?, -- правая рука не качается при ходьбе: держит удочку
+}
 
 -- Углы в радианах поворотом вокруг оси X туловища: руки + вперёд/вверх, наклон + назад.
 local POSES: { [string]: Pose } = {
 	idle = { lean = 0, right = 0, left = 0, shake = 0, speed = 10 },
+	rod = { lean = 0, right = 1.15, left = 0, shake = 0, speed = 12, firm = true },
 	carry = { lean = 0.05, right = 2.95, left = 2.95, shake = 0, speed = 12 },
 	charge = { lean = 0.2, right = 2.9, left = 0.5, shake = 0.02, speed = 10 },
 	throw = { lean = -0.3, right = 1.1, left = 0.2, shake = 0, speed = 30 },
@@ -107,7 +116,8 @@ local function poseOf(player: Player): string
 	if player:GetAttribute("Training") == true then
 		return "train"
 	end
-	return "idle"
+	local character = player.Character
+	return if character and character:FindFirstChild("HeldRod") then "rod" else "idle"
 end
 
 function Poses.start()
@@ -147,7 +157,7 @@ function Poses.start()
 		cur.left += (target.left - jerk - cur.left) * k
 		local rig = rigOf(character)
 		apply(rig.lean, cur.lean + shake, still)
-		apply(rig.right, cur.right + shake, still)
+		apply(rig.right, cur.right + shake, still or target.firm == true)
 		apply(rig.left, cur.left - shake, still)
 		-- Вернулся в покой — больше не трогаем суставы.
 		if

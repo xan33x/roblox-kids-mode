@@ -10,6 +10,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Fishing = require(ReplicatedStorage.Shared.Fishing)
 local Format = require(ReplicatedStorage.Shared.Format)
+local TrainingStages = require(ReplicatedStorage.Shared.TrainingStages)
 local Types = require(ReplicatedStorage.Shared.Types)
 local GameFolder = script.Parent.Parent.Game
 local Remotes = require(GameFolder.Remotes)
@@ -53,9 +54,11 @@ local function fresh(): Profile
 		money = Config.Economy.StartMoney,
 		strength = Config.Economy.StartStrength,
 		trainLevel = 0,
+		trainTier = 1,
 		rod = 1,
 		equipped = 1,
 		fish = {},
+		bag = {},
 		bestDepth = 0,
 		bestZone = 1,
 		index = {},
@@ -94,12 +97,25 @@ local function sanitize(raw: { [string]: any }?): Profile
 	profile.strength =
 		math.max(Config.Economy.StartStrength, num(raw.strength, Config.Economy.StartStrength))
 	profile.trainLevel = math.max(0, math.floor(num(raw.trainLevel, 0)))
+	profile.trainTier = math.clamp(
+		math.floor(num(raw.trainTier, TrainingStages.fromLevel(profile.trainLevel))),
+		1,
+		TrainingStages.count
+	)
 	profile.rod = math.clamp(math.floor(num(raw.rod, 1)), 1, #Config.Rods)
 	if typeof(raw.fish) == "table" then
 		for _, fish in raw.fish do
 			local parsed = readFish(fish)
 			if parsed then
 				table.insert(profile.fish, parsed)
+			end
+		end
+	end
+	if typeof(raw.bag) == "table" then
+		for _, fish in raw.bag do
+			local parsed = readFish(fish)
+			if parsed then
+				table.insert(profile.bag, parsed)
 			end
 		end
 	end
@@ -131,8 +147,10 @@ local function sanitize(raw: { [string]: any }?): Profile
 		local look = Fishing.lookOf(fish.mutation)
 		profile.dex[fish.id] = bit32.replace(profile.dex[fish.id] or 0, 1, look)
 	end
-	for _, fish in profile.fish do
-		mark(fish)
+	for _, list in { profile.fish, profile.bag } do
+		for _, fish in list do
+			mark(fish)
+		end
 	end
 	if profile.carry then
 		mark(profile.carry)
@@ -150,7 +168,7 @@ end
 local function publish(player: Player, profile: Profile)
 	player:SetAttribute("Money", profile.money)
 	player:SetAttribute("Strength", profile.strength)
-	player:SetAttribute("TrainLevel", profile.trainLevel)
+	player:SetAttribute("TrainTier", profile.trainTier)
 	player:SetAttribute("Rod", profile.rod)
 	player:SetAttribute("RodEquipped", profile.equipped)
 	player:SetAttribute("Income", PlayerData.totalIncome(profile))
@@ -158,6 +176,7 @@ local function publish(player: Player, profile: Profile)
 	player:SetAttribute("BestZone", profile.bestZone)
 	player:SetAttribute("Slots", Config.Economy.Slots)
 	player:SetAttribute("Fish", HttpService:JSONEncode(profile.fish))
+	player:SetAttribute("Bag", HttpService:JSONEncode(profile.bag))
 	player:SetAttribute("Dex", HttpService:JSONEncode(profile.dex))
 end
 
@@ -174,12 +193,18 @@ local function publishMoney(player: Player, profile: Profile)
 	player:SetAttribute("Money", profile.money)
 end
 
+-- Сколько записей идёт прямо сейчас: сервер не закроется, пока они не кончатся.
+local saving = 0
+
 local function save(player: Player, entry: Entry, release: boolean)
 	if not entry.saveEnabled then
 		return
 	end
 	entry.profile.lastOnline = os.time()
-	if not Save.save(player.UserId, entry.profile :: any, release) and not release then
+	saving += 1
+	local called, _, stolen = pcall(Save.save, player.UserId, entry.profile :: any, release)
+	saving -= 1
+	if called and stolen then
 		-- Игрока забрал другой сервер: дальше отсюда не пишем.
 		entry.saveEnabled = false
 	end
@@ -188,6 +213,10 @@ end
 local function onPlayerAdded(player: Player)
 	local ok, raw = Save.load(player.UserId)
 	if not player.Parent then
+		-- Мог выйти и сразу вернуться сюда же: тогда блокировка уже нового захода, её не трогаем.
+		if ok and not Players:GetPlayerByUserId(player.UserId) then
+			Save.unlock(player.UserId)
+		end
 		return
 	end
 	local profile = sanitize(raw)
@@ -253,16 +282,12 @@ function PlayerData.start()
 	end)
 
 	game:BindToClose(function()
-		local pending = 0
 		for player, entry in entries do
-			pending += 1
-			task.spawn(function()
-				save(player, entry, true)
-				pending -= 1
-			end)
+			task.spawn(save, player, entry, true)
 		end
+		-- Ждём и тех, кто вышел только что: их запись уже идёт.
 		local deadline = os.clock() + 25
-		while pending > 0 and os.clock() < deadline do
+		while saving > 0 and os.clock() < deadline do
 			task.wait(0.1)
 		end
 	end)

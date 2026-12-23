@@ -53,7 +53,7 @@ end
 
 -- Русло: от пляжа прямо в море до STRAIGHT, потом четверть круга радиуса TURN вправо и дальше вдоль +x.
 local STRAIGHT, TURN = 170, 190
-local WIDE, NARROW = 200, 95 -- полуширина у пляжа и в русле
+local WIDE, NARROW = 145, 95 -- полуширина у пляжа и в русле
 local END_X = 460 -- тут вода кончается, с пирса не видно
 
 local LAND = H.PlayArea

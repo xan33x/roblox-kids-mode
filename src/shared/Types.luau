@@ -40,7 +40,6 @@ export type Mutation = {
 }
 
 -- Икринка, которую поднимает крючок; вид зависит от скилл-теста.
-export type Roe = { name: string, color: Color3 }
 
 -- Игрок ------------------------------------------------------------------------
 
@@ -58,12 +57,14 @@ export type Profile = {
 	version: number,
 	money: number,
 	strength: number,
-	trainLevel: number, -- уровень тренировки «Вытащи со дна»: 1 предмет = +1
+	trainLevel: number, -- сколько предметов вытащил на тренировке
+	trainTier: number, -- купленное место тренировки, номер в TrainingStages
 	rod: number, -- лучший купленный тир удочки (куплены все до него)
 	equipped: number, -- какая удочка в руках (меняется на стойке у аквариума)
 	carry: CaughtFish?, -- пойманная рыба, которую игрок несёт в аквариум
 	due: number?, -- деньги за улов, который ещё не досмотрел: вышел из игры — получит при входе
-	fish: { CaughtFish },
+	fish: { CaughtFish }, -- рыбы в аквариуме, приносят деньги
+	bag: { CaughtFish }, -- остальные рыбы: лежат в FISHES, денег не приносят
 	bestDepth: number,
 	bestZone: number, -- номер самого глубокого достигнутого биома
 	index: { [string]: boolean }, -- какие виды уже ловил
@@ -73,10 +74,12 @@ export type Profile = {
 
 -- Итог вытаскивания: из каких иксов сложился бонус.
 export type HaulResult = {
+	rarity: number,
+	size: number,
+	mutation: number,
 	timing: number,
 	streak: number,
-	pull: number,
-	total: number,
+	total: number, -- все пять, перемноженные
 	cash: number,
 }
 
@@ -96,9 +99,7 @@ export type AquariumInfo = {
 	model: Model,
 	-- Деталь-зона у входа: кто в ней, тот внутри аквариума (костюм, табло).
 	inside: BasePart,
-	-- Табло у двери: список рыб и общий доход.
-	board: BasePart,
-	-- Подпись над входом: чей аквариум.
+	-- Прозрачная табличка над входом: сколько денег в секунду он приносит.
 	sign: TextLabel,
 	-- Место для тренировки «Вытащи со дна» рядом с аквариумом.
 	training: BasePart,

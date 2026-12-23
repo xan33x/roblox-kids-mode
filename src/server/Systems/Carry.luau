@@ -1,7 +1,6 @@
 --!strict
 -- Пойманную рыбу игрок держит над головой и несёт к своему аквариуму.
--- У двери аквариума сервер сам кладёт рыбу внутрь. Если мест нет — клиенту открывается
--- меню замены (Controllers/AquariumUi): продать одну из рыб и положить новую или продать новую.
+-- У двери аквариума сервер сам кладёт рыбу внутрь, а если мест нет — в запас (FISHES).
 -- Рыба в руках хранится в профиле (profile.carry), поэтому не пропадает при выходе.
 -- Пока игрок несёт рыбу, забрасывать нельзя (Systems/Fishing).
 
@@ -12,24 +11,17 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config)
 local FishModel = require(ReplicatedStorage.Shared.FishModel)
 local Fishing = require(ReplicatedStorage.Shared.Fishing)
-local Format = require(ReplicatedStorage.Shared.Format)
 local Types = require(ReplicatedStorage.Shared.Types)
-local Remotes = require(script.Parent.Parent.Game.Remotes)
 local Harbor = require(script.Parent.Harbor)
 local PlayerData = require(script.Parent.PlayerData)
 
 local Carry = {}
 
 local DROP_DISTANCE = 9 -- от двери аквариума, где рыба кладётся сама
-local SWAP_DISTANCE = 30 -- в каком радиусе от двери принимается выбор в меню замены
-local ASK_AGAIN = 6 -- через сколько секунд снова показать меню, если игрок стоит у двери
+local ASK_AGAIN = 6 -- через сколько секунд снова напомнить, что места нет
 
 local models: { [Player]: Model } = {}
 local askedAt: { [Player]: number } = {}
-
-local function sellValue(fish: Types.CaughtFish): number
-	return fish.income * Config.Economy.SellSeconds
-end
 
 -- Рыба над головой: редкая и огромная видна всей гавани. Хвостом машет клиент
 -- (Controllers/AquariumSwim).
@@ -109,45 +101,23 @@ local function finish(player: Player, profile: Types.Profile)
 	PlayerData.changed(player)
 end
 
+-- Донёс: в аквариум, а если он полон — в запас (кнопка FISHES), там можно поменять.
 local function deposit(player: Player, profile: Types.Profile, fish: Types.CaughtFish)
 	if #profile.fish < Config.Economy.Slots then
 		table.insert(profile.fish, fish)
 		finish(player, profile)
 		PlayerData.toast(player, "Added to your aquarium!", "good")
+	elseif #profile.bag < Config.Economy.Bag then
+		table.insert(profile.bag, fish)
+		finish(player, profile)
+		PlayerData.toast(player, "Aquarium is full! Look in FISHES", "good")
 	elseif os.clock() >= (askedAt[player] or 0) then
 		askedAt[player] = os.clock() + ASK_AGAIN
-		Remotes.AquariumFull:FireClient(player, fish)
-	end
-end
-
-local function onSwap(player: Player, uid: any)
-	local profile = PlayerData.get(player)
-	local fish = if profile then profile.carry else nil
-	if not profile or not fish or typeof(uid) ~= "string" then
-		return
-	end
-	if distanceToDoor(player) > SWAP_DISTANCE then
-		return
-	end
-	if uid == "new" then
-		profile.money += sellValue(fish)
-		finish(player, profile)
-		PlayerData.toast(player, "Sold for $" .. Format.big(sellValue(fish)), "good")
-		return
-	end
-	for i, old in profile.fish do
-		if old.uid == uid then
-			profile.money += sellValue(old)
-			profile.fish[i] = fish
-			finish(player, profile)
-			PlayerData.toast(player, "Swapped! +$" .. Format.big(sellValue(old)), "good")
-			return
-		end
+		PlayerData.toast(player, "No room! Sell some fish in FISHES", "bad")
 	end
 end
 
 function Carry.start()
-	Remotes.Swap.OnServerEvent:Connect(onSwap)
 	Players.PlayerRemoving:Connect(function(player: Player)
 		models[player] = nil
 		askedAt[player] = nil

@@ -301,7 +301,8 @@ function ItemModels.build(name: string): Model
 		label.Size = UDim2.fromScale(1, 1)
 		label.BackgroundTransparency = 1
 		label.Text = "$"
-		label.Font = Enum.Font.FredokaOne
+		label.FontFace =
+			Font.new("rbxasset://fonts/families/Montserrat.json", Enum.FontWeight.Heavy)
 		label.TextScaled = true
 		label.TextColor3 = Color3.fromRGB(40, 150, 60)
 		label.Parent = gui

@@ -30,7 +30,7 @@
  "aquarium_base": {
   "category": "aquarium",
   "size": [
-   33.91,
+   55.91,
    1.5,
    33.91
   ],
@@ -39,21 +39,21 @@
    0.75,
    0.0
   ],
-  "triangles": 2492
+  "triangles": 3292
  },
  "aquarium_column": {
   "category": "aquarium",
   "size": [
    2.088,
-   45.0,
+   21.0,
    2.088
   ],
   "center": [
    0.0,
-   22.5,
+   10.5,
    0.0
   ],
-  "triangles": 1004
+  "triangles": 808
  },
  "aquarium_door": {
   "category": "aquarium",
@@ -82,6 +82,20 @@
    0.0
   ],
   "triangles": 804
+ },
+ "aquarium_rim_long": {
+  "category": "aquarium",
+  "size": [
+   50.6,
+   1.18,
+   1.36
+  ],
+  "center": [
+   0.0,
+   0.0,
+   0.0
+  ],
+  "triangles": 1204
  },
  "beach_ball": {
   "category": "beach",
@@ -292,6 +306,19 @@
    -0.023
   ],
   "triangles": 3744
+ },
+ "egg": {
+  "category": "egg",
+  "size": [
+   4.636,
+   6.0,
+   4.636
+  ],
+  "center": [
+   0,
+   0,
+   0
+  ]
  },
  "fence": {
   "category": "harbor",

@@ -1,6 +1,6 @@
 --!strict
--- Строит гавань Cast For Sea Monsters: пирс с белой линией заброса и двумя закрученными
--- входами, 8 аквариумов полукругом входом к пирсу, стекло Кракена, пальмы, фонари, свет и границы.
+-- Строит гавань Cast For Sea Monsters: широкий пирс с белой линией заброса, 5 аквариумов
+-- полукругом входом к пирсу, стекло Кракена, пальмы, фонари, свет и границы.
 -- Рельеф (пляж, залив, скалы, горы) — Game/Bay. Раскладка — Config.Harbor (раздел 3.8 GDD).
 -- Берег вдоль z = 0, океан в сторону +z, уровень воды y = 0.
 
@@ -9,7 +9,6 @@ local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
-local RodModel = require(ReplicatedStorage.Shared.RodModel)
 local SeaColors = require(ReplicatedStorage.Shared.SeaColors)
 local Skins = require(ReplicatedStorage.Shared.Skins)
 local Types = require(ReplicatedStorage.Shared.Types)
@@ -17,6 +16,7 @@ local Types = require(ReplicatedStorage.Shared.Types)
 local Bay = require(script.Parent.Bay)
 local KrakenGate = require(script.Parent.KrakenGate)
 local SeaProps = require(script.Parent.SeaProps)
+local Reef = require(script.Parent.Reef)
 local Waterfront = require(script.Parent.Waterfront)
 local World = {}
 
@@ -69,7 +69,7 @@ end
 
 -- Надписи мира — тем же шрифтом и с тем же контуром, что интерфейс (client/Ui).
 function World.inked(label: TextLabel, thickness: number): TextLabel
-	label.Font = Enum.Font.FredokaOne
+	label.FontFace = Font.new("rbxasset://fonts/families/Montserrat.json", Enum.FontWeight.Heavy)
 	label.TextStrokeTransparency = 1
 	World.create("UIStroke", {
 		Color = Color3.fromRGB(27, 35, 72),
@@ -112,7 +112,7 @@ local function surfaceText(target: BasePart, face: Enum.NormalId, text: string):
 	return World.create("TextLabel", {
 		Size = UDim2.fromScale(1, 1),
 		BackgroundTransparency = 1,
-		Font = Enum.Font.FredokaOne,
+		FontFace = Font.new("rbxasset://fonts/families/Montserrat.json", Enum.FontWeight.Heavy),
 		TextScaled = true,
 		TextColor3 = Color3.new(1, 1, 1),
 		Text = text,
@@ -164,11 +164,13 @@ local function setupLighting()
 	effect("SunRaysEffect", { Intensity = 0.09, Spread = 0.85 })
 
 	local terrain = workspace.Terrain
-	terrain.WaterColor = SeaColors.water(Config.Zones[1].water)
-	terrain.WaterTransparency = 0.3
-	terrain.WaterReflectance = 0.9
-	terrain.WaterWaveSize = 0.28
-	terrain.WaterWaveSpeed = 14
+	-- Чистая бирюзовая вода: с пирса видно песок, кораллы и рыб. Отражение слабее обычного,
+	-- иначе скалы и небо закрывают дно.
+	terrain.WaterColor = SeaColors.HARBOR
+	terrain.WaterTransparency = 0.66
+	terrain.WaterReflectance = 0.3
+	terrain.WaterWaveSize = 0.05 -- на крупной волне дно рассыпается в рябь
+	terrain.WaterWaveSpeed = 9
 	terrain:SetMaterialColor(Enum.Material.Sand, Bay.SAND_COLOR)
 	terrain:SetMaterialColor(Enum.Material.Ground, Bay.DEEP_COLOR)
 	terrain:SetMaterialColor(Enum.Material.Grass, rgb(104, 142, 68))
@@ -192,93 +194,15 @@ local function buildWaterBehindGlass()
 		CanQuery = false,
 		CanTouch = false,
 		CastShadow = false,
-		Size = Vector3.new(400, 0.2, 440),
+		Size = Vector3.new(300, 0.2, 440),
 		Position = Vector3.new(0, H.WaterLevel - 2.8, 240),
-		Color = SeaColors.water(Config.Zones[1].water),
+		Color = SeaColors.HARBOR,
 		Material = Enum.Material.SmoothPlastic,
 		Parent = workspace,
 	})
 end
 
 -- Пирс --------------------------------------------------------------------------------
-
-local ARC = math.pi / 2
--- Боковой вход: четверть круга от пляжа к концу перекладины. t = 0 у берега, 1 у перекладины.
-local SIDE_RADIUS = H.Pier.StemLength + H.Pier.BarWidth / 2 - H.Pier.StemStart
--- Где на пляже начинаются боковые входы (x = ±SIDE_X).
-local SIDE_X = H.Pier.BarLength / 2 + SIDE_RADIUS
-
--- Точка на дуге: side −1 / 1, radius от центра дуги; −Z кадра смотрит по ходу к перекладине.
-local function onArc(side: number, t: number, radius: number, y: number): CFrame
-	local a = t * ARC
-	local center = Vector3.new(side * H.Pier.BarLength / 2, y, H.Pier.StemStart)
-	local at = center + Vector3.new(side * math.cos(a) * radius, 0, math.sin(a) * radius)
-	local ahead = Vector3.new(-side * math.sin(a), 0, math.cos(a))
-	return CFrame.lookAt(at, at + ahead)
-end
-
--- Закрученный вход: доски веером, перила хордами, сваи снаружи.
-local function buildSpiral(model: Model, side: number)
-	local P = H.Pier
-	local outer = SIDE_RADIUS + P.SideWidth / 2
-	local count = 38
-	local wide = outer * ARC / count + 0.04
-	for i = 1, count do
-		-- Соседние доски чуть разной высоты: у внутреннего края они заходят друг на друга.
-		local frame = onArc(side, (i - 0.5) / count, SIDE_RADIUS, P.DeckHeight - 0.3)
-		part({
-			Name = "Plank",
-			Size = Vector3.new(P.SideWidth + (i * 7 % 3) * 0.12, 0.6, wide),
-			CFrame = frame * CFrame.new(0, if i % 2 == 0 then 0 else -0.035, 0),
-			Color = rgb(150, 112, 78):Lerp(rgb(118, 86, 60), (i * 5 % 4) / 4),
-			Material = Enum.Material.WoodPlanks,
-			Parent = model,
-		})
-	end
-	-- Балки под настилом по краям дуги, чтобы пирс не выглядел листом.
-	for _, r in { SIDE_RADIUS - P.SideWidth / 2 + 0.6, outer - 0.6 } do
-		for k = 1, 9 do
-			part({
-				Name = "Joist",
-				Size = Vector3.new(0.7, 0.8, r * ARC / 9 + 0.3),
-				CFrame = onArc(side, (k - 0.5) / 9, r, P.DeckHeight - 1),
-				Color = rgb(96, 70, 50),
-				Material = Enum.Material.Wood,
-				Parent = model,
-			})
-		end
-	end
-	for _, rail in { { outer - 0.35, 5 }, { SIDE_RADIUS - P.SideWidth / 2 + 0.35, 3 } } do
-		local radius, pieces = rail[1], rail[2]
-		for k = 1, pieces do
-			local frame = onArc(side, (k - 0.5) / pieces, radius, P.DeckHeight)
-			local chord = 2 * radius * math.sin(ARC / pieces / 2)
-			local bar = part({
-				Name = "Rail",
-				Size = Vector3.new(0.4, 0.4, chord),
-				CFrame = frame * CFrame.new(0, 2.2, 0),
-				Color = rgb(250, 245, 235),
-				Parent = model,
-			})
-			if Skins.place("pier_rail", frame, model, math.min(1, chord / 10)) then
-				Skins.hide(bar)
-			end
-		end
-	end
-	for k = 1, 4 do
-		for _, r in { SIDE_RADIUS - P.SideWidth / 2 - 0.45, outer + 0.45 } do
-			local at = onArc(side, k / 4.6, r, 0)
-			if not Skins.place("pier_pile", at, model) then
-				pillar({
-					Name = "Pile",
-					Color = rgb(120, 85, 60),
-					Material = Enum.Material.Wood,
-					Parent = model,
-				}, at.Position + Vector3.new(0, -12, 0), 30, 1.2)
-			end
-		end
-	end
-end
 
 local function buildLamp(model: Model, at: Vector3)
 	local bulb = ball({
@@ -325,22 +249,20 @@ local function buildCastLine(model: Model)
 	local line = strip("CastLine", lineZ, 0.55, rgb(255, 255, 255))
 	strip("CastEdge", lineZ + 0.62, 0.6, rgb(226, 96, 14))
 	CollectionService:AddTag(line, "CastLine")
-	-- Стрелки над линией: видно, куда идти, даже если не умеешь читать.
-	for _, x in { -44, 0, 44 } do
-		local anchor = part({
-			Name = "CastArrow",
-			Size = Vector3.one,
-			Position = Vector3.new(x, P.DeckHeight + 5.4, lineZ),
-			Transparency = 1,
-			CanCollide = false,
-			CanQuery = false,
-			Parent = model,
-		})
-		local label = World.label(anchor, "🎣 CAST\n▼", 0)
-		local gui = label.Parent :: BillboardGui
-		gui.Size = UDim2.fromScale(7, 3.4)
-		gui.MaxDistance = 130
-	end
+	-- Стрелка над линией: видно, куда идти, даже если не умеешь читать.
+	local anchor = part({
+		Name = "CastArrow",
+		Size = Vector3.one,
+		Position = Vector3.new(0, P.DeckHeight + 6, lineZ),
+		Transparency = 1,
+		CanCollide = false,
+		CanQuery = false,
+		Parent = model,
+	})
+	local label = World.label(anchor, "🎣 CAST\n▼", 0)
+	local gui = label.Parent :: BillboardGui
+	gui.Size = UDim2.fromScale(9, 4.4)
+	gui.MaxDistance = 160
 	-- Место катсцены: круг в середине, откуда у всех летит крючок.
 	pillar({
 		Name = "CastPlate",
@@ -348,89 +270,72 @@ local function buildCastLine(model: Model)
 		Material = Enum.Material.Metal,
 		CanCollide = false,
 		Parent = model,
-	}, Vector3.new(H.Cast.X, P.DeckHeight + 0.03, lineZ + 2.3), 0.08, 2.4)
+	}, Vector3.new(H.Cast.X, P.DeckHeight + 0.03, P.StemLength + P.BarWidth - 1.4), 0.08, 2.4)
 end
 
 local function buildPier(folder: Instance)
 	local P = H.Pier
 	local model: Model = World.create("Model", { Name = "Pier", Parent = folder })
-	local wood = rgb(170, 120, 80)
-	local deckY = P.DeckHeight - 0.5
-	local barZ = P.StemLength + P.BarWidth / 2
-	local quarter = CFrame.Angles(0, math.pi / 2, 0)
-	local stem = part({
-		Name = "Stem",
-		Size = Vector3.new(P.StemWidth, 1, P.StemLength - P.StemStart),
-		Position = Vector3.new(0, deckY, (P.StemStart + P.StemLength) / 2),
-		Color = wood,
+	local front = P.StemLength + P.BarWidth
+	local long = front - P.StemStart
+	local deck = part({
+		Name = "Deck",
+		Size = Vector3.new(P.StemWidth, 1, long),
+		Position = Vector3.new(0, P.DeckHeight - 0.5, P.StemStart + long / 2),
+		Color = rgb(170, 120, 80),
 		Material = Enum.Material.WoodPlanks,
 		Parent = model,
 	})
-	local bar = part({
-		Name = "Bar",
-		Size = Vector3.new(P.BarLength, 1, P.BarWidth),
-		Position = Vector3.new(0, deckY, barZ),
-		Color = wood,
-		Material = Enum.Material.WoodPlanks,
-		Parent = model,
-	})
-	-- Модели из art/harbor/pier.py поверх набросков, если они загружены.
+	-- Модели из art/harbor/pier.py поверх набросков, если они загружены. Секция 12×10.
 	if Skins.has("pier_deck") then
-		Skins.hide(stem)
-		Skins.hide(bar)
-		-- Каждая вторая секция развёрнута, чтобы рисунок досок не повторялся подряд.
-		for k = 0, (P.StemLength - P.StemStart) / 10 - 1 do
-			local at = CFrame.new(0, P.DeckHeight, P.StemStart + 5 + 10 * k)
-			Skins.place("pier_deck", at * CFrame.Angles(0, math.pi * (k % 2), 0), model)
-		end
-		for k = 0, P.BarLength / 10 - 1 do
-			local at = CFrame.new(-P.BarLength / 2 + 5 + 10 * k, P.DeckHeight, barZ) * quarter
-			Skins.place("pier_deck", at * CFrame.Angles(0, math.pi * (k % 2), 0), model)
-		end
-	end
-	-- Сваи снаружи кромки, верхушки видны над настилом.
-	local edge = P.BarWidth / 2 + 0.45
-	for i = 0, math.floor((P.BarLength - 6) / 15) do
-		local x = -P.BarLength / 2 + 5 + 15 * i
-		for _, dz in { -edge, edge } do
-			-- Со стороны берега сваи не ставим там, где подходит ножка.
-			if dz > 0 or math.abs(x) > P.StemWidth / 2 + 1 then
-				local at = CFrame.new(x, 0, barZ + dz) * CFrame.Angles(0, i * 1.9 + dz, 0)
-				if not Skins.place("pier_pile", at, model) then
-					pillar({
-						Name = "Pile",
-						Color = rgb(120, 85, 60),
-						Material = Enum.Material.Wood,
-						Parent = model,
-					}, Vector3.new(x, -14, barZ + dz), 32, 1.2)
-				end
+		Skins.hide(deck)
+		for i = 0, P.StemWidth / 12 - 1 do
+			for k = 0, long / 10 - 1 do
+				local at = CFrame.new(
+					-P.StemWidth / 2 + 6 + 12 * i,
+					P.DeckHeight,
+					P.StemStart + 5 + 10 * k
+				)
+				-- Каждая вторая секция развёрнута, чтобы рисунок досок не повторялся подряд.
+				Skins.place("pier_deck", at * CFrame.Angles(0, math.pi * ((i + k) % 2), 0), model)
 			end
 		end
 	end
+	local function pile(x: number, z: number, turn: number)
+		if not Skins.place("pier_pile", CFrame.new(x, 0, z) * CFrame.Angles(0, turn, 0), model) then
+			pillar({
+				Name = "Pile",
+				Color = rgb(120, 85, 60),
+				Material = Enum.Material.Wood,
+				Parent = model,
+			}, Vector3.new(x, -14, z), 32, 1.2)
+		end
+	end
+	-- Сваи снаружи кромки: по бокам и у воды.
+	local out = P.StemWidth / 2 + 0.45
 	for _, side in { -1, 1 } do
+		for k, z in { 5, 15, front - 0.6 } do
+			pile(side * out, z, k * 1.9 + side)
+		end
 		local x = side * (P.StemWidth / 2 - 0.35)
 		local rail = part({
 			Name = "Rail",
-			Size = Vector3.new(0.4, 0.4, P.StemLength - P.StemStart - 2),
-			Position = Vector3.new(x, P.DeckHeight + 2.2, (P.StemStart + P.StemLength) / 2 - 1),
+			Size = Vector3.new(0.4, 2.4, long),
+			Position = Vector3.new(x, P.DeckHeight + 1.2, P.StemStart + long / 2),
 			Color = rgb(250, 245, 235),
 			Parent = model,
 		})
-		for k = 0, (P.StemLength - P.StemStart) / 10 - 1 do
+		for k = 0, long / 10 - 1 do
 			local at = CFrame.new(x, P.DeckHeight, P.StemStart + 5 + 10 * k)
 			if Skins.place("pier_rail", at, model) then
 				Skins.hide(rail)
 			end
 		end
-		buildSpiral(model, side)
+		buildLamp(model, Vector3.new(side * (P.StemWidth / 2 - 1.2), P.DeckHeight, front - 1.4))
+		buildLamp(model, Vector3.new(side * (P.StemWidth / 2 - 1.2), P.DeckHeight, 4))
 	end
-	for _, x in { -52, -18, 18, 52 } do
-		buildLamp(model, Vector3.new(x, P.DeckHeight, barZ - P.BarWidth / 2 + 0.8))
-	end
-	-- Кнехты с канатом у воды, по бокам от середины.
-	for _, x in { -58, -30, 30, 58 } do
-		local at = CFrame.new(x, P.DeckHeight, barZ + P.BarWidth / 2 - 1.2)
-		Skins.place("bollard", at * quarter, model)
+	for k, x in { -12, -4, 4, 12 } do
+		pile(x, front + 0.45, k * 2.3)
 	end
 	buildCastLine(model)
 end
@@ -439,19 +344,25 @@ end
 
 -- Дно аквариума: модель, место (x, z), поворот и масштаб. Середина свободна для игрока и рыб.
 local AQUARIUM_DECOR: { { any } } = {
-	{ "rock", -10, 10.5, 0.4, 1 },
-	{ "rock", 11, 8, 2.2, 0.8 },
-	{ "rock", 10.5, -10, 4, 0.6 },
-	{ "coral_branch", -6, 11.5, 0, 1.1 },
-	{ "coral_branch", 12, 2.5, 2, 0.8 },
-	{ "coral_brain", 6, 11, 1, 1 },
-	{ "coral_brain", -12, -8, 3, 0.8 },
-	{ "coral_tube", 1, 12, 0.5, 1.1 },
-	{ "coral_tube", -12, 3, 2.6, 0.9 },
-	{ "kelp", -12.5, 12.5, 0, 1.5 },
-	{ "kelp", 12.5, 12.5, 1.2, 1.7 },
-	{ "kelp", -12.5, -3, 2.4, 1.1 },
-	{ "kelp", 12.5, -5, 3.6, 1.2 },
+	{ "rock", -20, 10.5, 0.4, 1.1 },
+	{ "rock", 21, 9, 2.2, 0.9 },
+	{ "rock", 22, -9.5, 4, 0.6 },
+	{ "rock", 2, 12, 5.2, 0.7 },
+	{ "coral_branch", -15, 11.5, 0, 1.2 },
+	{ "coral_branch", 23, 2, 2, 0.9 },
+	{ "coral_branch", 9, 12, 3.4, 1 },
+	{ "coral_branch", -23, -2, 4.4, 0.8 },
+	{ "coral_brain", 15, 11, 1, 1.1 },
+	{ "coral_brain", -22.5, -9, 3, 0.8 },
+	{ "coral_brain", -6, 12.4, 2, 0.8 },
+	{ "coral_tube", -10, 12, 0.5, 1.1 },
+	{ "coral_tube", -23, 4, 2.6, 1 },
+	{ "coral_tube", 22.5, -4, 1.4, 0.8 },
+	{ "kelp", -23.5, 12.5, 0, 1.5 },
+	{ "kelp", 23.5, 12.5, 1.2, 1.6 },
+	{ "kelp", -2, 13, 2.4, 1.3 },
+	{ "kelp", 19, 13, 3.6, 1.2 },
+	{ "kelp", -18.5, 13, 4.1, 1.4 },
 }
 
 -- Одевает набросок аквариума в модели из art/harbor/aquarium.py, если они загружены.
@@ -476,7 +387,7 @@ local function dressAquarium(model: Model, at: (number, number, number) -> CFram
 			end
 		end
 	end
-	if Skins.has("aquarium_rim") then
+	if Skins.has("aquarium_rim") and Skins.has("aquarium_rim_long") then
 		hideAll("Rim")
 		local quarter = CFrame.Angles(0, math.pi / 2, 0)
 		for _, y in { 2, 1.5 + S.Y } do
@@ -484,7 +395,7 @@ local function dressAquarium(model: Model, at: (number, number, number) -> CFram
 				Skins.place("aquarium_rim", at(side * S.X / 2, y, 0) * quarter, model)
 				-- Внизу спереди балки нет: там вход.
 				if side == 1 or y > 2 then
-					Skins.place("aquarium_rim", at(0, y, side * S.Z / 2), model)
+					Skins.place("aquarium_rim_long", at(0, y, side * S.Z / 2), model)
 				end
 			end
 		end
@@ -715,189 +626,64 @@ local function buildAquarium(folder: Instance, index: number, center: Vector3): 
 	inside:SetAttribute("Aquarium", index)
 	CollectionService:AddTag(inside, "AquariumInside") -- лучи и блики рисует Controllers/AquariumFx
 
-	-- Табло у входа и подпись над дверью.
-	local board = part({
-		Name = "Board",
-		Size = Vector3.new(7, 5, 0.6),
-		CFrame = at(-(A.DoorWidth / 2 + 10), 5.5, -S.Z / 2 - 2.5) * CFrame.Angles(0, math.pi, 0),
-		Color = rgb(30, 40, 70),
+	-- Прозрачная табличка на стекле над входом: доход в секунду. Чей аквариум, видно и так.
+	local plate = part({
+		Name = "IncomeSign",
+		Size = Vector3.new(15, 3.7, 0.2),
+		CFrame = at(0, 1.5 + S.Y - 2.9, -S.Z / 2 - 0.75),
+		Color = rgb(18, 34, 78),
 		Material = Enum.Material.SmoothPlastic,
-		Parent = model,
-	})
-	surfaceText(board, Enum.NormalId.Back, "AQUARIUM\n$0/s")
-	part({
-		Name = "BoardLeg",
-		Size = Vector3.new(0.6, 3, 0.6),
-		CFrame = at(-(A.DoorWidth / 2 + 10), 1.5 + 1.5, -S.Z / 2 - 2.5),
-		Color = frameColor,
-		Material = Enum.Material.Metal,
-		Parent = model,
-	})
-	-- Табличка с именем над аквариумом: прибита к верху передней стенки, не прячется за стеклом.
-	local nameBoard = part({
-		Name = "NameBoard",
-		Size = Vector3.new(S.X * 0.9, 7, 0.6),
-		CFrame = at(0, 1.5 + S.Y + 3.8, -S.Z / 2 - 0.2),
-		Color = rgb(30, 50, 95),
-		Material = Enum.Material.SmoothPlastic,
-		Parent = model,
-	})
-	part({
-		Name = "NameBoardFrame",
-		Size = Vector3.new(S.X * 0.9 + 1, 8, 0.4),
-		CFrame = at(0, 1.5 + S.Y + 3.8, -S.Z / 2 + 0.15),
-		Color = rgb(90, 220, 255),
-		Material = Enum.Material.Neon,
-		Parent = model,
-	})
-	local sign = surfaceText(nameBoard, Enum.NormalId.Front, "Free Aquarium")
-
-	-- Экран справа от входа (если смотреть на дверь): меню рыб аквариума (Controllers/AquariumUi).
-	local tabletAt = at(-(A.DoorWidth / 2 + 3.2), 5.2, -S.Z / 2 - 1.2)
-		* CFrame.Angles(math.rad(10), 0, 0)
-	local tablet = part({
-		Name = "Tablet",
-		Size = Vector3.new(4.2, 3, 0.35),
-		CFrame = tabletAt,
-		Color = rgb(35, 38, 45),
-		Material = Enum.Material.SmoothPlastic,
-		Parent = model,
-	})
-	tablet:SetAttribute("Aquarium", index)
-	local screen = part({
-		Name = "TabletScreen",
-		Size = Vector3.new(3.8, 2.6, 0.05),
-		CFrame = tabletAt * CFrame.new(0, 0, -0.18),
-		Color = rgb(70, 170, 240),
-		Material = Enum.Material.Neon,
+		Transparency = 0.45,
 		CanCollide = false,
+		CastShadow = false,
 		Parent = model,
 	})
-	surfaceText(screen, Enum.NormalId.Front, "🐟 MY FISH")
-	part({
-		Name = "TabletStand",
-		Size = Vector3.new(0.35, 3.6, 0.35),
-		CFrame = at(-(A.DoorWidth / 2 + 3.2), 1.5 + 1.8, -S.Z / 2 - 1.0),
-		Color = rgb(90, 95, 105),
-		Material = Enum.Material.Metal,
-		Parent = model,
+	local sign = surfaceText(plate, Enum.NormalId.Front, "+$0/s")
+	World.inked(sign, 5)
+	sign.AnchorPoint = Vector2.new(0.5, 0.5)
+	sign.Position = UDim2.fromScale(0.56, 0.5)
+	sign.Size = UDim2.fromScale(0.72, 0.74)
+	sign.TextColor3 = rgb(126, 255, 128)
+	local coin = World.create("ImageLabel", {
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.fromScale(0.03, 0.5),
+		Size = UDim2.fromScale(0.21, 0.84),
+		BackgroundTransparency = 1,
+		Image = "rbxassetid://119303969434934", -- монета из атласа значков (client/Ui)
+		ImageRectSize = Vector2.new(256, 256),
+		ScaleType = Enum.ScaleType.Fit,
+		Parent = sign.Parent,
 	})
-	World.create(
-		"ClickDetector",
-		{ Name = "TabletClick", MaxActivationDistance = 24, Parent = tablet }
-	)
-	World.create("ProximityPrompt", {
-		Name = "TabletPrompt",
-		ActionText = "My Fish",
-		ObjectText = "Aquarium",
-		HoldDuration = 0,
-		MaxActivationDistance = 10,
-		RequiresLineOfSight = false,
-		Parent = tablet,
-	})
+	sign:GetPropertyChangedSignal("Text"):Connect(function()
+		coin.Visible = sign.Text ~= "FREE"
+	end)
+	World.create("UICorner", { CornerRadius = UDim.new(0.3, 0), Parent = sign.Parent })
 
-	-- Стойка с удочками слева от входа (если смотреть на дверь): сменить удочку (Controllers/RodRackUi).
-	local rackAt = at(A.DoorWidth / 2 + 3.6, 1.5, -S.Z / 2 - 1.6)
-	local rackWood = rgb(130, 85, 50)
-	local rackBase = part({
-		Name = "RodRack",
-		Size = Vector3.new(4.4, 0.5, 1.4),
-		CFrame = rackAt * CFrame.new(0, 0.25, 0),
-		Color = rackWood,
-		Material = Enum.Material.WoodPlanks,
-		Parent = model,
-	})
-	rackBase:SetAttribute("Aquarium", index)
-	for _, x in { -2, 2 } do
-		part({
-			Name = "RackPost",
-			Size = Vector3.new(0.4, 4.6, 0.4),
-			CFrame = rackAt * CFrame.new(x, 2.8, 0.4),
-			Color = rackWood,
-			Material = Enum.Material.Wood,
-			Parent = model,
-		})
-	end
-	part({
-		Name = "RackBar",
-		Size = Vector3.new(4.4, 0.35, 0.5),
-		CFrame = rackAt * CFrame.new(0, 4.6, 0.4),
-		Color = rackWood,
-		Material = Enum.Material.Wood,
-		Parent = model,
-	})
-	-- На стойке пять настоящих удочек, рукоятью вниз.
-	for i, tier in { 1, 3, 5, 7, 9 } do
-		local rod = RodModel.build(tier)
-		rod.Name = "RackRod"
-		for _, piece in rod:GetDescendants() do
-			if piece:IsA("BasePart") then
-				piece.Anchored = true
-			elseif piece:IsA("Light") then
-				piece:Destroy()
-			end
-		end
-		rod:PivotTo(
-			rackAt
-				* CFrame.new(-1.6 + (i - 1) * 0.8, 1.55, -0.1)
-				* CFrame.Angles(math.rad(84), 0, 0)
-		)
-		rod.Parent = model
-	end
-	local rackSign = part({
-		Name = "RackSign",
-		Size = Vector3.new(3.6, 0.9, 0.15),
-		CFrame = rackAt * CFrame.new(0, 5.4, 0.3),
-		Color = rgb(245, 242, 235),
-		Material = Enum.Material.SmoothPlastic,
-		Parent = model,
-	})
-	surfaceText(rackSign, Enum.NormalId.Front, "🎣 RODS").TextColor3 = rgb(200, 60, 55)
-	World.create(
-		"ClickDetector",
-		{ Name = "RackClick", MaxActivationDistance = 24, Parent = rackBase }
-	)
-	World.create("ProximityPrompt", {
-		Name = "RodRackPrompt",
-		ActionText = "Change Rod",
-		ObjectText = "Rods",
-		HoldDuration = 0,
-		MaxActivationDistance = 10,
-		RequiresLineOfSight = false,
-		Parent = rackBase,
-	})
-
-	-- Место для тренировки «Вытащи со дна»: мостки с лебёдкой у небольшого пруда.
-	local trainCenter = at(S.X / 2 - 3, 0, -S.Z / 2 - 11).Position
+	-- Место тренировки «Вытащи со дна»: сервер (Systems/Training) ставит на землю ведро
+	-- и рисует вокруг белый круг. Зашёл в круг — тренировка началась.
 	local training = part({
 		Name = "TrainingSpot",
-		Size = Vector3.new(8, 0.6, 6),
-		CFrame = CFrame.new(trainCenter + Vector3.new(0, 1.8, 0)) * cf.Rotation,
-		Color = rgb(170, 120, 80),
-		Material = Enum.Material.WoodPlanks,
+		Size = Vector3.new(1, 0.2, 1),
+		CFrame = at(A.TrainSide, 0, -S.Z / 2 - A.TrainAhead),
+		Transparency = 1,
+		CanCollide = false,
+		CanQuery = false,
+		CanTouch = false,
 		Parent = model,
 	})
 	training:SetAttribute("Aquarium", index)
-	-- Само место (ведро, пруд, разлом) строит Systems/Training по уровню владельца.
-	local winch = pillar(
-		{ Name = "Winch", Color = rgb(70, 70, 90), Material = Enum.Material.Metal, Parent = model },
-		trainCenter + Vector3.new(0, 3, 0),
-		2.4,
-		1.6
-	)
-	if Skins.place("bollard", CFrame.new(trainCenter + Vector3.new(0, 2.1, 0)), model) then
-		Skins.hide(winch)
-	end
 
 	model.PrimaryPart = model:FindFirstChild("Base") :: BasePart
 	return {
 		index = index,
 		model = model,
 		inside = inside,
-		board = board,
 		sign = sign,
 		training = training,
-		spawn = CFrame.lookAt(at(0, 4, -S.Z / 2 - 7).Position, center + Vector3.new(0, 4, 0)),
+		spawn = CFrame.lookAt(
+			at(0, 4, -S.Z / 2 - A.ReturnAhead).Position,
+			center + Vector3.new(0, 4, 0)
+		),
 	}
 end
 
@@ -935,16 +721,14 @@ end
 -- Пальмы ---------------------------------------------------------------------------
 
 -- Места (x, z). Крона радиусом около 7 наклонена к середине пляжа на 3 студа: рядом не должно
--- быть аквариумов, мест тренировки и боковых входов на пирс (x = ±91).
+-- быть аквариумов и мест тренировки.
 local PALMS = {
-	Vector2.new(-176, -12),
-	Vector2.new(-150, -6),
-	Vector2.new(-112, -5),
-	Vector2.new(-50, -6),
-	Vector2.new(50, -12),
-	Vector2.new(112, -6),
-	Vector2.new(136, -4),
-	Vector2.new(176, -6),
+	Vector2.new(-134, -5),
+	Vector2.new(-66, -7),
+	Vector2.new(-34, -10),
+	Vector2.new(44, -7),
+	Vector2.new(72, -6),
+	Vector2.new(134, -6),
 }
 
 local function buildPalm(folder: Instance, base: Vector3, lean: number)
@@ -1027,7 +811,7 @@ function World.build(): { Types.AquariumInfo }
 	Bay.build(folder)
 	buildWaterBehindGlass()
 	buildPier(folder)
-	Waterfront.build(folder, H.LandHeight, H.Pier.StemStart, H.Pier.StemWidth, SIDE_X)
+	Waterfront.build(folder, H.LandHeight, H.Pier.StemStart, H.Pier.StemWidth)
 	KrakenGate.build(folder)
 
 	local aquariums: { Types.AquariumInfo } = {}
@@ -1044,8 +828,6 @@ function World.build(): { Types.AquariumInfo }
 
 	local scenery: Folder = World.create("Folder", { Name = "Scenery", Parent = folder })
 	buildBuoys(scenery)
-	-- Занятые места пляжа (x, радиус, z): пальмы, аквариумы и их тренировка.
-	local reserved: { Vector3 } = {}
 	for _, at in PALMS do
 		local x, z = at.X, at.Y
 		buildPalm(
@@ -1053,14 +835,9 @@ function World.build(): { Types.AquariumInfo }
 			Vector3.new(x, Bay.shore(x, z), z), -- на склоне пляжа, а не над ним
 			if x < 0 then 0.5 else -0.5
 		)
-		table.insert(reserved, Vector3.new(x, 1.5, z))
 	end
-	for _, info in aquariums do
-		local tank, training = info.inside.Position, info.training.Position
-		table.insert(reserved, Vector3.new(tank.X, 25, tank.Z))
-		table.insert(reserved, Vector3.new(training.X, 9, training.Z))
-	end
-	SeaProps.build(folder, Bay.shore, Bay.point, SIDE_X, reserved)
+	SeaProps.build(folder, Bay.shore, Bay.point)
+	Reef.build(folder, Bay.shore)
 	buildBounds(folder)
 
 	-- Площадка появления: низкая, чтобы с неё сходить без прыжка.

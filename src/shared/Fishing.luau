@@ -8,17 +8,6 @@ local Types = require(script.Parent.Types)
 
 local Fishing = {}
 
--- Икс рывка по числу тапов и номер ступени (1 — ещё не тянул).
-function Fishing.pullStep(taps: number): (number, number)
-	local value, step = 1, 1
-	for i, row in Config.Haul.Pull do
-		if taps >= row[1] then
-			value, step = row[2], i
-		end
-	end
-	return value, step
-end
-
 -- Икс серии: streak — сколько PERFECT подряд, считая этот.
 function Fishing.streakMultiplier(streak: number): number
 	local haul = Config.Haul

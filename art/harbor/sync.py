@@ -29,6 +29,6 @@ for name, info in data.items():
         "\t},",
     ]
 lines += ["}", "", "return ModelInfo", ""]
-with open(os.path.join(HERE, "..", "..", "src", "shared", "ModelInfo.luau"), "w") as f:
+with open(os.path.join(HERE, "..", "..", "src", "shared", "ModelInfo.luau"), "w", encoding="utf-8", newline="\n") as f:
     f.write("\n".join(lines))
 print("моделей:", len(data))

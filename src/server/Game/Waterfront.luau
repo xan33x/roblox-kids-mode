@@ -94,7 +94,7 @@ local function sign(board: BasePart, face: Enum.NormalId, text: string, colors: 
 	local label = Instance.new("TextLabel")
 	label.Size = UDim2.fromScale(1, 1)
 	label.BackgroundTransparency = 1
-	label.Font = Enum.Font.FredokaOne
+	label.FontFace = Font.new("rbxasset://fonts/families/Montserrat.json", Enum.FontWeight.Heavy)
 	label.TextScaled = true
 	label.RichText = colors ~= nil
 	label.TextColor3 = RED
@@ -166,7 +166,7 @@ end
 
 -- Арка ----------------------------------------------------------------------------------
 
-local function arch(folder: Instance, at: CFrame, width: number)
+local function arch(folder: Instance, at: CFrame, width: number): Model
 	local m = Instance.new("Model")
 	m.Name = "PierArch"
 	m.Parent = folder
@@ -226,6 +226,7 @@ local function arch(folder: Instance, at: CFrame, width: number)
 			glow(m, at * CFrame.new(s * 4.2, 9.2, 0))
 		end
 	end
+	return m
 end
 
 -- Бочка с удочками ------------------------------------------------------------------------
@@ -577,24 +578,177 @@ local function kiosk(folder: Instance, at: CFrame)
 	prompt.Parent = counter
 end
 
-function Waterfront.build(
-	folder: Instance,
-	landY: number,
-	deckStartZ: number,
-	deckWidth: number,
-	sideX: number
-)
+-- Ворота во всю ширину пирса: две огромные арки, между ними полосатый навес, гирлянды и толстые
+-- тумбы, сверху флаги с рыбой. Издалека видно, куда идти.
+local function gateway(folder: Instance, landY: number, deckStartZ: number, deckWidth: number)
+	local m = Instance.new("Model")
+	m.Name = "Gateway"
+	m.Parent = folder
+	local DEEP = 9 -- между арками
+	local scale = (deckWidth / 2 + 0.6) / 6.8 -- столбы набросочной арки стоят на ±6,8
+	for i = 0, 1 do
+		local at = CFrame.new(0, landY, deckStartZ - 1.5 + DEEP * i)
+		local one = arch(m, at, 12)
+		one.WorldPivot = at
+		one:ScaleTo(scale)
+	end
+	local middle = deckStartZ - 1.5 + DEEP / 2
+	local side = deckWidth / 2 + 0.6
+	local high = landY + 9.8 * scale
+	local PLANKS = Enum.Material.WoodPlanks
+	for _, s in { -1, 1 } do
+		-- Тумбы: белёный камень с красным поясом, столбы арок стоят в них.
+		local x = s * (side + 0.3)
+		local base = CFrame.new(x, landY, middle)
+		box(
+			m,
+			base * CFrame.new(0, 1.7, 0),
+			Vector3.new(4.6, 5, DEEP + 5),
+			Color3.fromRGB(206, 198, 184),
+			Enum.Material.Limestone,
+			"Plinth"
+		)
+		box(
+			m,
+			base * CFrame.new(0, 4.5, 0),
+			Vector3.new(5.2, 0.7, DEEP + 5.6),
+			RED,
+			PLANKS,
+			"PlinthTop"
+		)
+		box(
+			m,
+			base * CFrame.new(0, -0.3, 0),
+			Vector3.new(5.2, 1.2, DEEP + 5.6),
+			OAK,
+			PLANKS,
+			"PlinthFoot"
+		)
+		-- Балка поверху связывает арки в одни ворота, под ней укосины.
+		box(
+			m,
+			CFrame.new(s * side, high, middle),
+			Vector3.new(1.5, 1.7, DEEP),
+			RED,
+			PLANKS,
+			"TopBeam"
+		)
+		for _, e in { -1, 1 } do
+			box(
+				m,
+				CFrame.new(s * side, high - 3.2, middle + e * (DEEP / 2 - 2))
+					* CFrame.Angles(e * math.rad(45), 0, 0),
+				Vector3.new(0.9, 5.4, 0.9),
+				OAK,
+				PLANKS,
+				"Brace"
+			)
+		end
+		-- Большой фонарь на тумбе.
+		local lamp = ball(
+			m,
+			Vector3.new(s * (side - 2.6), landY + 6.4, deckStartZ - 6.6),
+			2.4,
+			Color3.fromRGB(255, 226, 160),
+			"GateLamp"
+		)
+		lamp.Material = Enum.Material.Neon
+		cyl(
+			m,
+			CFrame.new(s * (side - 2.6), landY + 5.1, deckStartZ - 6.6),
+			0.6,
+			2,
+			Color3.fromRGB(40, 44, 60),
+			Enum.Material.Metal,
+			"LampFoot"
+		)
+		local light = Instance.new("PointLight")
+		light.Color = Color3.fromRGB(255, 214, 150)
+		light.Range, light.Brightness, light.Shadows = 26, 1.4, false
+		light.Parent = lamp
+		-- Флаг на верхушке: рыба видна с обеих сторон.
+		local pole = CFrame.new(s * side, landY + 13.4 * scale, deckStartZ - 1.5)
+		cyl(m, pole, 9, 0.5, OAK, Enum.Material.Wood, "FlagPole")
+		ball(
+			m,
+			(pole * CFrame.new(0, 4.7, 0)).Position,
+			1.1,
+			Color3.fromRGB(255, 205, 70),
+			"FlagKnob"
+		)
+		local cloth = box(
+			m,
+			pole * CFrame.new(s * 3, 2.4, 0),
+			Vector3.new(5.6, 3.6, 0.16),
+			RED,
+			Enum.Material.Fabric,
+			"Flag"
+		)
+		cloth.CanCollide = false
+		for _, face in { Enum.NormalId.Front, Enum.NormalId.Back } do
+			local gui = Instance.new("SurfaceGui")
+			gui.Face = face
+			gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+			gui.PixelsPerStud = 40
+			gui.Parent = cloth
+			local fish = Instance.new("ImageLabel")
+			fish.AnchorPoint = Vector2.new(0.5, 0.5)
+			fish.Position = UDim2.fromScale(0.5, 0.5)
+			fish.Size = UDim2.fromScale(0.9, 0.9)
+			fish.BackgroundTransparency = 1
+			fish.ScaleType = Enum.ScaleType.Fit
+			fish.Image = "rbxassetid://90496710740794" -- наклейка рыбы (art/ui/stickers.py)
+			fish.ImageRectOffset = Vector2.new(256, 0)
+			fish.ImageRectSize = Vector2.new(256, 256)
+			fish.Parent = gui
+		end
+	end
+	-- Навес между арками: полосы ткани провисают к середине.
+	local count = math.floor(deckWidth / 3)
+	for i = 0, count - 1 do
+		local x = -deckWidth / 2 + (i + 0.5) * deckWidth / count
+		local sag = 1 - (2 * x / deckWidth) ^ 2
+		local strip = box(
+			m,
+			CFrame.new(x, high + 0.9 - 1.6 * sag, middle)
+				* CFrame.Angles(0, 0, 3.2 * x / deckWidth ^ 2 * 3.2),
+			Vector3.new(deckWidth / count + 0.25, 0.25, DEEP - 1),
+			if i % 2 == 0 then RED else WHITE,
+			Enum.Material.Fabric,
+			"Canopy"
+		)
+		strip.CanCollide = false
+	end
+	-- Гирлянда из цветных лампочек под каждой аркой.
+	for i = 0, 1 do
+		for k = 0, 16 do
+			local u = k / 16 * 2 - 1
+			local bulb = ball(
+				m,
+				Vector3.new(
+					u * (side - 1.5),
+					high - 1.6 - 2.6 * (1 - u * u),
+					deckStartZ - 1.5 + DEEP * i + (if i == 0 then -1.8 else 1.8)
+				),
+				0.75,
+				RAINBOW[k % #RAINBOW + 1],
+				"Bulb"
+			)
+			bulb.Material = Enum.Material.Neon
+			bulb.CastShadow = false
+		end
+	end
+end
+
+function Waterfront.build(folder: Instance, landY: number, deckStartZ: number, deckWidth: number)
 	local m = Instance.new("Folder")
 	m.Name = "Waterfront"
 	m.Parent = folder
-	-- Арки над началом каждой ножки пирса, табличка видна с суши.
-	for _, x in { 0, -sideX, sideX } do
-		arch(m, CFrame.new(x, landY, deckStartZ - 1), deckWidth)
-	end
+	gateway(m, landY, deckStartZ, deckWidth)
 	-- На ровной земле: ближе к воде берег уже спускается и бочка висела бы в воздухе.
-	barrel(m, CFrame.new(-deckWidth / 2 - 4, landY, deckStartZ - 8))
-	-- Киоск справа от центрального входа, прилавком к аквариумам (на сушу, −Z).
-	local kioskAt = Vector3.new(17, landY, deckStartZ - 9)
+	barrel(m, CFrame.new(-deckWidth / 2 - 5, landY, deckStartZ - 9))
+	-- Киоск справа от входа, прилавком к аквариумам (на сушу, −Z).
+	local kioskAt = Vector3.new(deckWidth / 2 + 13, landY, deckStartZ - 11)
 	kiosk(m, CFrame.lookAt(kioskAt, kioskAt - Vector3.new(0, 0, 1)))
 end
 

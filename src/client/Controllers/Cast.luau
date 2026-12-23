@@ -1,9 +1,9 @@
 --!strict
 -- Катсцена заброса. Игрок зашёл за белую линию на пирсе в любом месте — и дальше всё само:
---   замах из общей точки в середине пирса → камера летит за крючком → у воды время замедляется,
---   скилл-тест на вертикальной полосе (TAP!) → нырок → погружение сквозь биомы со счётчиком
---   глубины → икринка → чёрный силуэт, барабан редкостей, вылупление → рывки, рыба вылетает
---   из воды в руки, иксы и деньги (HaulScene) → обратно на пирс.
+--   полоса со скилл-тестом, удочка ждёт тапа сколько угодно, в углу CANCEL → замах и бросок,
+--   камера летит за крючком → нырок → погружение сквозь биомы со счётчиком
+--   глубины → яйцо из кубиков на крючке → подъём, иксы считаются сами, яйцо вылетает из воды
+--   в руки и лопается, рыба и деньги (HaulScene) → к своему аквариуму.
 -- Настоящий персонаж стоит закреплённым там, где зашёл; в кадре его двойник, а других игроков
 -- не видно, поэтому катсцены не мешают друг другу. Глубину, удачу и улов считает сервер
 -- (Systems/Fishing), клиент шлёт «зашёл», «тап», «отмена», «досмотрел».
@@ -13,15 +13,16 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local SoundService = game:GetService("SoundService")
+local StarterGui = game:GetService("StarterGui")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
 local AquariumSwim = require(script.Parent.AquariumSwim)
 local Config = require(ReplicatedStorage.Shared.Config)
 local DiveScene = require(script.Parent.Parent.DiveScene)
+local Egg = require(script.Parent.Parent.Egg)
 local Fishing = require(ReplicatedStorage.Shared.Fishing)
 local Format = require(ReplicatedStorage.Shared.Format)
-local Hatch = require(script.Parent.Parent.Hatch)
 local HaulScene = require(script.Parent.Parent.HaulScene)
 local Poses = require(script.Parent.Poses)
 local RodBend = require(script.Parent.Parent.RodBend)
@@ -37,7 +38,7 @@ local P = Config.Harbor.Pier
 local FRONT = P.StemLength + P.BarWidth
 local LINE_Z = FRONT - P.LineInset
 -- Общая точка броска: круг в середине перекладины (World.buildCastLine).
-local STAND = Vector3.new(Config.Harbor.Cast.X, P.DeckHeight, LINE_Z + 2.3)
+local STAND = Vector3.new(Config.Harbor.Cast.X, P.DeckHeight, FRONT - 1.4)
 local LAND = Vector3.new(Config.Harbor.Cast.X, 0, Config.Harbor.Cast.LandZ)
 local HOVER = LAND + Vector3.new(0, 7, 0) -- тут крючок «застывает» над водой
 local CAMERA_STEP = "CastCamera"
@@ -122,37 +123,36 @@ local function buildUi(gui: ScreenGui)
 		Parent = gui,
 	})
 	local cancel = Ui.button({
-		AnchorPoint = Vector2.new(0, 1),
-		Position = UDim2.new(0, 28, 1, -18),
-		Size = UDim2.fromOffset(170, 60),
-		BackgroundColor3 = Ui.BAD,
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -22, 0.09, 16),
+		Size = UDim2.fromOffset(176, 60),
+		Theme = "red",
 		Text = "CANCEL",
-		Radius = 22,
 		Visible = false,
 		ZIndex = 6,
 		Parent = gui,
 	})
 	Ui.scaled(cancel)
-	-- Сила и серия PERFECT: пилюли над кнопкой. Стоят в одной обёртке, она и сжимается.
+	-- Сила и серия PERFECT: пилюли в левом нижнем углу, в одной обёртке, она и сжимается.
 	local corner = Ui.new("Frame", {
 		AnchorPoint = Vector2.new(0, 1),
-		Position = UDim2.new(0, 28, 1, -18),
+		Position = UDim2.new(0, 22, 0.91, -12),
 		Size = UDim2.fromOffset(400, 240),
 		BackgroundTransparency = 1,
 		ZIndex = 5,
 		Parent = gui,
 	})
 	Ui.scaled(corner)
-	local strength, strengthText = Ui.pill("dumbbell", Color3.fromRGB(255, 122, 82), {
+	local strength, strengthText = Ui.pill("dumbbell", {
 		AnchorPoint = Vector2.new(0, 1),
-		Position = UDim2.new(0, 12, 1, -78),
+		Position = UDim2.new(0, 6, 1, 0),
 		Size = UDim2.fromOffset(150, 42),
 		Visible = false,
 		Parent = corner,
 	})
-	local streak, streakText = Ui.pill("flame", Color3.fromRGB(255, 160, 40), {
+	local streak, streakText = Ui.pill("flame", {
 		AnchorPoint = Vector2.new(0, 1),
-		Position = UDim2.new(0, 12, 1, -134),
+		Position = UDim2.new(0, 6, 1, -132), -- выше руки «TAP TO CAST»
 		Size = UDim2.fromOffset(300, 42),
 		Visible = false,
 		Parent = corner,
@@ -171,7 +171,7 @@ local function buildUi(gui: ScreenGui)
 	Ui.scaled(meter)
 	local track = Ui.new("Frame", {
 		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.new(1, -196, 0.5, 0),
+		Position = UDim2.new(1, -232, 0.5, 0),
 		Size = UDim2.fromOffset(74, 366),
 		BackgroundColor3 = Ui.INK,
 		ZIndex = 4,
@@ -233,16 +233,17 @@ local function buildUi(gui: ScreenGui)
 		}
 	do
 		local timing, at = row[1] :: string, row[2] :: number
-		local tag, text = Ui.pill("clover", TIMING[timing].color:Lerp(Ui.INK, 0.12), {
+		local tag, text = Ui.pill("clover", {
 			Name = timing,
 			AnchorPoint = Vector2.new(0, 0.5),
 			Position = UDim2.new(1, 46, 1 - at, 0),
-			Size = UDim2.fromOffset(112, 32),
+			Size = UDim2.fromOffset(98, 32),
 			ZIndex = 5,
 			Parent = track,
 		})
 		tag.Name = timing
 		text.Text = "×" .. tostring(C.Luck[timing])
+		text.TextColor3 = TIMING[timing].color
 	end
 	local marker = Ui.new("Frame", {
 		AnchorPoint = Vector2.new(0.5, 0.5),
@@ -283,20 +284,20 @@ local function buildUi(gui: ScreenGui)
 		Size = UDim2.fromScale(1, 1),
 		BackgroundTransparency = 1,
 		Visible = false,
-		Parent = holder(Vector2.new(320, 100), Vector2.new(0.5, 1), UDim2.new(0.5, 0, 0.88, -8), 5),
+		Parent = holder(Vector2.new(470, 100), Vector2.new(0.5, 1), UDim2.new(0.5, 0, 0.88, -8), 5),
 	})
 	local tapHand = Ui.icon("hand", {
 		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.16, 0.5),
-		Size = UDim2.fromOffset(112, 112),
+		Position = UDim2.fromScale(0.12, 0.5),
+		Size = UDim2.fromOffset(100, 100),
 		Parent = tapText,
 	})
 	Ui.label({
 		AnchorPoint = Vector2.new(0, 0.5),
-		Position = UDim2.fromScale(0.34, 0.5),
-		Size = UDim2.fromScale(0.62, 0.82),
+		Position = UDim2.fromScale(0.25, 0.5),
+		Size = UDim2.fromScale(0.74, 0.7),
 		TextXAlignment = Enum.TextXAlignment.Left,
-		Text = "TAP!",
+		Text = "TAP TO CAST!",
 		Outline = 5,
 		Parent = tapText,
 	})
@@ -327,7 +328,7 @@ local function buildUi(gui: ScreenGui)
 	local zone, depth, extra = line(0, 60), line(64, 46), line(118, 26)
 	local zonePop = Ui.new("UIScale", { Parent = zone })
 
-	-- Крупная надпись посередине: оценка тапа, название икринки.
+	-- Крупная надпись посередине: оценка тапа.
 	local big = Ui.label({
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
@@ -427,13 +428,12 @@ function Cast.start()
 	local CastStart, CastBegin = remote("CastStart"), remote("CastBegin")
 	local CastTap, CastResult = remote("CastTap"), remote("CastResult")
 	local CastFinish, CastCancel = remote("CastFinish"), remote("CastCancel")
-	local CastPull, CastHaul = remote("CastPull"), remote("CastHaul")
+	local CastHaul = remote("CastHaul")
 
 	local gui = Ui.screen("Cast", 10)
 	gui.IgnoreGuiInset = true
 	gui.Enabled = false
 	local ui = buildUi(gui)
-	local hatch = Hatch.screen(gui)
 
 	-- Подсказка «сначала отнеси улов» — вне катсцены, на своём экране.
 	local hintGui = Ui.screen("CastHint", 3)
@@ -537,13 +537,18 @@ function Cast.start()
 	-- Свет и искры чужих удочек: veil прячет детали, а это — нет. Зовётся после makeDouble,
 	-- чтобы двойник достался со светом.
 	local dimmed: { any } = {}
+	local dimAt = 0
 	local function dim()
 		AquariumSwim.veiled = true
 		for _, other in Players:GetPlayers() do
 			local held = if other.Character then other.Character:FindFirstChild("HeldRod") else nil
 			if held then
 				for _, inst in held:GetDescendants() do
-					if inst:IsA("PointLight") or inst:IsA("ParticleEmitter") then
+					if
+						inst:IsA("PointLight")
+						or inst:IsA("ParticleEmitter")
+						or inst:IsA("Trail")
+					then
 						if inst.Enabled then
 							inst.Enabled = false
 							table.insert(dimmed, inst)
@@ -556,7 +561,7 @@ function Cast.start()
 
 	local function open()
 		running = true
-		Ui.closeWindow()
+		Ui.closeWindow(true)
 		savedFov = workspace.CurrentCamera.FieldOfView
 		table.clear(hidden)
 		local playerGui = player:WaitForChild("PlayerGui")
@@ -580,6 +585,8 @@ function Cast.start()
 			end
 		end
 		GuiService.TouchControlsEnabled = false
+		-- Список игроков Roblox рисуется поверх всего и закрыл бы CANCEL.
+		StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList, false)
 		for _, name in HIDEABLE do
 			(ui :: any)[name].Visible = false
 		end
@@ -597,7 +604,6 @@ function Cast.start()
 		token += 1
 		view, tapped = nil, nil
 		RunService:UnbindFromRenderStep(CAMERA_STEP)
-		hatch.hide()
 		HaulScene.clear()
 		ScreenFx.clear()
 		DiveScene.hide()
@@ -628,9 +634,10 @@ function Cast.start()
 		end
 		table.clear(hidden)
 		GuiService.TouchControlsEnabled = true
+		StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList, true)
 		local camera = workspace.CurrentCamera
 		camera.FieldOfView = savedFov
-		-- Камера за спиной: персонаж смотрит на берег, «вперёд» ведёт к аквариумам.
+		-- Камера за спиной: персонаж смотрит на вход своего аквариума.
 		local root = rootOf(player)
 		if root then
 			local back = root.Position + root.CFrame.LookVector * -13 + Vector3.new(0, 6, 0)
@@ -641,7 +648,7 @@ function Cast.start()
 		armed = false
 	end
 
-	-- Затемнение → сервер ставит персонажа на пирс → показать мир.
+	-- Затемнение → сервер ставит персонажа у его аквариума → показать мир.
 	local function leave(mine: number, notify: RemoteEvent)
 		ui.cover.BackgroundColor3 = Color3.new()
 		fade(ui.cover, 0, 0.22)
@@ -717,13 +724,18 @@ function Cast.start()
 			return if tip then tip.WorldPosition else STAND + Vector3.new(0, 9, 1)
 		end
 
-		-- 1. Замах: камера спереди, со стороны моря, персонаж ровно посередине.
+		-- 1. Прицел: камера спереди, со стороны моря, персонаж посередине. Удочка ждёт тапа
+		-- сколько угодно; зашёл случайно — CANCEL в углу.
 		local from = os.clock()
-		local barAt = from + C.WindUp + C.Flight
+		local barAt = from + C.Ready
 		camera.CameraType = Enum.CameraType.Scriptable
 		camera.FieldOfView = 55
 		local chest = STAND + Vector3.new(0, 3.4, 0)
-		camera.CFrame = CFrame.lookAt(chest + Vector3.new(0, 1.2, 12.5), chest)
+		camera.CFrame = CFrame.lookAt(chest + Vector3.new(0, 1.2, 14), chest)
+		Poses.actors[copy] = "hold"
+		-- Поплавок рассчитан на подводную сцену; рядом с камерой он был бы с голову игрока.
+		local lureSize = hook:GetScale()
+		hook:ScaleTo(lureSize * 0.32)
 		ui.strengthText.Text = Format.big(tonumber(player:GetAttribute("Strength")) or 0)
 		ui.strength.Visible = true
 		ui.cancel.Visible = true
@@ -737,15 +749,6 @@ function Cast.start()
 			)
 			ui.streak.Visible = true
 		end
-		view = function(dt: number)
-			local t = (os.clock() - from) / C.WindUp
-			hook:PivotTo(CFrame.new(rodTip() - Vector3.new(0, 1.7, 0)))
-			camTo(
-				CFrame.lookAt(chest + Vector3.new(0, 1.2 - t * 0.5, 12.5 - t * 3.5), chest),
-				dt,
-				9
-			)
-		end
 		-- Тряска ложится поверх чистого кадра. Иначе следующий кадр плывёт от уже сдвинутого, и на
 		-- быстрых экранах трясёт сильнее.
 		local clean, shaken = camera.CFrame, camera.CFrame
@@ -754,6 +757,11 @@ function Cast.start()
 				camera.CFrame = clean
 			end
 			veil(1)
+			-- Кто-то мог зайти или сменить удочку, пока мы целимся.
+			if os.clock() - dimAt > 1 then
+				dimAt = os.clock()
+				dim()
+			end
 			if rod then
 				rod.step(dt)
 			end
@@ -765,36 +773,6 @@ function Cast.start()
 			shaken = clean * ScreenFx.offset(dt)
 			camera.CFrame = shaken
 		end)
-		task.wait(C.WindUp)
-		if not alive() then
-			return
-		end
-
-		-- 2. Бросок: камера обходит персонажа и летит за крючком.
-		Poses.actors[copy] = "throw"
-		if rod then
-			rod.kick(-22) -- хлыст: удочка отгибается назад и распрямляется
-		end
-		whoosh:Play()
-		local start = rodTip()
-		view = function(dt: number)
-			local t = math.clamp((os.clock() - from - C.WindUp) / C.Flight, 0, 1)
-			local u = 1 - (1 - t) ^ 1.7 -- быстро вылетает и тормозит у воды
-			local at = start:Lerp(HOVER, u) + Vector3.new(0, math.sin(u * math.pi) * 9, 0)
-			hook:PivotTo(CFrame.new(at) * CFrame.Angles(-u * 14, 0, 0))
-			local eye = at + Vector3.new(1.6 * (1 - u), 2.6 + u, -9 - 2 * u)
-			camTo(CFrame.lookAt(eye, at + Vector3.new(0, -0.5, 6)), dt, 6 + 16 * t)
-			camera.FieldOfView = 55 + 27 * math.sin(math.min(1, t * 1.4) * math.pi)
-		end
-		task.wait(math.max(0, barAt - os.clock()))
-		if not alive() then
-			return
-		end
-
-		-- 3. Слоу-мо у воды: камера облетает крючок и находит персонажа ровно по центру.
-		Poses.actors[copy] = "hold"
-		boom.PlaybackSpeed = 0.55
-		boom:Play()
 		ui.meter.Visible = true
 		ui.tapText.Visible = true
 		ui.catcher.Visible = true
@@ -812,29 +790,24 @@ function Cast.start()
 			ui.tapText.Visible = false
 			ui.cancel.Visible = false
 		end
-		local low = LAND.Y + 2.8
 		local markAt = 0 -- высота маркера на полосе
 		local markGoal: number? = nil
-		local hung = HOVER
 		view = function(dt: number)
-			local t = os.clock() - barAt
+			local t = math.max(0, os.clock() - barAt)
 			if markGoal then
 				markAt += (markGoal - markAt) * (1 - math.exp(-14 * dt))
 			else
 				markAt = Fishing.barPhase(phase + (tapAt or t))
 			end
 			ui.marker.Position = UDim2.fromScale(0.5, 1 - markAt)
-			ui.tapScale.Scale = 1 + 0.07 * math.sin(t * 11)
-			ui.tapHand.Rotation = -10 + 12 * math.sin(t * 11)
-			hung = Vector3.new(HOVER.X, low + (HOVER.Y - low) * math.exp(-t * 0.45), HOVER.Z)
-			hook:PivotTo(CFrame.new(hung) * CFrame.Angles(math.sin(t * 1.3) * 0.25, t * 0.5, 0))
-			local turn = smooth(t / 1.5) * math.pi
-			local away = 11 + 8 * smooth(t / 1.5)
-			local eye = hung + Vector3.new(math.sin(turn) * away, 3.4, -math.cos(turn) * away)
-			-- В конце облёта взгляд на персонажа: он в центре, крючок под ним на переднем плане.
-			local aim = hung:Lerp(chest, smooth(t - 0.5))
-			camTo(CFrame.lookAt(eye, aim), dt, 14)
-			camera.FieldOfView += (34 - camera.FieldOfView) * (1 - math.exp(-2.2 * dt))
+			ui.tapScale.Scale = 1 + 0.06 * math.sin(t * 7)
+			ui.tapHand.Rotation = -10 + 12 * math.sin(t * 7)
+			hook:PivotTo(CFrame.new(rodTip() - Vector3.new(0, 1.1 + math.sin(t * 2) * 0.12, 0)))
+			-- Камера медленно ходит полукругом: ждать не скучно.
+			local a = math.sin(t * 0.35) * 0.35
+			local eye = chest
+				+ Vector3.new(math.sin(a) * 12.5, 1 + math.sin(t * 0.5) * 0.5, math.cos(a) * 12.5)
+			camTo(CFrame.lookAt(eye, chest + Vector3.new(0.6, 0.5, 0)), dt, 5)
 		end
 		while alive() and not result do
 			task.wait()
@@ -858,7 +831,6 @@ function Cast.start()
 				return
 			end
 		end
-		ui.meter.Visible = false
 		shout(mark.text, mark.color, 0.9)
 		if caught.timing == "perfect" or caught.timing == "frame" then
 			boom.PlaybackSpeed = 1.1
@@ -866,21 +838,59 @@ function Cast.start()
 			ScreenFx.flash(mark.color, if caught.timing == "frame" then 0.55 else 0.35, 0.45)
 			ScreenFx.shake(if caught.timing == "frame" then 1.1 else 0.6)
 		end
-		task.wait(0.5)
+
+		-- 2. Замах: удочка уходит за спину.
+		Poses.actors[copy] = "charge"
+		if rod then
+			rod.kick(9)
+		end
+		local windAt = os.clock()
+		view = function(dt: number)
+			local t = (os.clock() - windAt) / C.WindUp
+			hook:PivotTo(CFrame.new(rodTip() - Vector3.new(0, 1.7, 0)))
+			camTo(CFrame.lookAt(chest + Vector3.new(0, 1.2 - t * 0.4, 12.5 - t * 3), chest), dt, 9)
+		end
+		task.wait(C.WindUp)
+		if not alive() then
+			return
+		end
+		ui.meter.Visible = false
+		ui.strength.Visible = false
+		ui.streak.Visible = false
+
+		-- 3. Бросок: камера обходит персонажа и летит за крючком до самой воды.
+		Poses.actors[copy] = "throw"
+		if rod then
+			rod.kick(-22) -- хлыст: удочка отгибается назад и распрямляется
+		end
+		whoosh:Play()
+		local start = rodTip()
+		local hung = HOVER
+		local flyAt = os.clock()
+		view = function(dt: number)
+			local t = math.clamp((os.clock() - flyAt) / C.Flight, 0, 1)
+			local u = 1 - (1 - t) ^ 1.7 -- быстро вылетает и тормозит у воды
+			hung = start:Lerp(HOVER, u) + Vector3.new(0, math.sin(u * math.pi) * 9, 0)
+			hook:ScaleTo(lureSize * (0.32 + 0.68 * u))
+			hook:PivotTo(CFrame.new(hung) * CFrame.Angles(-u * 14, 0, 0))
+			local eye = hung + Vector3.new(1.6 * (1 - u), 2.6 + u, -9 - 2 * u)
+			camTo(CFrame.lookAt(eye, hung + Vector3.new(0, -0.5, 6)), dt, 6 + 16 * t)
+			camera.FieldOfView = 55 + 27 * math.sin(math.min(1, t * 1.4) * math.pi)
+		end
+		task.wait(C.Flight)
 		if not alive() then
 			return
 		end
 
 		-- 4. Нырок.
-		ui.strength.Visible = false
-		ui.streak.Visible = false
+		hook:ScaleTo(lureSize)
 		local dropAt = os.clock()
 		local dropped = hung
 		view = function(dt: number)
 			local t = (os.clock() - dropAt) / 0.26
 			local at = dropped:Lerp(LAND - Vector3.new(0, 2, 0), t * t)
 			hook:PivotTo(CFrame.new(at))
-			camTo(CFrame.lookAt(at + Vector3.new(0, 4, 13), at), dt, 10)
+			camTo(CFrame.lookAt(at + Vector3.new(0, 4.5, -10), at + Vector3.new(0, 0, 3)), dt, 10)
 		end
 		task.wait(0.22)
 		if not alive() then
@@ -969,86 +979,53 @@ function Cast.start()
 			ScreenFx.flash(Ui.ACCENT, 0.4, 0.5)
 		end
 
-		-- 6. Икринка всплывает из темноты на крючок и дрожит всё сильнее.
-		local roeInfo = Config.Roe[caught.timing]
-		local roe = Hatch.roe(caught.timing)
-		roe.model.Parent = hook
-		local roeAt = os.clock()
+		-- 6. Из темноты всплывает яйцо из кубиков и садится на крючок. Что в нём, пока не видно.
+		local egg = Egg.build(hook, caught.zone)
+		local eggAt = os.clock()
 		local swim = view
 		view = function(dt: number)
 			if swim then
 				swim(dt)
 			end
-			local t = os.clock() - roeAt
+			local t = os.clock() - eggAt
 			local rise = smooth(t / 0.7)
-			local power = math.max(0, t - 0.9) ^ 2 * 0.5
-			local jitter = Vector3.new(math.noise(t * 26, 2), math.noise(t * 26, 9), 0) * power
-			local at = core.Position + Vector3.new(0, -5.6 - 26 * (1 - rise), 0) + jitter
-			roe.model:PivotTo(CFrame.new(at) * CFrame.Angles(0, t * 1.2, jitter.X * 0.3))
-			Hatch.spinRoe(roe, t)
+			local jitter = Vector3.new(math.noise(t * 20, 2), math.noise(t * 20, 9), 0) * 0.3
+			local at = core.Position + Vector3.new(0, -4.6 - 26 * (1 - rise), 0) + jitter
+			egg.place(CFrame.new(at) * CFrame.Angles(0, t * 1.3, jitter.X), 1.2)
 		end
-		task.wait(0.7)
+		task.wait(0.6)
 		if not alive() then
 			return
 		end
 		ui.extra.Text = "LUCK ×" .. string.format("%.4g", tonumber(more.luck) or 1)
-		shout(string.upper(roeInfo.name) .. "!", roeInfo.color:Lerp(Ui.WHITE, 0.25), 1.1)
+		shout("AN EGG!", Ui.ACCENT, 0.8)
 		pulse:Play()
-		task.wait(1.15)
+		task.wait(0.75)
 		if not alive() then
 			return
 		end
 
-		-- 7. Вылупление. Тап ускоряет барабан, следующий тап — закрывает.
-		roe.model:Destroy()
-		for _, part in hook:GetDescendants() do
-			if part:IsA("BasePart") then
-				part.Transparency = 1 -- крючок теперь во рту у рыбы, остаётся только леска
-			elseif part:IsA("Trail") or part:IsA("PointLight") then
-				part.Enabled = false
-			end
-		end
-		view = swim
+		-- 7. Наверх: тянем его из воды, иксы считаются сами (HaulScene).
 		ui.title.Visible = false
 		ui.big.Visible = false
 		plunge.PlaybackSpeed = 1.3
 		plunge:Play()
 		ui.catcher.Visible = true
-		tapped = hatch.skip
-		hatch.play(caught, more, alive)
-		if not alive() then
-			return
-		end
-		local done = false
-		tapped = nil
-		local rare = Config.RarityById[Config.FishById[caught.fish.id].rarity].weight
-			<= Config.Rarities[7].weight
-		task.delay(0.6, function()
-			if alive() then
-				tapped = function()
-					done = true
-				end
-			end
-		end)
-		local shownAt = os.clock()
-		while alive() and not done and os.clock() - shownAt < (if rare then 3 else 1.5) do
-			task.wait()
-		end
-		if not alive() then
-			return
-		end
-
-		-- 8. Наверх: вытаскиваем её из воды.
-		tapped = nil
-		ScreenFx.darken(0, Color3.new(), 0.15)
 		ui.cover.BackgroundColor3 = Color3.fromRGB(214, 244, 255)
 		fade(ui.cover, 0, 0.15)
 		task.wait(0.17)
 		if not alive() then
 			return
 		end
+		egg.folder:Destroy()
+		for _, part in hook:GetDescendants() do
+			if part:IsA("BasePart") then
+				part.Transparency = 1 -- крючок внутри скорлупы, остаётся только леска
+			elseif part:IsA("Trail") or part:IsA("PointLight") then
+				part.Enabled = false
+			end
+		end
 		view = nil
-		hatch.hide()
 		DiveScene.hide()
 		cord.Attachment0 = tip
 		anchor:Destroy()
@@ -1076,16 +1053,13 @@ function Cast.start()
 			cut = function()
 				cord.Enabled = false
 			end,
-			pull = function()
-				CastPull:FireServer(id)
-			end,
 			ask = function()
 				CastHaul:FireServer(id)
 			end,
 			haul = function()
 				return haul
 			end,
-		}, caught, tonumber(more.streak) or 0)
+		}, caught, more)
 		if alive() then
 			tapped = nil
 			leave(mine, CastFinish)

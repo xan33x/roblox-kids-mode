@@ -1,10 +1,14 @@
 --!strict
--- Мультяшный интерфейс: общий стиль всех экранов. Толстый тёмный контур, яркие объёмные
--- кнопки с «губой» снизу, круглый шрифт, свои 3D-значки (art/ui/icons.py).
--- Размеры в коде — для экрана высотой от 560 точек; на телефоне всё уменьшается,
--- но не меньше 0,6, чтобы кнопки оставались удобными для пальца.
+-- Интерфейс в стиле Stud UI: кнопки-кубики со штырьками, «губой» снизу и стеклянными бликами,
+-- тёмные прозрачные окна с цветной шапкой, жирный выпуклый текст, значки-наклейки.
+-- Цвета, размеры и движение взяты из скила .claude/skills/stud-ui-clean-roblox (лицензия MIT,
+-- файл LICENSE там же). Картинки скила, кроме значков, в нашей игре не загружаются, поэтому
+-- штырьки (art/ui/stud.py) и лучи (art/ui/fx.py) свои.
+-- Размеры в коде — для экрана 1050×580 точек; на телефоне всё уменьшается, но не меньше 0,6.
 
+local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
+local SoundService = game:GetService("SoundService")
 local TweenService = game:GetService("TweenService")
 
 local Ui = {}
@@ -13,42 +17,178 @@ local function rgb(r: number, g: number, b: number): Color3
 	return Color3.fromRGB(r, g, b)
 end
 
-Ui.FONT = Enum.Font.FredokaOne
-Ui.WHITE = Color3.new(1, 1, 1)
-Ui.INK = rgb(27, 35, 72) -- контур и тёмный текст
-Ui.PANEL = rgb(46, 104, 214) -- окна
-Ui.BOARD = rgb(226, 243, 255) -- светлая доска внутри окна
-Ui.CARD = rgb(255, 255, 255)
-Ui.ACCENT = rgb(255, 205, 50)
-Ui.GOOD = rgb(92, 220, 96)
-Ui.BAD = rgb(255, 84, 92)
-Ui.BLUE = rgb(66, 170, 255)
-Ui.ORANGE = rgb(255, 150, 44)
-Ui.PURPLE = rgb(158, 104, 255)
-Ui.PINK = rgb(255, 98, 168)
-Ui.GREY = rgb(148, 158, 186)
+-- Окна — Montserrat, кнопки и деньги — Gotham. Других шрифтов в игре нет.
+Ui.HEAVY = Font.new("rbxasset://fonts/families/Montserrat.json", Enum.FontWeight.Heavy)
+Ui.BOLD = Font.new("rbxasset://fonts/families/Montserrat.json", Enum.FontWeight.Bold)
+Ui.GOTHAM = Font.new("rbxasset://fonts/families/GothamSSm.json", Enum.FontWeight.Heavy)
 
--- Атлас значков 4×4 по 256 точек, порядок — как ICONS в art/ui/icons.py.
-Ui.ATLAS = "rbxassetid://119303969434934"
-local ATLAS_SMALL = "rbxassetid://98993914161260" -- те же значки, клетки по 96
-local ICONS = {
-	"coin",
-	"cash",
-	"dumbbell",
-	"anchor",
-	"rod",
-	"book",
-	"fish",
-	"flame",
-	"clover",
-	"trophy",
-	"lock",
-	"hand",
-	"bolt",
-	"bag",
-	"gem",
-	"crown",
+Ui.WHITE = Color3.new(1, 1, 1)
+Ui.INK = rgb(12, 20, 26) -- обводка текста и рамок
+Ui.ACCENT = rgb(255, 210, 63)
+Ui.GOOD = rgb(150, 255, 70)
+Ui.BAD = rgb(255, 104, 112)
+Ui.BLUE = rgb(79, 180, 253)
+Ui.ORANGE = rgb(255, 160, 40)
+Ui.PURPLE = rgb(180, 90, 255)
+Ui.PINK = rgb(255, 98, 168)
+Ui.GREY = rgb(150, 160, 176)
+Ui.SOFT = rgb(220, 235, 245) -- мелкий поясняющий текст
+
+-- Темы ----------------------------------------------------------------------------------------
+
+-- Переход цвета: { место 0…1, цвет }.
+local function seq(points: { { any } }): ColorSequence
+	local keys = {}
+	for _, point in points do
+		table.insert(keys, ColorSequenceKeypoint.new(point[1], point[2]))
+	end
+	return ColorSequence.new(keys)
+end
+local function two(a: Color3, b: Color3): ColorSequence
+	return ColorSequence.new(a, b)
+end
+
+-- face — лицо кнопки, lip — «губа» снизу, edge — обводка и тёмный блик, ink — обводка текста.
+export type Theme = { face: ColorSequence, lip: ColorSequence, edge: Color3, ink: Color3 }
+-- Смысл цвета: зелёный — деньги и «да», красный — магазин и «стоп», синий — переход,
+-- жёлтый — выгодно, серый — нельзя или уже сделано.
+local THEMES: { [string]: Theme } = {
+	green = {
+		face = seq({
+			{ 0, rgb(243, 254, 85) },
+			{ 0.22, rgb(200, 254, 3) },
+			{ 0.33, rgb(174, 255, 0) },
+			{ 0.8, rgb(72, 254, 0) },
+			{ 1, rgb(50, 251, 16) },
+		}),
+		lip = two(rgb(8, 131, 6), rgb(22, 102, 10)),
+		edge = rgb(15, 51, 4),
+		ink = rgb(26, 36, 2),
+	},
+	red = {
+		face = seq({ { 0, rgb(253, 2, 122) }, { 0.49, rgb(255, 0, 77) }, { 1, rgb(239, 2, 14) } }),
+		lip = two(rgb(140, 0, 0), rgb(98, 4, 7)),
+		edge = rgb(42, 4, 16),
+		ink = rgb(38, 2, 10),
+	},
+	blue = {
+		face = seq({
+			{ 0, rgb(143, 227, 252) },
+			{ 0.5, rgb(79, 180, 253) },
+			{ 0.85, rgb(31, 142, 245) },
+			{ 1, rgb(12, 120, 239) },
+		}),
+		lip = two(rgb(2, 68, 125), rgb(9, 58, 90)),
+		edge = rgb(1, 46, 51),
+		ink = rgb(2, 40, 38),
+	},
+	yellow = {
+		face = seq({
+			{ 0, rgb(255, 240, 130) },
+			{ 0.5, rgb(255, 206, 50) },
+			{ 1, rgb(255, 160, 0) },
+		}),
+		lip = two(rgb(170, 100, 0), rgb(120, 60, 0)),
+		edge = rgb(60, 32, 0),
+		ink = rgb(70, 40, 0),
+	},
+	purple = {
+		face = seq({
+			{ 0, rgb(226, 130, 255) },
+			{ 0.5, rgb(170, 60, 255) },
+			{ 1, rgb(120, 20, 230) },
+		}),
+		lip = two(rgb(90, 10, 150), rgb(60, 0, 110)),
+		edge = rgb(30, 0, 50),
+		ink = rgb(40, 0, 60),
+	},
+	gray = {
+		face = seq({
+			{ 0, rgb(206, 212, 222) },
+			{ 0.5, rgb(160, 168, 182) },
+			{ 1, rgb(122, 132, 150) },
+		}),
+		lip = two(rgb(80, 88, 100), rgb(56, 62, 72)),
+		edge = rgb(30, 34, 40),
+		ink = rgb(40, 44, 52),
+	},
+	meadow = {
+		face = seq({
+			{ 0, rgb(178, 255, 88) },
+			{ 0.49, rgb(102, 222, 40) },
+			{ 1, rgb(52, 176, 18) },
+		}),
+		lip = two(rgb(34, 124, 8), rgb(20, 82, 4)),
+		edge = rgb(10, 44, 2),
+		ink = rgb(12, 40, 4),
+	},
+	aqua = {
+		face = seq({
+			{ 0, rgb(176, 255, 240) },
+			{ 0.49, rgb(62, 230, 212) },
+			{ 1, rgb(20, 188, 178) },
+		}),
+		lip = two(rgb(10, 128, 120), rgb(4, 84, 80)),
+		edge = rgb(0, 44, 44),
+		ink = rgb(4, 44, 44),
+	},
+	close = {
+		face = seq({
+			{ 0, rgb(249, 106, 172) },
+			{ 0.55, rgb(247, 71, 124) },
+			{ 1, rgb(245, 15, 34) },
+		}),
+		lip = two(rgb(138, 10, 16), rgb(90, 4, 4)),
+		edge = rgb(60, 10, 28),
+		ink = rgb(20, 6, 10),
+	},
+	-- Глянцевая кнопка покупки за игровые деньги.
+	cash = {
+		face = seq({
+			{ 0, rgb(238, 251, 58) },
+			{ 0.35, rgb(198, 251, 32) },
+			{ 0.7, rgb(146, 247, 22) },
+			{ 1, rgb(98, 236, 18) },
+		}),
+		lip = two(rgb(63, 164, 10), rgb(28, 98, 6)),
+		edge = rgb(43, 52, 0),
+		ink = rgb(20, 23, 13),
+	},
 }
+
+-- Тот же цвет темнее и гуще.
+function Ui.deep(color: Color3, k: number): Color3
+	local h, s, v = color:ToHSV()
+	return Color3.fromHSV(h, math.min(1, s * (1 + 0.25 * k)), v * (1 - k))
+end
+
+-- Тема из любого цвета: вкладки биомов, редкости.
+function Ui.theme(color: Color3): Theme
+	return {
+		face = seq({
+			{ 0, color:Lerp(Ui.WHITE, 0.45) },
+			{ 0.49, color },
+			{ 1, Ui.deep(color, 0.22) },
+		}),
+		lip = two(Ui.deep(color, 0.5), Ui.deep(color, 0.66)),
+		edge = Ui.deep(color, 0.84),
+		ink = Ui.deep(color, 0.82),
+	}
+end
+
+local function themeOf(theme: any): Theme
+	return if typeof(theme) == "table" then theme else THEMES[theme] or THEMES.blue
+end
+
+-- Переходы для крупного текста.
+Ui.MONEY = seq({
+	{ 0, rgb(192, 255, 5) },
+	{ 0.4, rgb(164, 255, 1) },
+	{ 0.75, rgb(111, 255, 0) },
+	{ 1, rgb(82, 249, 10) },
+})
+Ui.GOLD = seq({ { 0, rgb(255, 240, 130) }, { 0.5, rgb(255, 200, 45) }, { 1, rgb(255, 128, 20) } })
+Ui.MONEY_INK = rgb(15, 51, 0)
 
 function Ui.new(className: string, props: { [string]: any }): any
 	local inst: any = Instance.new(className :: any)
@@ -88,13 +228,17 @@ function Ui.fullBleed(gui: ScreenGui, frame: GuiObject)
 end
 
 local scales: { UIScale } = {}
+local placers: { () -> () } = {}
 local current = 1
 
 local function refresh()
-	local camera = workspace.CurrentCamera
-	current = math.clamp(camera.ViewportSize.Y / 560, 0.6, 1)
+	local view = workspace.CurrentCamera.ViewportSize
+	current = math.clamp(math.min(view.X / 1050, view.Y / 580), 0.6, 1.18)
 	for _, s in scales do
 		s.Scale = current
+	end
+	for _, place in placers do
+		place()
 	end
 end
 workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(refresh)
@@ -104,7 +248,13 @@ function Ui.scale(): number
 	return current
 end
 
--- Масштабирует элемент под высоту экрана.
+-- Расставить сейчас и после каждой смены размера экрана, когда масштаб уже пересчитан.
+function Ui.placed(place: () -> ())
+	table.insert(placers, place)
+	place()
+end
+
+-- Масштабирует элемент под размер экрана.
 function Ui.scaled(target: GuiObject): UIScale
 	local s = target:FindFirstChildOfClass("UIScale")
 	local scale: UIScale = if s then s else Ui.new("UIScale", { Parent = target })
@@ -123,13 +273,39 @@ function Ui.loop(target: Instance, info: TweenInfo, goal: { [string]: any })
 	tween:Play()
 end
 
+-- Звуки ------------------------------------------------------------------------------------------
+
+local SOUNDS: { [string]: { any } } = {
+	hover = { "rbxassetid://6895079853", 0.18, 1 },
+	click = { "rbxassetid://103866342467024", 0.5, 1 },
+	open = { "rbxassetid://109359226723492", 0.55, 1 },
+	close = { "rbxassetid://117813075686953", 0.4, 0.82 },
+	buy = { "rbxassetid://1319346243", 0.5, 1 },
+}
+local made: { [string]: Sound } = {}
+
+function Ui.sound(name: string)
+	local info = SOUNDS[name]
+	local s = made[name]
+	if not s then
+		s = Ui.new("Sound", {
+			Name = "Ui_" .. name,
+			SoundId = info[1],
+			Volume = info[2],
+			PlaybackSpeed = info[3],
+			Parent = SoundService,
+		})
+		made[name] = s
+	end
+	s:Play()
+end
+
 -- Формы ------------------------------------------------------------------------------------------
 
 function Ui.corner(parent: Instance, radius: number)
 	Ui.new("UICorner", { CornerRadius = UDim.new(0, radius), Parent = parent })
 end
 
--- Скругление: если у элемента уже есть UICorner (его ставит Ui.button), меняет его радиус.
 function Ui.round(parent: Instance, radius: UDim)
 	local corner = parent:FindFirstChildOfClass("UICorner")
 	if corner then
@@ -139,7 +315,7 @@ function Ui.round(parent: Instance, radius: UDim)
 	end
 end
 
--- Контур по краю элемента, без обводки текста.
+-- Рамка по краю элемента. Повторный вызов меняет цвет и толщину.
 function Ui.border(parent: Instance, color: Color3, thickness: number)
 	local old = parent:FindFirstChild("Border")
 	if old and old:IsA("UIStroke") then
@@ -151,79 +327,207 @@ function Ui.border(parent: Instance, color: Color3, thickness: number)
 		Color = color,
 		Thickness = thickness,
 		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+		-- У кубиков углы острые, у скруглённых плашек рамка повторяет скругление.
+		LineJoinMode = if parent:FindFirstChildOfClass("UICorner")
+			then Enum.LineJoinMode.Round
+			else Enum.LineJoinMode.Miter,
 		Parent = parent,
 	})
 end
-Ui.stroke = Ui.border
 
--- Мягкий объём: сверху светлее, снизу темнее. lip — доля «губы» снизу, 0 — без неё.
-function Ui.volume(parent: Instance, lip: number)
-	local keys = {
-		ColorSequenceKeypoint.new(0, Color3.new(1, 1, 1)),
-		ColorSequenceKeypoint.new(math.max(0.01, 1 - lip - 0.01), Color3.new(0.95, 0.95, 0.97)),
-	}
-	if lip > 0 then
-		table.insert(keys, ColorSequenceKeypoint.new(1 - lip, Color3.new(0.72, 0.7, 0.8)))
-		table.insert(keys, ColorSequenceKeypoint.new(1, Color3.new(0.72, 0.7, 0.8)))
-	else
-		keys[2] = ColorSequenceKeypoint.new(1, Color3.new(0.9, 0.9, 0.95))
+-- Тонкая светлая линия внутри элемента.
+local function inner(parent: Instance, inset: number, thickness: number, clear: number, z: number)
+	local line = Ui.new("Frame", {
+		Name = "Line",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.new(1, -inset * 2, 1, -inset * 2),
+		BackgroundTransparency = 1,
+		ZIndex = z,
+		Parent = parent,
+	})
+	Ui.new("UIStroke", {
+		Color = Ui.WHITE,
+		Thickness = thickness,
+		Transparency = clear,
+		LineJoinMode = Enum.LineJoinMode.Miter,
+		Parent = line,
+	})
+	return line
+end
+
+-- Стеклянные блики: жёсткие косые полосы. Белый кадр, у которого прозрачность скачет.
+local function streaks(bands: { { number } }): NumberSequence
+	local keys = { NumberSequenceKeypoint.new(0, 1) }
+	for _, band in bands do
+		table.insert(keys, NumberSequenceKeypoint.new(band[1], 1))
+		table.insert(keys, NumberSequenceKeypoint.new(band[1] + 0.001, band[3]))
+		table.insert(keys, NumberSequenceKeypoint.new(band[2], band[3]))
+		table.insert(keys, NumberSequenceKeypoint.new(band[2] + 0.001, 1))
 	end
-	Ui.new("UIGradient", { Rotation = 90, Color = ColorSequence.new(keys), Parent = parent })
+	table.insert(keys, NumberSequenceKeypoint.new(1, 1))
+	return NumberSequence.new(keys)
 end
+local WIDE = streaks({ { 0.326, 0.391, 0.74 }, { 0.538, 0.572, 0.76 }, { 0.641, 0.694, 0.79 } })
+local THIN = streaks({ { 0.448, 0.494, 0.9 } })
+local GLOSS = streaks({ { 0.28, 0.33, 0.8 }, { 0.34, 0.35, 0.82 }, { 0.54, 0.58, 0.84 } })
+local HEAD = streaks({ { 0.287, 0.289, 0.74 }, { 0.293, 0.301, 0.76 }, { 0.317, 0.326, 0.79 } })
 
--- Блик в верхней части, как на пластике.
-function Ui.shine(parent: Instance, radius: number, z: number?)
-	local shine = Ui.new("Frame", {
-		Name = "Shine",
-		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 4),
-		Size = UDim2.new(1, -12, 0.36, 0),
-		BackgroundColor3 = Ui.WHITE,
-		BackgroundTransparency = 0.72,
+local function reflect(
+	parent: Instance,
+	bands: NumberSequence,
+	turn: number,
+	color: Color3,
+	corner: number
+): Frame
+	local frame = Ui.new("Frame", {
+		Name = "Streaks",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = color,
 		BorderSizePixel = 0,
-		ZIndex = z or 1,
+		ZIndex = 2,
 		Parent = parent,
 	})
-	Ui.corner(shine, radius)
+	Ui.new("UIGradient", { Transparency = bands, Rotation = turn, Parent = frame })
+	if corner > 0 then
+		Ui.corner(frame, corner)
+	end
+	return frame
+end
+
+-- Штырьки: проступают к правому нижнему углу или ровно по всей плоскости (flat).
+local STUDS = "rbxassetid://135004689565062"
+function Ui.studs(parent: Instance, z: number, flat: number?): ImageLabel
+	local image = Ui.new("ImageLabel", {
+		Name = "Studs",
+		BackgroundTransparency = 1,
+		Image = STUDS,
+		ImageTransparency = flat or 0,
+		ScaleType = Enum.ScaleType.Tile,
+		TileSize = UDim2.fromOffset(80, 80),
+		Size = UDim2.fromScale(1, 1),
+		ZIndex = z,
+		Parent = parent,
+	})
+	if not flat then
+		Ui.new("UIGradient", {
+			Rotation = 55,
+			Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 1),
+				NumberSequenceKeypoint.new(0.45, 0.88),
+				NumberSequenceKeypoint.new(1, 0.3),
+			}),
+			Parent = image,
+		})
+	end
+	return image
 end
 
 -- Текст и значки ---------------------------------------------------------------------------------
 
--- Свои поля: Outline — толщина контура (0 — без него), Ink — тёмный текст без контура.
+-- Свои поля: Outline — толщина обводки (0 — без неё), Edge — её цвет, Tone — переход цвета текста.
 function Ui.label(props: { [string]: any }): TextLabel
-	local outline = props.Outline
-	local ink = props.Ink
-	props.Outline, props.Ink = nil, nil
+	local outline, edge, tone = props.Outline, props.Edge, props.Tone
+	props.Outline, props.Edge, props.Tone = nil, nil, nil
 	props.BackgroundTransparency = props.BackgroundTransparency or 1
-	props.Font = props.Font or Ui.FONT
+	props.FontFace = props.FontFace or Ui.HEAVY
 	props.TextScaled = if props.TextScaled == nil then true else props.TextScaled
-	props.TextColor3 = props.TextColor3 or (if ink then Ui.INK else Ui.WHITE)
+	props.TextColor3 = props.TextColor3 or Ui.WHITE
 	props.TextStrokeTransparency = 1
 	local label = Ui.new("TextLabel", props)
-	local width = if outline then outline elseif ink then 0 else 2.5
+	local width = outline or 2.6
 	if width > 0 then
 		Ui.new("UIStroke", {
 			Name = "Outline",
-			Color = Ui.INK,
-			Thickness = math.max(1.2, width * current),
+			Color = edge or Ui.INK,
+			Thickness = math.max(1.4, width * current),
 			LineJoinMode = Enum.LineJoinMode.Round,
 			Parent = label,
 		})
 	end
+	if tone then
+		Ui.tone(label, tone)
+	end
 	return label
 end
 
+function Ui.tone(label: TextLabel, tone: ColorSequence?)
+	local old = label:FindFirstChildOfClass("UIGradient")
+	if old then
+		old:Destroy()
+	end
+	if tone then
+		Ui.new("UIGradient", { Rotation = 90, Color = tone, Parent = label })
+	end
+end
+
+-- Выпуклый текст: тёмная копия на пару точек ниже. Сама повторяет надпись и видимость.
+function Ui.extrude(label: TextLabel, color: Color3, drop: number?): TextLabel
+	local shade = label:Clone()
+	local tone = shade:FindFirstChildOfClass("UIGradient")
+	if tone then
+		tone:Destroy()
+	end
+	shade.Name = "Shade"
+	shade.TextColor3 = color
+	shade.Position = label.Position + UDim2.fromOffset(0, drop or 2)
+	label.ZIndex += 1
+	for _, key in { "Text", "Visible", "TextTransparency", "Size" } do
+		label:GetPropertyChangedSignal(key):Connect(function()
+			(shade :: any)[key] = (label :: any)[key]
+		end)
+	end
+	shade.Parent = label.Parent
+	return shade
+end
+
+-- Значки: библиотека скила (references/icon-catalog.md, варианты 1st Outline) и свои наклейки
+-- (art/ui/stickers.py) — чего в библиотеке нет.
+local LIBRARY: { [string]: string } = {
+	coin = "81781760189273",
+	cash = "88694661500877",
+	book = "116366045684496",
+	flame = "132160586991855",
+	clover = "83040598127035",
+	trophy = "85191169051998",
+	lock = "99673707827333",
+	bolt = "127328968787687",
+	bag = "81391800986893",
+	gem = "75464478896141",
+	crown = "99075977473111",
+	check = "75340450258025",
+	upgrade = "120868141819368",
+	egg = "95204264322969",
+	star = "105103627769338",
+	pin = "125727545883099",
+}
+local STICKERS = "rbxassetid://90496710740794"
+local STICKER_AT: { [string]: Vector2 } = {
+	rod = Vector2.new(0, 0),
+	fish = Vector2.new(256, 0),
+	anchor = Vector2.new(0, 256),
+	dumbbell = Vector2.new(256, 256),
+}
+
 function Ui.icon(name: string, props: { [string]: any }): ImageLabel
-	local index = (table.find(ICONS, name) or 1) - 1
-	-- Flip — отразить: рыба и рука нарисованы лицом влево.
+	-- Flip — отразить: рыба нарисована лицом влево.
 	local flip = props.Flip
 	props.Flip = nil
 	props.BackgroundTransparency = 1
-	props.Image = Ui.ATLAS
-	props.ImageRectSize = Vector2.new(if flip then -256 else 256, 256)
-	props.ImageRectOffset =
-		Vector2.new(index % 4 * 256 + (if flip then 256 else 0), index // 4 * 256)
 	props.ScaleType = Enum.ScaleType.Fit
+	local at = STICKER_AT[name]
+	if at then
+		props.Image = STICKERS
+		props.ImageRectOffset = at + Vector2.new(if flip then 256 else 0, 0)
+		props.ImageRectSize = Vector2.new(if flip then -256 else 256, 256)
+	elseif name == "hand" then
+		-- Палец понятнее стрелки мыши: играют чаще с телефона (art/ui/icons.py).
+		props.Image = "rbxassetid://119303969434934"
+		props.ImageRectOffset = Vector2.new(768, 512)
+		props.ImageRectSize = Vector2.new(256, 256)
+	else
+		props.Image = "rbxassetid://" .. (LIBRARY[name] or LIBRARY.star)
+	end
 	return Ui.new("ImageLabel", props)
 end
 
@@ -274,297 +578,334 @@ function Ui.biome(zone: number, radius: number, shift: number, props: { [string]
 	return image
 end
 
--- Объёмная кнопка. Надпись лежит в отдельной метке «Caption» и следит за Text, поэтому
--- снаружи это обычный TextButton. Icon — значок слева (или по центру, если текста нет).
+-- Кнопки -----------------------------------------------------------------------------------------
+
+-- Кнопка-кубик. Theme — имя или Ui.theme(цвет); Glossy — глянцевая, для покупок; Icon — значок
+-- слева, вылезает за край, как наклейка; TextHeight — доля высоты под надпись.
+-- Надпись лежит в метках Caption и следит за Text: снаружи это обычный TextButton.
 function Ui.button(props: { [string]: any }): TextButton
-	local icon = props.Icon
-	local radius = props.Radius or 16
-	props.Icon, props.Radius = nil, nil
-	props.Font = props.Font or Ui.FONT
+	local theme, glossy, icon = themeOf(props.Theme), props.Glossy == true, props.Icon
+	local tall = props.TextHeight or (if glossy then 0.6 else 0.56)
+	props.Theme, props.Glossy, props.Icon, props.TextHeight = nil, nil, nil, nil
 	props.Text = props.Text or ""
 	props.TextTransparency = 1
 	props.TextSize = 1
 	props.AutoButtonColor = false
 	props.BorderSizePixel = 0
+	props.BackgroundColor3 = theme.edge
 	local button: TextButton = Ui.new("TextButton", props)
-	Ui.corner(button, radius)
-	Ui.border(button, Ui.INK, 4)
-	Ui.volume(button, 0.12)
-	Ui.shine(button, math.max(6, radius - 5))
+	local round = if glossy then 6 else 0
+	local lip = if glossy then 8 elseif button.Size.Y.Offset >= 80 then 7 else 5
+	if round > 0 then
+		Ui.corner(button, round)
+	end
+	local under = Ui.new("Frame", {
+		Name = "Lip",
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.new(0, 2, 1, -2),
+		Size = UDim2.new(1, -4, 0, lip * 2),
+		BackgroundColor3 = Ui.WHITE,
+		BorderSizePixel = 0,
+		Parent = button,
+	})
+	Ui.new("UIGradient", { Rotation = 90, Color = theme.lip, Parent = under })
+	local face = Ui.new("Frame", {
+		Name = "Face",
+		Position = UDim2.fromOffset(2, 2),
+		Size = UDim2.new(1, -4, 1, -4 - lip),
+		BackgroundColor3 = Ui.WHITE,
+		BorderSizePixel = 0,
+		Parent = button,
+	})
+	Ui.new("UIGradient", {
+		Name = "Paint",
+		Rotation = if glossy then 28 else 90,
+		Color = theme.face,
+		Parent = face,
+	})
+	if round > 0 then
+		Ui.corner(under, round - 2)
+		Ui.corner(face, round - 2)
+	end
+	if glossy then
+		reflect(face, GLOSS, 62, Ui.WHITE, round - 2)
+		inner(face, 2, 1.5, 0.35, 3)
+	else
+		reflect(face, WIDE, 60.6, Ui.WHITE, 0)
+		reflect(face, THIN, 60.6, theme.edge, 0).Name = "Dark"
+		Ui.studs(face, 2)
+		inner(face, 2, 1, 0.3, 3)
+		inner(face, 4, 1, 0.72, 3)
+	end
+	Ui.new("Frame", {
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.new(0, round, 1, 0),
+		Size = UDim2.new(1, -round * 2, 0, 2),
+		BackgroundColor3 = Ui.WHITE,
+		BackgroundTransparency = 0.5,
+		BorderSizePixel = 0,
+		ZIndex = 3,
+		Parent = face,
+	})
+	local high = button.Size.Y.Offset
 	local caption = Ui.label({
 		Name = "Caption",
 		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = if icon then UDim2.new(0.5, 18, 0.46, 0) else UDim2.fromScale(0.5, 0.46),
-		Size = if icon then UDim2.new(1, -62, 0.62, 0) else UDim2.new(1, -18, 0.66, 0),
+		Position = UDim2.new(0.5, if icon then high * 0.36 else 0, 0.5, -lip / 2 - 1),
+		Size = UDim2.new(1, if icon then -high * 0.9 - 10 else -16, tall, 0),
+		FontFace = if glossy then Ui.HEAVY else Ui.GOTHAM,
 		Text = button.Text,
-		ZIndex = 3,
+		Edge = theme.ink,
+		Outline = if high >= 44 then 3 else 2.4,
+		ZIndex = 5,
 		Parent = button,
 	})
+	Ui.extrude(caption, theme.ink)
 	button:GetPropertyChangedSignal("Text"):Connect(function()
 		caption.Text = button.Text
 	end)
 	if icon then
 		Ui.icon(icon, {
 			Name = "Icon",
-			AnchorPoint = Vector2.new(0, 0.5),
-			Position = UDim2.new(0, 5, 0.46, 0),
-			Size = UDim2.new(0, 44, 0.86, 0),
-			ZIndex = 3,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.new(0, high * 0.52, 0.5, -lip / 2 - 1),
+			Size = UDim2.fromOffset(high * 0.92, high * 0.92),
+			Rotation = -8,
+			ZIndex = 5,
 			Parent = button,
 		})
 	end
-	-- Нажатие: кнопка вдавливается и пружинит назад.
-	local scale = Ui.new("UIScale", { Parent = button })
-	local rest = 1
-	button.MouseButton1Down:Connect(function()
-		rest = scale.Scale
-		scale.Scale = rest * 0.9
-	end)
-	local function release()
-		if scale.Scale < rest then
-			TweenService:Create(
-				scale,
-				TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
-				{ Scale = rest }
-			):Play()
-		end
-	end
-	button.MouseButton1Up:Connect(release)
-	button.MouseLeave:Connect(release)
+	Ui.springy(button)
 	return button
 end
 
--- Тот же цвет темнее и гуще: низ кнопки, гнездо значка.
-function Ui.deep(color: Color3, k: number): Color3
-	local h, s, v = color:ToHSV()
-	return Color3.fromHSV(h, math.min(1, s * (1 + 0.25 * k)), v * (1 - k))
-end
-
--- «Леденец»: переход цвета, узор, светлый ободок и блик. Всё содержимое — с ZIndex от 2.
--- sheen — раз в несколько секунд по поверхности пробегает отсвет.
-function Ui.candy(parent: GuiObject, color: Color3, radius: UDim, pattern: string?, sheen: boolean?)
-	parent.BackgroundColor3 = Ui.WHITE
-	parent.BorderSizePixel = 0
-	Ui.round(parent, radius)
-	local old = parent:FindFirstChildOfClass("UIGradient")
-	if old then
-		old:Destroy()
-	end
-	Ui.new("UIGradient", {
-		Rotation = 90,
-		Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, color:Lerp(Ui.WHITE, 0.3)),
-			ColorSequenceKeypoint.new(0.45, color),
-			ColorSequenceKeypoint.new(1, Ui.deep(color, 0.3)),
-		}),
-		Parent = parent,
-	})
-	local function film(props: { [string]: any }): Frame
-		props.BorderSizePixel = 0
-		props.Parent = parent
-		local frame = Ui.new("Frame", props)
-		Ui.round(frame, radius)
-		return frame
-	end
-	if pattern then
-		local image = Ui.pattern(pattern, {
-			Size = UDim2.fromScale(1, 1),
-			ImageTransparency = 0.86,
-			Parent = parent,
-		})
-		Ui.round(image, radius)
-	end
-	-- Блик: верхняя половина светлее, к середине гаснет.
-	local gloss = film({
-		Name = "Gloss",
-		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 3),
-		Size = UDim2.new(1, -8, 0.46, 0),
-		BackgroundColor3 = Ui.WHITE,
-	})
-	Ui.new("UIGradient", {
-		Rotation = 90,
-		Transparency = NumberSequence.new(0.42, 0.94),
-		Parent = gloss,
-	})
-	local rim = film({
-		Name = "Rim",
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.new(1, -5, 1, -5),
-		BackgroundTransparency = 1,
-	})
-	local line = Ui.new("UIStroke", { Thickness = 2, Color = Ui.WHITE, Parent = rim })
-	Ui.new("UIGradient", {
-		Rotation = 90,
-		Transparency = NumberSequence.new(0.25, 0.85),
-		Parent = line,
-	})
-	if sheen then
-		local flash = film({
-			Name = "Sheen",
-			Size = UDim2.fromScale(1, 1),
-			BackgroundColor3 = Ui.WHITE,
-		})
-		local band = Ui.new("UIGradient", {
-			Rotation = 24,
-			Offset = Vector2.new(-1, 0),
-			Transparency = NumberSequence.new({
-				NumberSequenceKeypoint.new(0, 1),
-				NumberSequenceKeypoint.new(0.4, 1),
-				NumberSequenceKeypoint.new(0.5, 0.4),
-				NumberSequenceKeypoint.new(0.6, 1),
-				NumberSequenceKeypoint.new(1, 1),
-			}),
-			Parent = flash,
-		})
-		local info =
-			TweenInfo.new(0.9, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, false, 4.5)
-		Ui.loop(band, info, { Offset = Vector2.new(1, 0) })
-	end
-end
-
--- Круглое гнездо со значком: значок целиком внутри, за край ничего не торчит.
-function Ui.socket(icon: string, color: Color3, props: { [string]: any }): Frame
-	props.BackgroundColor3 = Ui.deep(color, 0.68):Lerp(Ui.INK, 0.35)
-	props.SizeConstraint = Enum.SizeConstraint.RelativeYY
-	local socket = Ui.new("Frame", props)
-	Ui.round(socket, UDim.new(0.5, 0))
-	Ui.new("UIStroke", {
-		Color = color:Lerp(Ui.WHITE, 0.55),
-		Thickness = 2,
-		Transparency = 0.15,
-		Parent = socket,
-	})
-	Ui.fx("glow", {
-		Size = UDim2.fromScale(1, 1),
-		ImageColor3 = color:Lerp(Ui.WHITE, 0.35),
-		ImageTransparency = 0.3,
-		Parent = socket,
-	})
-	local image = Ui.icon(icon, {
-		Name = "Icon",
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5),
-		ZIndex = 2,
-		Parent = socket,
-	})
-	-- Чёткие размеры: при уменьшении Roblox берёт копию картинки вдвое мельче, поэтому значок
-	-- ставим ровно в одну из ступеней: 128, 64, 32 — большой атлас, 96, 48, 24 — мелкий.
-	local index = (table.find(ICONS, icon) or 1) - 1
-	local function fit()
-		local room = socket.AbsoluteSize.Y
-		for _, step in { 128, 96, 64, 48, 32, 24, 16 } do
-			if step <= room * 0.95 or step == 16 then
-				local small = step % 24 == 0
-				local cell = if small then 96 else 256
-				image.Image = if small then ATLAS_SMALL else Ui.ATLAS
-				image.ImageRectSize = Vector2.new(cell, cell)
-				image.ImageRectOffset = Vector2.new(index % 4 * cell, index // 4 * cell)
-				image.Size = UDim2.fromScale(step / math.max(room, 1), step / math.max(room, 1))
-				return
-			end
+-- Перекрасить кнопку: доступна, недоступна, выбрана.
+function Ui.paint(button: TextButton, name: any)
+	local theme = themeOf(name)
+	button.BackgroundColor3 = theme.edge
+	for _, part in button:GetDescendants() do
+		if part.Name == "Paint" and part:IsA("UIGradient") then
+			part.Color = theme.face
+		elseif part:IsA("UIGradient") and part.Parent and part.Parent.Name == "Lip" then
+			part.Color = theme.lip
+		elseif part.Name == "Dark" and part:IsA("Frame") then
+			part.BackgroundColor3 = theme.edge
+		elseif part.Name == "Shade" and part:IsA("TextLabel") then
+			part.TextColor3 = theme.ink
+		elseif part.Name == "Outline" and part:IsA("UIStroke") then
+			part.Color = theme.ink
 		end
 	end
-	socket:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
-	fit()
-	return socket
 end
 
--- Кнопка-плитка: крупный значок на лучах, подпись на тёмной плашке внизу.
-function Ui.iconButton(
-	icon: string,
-	text: string,
-	color: Color3,
-	props: { [string]: any }
-): TextButton
-	props.BackgroundColor3 = color
-	props.Text = text
-	props.Radius = 20
-	local button = Ui.button(props)
-	local shine = button:FindFirstChild("Shine")
-	if shine then
-		shine:Destroy()
+-- Нажатие: сжалась за 0,05 с и пружинит назад. Мышь сверху — чуть больше.
+local PRESS = TweenInfo.new(0.05, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+local RELEASE = TweenInfo.new(0.16, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+function Ui.springy(button: GuiButton)
+	local scale = button:FindFirstChildOfClass("UIScale") or Ui.new("UIScale", { Parent = button })
+	local spring: UIScale = scale :: UIScale
+	local over = false
+	local function to(k: number, info: TweenInfo)
+		-- Обычный размер считаем заново: живое значение может быть посреди пружины.
+		local rest = if table.find(scales, spring) then current else 1
+		TweenService:Create(spring, info, { Scale = rest * k }):Play()
 	end
-	Ui.candy(button, color, UDim.new(0.2, 0), "bubbles", true)
-	Ui.fx("rays", {
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.38),
-		Size = UDim2.fromScale(1.05, 1.05),
-		ImageTransparency = 0.6,
-		Parent = button,
-	})
+	button.MouseEnter:Connect(function()
+		if not over then
+			over = true
+			to(1.04, RELEASE)
+		end
+	end)
+	button.MouseLeave:Connect(function()
+		if over then
+			over = false
+			to(1, RELEASE)
+		end
+	end)
+	button.MouseButton1Down:Connect(function()
+		over = true
+		Ui.sound("click")
+		to(0.92, PRESS)
+	end)
+	button.MouseButton1Up:Connect(function()
+		to(if over then 1.04 else 1, RELEASE)
+	end)
+end
+
+-- Квадратная кнопка меню: крупный значок вылезает сверху, подпись у нижнего края.
+function Ui.tile(icon: string, text: string, theme: any, props: { [string]: any }): TextButton
+	props.Theme = theme
+	props.Text = text
+	local button = Ui.button(props)
+	local side = button.Size.X.Offset
 	Ui.icon(icon, {
 		Name = "Icon",
-		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.fromScale(0.5, 0.06),
-		Size = UDim2.fromScale(0.64, 0.64),
-		ZIndex = 2,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.new(0.5, 0, 0, button.Size.Y.Offset * 0.36),
+		Size = UDim2.fromOffset(side * 0.8, side * 0.8),
+		ZIndex = 4,
 		Parent = button,
 	})
-	local plate = Ui.new("Frame", {
-		Name = "Plate",
-		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -5),
-		Size = UDim2.new(1, -10, 0.27, 0),
-		BackgroundColor3 = Ui.deep(color, 0.55),
-		BackgroundTransparency = 0.15,
-		ZIndex = 2,
-		Parent = button,
-	})
-	Ui.round(plate, UDim.new(0.5, 0))
-	local caption = button:FindFirstChild("Caption") :: TextLabel
-	caption.AnchorPoint = Vector2.new(0.5, 1)
-	caption.Position = UDim2.new(0.5, 0, 1, -7)
-	caption.Size = UDim2.new(1, -20, 0.23, 0)
+	for _, name in { "Caption", "Shade" } do
+		local label = button:FindFirstChild(name) :: TextLabel
+		label.Position = UDim2.new(0.5, 0, 1, if name == "Shade" then -22 else -24)
+		label.Size = UDim2.new(1, -6, 0, side * 0.24)
+	end
 	return button
 end
 
--- Пилюля: значок в гнезде слева, число справа. Возвращает метку с числом.
--- Pattern — узор (coins, bubbles, waves), Sheen — отсвет.
-function Ui.pill(icon: string, color: Color3, props: { [string]: any }): (Frame, TextLabel)
-	local pattern, sheen = props.Pattern or "bubbles", props.Sheen
-	props.Pattern, props.Sheen = nil, nil
+-- Красный кружок «!» на кнопке: есть что сделать.
+function Ui.badge(parent: GuiObject): Frame
+	local dot = Ui.new("Frame", {
+		Name = "Badge",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.new(1, -5, 0, 5),
+		Size = UDim2.fromOffset(30, 30),
+		BackgroundColor3 = Ui.WHITE,
+		Visible = false,
+		ZIndex = 8,
+		Parent = parent,
+	})
+	Ui.round(dot, UDim.new(0.5, 0))
+	Ui.border(dot, rgb(30, 4, 10), 2.6)
+	Ui.new("UIGradient", {
+		Rotation = 90,
+		Color = two(rgb(255, 82, 96), rgb(222, 10, 34)),
+		Parent = dot,
+	})
+	Ui.label({
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.48),
+		Size = UDim2.fromScale(0.8, 0.8),
+		FontFace = Ui.GOTHAM,
+		Text = "!",
+		Edge = rgb(60, 4, 14),
+		Outline = 2,
+		ZIndex = 9,
+		Parent = dot,
+	})
+	local pulse = Ui.new("UIScale", { Parent = dot })
+	local info = TweenInfo.new(0.55, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true)
+	Ui.loop(pulse, info, { Scale = 1.16 })
+	return dot
+end
+
+-- Плашки, ячейки и карточки ------------------------------------------------------------------------
+
+-- Тёмная плашка: значок слева и надпись. Возвращает и метку с надписью.
+function Ui.pill(icon: string, props: { [string]: any }): (Frame, TextLabel)
+	props.BackgroundColor3 = rgb(28, 36, 44)
+	props.BackgroundTransparency = props.BackgroundTransparency or 0.12
 	local frame = Ui.new("Frame", props)
-	Ui.candy(frame, color, UDim.new(0.5, 0), pattern, sheen)
-	Ui.border(frame, Ui.INK, 4)
-	local socket = Ui.socket(icon, color, {
-		Name = "Socket",
-		AnchorPoint = Vector2.new(0, 0.5),
-		Position = UDim2.new(0, 5, 0.5, 0),
-		Size = UDim2.new(1, -10, 1, -10),
-		ZIndex = 2,
+	local high = frame.Size.Y.Offset
+	Ui.round(frame, UDim.new(0.5, 0))
+	Ui.border(frame, rgb(10, 12, 16), 2.5)
+	Ui.icon(icon, {
+		Name = "Icon",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.new(0, high * 0.5, 0.5, -1),
+		Size = UDim2.fromOffset(high * 1.18, high * 1.18),
+		Rotation = -8,
+		ZIndex = 3,
 		Parent = frame,
 	})
 	local text = Ui.label({
 		Name = "Value",
-		AnchorPoint = Vector2.new(1, 0.5),
-		Position = UDim2.new(1, -14, 0.5, 0),
-		Size = UDim2.new(1, -54, 0.68, 0),
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.new(0, high * 1.12, 0.5, -1),
+		Size = UDim2.new(1, -high * 1.12 - 10, 0.68, 0),
 		TextXAlignment = Enum.TextXAlignment.Left,
+		FontFace = Ui.GOTHAM,
+		Outline = 2,
 		ZIndex = 3,
 		Parent = frame,
 	})
-	-- Число начинается сразу за гнездом, какой бы высоты ни была пилюля.
-	local function fit()
-		local share = socket.AbsoluteSize.X / math.max(1, frame.AbsoluteSize.X)
-		text.Size = UDim2.new(1 - share, -27, text.Size.Y.Scale, 0)
-	end
-	frame:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
-	socket:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
-	fit()
 	return frame, text
 end
 
--- Ряд больших кнопок справа от панели денег: магазин, индекс. order — место в ряду.
--- Под панелью им нельзя: там на телефоне лежит джойстик.
-local dock: Frame? = nil
-Ui.DOCK_LEFT = 264 -- столько слева занимает панель денег
-local DOCK_WIDTH = 214 -- две кнопки по 100 и зазор
+-- Утопленная тёмная панель.
+function Ui.inset(props: { [string]: any }): Frame
+	props.BackgroundColor3 = props.BackgroundColor3 or rgb(20, 30, 36)
+	props.BackgroundTransparency = props.BackgroundTransparency or 0.12
+	local frame = Ui.new("Frame", props)
+	Ui.corner(frame, 6)
+	Ui.border(frame, rgb(8, 12, 14), 2.5)
+	local line = inner(frame, 3, 1.2, 0.45, 1)
+	Ui.corner(line, 4)
+	line.UIStroke.Color = rgb(75, 125, 145)
+	return frame
+end
 
--- Правый край ряда кнопок, точек экрана.
+-- Цветная панель со штырьками: шапка награды, крупная карточка.
+function Ui.panel(props: { [string]: any }, tone: ColorSequence): Frame
+	props.BackgroundColor3 = Ui.WHITE
+	local frame = Ui.new("Frame", props)
+	Ui.corner(frame, 6)
+	Ui.border(frame, Ui.INK, 3)
+	Ui.new("UIGradient", { Rotation = 90, Color = tone, Parent = frame })
+	Ui.studs(frame, 1, 0.62)
+	Ui.corner(inner(frame, 3, 1.4, 0.35, 1), 4)
+	return frame
+end
+
+-- Крутящиеся лучи за наградой.
+function Ui.sun(
+	parent: Instance,
+	color: Color3,
+	clear: number,
+	props: { [string]: any }
+): ImageLabel
+	props.AnchorPoint = Vector2.new(0.5, 0.5)
+	props.Position = props.Position or UDim2.fromScale(0.5, 0.5)
+	props.ImageColor3 = color
+	props.ImageTransparency = clear
+	props.Parent = parent
+	local image = Ui.fx("rays", props)
+	Ui.loop(image, TweenInfo.new(24, Enum.EasingStyle.Linear, Enum.EasingDirection.In, -1), {
+		Rotation = 360,
+	})
+	return image
+end
+
+-- Тёмная ячейка предмета: чёрная рамка, светлая линия, внутри клади что угодно с ZIndex от 2.
+-- Возвращает кнопку и функцию «выбрана» (лаймовая рамка).
+function Ui.slot(props: { [string]: any }): (TextButton, (boolean) -> ())
+	props.Text = ""
+	props.AutoButtonColor = false
+	props.BackgroundColor3 = rgb(20, 18, 16)
+	props.BackgroundTransparency = 0.35
+	props.BorderSizePixel = 0
+	local slot = Ui.new("TextButton", props)
+	Ui.border(slot, rgb(4, 3, 2), 3)
+	local line = inner(slot, 4, 1.6, 0.15, 6)
+	local stroke: UIStroke = line.UIStroke
+	Ui.springy(slot)
+	return slot,
+		function(on: boolean)
+			stroke.Color = if on then rgb(180, 255, 25) else rgb(235, 232, 228)
+			stroke.Thickness = if on then 3.4 else 1.6
+			stroke.Transparency = if on then 0 else 0.15
+		end
+end
+
+-- Широкая тёмная карточка с двойной рамкой: товар в магазине.
+function Ui.card(props: { [string]: any }): Frame
+	props.BackgroundColor3 = rgb(30, 34, 38)
+	props.BackgroundTransparency = 0.45
+	props.BorderSizePixel = 0
+	local card = Ui.new("Frame", props)
+	Ui.border(card, rgb(4, 4, 4), 2.5)
+	inner(card, 3, 2, 0.3, 1)
+	return card
+end
+
+-- Ряд кнопок слева на экране: магазин, рыбы, индекс.
+local dock: Frame? = nil
+Ui.DOCK_WIDTH = 224
+Ui.DOCK_TOP = 142 -- выше — деньги
+
 function Ui.dockEnd(): number
-	return 12 + (Ui.DOCK_LEFT + DOCK_WIDTH) * current
+	return 14 + Ui.DOCK_WIDTH * current
 end
 
 function Ui.dock(): Frame
@@ -573,19 +914,14 @@ function Ui.dock(): Frame
 	end
 	local gui = Ui.screen("Dock", 3)
 	local frame = Ui.new("Frame", {
-		Position = UDim2.fromOffset(12, 14),
-		Size = UDim2.fromOffset(700, 106),
+		Size = UDim2.fromOffset(Ui.DOCK_WIDTH, 190),
 		BackgroundTransparency = 1,
 		Parent = gui,
 	})
 	Ui.scaled(frame)
-	Ui.new("UIPadding", { PaddingLeft = UDim.new(0, Ui.DOCK_LEFT), Parent = frame })
-	Ui.new("UIListLayout", {
-		FillDirection = Enum.FillDirection.Horizontal,
-		Padding = UDim.new(0, 14),
-		SortOrder = Enum.SortOrder.LayoutOrder,
-		Parent = frame,
-	})
+	Ui.placed(function()
+		frame.Position = UDim2.fromOffset(14, Ui.DOCK_TOP * current)
+	end)
 	dock = frame
 	return frame
 end
@@ -643,111 +979,190 @@ end
 
 export type Window = {
 	frame: Frame, -- всё окно, его и показывать
-	board: Frame, -- светлая доска: сюда класть содержимое
+	board: Frame, -- тёмное стекло под шапкой: сюда класть содержимое
 	title: TextLabel,
 	show: (visible: boolean) -> (),
+	scale: () -> number, -- во сколько раз окно сжато под экран
 	closed: { () -> () }, -- что ещё сделать, когда окно закрылось
 }
 
+local HEADERS: { [string]: ColorSequence } = {
+	blue = seq({ { 0, rgb(124, 214, 255) }, { 0.5, rgb(58, 166, 255) }, { 1, rgb(26, 112, 238) } }),
+	gold = seq({ { 0, rgb(255, 222, 80) }, { 0.5, rgb(255, 170, 30) }, { 1, rgb(245, 120, 10) } }),
+	pink = seq({ { 0, rgb(255, 100, 180) }, { 0.5, rgb(255, 40, 110) }, { 1, rgb(225, 20, 60) } }),
+	aqua = seq({ { 0, rgb(150, 255, 236) }, { 0.5, rgb(40, 214, 214) }, { 1, rgb(10, 150, 190) } }),
+}
+
 local opened: Window? = nil
+local BASE_FOV, ZOOM = 70, 8
+
+-- Что прятать, пока открыто окно: полоса цели лежит ровно под его шапкой.
+Ui.underWindow = {} :: { GuiObject }
+
+-- Мир за окном размыт и чуть дальше. instant — вернуть сразу: начинается катсцена.
+local blur: BlurEffect? = nil
+local softening: { Tween } = {}
+local function soften(on: boolean, instant: boolean?)
+	local effect = blur
+	if not effect then
+		effect = Ui.new("BlurEffect", { Name = "MenuBlur", Size = 0, Parent = Lighting })
+		blur = effect
+	end
+	for _, item in Ui.underWindow do
+		item.Visible = not on
+	end
+	local camera = workspace.CurrentCamera
+	for _, tween in softening do
+		tween:Cancel()
+	end
+	table.clear(softening)
+	if instant then
+		(effect :: BlurEffect).Size = if on then 16 else 0
+		camera.FieldOfView = if on then BASE_FOV + ZOOM else BASE_FOV
+		return
+	end
+	local info = TweenInfo.new(0.22, Enum.EasingStyle.Quad)
+	local soft = TweenService:Create(effect :: BlurEffect, info, { Size = if on then 16 else 0 })
+	soft:Play()
+	table.insert(softening, soft)
+	if camera.CameraType == Enum.CameraType.Custom then
+		local zoom = TweenService:Create(camera, info, {
+			FieldOfView = if on then BASE_FOV + ZOOM else BASE_FOV,
+		})
+		zoom:Play()
+		table.insert(softening, zoom)
+	end
+end
 
 -- Закрыть открытое окно, если есть: началась катсцена или открывается другое.
-function Ui.closeWindow()
+function Ui.closeWindow(instant: boolean?)
 	local window = opened
 	if window then
 		window.show(false)
 	end
+	-- Даже если окно уже закрыто: обзор мог не успеть вернуться.
+	if instant then
+		soften(false, true)
+	end
 end
 
+-- side — сколько места занять справа от окна: туда ложатся вкладки.
 function Ui.window(
 	gui: ScreenGui,
 	title: string,
 	icon: string,
 	width: number,
-	height: number
+	height: number,
+	header: string,
+	side: number?
 ): Window
+	local extra = side or 0
+	gui.IgnoreGuiInset = true -- окну нужен весь экран: на телефоне верхняя полоса съедает 58 точек
+	local HEAD_TALL = 78
 	local frame = Ui.new("Frame", {
 		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromOffset(width, height),
-		BackgroundColor3 = Ui.PANEL,
+		Size = UDim2.fromOffset(width + extra, height),
+		BackgroundTransparency = 1,
 		Visible = false,
 		Active = true, -- нажатие на окно не проходит к кнопкам под ним
 		Parent = gui,
 	})
-	Ui.corner(frame, 28)
-	Ui.border(frame, Ui.INK, 5)
-	Ui.volume(frame, 0)
 	-- Окно всегда целиком на экране: на низком телефоне уменьшается сильнее остального.
 	local scale = Ui.new("UIScale", { Parent = frame })
 	local function room(): number
 		local area = gui.AbsoluteSize
 		return math.clamp(
-			math.min(current, (area.Y - 10) / (height + 40), (area.X - 16) / (width + 16)),
+			math.min(current, (area.Y - 8) / (height + 24), (area.X - 16) / (width + extra + 24)),
 			0.4,
-			1
+			1.18
 		)
 	end
 	local function place()
 		scale.Scale = room()
-		frame.Position = UDim2.new(0.5, 0, 0.5, 10 * scale.Scale) -- лента выступает сверху
+		frame.Position = UDim2.new(0.5, 0, 0.5, 6 * scale.Scale) -- значок шапки выступает сверху
 	end
 	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(place)
-	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(place)
-	place()
-	local board = Ui.new("Frame", {
-		Position = UDim2.fromOffset(16, 52),
-		Size = UDim2.new(1, -32, 1, -68),
-		BackgroundColor3 = Ui.BOARD,
+	Ui.placed(place)
+
+	local body = Ui.new("Frame", {
+		Name = "Body",
+		Position = UDim2.fromOffset(2, HEAD_TALL),
+		Size = UDim2.fromOffset(width - 4, height - HEAD_TALL),
+		BackgroundColor3 = rgb(8, 18, 28),
+		BackgroundTransparency = 0.38,
+		BorderSizePixel = 0,
+		Active = true,
 		Parent = frame,
 	})
-	Ui.corner(board, 18)
-	Ui.border(board, Ui.INK, 3)
-	-- Заголовок-лента выступает над окном.
-	local ribbon = Ui.new("Frame", {
-		AnchorPoint = Vector2.new(0, 0.5),
-		Position = UDim2.fromOffset(26, 10),
-		Size = UDim2.fromOffset(math.min(width - 110, 330), 58),
-		BackgroundColor3 = Ui.ORANGE,
+	Ui.border(body, rgb(2, 4, 3), 2.5)
+	inner(body, 3, 1.5, 0.62, 1)
+	local board = Ui.new("Frame", {
+		Name = "Board",
+		Position = UDim2.fromOffset(12, HEAD_TALL + 10),
+		Size = UDim2.fromOffset(width - 24, height - HEAD_TALL - 20),
+		BackgroundTransparency = 1,
+		ZIndex = 2,
+		Parent = frame,
+	})
+	local head = Ui.new("Frame", {
+		Name = "Head",
+		Size = UDim2.fromOffset(width, HEAD_TALL),
+		BackgroundColor3 = rgb(7, 5, 5),
+		BorderSizePixel = 0,
 		Active = true,
 		ZIndex = 3,
 		Parent = frame,
 	})
-	Ui.corner(ribbon, 20)
-	Ui.border(ribbon, Ui.INK, 4)
-	Ui.candy(ribbon, Ui.ORANGE, UDim.new(0, 20), "bubbles")
-	Ui.socket(icon, Ui.ORANGE, {
-		AnchorPoint = Vector2.new(0, 0.5),
-		Position = UDim2.new(0, 4, 0.5, 0),
-		Size = UDim2.new(1, -8, 1, -8),
-		ZIndex = 4,
-		Parent = ribbon,
+	Ui.corner(head, 4)
+	local face = Ui.new("Frame", {
+		Position = UDim2.fromOffset(2, 2),
+		Size = UDim2.new(1, -4, 1, -4),
+		BackgroundColor3 = Ui.WHITE,
+		BorderSizePixel = 0,
+		Parent = head,
+	})
+	Ui.new("UIGradient", { Rotation = 90, Color = HEADERS[header] or HEADERS.blue, Parent = face })
+	reflect(face, HEAD, 78.6, Ui.WHITE, 0)
+	Ui.studs(face, 2)
+	inner(face, 2, 1, 0.3, 3)
+	inner(face, 4, 1, 0.72, 3)
+	Ui.icon(icon, {
+		Name = "Icon",
+		Position = UDim2.fromOffset(-16, -16),
+		Size = UDim2.fromOffset(100, 100),
+		Rotation = -10,
+		ZIndex = 5,
+		Parent = head,
 	})
 	local text = Ui.label({
 		AnchorPoint = Vector2.new(0, 0.5),
-		Position = UDim2.new(0, 64, 0.48, 0),
-		Size = UDim2.new(1, -80, 0.62, 0),
+		Position = UDim2.fromOffset(92, 37),
+		Size = UDim2.fromOffset(width - 180, 50),
 		TextXAlignment = Enum.TextXAlignment.Left,
 		Text = title,
-		Outline = 3,
+		Edge = rgb(10, 22, 40),
+		Outline = 4,
 		ZIndex = 4,
-		Parent = ribbon,
+		Parent = head,
 	})
+	Ui.extrude(text, rgb(10, 22, 40), 3)
 	local close = Ui.button({
 		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.new(1, -24, 0, 12),
-		Size = UDim2.fromOffset(58, 58),
-		BackgroundColor3 = Ui.BAD,
+		Position = UDim2.fromOffset(width - 41, 37),
+		Size = UDim2.fromOffset(56, 56),
+		Theme = "close",
+		Glossy = true,
 		Text = "X",
-		Radius = 20,
+		TextHeight = 0.66,
 		ZIndex = 5,
-		Parent = frame,
+		Parent = head,
 	})
 	local self: Window
 	self = {
 		frame = frame,
 		board = board,
 		title = text,
+		scale = room,
 		closed = {},
 		show = function(visible: boolean)
 			if visible == frame.Visible then
@@ -760,20 +1175,23 @@ function Ui.window(
 				opened = nil
 			end
 			frame.Visible = visible
-			-- Узкий экран: окно накрывает кнопки RODS и INDEX, прячем их.
+			soften(visible)
+			-- Узкий экран: окно накрывает кнопки меню, прячем их.
 			if dock then
-				local left = (gui.AbsoluteSize.X - width * room()) / 2
+				local left = (gui.AbsoluteSize.X - (width + extra) * room()) / 2
 				dock.Visible = not visible or left > Ui.dockEnd()
 			end
 			if visible then
+				Ui.sound("open")
 				place()
-				scale.Scale = room() * 0.7
+				scale.Scale = room() * 0.86
 				TweenService:Create(
 					scale,
-					TweenInfo.new(0.28, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
+					TweenInfo.new(0.32, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
 					{ Scale = room() }
 				):Play()
 			else
+				Ui.sound("close")
 				for _, action in self.closed do
 					action()
 				end
@@ -786,122 +1204,93 @@ function Ui.window(
 	return self
 end
 
--- Список с прокруткой внутри доски.
-function Ui.list(parent: Instance, padding: number): ScrollingFrame
-	local list = Ui.new("ScrollingFrame", {
-		Position = UDim2.fromOffset(8, 8),
-		Size = UDim2.new(1, -16, 1, -16),
-		BackgroundTransparency = 1,
-		BorderSizePixel = 0,
-		ScrollBarThickness = 10,
-		ScrollBarImageColor3 = Ui.PANEL,
-		VerticalScrollBarInset = Enum.ScrollBarInset.Always,
-		AutomaticCanvasSize = Enum.AutomaticSize.Y,
-		CanvasSize = UDim2.new(),
-		Parent = parent,
-	})
+-- Прокрутка внутри окна. cell — размер ячейки сетки; без него — строки сверху вниз.
+function Ui.list(props: { [string]: any }, gap: number, cell: Vector2?): ScrollingFrame
+	props.BackgroundTransparency = 1
+	props.BorderSizePixel = 0
+	props.ScrollBarThickness = 8
+	props.ScrollBarImageColor3 = Ui.WHITE
+	props.ScrollBarImageTransparency = 0.45
+	props.VerticalScrollBarInset = Enum.ScrollBarInset.Always
+	props.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	props.CanvasSize = UDim2.new()
+	local list = Ui.new("ScrollingFrame", props)
 	Ui.new("UIPadding", {
 		PaddingTop = UDim.new(0, 6),
-		PaddingBottom = UDim.new(0, 6),
+		PaddingBottom = UDim.new(0, 10),
 		PaddingLeft = UDim.new(0, 6),
 		PaddingRight = UDim.new(0, 6),
 		Parent = list,
 	})
-	Ui.new("UIListLayout", {
-		Padding = UDim.new(0, padding),
-		SortOrder = Enum.SortOrder.LayoutOrder,
-		Parent = list,
-	})
+	if cell then
+		Ui.new("UIGridLayout", {
+			CellSize = UDim2.fromOffset(cell.X, cell.Y),
+			CellPadding = UDim2.fromOffset(gap, gap),
+			SortOrder = Enum.SortOrder.LayoutOrder,
+			Parent = list,
+		})
+	else
+		Ui.new("UIListLayout", {
+			Padding = UDim.new(0, gap),
+			SortOrder = Enum.SortOrder.LayoutOrder,
+			Parent = list,
+		})
+	end
 	return list
-end
-
--- Белая карточка с цветным контуром.
-function Ui.card(props: { [string]: any }, edge: Color3?): Frame
-	props.BackgroundColor3 = props.BackgroundColor3 or Ui.CARD
-	local card = Ui.new("Frame", props)
-	Ui.corner(card, 16)
-	Ui.border(card, edge or Ui.INK, 3)
-	return card
 end
 
 -- Шкала ------------------------------------------------------------------------------------------
 
 export type Bar = { frame: Frame, fill: Frame, set: (share: number, color: Color3?) -> () }
 
--- Pattern — узор на заливке.
 function Ui.bar(props: { [string]: any }, color: Color3): Bar
-	local pattern = props.Pattern or "waves"
-	props.Pattern = nil
-	props.BackgroundColor3 = Color3.fromRGB(20, 27, 60)
+	props.BackgroundColor3 = rgb(14, 22, 26)
+	props.BackgroundTransparency = 0.08
 	local frame = Ui.new("Frame", props)
-	Ui.round(frame, UDim.new(0.5, 0))
-	Ui.border(frame, Ui.INK, 4)
-	-- Обрезка: заливка едет внутри, и её скругление не портится на малых долях.
-	local clip = Ui.new("CanvasGroup", {
-		Size = UDim2.fromScale(1, 1),
-		BackgroundTransparency = 1,
-		Parent = frame,
-	})
-	Ui.round(clip, UDim.new(0.5, 0))
+	Ui.corner(frame, 6)
+	Ui.border(frame, rgb(8, 12, 14), 2.5)
 	local fill = Ui.new("Frame", {
-		Size = UDim2.fromScale(0, 1),
+		Position = UDim2.fromOffset(2, 2),
+		Size = UDim2.new(0, 0, 1, -4),
 		BackgroundColor3 = Ui.WHITE,
 		BorderSizePixel = 0,
 		ClipsDescendants = true,
-		Parent = clip,
+		Parent = frame,
 	})
+	Ui.corner(fill, 4)
 	local tone = Ui.new("UIGradient", { Rotation = 90, Parent = fill })
 	local function paint(tint: Color3)
-		tone.Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, tint:Lerp(Ui.WHITE, 0.42)),
-			ColorSequenceKeypoint.new(0.5, tint),
-			ColorSequenceKeypoint.new(1, Ui.deep(tint, 0.3)),
+		tone.Color = seq({
+			{ 0, tint:Lerp(Ui.WHITE, 0.42) },
+			{ 0.5, tint },
+			{ 1, Ui.deep(tint, 0.24) },
 		})
 	end
 	paint(color)
-	local texture = Ui.pattern(pattern, { ImageTransparency = 0.8, Parent = fill })
+	-- Штырьки стоят на месте, заливка их открывает.
+	local studs = Ui.studs(fill, 1, 0.45)
+	studs.Size = UDim2.fromOffset(900, 90)
 	local gloss = Ui.new("Frame", {
-		Position = UDim2.fromOffset(6, 3),
-		Size = UDim2.new(1, -12, 0.34, 0),
+		Position = UDim2.fromOffset(3, 2),
+		Size = UDim2.new(1, -6, 0.26, 0),
 		BackgroundColor3 = Ui.WHITE,
-		BackgroundTransparency = 0.62,
+		BackgroundTransparency = 0.55,
 		BorderSizePixel = 0,
+		ZIndex = 2,
 		Parent = fill,
 	})
-	Ui.round(gloss, UDim.new(0.5, 0))
-	-- Светлая кромка — где сейчас конец полосы.
-	Ui.new("Frame", {
-		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.fromScale(1, 0),
-		Size = UDim2.new(0, 4, 1, 0),
-		BackgroundColor3 = Ui.WHITE,
-		BackgroundTransparency = 0.35,
-		BorderSizePixel = 0,
-		Parent = fill,
-	})
+	Ui.corner(gloss, 3)
 	return {
 		frame = frame,
 		fill = fill,
 		set = function(share: number, tint: Color3?)
 			local k = math.clamp(share, 0, 1)
-			fill.Size = UDim2.fromScale(k, 1)
-			texture.Size = UDim2.fromScale(1 / math.max(k, 0.001), 1)
+			fill.Size = UDim2.new(k, -4 * k, 1, -4)
 			if tint then
 				paint(tint)
 			end
 		end,
 	}
-end
-
--- «Прыжок» элемента: цифра выросла, награда пришла.
-function Ui.pop(scale: UIScale, power: number)
-	local rest = current
-	scale.Scale = rest * power
-	TweenService:Create(
-		scale,
-		TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
-		{ Scale = rest }
-	):Play()
 end
 
 return Ui

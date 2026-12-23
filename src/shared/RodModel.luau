@@ -1,6 +1,7 @@
 --!strict
 -- Удочка из деталей: пробковая рукоять, катушка с ручкой, сужающееся удилище с кольцами.
--- Каждый тир заметно отличается: дерево → металл → светящиеся кольца → искры.
+-- Каждый тир заметно отличается: свой материал, накладки на удилище и живой эффект — искры,
+-- снежинки, огонь, пузыри (FX ниже).
 -- Одна и та же модель в руке (Systems/Shop), на стойке (Game/World) и в магазине (ShopUi).
 -- Рукоять в нуле, кончик смотрит в −Z, катушка снизу. На кончике Attachment «RodTip».
 -- Рукоять с катушкой заменяет модель (art/harbor/rods.py), если она загружена; удилище всегда
@@ -118,6 +119,236 @@ local LOOKS: { Look } = {
 		glow = rgb(90, 226, 255),
 	},
 }
+
+-- Толщина колена удилища: у рукояти 0,29, у кончика 0,14.
+local function thick(i: number): number
+	return 0.34 - i * 0.05
+end
+
+type Add = (string, Enum.PartType, Vector3, CFrame, Color3, Enum.Material) -> Part
+type Tube = (string, number, number, number, Color3, Enum.Material) -> Part
+
+-- Накладки на удилище: то, что отличает удочку издалека. Гнутся вместе с ним (client/RodBend).
+local function decorate(tier: number, add: Add, rod: Tube, accent: Color3)
+	local BALL, BLOCK = Enum.PartType.Ball, Enum.PartType.Block
+	-- Чешуйка, шип или ветка вокруг удилища: место вдоль, угол вокруг, длина, наклон наружу.
+	local function spike(z: number, turn: number, size: Vector3, lean: number, c: Color3, m: any)
+		add(
+			"Deco",
+			BLOCK,
+			size,
+			CFrame.new(0, 0, z)
+				* CFrame.Angles(0, 0, turn)
+				* CFrame.new(0, 0.1, 0)
+				* CFrame.Angles(lean, 0, 0)
+				* CFrame.new(0, size.Y / 2, 0),
+			c,
+			m
+		)
+	end
+	-- Бусины спиралью от рукояти к кончику.
+	local function spiral(count: number, turns: number, size: number, c: Color3, m: any)
+		for k = 0, count - 1 do
+			local u = k / (count - 1)
+			local turn = u * turns * math.pi * 2
+			local far = 0.19 - 0.09 * u
+			add(
+				"Deco",
+				BALL,
+				Vector3.one * size * (1 - 0.45 * u),
+				CFrame.new(math.cos(turn) * far, math.sin(turn) * far, -1.3 - 4.4 * u),
+				c,
+				m
+			)
+		end
+	end
+	if tier == 1 then
+		for _, z in { -1.8, -2.5, -3.3, -4, -4.7, -5.4 } do -- узлы бамбука
+			rod("Deco", z, z - 0.09, 0.36 + z * 0.032, rgb(158, 122, 62), M.Wood)
+		end
+		spike(-2.5, 0.8, Vector3.new(0.05, 0.5, 0.18), -0.9, rgb(104, 190, 74), M.Grass)
+		spike(-4, -2, Vector3.new(0.05, 0.4, 0.15), -0.9, rgb(126, 206, 84), M.Grass)
+	elseif tier == 2 then
+		spiral(16, 4, 0.13, rgb(232, 208, 160), M.Fabric) -- верёвка
+		spike(-3, 2.4, Vector3.new(0.12, 0.42, 0.12), -0.7, rgb(140, 118, 96), M.Wood)
+		spike(-4.3, -0.7, Vector3.new(0.09, 0.32, 0.09), -0.7, rgb(140, 118, 96), M.Wood)
+	elseif tier == 3 then
+		for _, z in { -1.6, -2.2, -3.2, -4.5 } do -- начищенные муфты
+			rod("Deco", z, z - 0.26, 0.4 + z * 0.035, rgb(255, 196, 120), M.Metal)
+		end
+	elseif tier == 4 then
+		for k = 0, 8 do -- веточки коралла
+			local z = -1.5 - k * 0.5
+			local c = if k % 2 == 0 then rgb(255, 128, 150) else rgb(255, 206, 160)
+			spike(z, k * 2.2, Vector3.new(0.11, 0.42 - k * 0.025, 0.11), -0.5, c, M.SmoothPlastic)
+		end
+	elseif tier == 5 then
+		spiral(22, 3, 0.16, rgb(140, 250, 240), M.Glass)
+	elseif tier == 6 then
+		for k = 0, 5 do -- разряды
+			local z = -1.6 - k * 0.72
+			spike(z, k * 1.9, Vector3.new(0.07, 0.4, 0.16), -0.8, rgb(255, 226, 70), M.Neon)
+		end
+	elseif tier == 7 then
+		for k = 0, 9 do -- сосульки
+			local z = -1.4 - k * 0.46
+			local size = Vector3.new(0.1, 0.46 - k * 0.03, 0.1)
+			spike(z, k * 2.4, size, -0.65, rgb(222, 246, 255), M.Glass)
+		end
+	elseif tier == 8 then
+		spiral(18, 2.5, 0.19, rgb(255, 118, 30), M.Neon)
+		for k = 0, 4 do
+			spike(
+				-1.6 - k * 0.85,
+				k * 2.6,
+				Vector3.new(0.2, 0.24, 0.24),
+				0,
+				rgb(48, 36, 40),
+				M.Basalt
+			)
+		end
+	elseif tier == 9 then
+		spiral(20, 5, 0.12, rgb(204, 164, 255), M.Neon)
+	elseif tier == 10 then
+		for k = 0, 6 do -- огоньки глубины на усиках
+			local z = -1.5 - k * 0.66
+			local turn = k * 2.1
+			spike(z, turn, Vector3.new(0.05, 0.36, 0.05), -0.5, rgb(20, 60, 90), M.SmoothPlastic)
+			add(
+				"Deco",
+				BALL,
+				Vector3.one * 0.17,
+				CFrame.new(0, 0, z) * CFrame.Angles(0, 0, turn) * CFrame.new(0, 0.42, 0.18),
+				accent,
+				M.Neon
+			)
+		end
+	elseif tier == 11 then
+		spiral(26, 3.5, 0.24, rgb(170, 78, 190), M.SmoothPlastic) -- щупальце
+		spiral(13, 3.5, 0.13, rgb(255, 190, 226), M.Neon)
+	elseif tier == 12 then
+		for _, z in { -1.5, -2.7, -4.1, -5.3 } do
+			rod("Deco", z, z - 0.2, 0.42 + z * 0.03, rgb(90, 226, 255), M.Neon)
+		end
+		for _, x in { -0.3, 0, 0.3 } do -- трезубец у кончика
+			add(
+				"Deco",
+				BLOCK,
+				Vector3.new(0.09, 0.09, if x == 0 then 0.8 else 0.56),
+				CFrame.new(x, 0, if x == 0 then -5.9 else -5.8),
+				rgb(255, 222, 110),
+				M.Metal
+			)
+		end
+		add(
+			"Deco",
+			BLOCK,
+			Vector3.new(0.7, 0.1, 0.1),
+			CFrame.new(0, 0, -5.54),
+			rgb(255, 222, 110),
+			M.Metal
+		)
+	end
+end
+
+-- Живой эффект: частицы вдоль удилища и у кончика. rate — штук в секунду.
+type Fx = {
+	texture: string,
+	color: Color3,
+	rate: number,
+	size: number,
+	up: number,
+	life: number,
+	spin: number?,
+	light: number,
+}
+local SPARK = "rbxasset://textures/particles/sparkles_main.dds"
+local FIRE = "rbxasset://textures/particles/fire_main.dds"
+local SMOKE = "rbxasset://textures/particles/smoke_main.dds"
+local function fx(
+	texture: string,
+	color: Color3,
+	rate: number,
+	size: number,
+	up: number,
+	life: number,
+	light: number
+): Fx
+	return {
+		texture = texture,
+		color = color,
+		rate = rate,
+		size = size,
+		up = up,
+		life = life,
+		light = light,
+	}
+end
+local FX: { Fx } = {
+	fx(SPARK, rgb(190, 240, 120), 3, 0.22, -0.8, 1.2, 0.3),
+	fx(SPARK, rgb(255, 226, 170), 4, 0.22, 0.4, 1, 0.4),
+	fx(SPARK, rgb(255, 190, 110), 7, 0.28, 0.4, 0.8, 0.9),
+	fx(SPARK, rgb(255, 170, 196), 8, 0.28, 1.4, 1, 0.6),
+	fx(SPARK, rgb(130, 246, 240), 12, 0.3, -4, 0.9, 0.7),
+	fx(SPARK, rgb(255, 232, 90), 16, 0.36, 0, 0.35, 1),
+	fx(SPARK, rgb(224, 246, 255), 14, 0.3, -1.6, 1.4, 0.8),
+	fx(FIRE, rgb(255, 130, 40), 20, 0.6, 3.4, 0.6, 1),
+	fx(SMOKE, rgb(170, 110, 255), 12, 0.7, 1.2, 1.1, 0.8),
+	fx(SPARK, rgb(80, 255, 226), 16, 0.36, 2.2, 1.2, 1),
+	fx(SMOKE, rgb(230, 90, 200), 14, 0.7, 1, 1.1, 0.8),
+	fx(SPARK, rgb(255, 226, 120), 24, 0.42, 1.4, 1.1, 1),
+}
+
+local function particles(tier: number, model: Model, tipPart: BasePart, accent: Color3)
+	local info = FX[math.clamp(tier, 1, #FX)]
+	local function emit(parent: Instance, share: number)
+		local e = Instance.new("ParticleEmitter")
+		e.Texture = info.texture
+		e.Color = ColorSequence.new(info.color:Lerp(Color3.new(1, 1, 1), 0.35), info.color)
+		e.LightEmission = info.light
+		e.LightInfluence = 0
+		e.Rate = info.rate * share
+		e.Lifetime = NumberRange.new(info.life * 0.6, info.life)
+		e.Speed = NumberRange.new(0.2, 0.7)
+		e.SpreadAngle = Vector2.new(180, 180)
+		e.RotSpeed = NumberRange.new(-120, 120)
+		e.Rotation = NumberRange.new(0, 360)
+		e.Acceleration = Vector3.new(0, info.up, 0)
+		e.Size = NumberSequence.new(info.size, 0)
+		e.Transparency = NumberSequence.new(0.1, 1)
+		e.Parent = parent
+	end
+	emit(tipPart, 0.4)
+	local blanks = {}
+	for _, part in model:GetChildren() do
+		if part.Name == "Blank" then
+			table.insert(blanks, part)
+		end
+	end
+	for _, part in blanks do
+		emit(part, 0.6 / #blanks)
+	end
+	-- Кончик оставляет в воздухе светящийся след: виден взмах.
+	local a, b = Instance.new("Attachment"), Instance.new("Attachment")
+	a.Name, b.Name = "TrailA", "TrailB"
+	a.Position, b.Position = Vector3.new(0, 0.16, 0), Vector3.new(0, -0.16, 0)
+	a.Parent, b.Parent = tipPart, tipPart
+	local trail = Instance.new("Trail")
+	trail.Attachment0, trail.Attachment1 = a, b
+	trail.Color = ColorSequence.new(accent)
+	trail.LightEmission = 0.7
+	trail.Lifetime = 0.28
+	trail.MinLength = 0.05
+	trail.Transparency = NumberSequence.new(0.35, 1)
+	trail.WidthScale = NumberSequence.new(1, 0)
+	trail.Parent = tipPart
+end
+
+-- Главный цвет удочки: фон карточки в магазине.
+function RodModel.color(tier: number): Color3
+	local look = LOOKS[math.clamp(tier, 1, #LOOKS)]
+	return look.glow or look.blank
+end
 
 function RodModel.build(tier: number): Model
 	local look = LOOKS[math.clamp(tier, 1, #LOOKS)]
@@ -245,14 +476,14 @@ function RodModel.build(tier: number): Model
 	-- Удилище: четыре колена, каждое тоньше; на стыках обмотка и кольца для лески.
 	local joints = { -1.15, -2.7, -4.1, -5.3, -6.3 }
 	for i = 1, 4 do
-		rod("Blank", joints[i], joints[i + 1] - 0.02, 0.21 - i * 0.034, look.blank, look.material)
-		local d = 0.24 - i * 0.034
+		rod("Blank", joints[i], joints[i + 1] - 0.02, thick(i), look.blank, look.material)
+		local d = thick(i) + 0.07
 		rod("Wrap", joints[i] - 0.02, joints[i] - 0.2, d, accent, glowMaterial)
 		add(
 			"Guide",
 			Enum.PartType.Cylinder,
-			Vector3.new(0.05, 0.34 - i * 0.05, 0.34 - i * 0.05),
-			CFrame.new(0, -d / 2 - 0.12, joints[i] - 0.12) * along,
+			Vector3.new(0.06, 0.46 - i * 0.06, 0.46 - i * 0.06),
+			CFrame.new(0, -d / 2 - 0.15, joints[i] - 0.12) * along,
 			look.trim,
 			M.Metal
 		)
@@ -260,8 +491,8 @@ function RodModel.build(tier: number): Model
 	local tipPart = add(
 		"Tip",
 		Enum.PartType.Ball,
-		Vector3.one * 0.14,
-		CFrame.new(0, 0, -6.32),
+		Vector3.one * 0.2,
+		CFrame.new(0, 0, -6.34),
 		accent,
 		glowMaterial
 	)
@@ -276,19 +507,10 @@ function RodModel.build(tier: number): Model
 		light.Shadows = false
 		light.Parent = tipPart
 	end
-	if tier >= 10 then
-		local sparks = Instance.new("ParticleEmitter")
-		sparks.Texture = "rbxasset://textures/particles/sparkles_main.dds"
-		sparks.Color = ColorSequence.new(accent)
-		sparks.LightEmission = 1
-		sparks.Rate = 9
-		sparks.Lifetime = NumberRange.new(0.5, 1)
-		sparks.Speed = NumberRange.new(0.3, 0.9)
-		sparks.SpreadAngle = Vector2.new(180, 180)
-		sparks.Size = NumberSequence.new(0.28, 0)
-		sparks.Parent = tipPart
-	end
-	model.WorldPivot = CFrame.new()
+	decorate(tier, add, rod, accent)
+	particles(tier, model, tipPart, accent)
+	-- Точка хвата — ноль модели, а не повёрнутый цилиндр рукояти: иначе удочка ложится поперёк.
+	grip.PivotOffset = grip.CFrame:Inverse()
 	return model
 end
 

@@ -26,45 +26,57 @@ function Hud.start()
 	local remotes = ReplicatedStorage:WaitForChild("Remotes")
 	local gui = Ui.screen("Hud", 1)
 
-	-- Деньги с доходом, под ними сила и рекорд: один блок той же высоты, что кнопки рядом.
+	-- Деньги с доходом, под ними сила и рекорд глубины. Ниже — кнопки меню (Ui.dock).
 	local stats = Ui.new("Frame", {
-		Position = UDim2.fromOffset(12, 14),
-		Size = UDim2.fromOffset(250, 106),
+		Position = UDim2.fromOffset(14, 8),
+		Size = UDim2.fromOffset(330, 130),
 		BackgroundTransparency = 1,
 		Parent = gui,
 	})
 	Ui.scaled(stats)
-	local moneyPill, money = Ui.pill("coin", Color3.fromRGB(40, 200, 96), {
+	local purse = Ui.new("Frame", {
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.fromOffset(0, 40),
+		Size = UDim2.fromOffset(330, 80),
+		BackgroundTransparency = 1,
+		Parent = stats,
+	})
+	local moneyScale = Ui.new("UIScale", { Parent = purse })
+	Ui.icon("cash", {
 		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromOffset(125, 31),
-		Size = UDim2.fromOffset(250, 62),
-		Pattern = "coins",
-		Sheen = true,
-		Parent = stats,
+		Position = UDim2.fromOffset(34, 38),
+		Size = UDim2.fromOffset(76, 76),
+		Rotation = -8,
+		Parent = purse,
 	})
-	money.AnchorPoint = Vector2.new(1, 0)
-	money.Position = UDim2.new(1, -14, 0, 6)
-	money.Size = UDim2.new(1, -79, 0.5, 0)
-	local moneyScale = Ui.new("UIScale", { Parent = moneyPill })
-	local income = Ui.label({
-		AnchorPoint = Vector2.new(1, 1),
-		Position = UDim2.new(1, -14, 1, -6),
-		Size = UDim2.new(1, -79, 0.31, 0),
+	local money = Ui.label({
+		Position = UDim2.fromOffset(76, 2),
+		Size = UDim2.fromOffset(250, 46),
 		TextXAlignment = Enum.TextXAlignment.Left,
-		TextColor3 = Color3.fromRGB(214, 255, 190),
-		Outline = 2,
-		ZIndex = 3,
-		Parent = moneyPill,
+		FontFace = Ui.GOTHAM,
+		Tone = Ui.MONEY,
+		Edge = Ui.MONEY_INK,
+		Outline = 3.4,
+		Parent = purse,
 	})
-	local _, strength = Ui.pill("dumbbell", Color3.fromRGB(255, 148, 52), {
-		Position = UDim2.fromOffset(0, 70),
-		Size = UDim2.fromOffset(121, 36),
+	Ui.extrude(money, Ui.MONEY_INK, 3)
+	local income = Ui.label({
+		Position = UDim2.fromOffset(78, 50),
+		Size = UDim2.fromOffset(230, 26),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		FontFace = Ui.GOTHAM,
+		Outline = 2.6,
+		Parent = purse,
+	})
+	Ui.extrude(income, Ui.INK)
+	local _, strength = Ui.pill("dumbbell", {
+		Position = UDim2.fromOffset(4, 90),
+		Size = UDim2.fromOffset(104, 32),
 		Parent = stats,
 	})
-	local _, best = Ui.pill("anchor", Color3.fromRGB(58, 142, 255), {
-		Position = UDim2.fromOffset(129, 70),
-		Size = UDim2.fromOffset(121, 36),
-		Pattern = "waves",
+	local _, best = Ui.pill("anchor", {
+		Position = UDim2.fromOffset(120, 90),
+		Size = UDim2.fromOffset(104, 32),
 		Parent = stats,
 	})
 
@@ -76,52 +88,49 @@ function Hud.start()
 		Parent = gui,
 	}, GOAL)
 	Ui.scaled(goal.frame)
+	table.insert(Ui.underWindow, goal.frame)
 	local goalText = Ui.label({
 		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.new(0.5, -16, 0.5, 0),
-		Size = UDim2.new(1, -84, 0.6, 0),
-		ZIndex = 3,
+		Position = UDim2.new(0.5, 0, 0.5, -1),
+		Size = UDim2.new(1, -96, 0.62, 0),
+		ZIndex = 4,
 		Parent = goal.frame,
 	})
-	Ui.socket("lock", Color3.fromRGB(58, 142, 255), {
-		AnchorPoint = Vector2.new(1, 0.5),
-		Position = UDim2.new(1, -5, 0.5, 0),
-		Size = UDim2.new(1, -10, 1, -10),
-		ZIndex = 3,
+	Ui.icon("anchor", {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.new(1, -6, 0.5, 0),
+		Size = UDim2.fromOffset(62, 62),
+		Rotation = 8,
+		ZIndex = 5,
 		Parent = goal.frame,
 	})
 
-	-- По центру, если там свободно; иначе сразу за кнопками; совсем тесно — второй строкой.
+	-- По центру; на узком экране — сразу за деньгами.
 	local function placeGoal()
 		local k, width = Ui.scale(), gui.AbsoluteSize.X
 		if width <= 0 then
 			return
 		end
-		local from = Ui.dockEnd() + 10
-		local free = width - from - 10
 		local frame = goal.frame
+		local from = 14 + 290 * k
 		if width / 2 - 215 * k > from then
 			frame.AnchorPoint = Vector2.new(0.5, 0)
 			frame.Position = UDim2.new(0.5, 0, 0, 14)
 			frame.Size = UDim2.fromOffset(430, 44)
-		elseif free > 230 * k then
-			frame.AnchorPoint = Vector2.zero
-			frame.Position = UDim2.fromOffset(from, 14)
-			frame.Size = UDim2.fromOffset(math.min(430, free / k), 44)
 		else
 			frame.AnchorPoint = Vector2.zero
-			frame.Position = UDim2.fromOffset(12, 14 + 114 * k)
-			frame.Size = UDim2.fromOffset(330, 40)
+			frame.Position = UDim2.fromOffset(from, 14)
+			frame.Size = UDim2.fromOffset(math.clamp((width - from - 30) / k, 180, 430), 44)
 		end
 	end
 	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(placeGoal)
-	placeGoal()
+	Ui.placed(placeGoal)
 
 	local lastMoney = attr(player, "Money", 0)
 	local function refresh()
 		local now = attr(player, "Money", 0)
 		money.Text = "$" .. Format.big(now)
-		-- Крупная прибавка: пилюля подпрыгивает. На каждый тик дохода — нет, это мельтешит.
+		-- Крупная прибавка: деньги подпрыгивают. На каждый тик дохода — нет, это мельтешит.
 		if now - lastMoney > attr(player, "Income", 0) * 2 then
 			moneyScale.Scale = 1.22
 			TweenService:Create(
@@ -189,7 +198,7 @@ function Hud.start()
 	local STYLE = {
 		big = { color = Ui.ACCENT, height = 84, seconds = 2.5 },
 		good = { color = Ui.GOOD, height = 44, seconds = 2.5 },
-		bad = { color = Color3.fromRGB(255, 150, 150), height = 42, seconds = 3.5 },
+		bad = { color = Ui.BAD, height = 42, seconds = 3.5 },
 		info = { color = Ui.WHITE, height = 38, seconds = 2.5 },
 	}
 	local token = 0
