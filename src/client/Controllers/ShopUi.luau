@@ -50,7 +50,7 @@ local function picture(parent: Instance, tier: number)
 	model:PivotTo(CFrame.Angles(TILT, 0, 0))
 	model.Parent = view
 	local aim = CFrame.Angles(TILT, 0, 0) * Vector3.new(0, -0.05, -2.9)
-	camera.CFrame = CFrame.lookAt(aim + Vector3.new(17.4, 1.2, 0), aim)
+	camera.CFrame = CFrame.lookAt(aim + Vector3.new(16.2, 1.1, 0), aim)
 end
 
 function ShopUi.start()

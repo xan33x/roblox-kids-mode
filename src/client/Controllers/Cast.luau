@@ -462,6 +462,14 @@ local function tipOf(double: Model?): Attachment?
 end
 
 function Cast.start()
+	-- Рисунок шкалы нужен с первого кадра: пока он грузится, она чёрная.
+	task.spawn(function()
+		local list = {}
+		for _, band in BANDS do
+			table.insert(list, Ui.new("ImageLabel", { Image = band.image }))
+		end
+		game:GetService("ContentProvider"):PreloadAsync(list)
+	end)
 	ScreenFx.bind()
 	local player = Players.LocalPlayer
 	local remotes = ReplicatedStorage:WaitForChild("Remotes")
@@ -1147,7 +1155,7 @@ function Cast.start()
 				0,
 				math.pi + math.sin(t * 1.4) * 0.9 * (1 - settle), -- лицом к камере
 				math.sin(t * 3) * 0.2
-			), 1)
+			), 1.9 - 0.9 * settle) -- издалека крупнее, у яйца — под его размер
 			local shake = (1 - settle) * 0.16
 			local eye = DiveScene.Origin
 				+ Vector3.new(math.sin(t * 0.6) * 5, 5 - 4 * settle, 34 - 7 * settle)
@@ -1164,7 +1172,7 @@ function Cast.start()
 			ping.PlaybackSpeed = 1.3
 			ping:Play()
 			ui.extra.Text = ""
-			shout("NEW BIOME!", Ui.ACCENT, 1)
+			shout("NEW BIOME!", Ui.ACCENT, 0.75, 0.83) -- внизу: над яйцом уже когти
 			ScreenFx.confetti(60)
 			ScreenFx.flash(Ui.ACCENT, 0.4, 0.5)
 		end

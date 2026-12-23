@@ -106,7 +106,7 @@ function LuckCount.new(gui: ScreenGui, holder: Frame): LuckCount
 				Text = times(value),
 				TextColor3 = color,
 				Outline = 5,
-				ZIndex = 9,
+				ZIndex = 2, -- за общим: вливается в него, а не ложится сверху
 				Parent = gui,
 			})
 			table.insert(flying, label)
