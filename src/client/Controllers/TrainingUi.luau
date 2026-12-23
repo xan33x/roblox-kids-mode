@@ -93,7 +93,7 @@ local function lookAhead(player: Player)
 	local head = root.Position + Vector3.new(0, 1.5, 0)
 	local away = math.clamp((camera.CFrame.Position - head).Magnitude, 12, 18)
 	local side = flat.Unit:Cross(Vector3.yAxis)
-	local back = (-flat.Unit * 0.93 + side * 0.34 + Vector3.new(0, 0.34, 0)).Unit
+	local back = (-flat.Unit * 0.93 + side * 0.34 + Vector3.new(0, 0.46, 0)).Unit
 	local from, t0 = camera.CFrame, os.clock()
 	local goal = CFrame.lookAt(head + back * away, head)
 	local link: RBXScriptConnection
@@ -343,7 +343,7 @@ function TrainingUi.start()
 			and not player:GetAttribute("Casting")
 			and player:GetAttribute("Carrying") == nil
 			and not Ui.hasWindow()
-		stopButton.Visible = training
+		stopButton.Visible = training and not Ui.hasWindow()
 		if board.Enabled ~= near then
 			board.Enabled = near
 		end

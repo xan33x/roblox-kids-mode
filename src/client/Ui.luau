@@ -742,12 +742,19 @@ function Ui.springy(button: GuiButton)
 			to(1, RELEASE)
 		end
 	end)
+	-- Отпустить палец могут и мимо кнопки: тогда MouseButton1Up не приходит, и она навсегда
+	-- осталась бы сжатой, меньше соседних. Поэтому ждём конец самого касания.
 	button.MouseButton1Down:Connect(function()
 		Ui.sound("click")
 		to(0.92, PRESS)
-	end)
-	button.MouseButton1Up:Connect(function()
-		to(if over then 1.04 else 1, RELEASE)
+		local ended: RBXScriptConnection
+		ended = UserInputService.InputEnded:Connect(function(input: InputObject)
+			local kind = input.UserInputType
+			if kind == Enum.UserInputType.MouseButton1 or kind == Enum.UserInputType.Touch then
+				ended:Disconnect()
+				to(if over then 1.04 else 1, RELEASE)
+			end
+		end)
 	end)
 end
 

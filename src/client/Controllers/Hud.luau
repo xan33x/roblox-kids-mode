@@ -107,7 +107,8 @@ function Hud.start()
 	})
 	needText.TextXAlignment = Enum.TextXAlignment.Center
 	local needPop = Ui.new("UIScale", { Parent = need })
-	-- По центру; на узком экране — сразу за деньгами.
+	-- По центру; на узком экране — сразу за деньгами. На тренировке — внизу: наверху висит табло
+	-- ведра, а сила, которая растёт, должна быть перед глазами.
 	local function placeGoal()
 		local k, width = Ui.scale(), gui.AbsoluteSize.X
 		if width <= 0 then
@@ -115,7 +116,11 @@ function Hud.start()
 		end
 		local frame = goal.frame
 		local from = 14 + 290 * k
-		if width / 2 - 215 * k > from then
+		if player:GetAttribute("Training") == true then
+			frame.AnchorPoint = Vector2.new(0.5, 1)
+			frame.Position = UDim2.new(0.5, 0, 1, -14 - 40 * k)
+			frame.Size = UDim2.fromOffset(430, 44)
+		elseif width / 2 - 215 * k > from then
 			frame.AnchorPoint = Vector2.new(0.5, 0)
 			frame.Position = UDim2.new(0.5, 0, 0, 14)
 			frame.Size = UDim2.fromOffset(430, 44)
@@ -126,6 +131,7 @@ function Hud.start()
 		end
 	end
 	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(placeGoal)
+	player:GetAttributeChangedSignal("Training"):Connect(placeGoal)
 	Ui.placed(placeGoal)
 
 	local lastMoney = attr(player, "Money", 0)
