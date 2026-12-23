@@ -1,19 +1,25 @@
 --!strict
 -- Силовое поле во входе аквариума. Сервер ставит в проём панели с тегом AquariumDoorField
--- (World.luau), а весь вид собирается здесь, на клиенте:
+-- (Game/Aquariums), а весь вид собирается здесь, на клиенте. Поле держит воду в баке:
 --   * подсветка — сама панель становится полупрозрачным неоном;
+--   * вода — синева гуще к порогу и светлая кромка по краям проёма, как натянутая плёнка;
 --   * соты — текстура на обеих сторонах, медленно плывёт и мерцает;
 --   * дрожание — поверх тонкая копия панели из материала ForceField;
---   * проход — в точке касания расходится круг, поле вспыхивает и плавно гаснет.
+--   * проход — в точке касания расходится круг и летят пузыри, поле вспыхивает и плавно гаснет.
 -- Поле ни на что в игре не влияет: проходимо, сеть не нагружает.
 -- Финальная графика меняется только в CONFIG и функциях build / pulse / flash.
 
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 
+local Config = require(ReplicatedStorage.Shared.Config)
+
 local DoorField = {}
+
+local PICTURE = Config.Harbor.Aquarium.Textures.Bubble
 
 local CONFIG = {
 	Tag = "AquariumDoorField",
@@ -36,17 +42,85 @@ local CONFIG = {
 	PulseTime = 0.45,
 	Depth = 1.6, -- насколько близко к плоскости поля считается касанием
 	MaxDistance = 140, -- дальше камеры поле не анимируется и не проверяется
-	-- TODO: звук «вжух» при проходе и искры (ParticleEmitter) в точке касания.
+	Bubble = if PICTURE ~= "" then PICTURE else "rbxasset://textures/particles/sparkles_main.dds",
+	Splash = 16, -- пузырей за проход
+	RimColor = Color3.fromRGB(206, 250, 255),
+	Rim = 0.09, -- ширина светлой кромки, доля проёма
+	-- TODO: звук «вжух» при проходе.
 }
 
 type Field = {
 	panel: BasePart,
 	hexes: { Texture },
+	splash: ParticleEmitter,
+	splashAt: Attachment,
 	inside: { [Model]: boolean },
 	flashUntil: number,
 }
 
 local fields: { [BasePart]: Field } = {}
+
+-- Плёнка воды с одной стороны поля: синева к низу и светлая кромка по четырём краям.
+local function film(panel: BasePart, face: Enum.NormalId)
+	local gui = Instance.new("SurfaceGui")
+	gui.Name = "WaterFilm"
+	gui.Face = face
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	gui.PixelsPerStud = 12
+	gui.LightInfluence = 0
+	gui.MaxDistance = CONFIG.MaxDistance
+	gui.Active = false
+	local function band(
+		anchor: Vector2,
+		size: UDim2,
+		turn: number,
+		color: ColorSequence,
+		from: number
+	)
+		local frame = Instance.new("Frame")
+		frame.AnchorPoint = anchor
+		frame.Position = UDim2.fromScale(anchor.X, anchor.Y)
+		frame.Size = size
+		frame.BackgroundColor3 = Color3.new(1, 1, 1)
+		frame.BorderSizePixel = 0
+		local gradient = Instance.new("UIGradient")
+		gradient.Rotation = turn
+		gradient.Color = color
+		gradient.Transparency = NumberSequence.new(from, 1)
+		gradient.Parent = frame
+		frame.Parent = gui
+	end
+	local blue = ColorSequence.new(Color3.fromRGB(16, 84, 176), Color3.fromRGB(90, 206, 240))
+	local rim = ColorSequence.new(CONFIG.RimColor)
+	band(Vector2.zero, UDim2.fromScale(1, 1), 270, blue, 0.6)
+	band(Vector2.zero, UDim2.fromScale(CONFIG.Rim, 1), 0, rim, 0.25)
+	band(Vector2.new(1, 0), UDim2.fromScale(CONFIG.Rim, 1), 180, rim, 0.25)
+	band(Vector2.zero, UDim2.fromScale(1, CONFIG.Rim), 90, rim, 0.25)
+	band(Vector2.new(0, 1), UDim2.fromScale(1, CONFIG.Rim), 270, rim, 0.35)
+	gui.Parent = panel
+end
+
+-- Пузыри на случай прохода: один излучатель на поле, его точку переносим к месту касания.
+local function splasher(panel: BasePart): (ParticleEmitter, Attachment)
+	local at = Instance.new("Attachment")
+	at.Name = "Splash"
+	local bubbles = Instance.new("ParticleEmitter")
+	bubbles.Texture = CONFIG.Bubble
+	bubbles.Color = ColorSequence.new(CONFIG.FlashColor)
+	bubbles.LightEmission = 0.6
+	bubbles.LightInfluence = 0
+	bubbles.Rate = 0
+	bubbles.Lifetime = NumberRange.new(0.5, 1.1)
+	bubbles.Speed = NumberRange.new(3, 8)
+	bubbles.SpreadAngle = Vector2.new(180, 180)
+	bubbles.Acceleration = Vector3.new(0, 5, 0)
+	bubbles.Drag = 3
+	bubbles.Size = NumberSequence.new(0.42, 0.12)
+	bubbles.Transparency = NumberSequence.new(0.05, 1)
+	bubbles.Parent = at
+	at.Parent = panel
+	return bubbles, at
+end
 
 local function build(panel: BasePart): Field
 	panel.Material = Enum.Material.Neon
@@ -79,7 +153,17 @@ local function build(panel: BasePart): Field
 			table.insert(hexes, tex)
 		end
 	end
-	return { panel = panel, hexes = hexes, inside = {}, flashUntil = 0 }
+	film(panel, Enum.NormalId.Front)
+	film(panel, Enum.NormalId.Back)
+	local splash, splashAt = splasher(panel)
+	return {
+		panel = panel,
+		hexes = hexes,
+		splash = splash,
+		splashAt = splashAt,
+		inside = {},
+		flashUntil = 0,
+	}
 end
 
 -- Расходящийся круг в точке касания.
@@ -136,6 +220,8 @@ local function touch(field: Field, point: Vector3)
 	local x = math.clamp(loc.X, -half.X, half.X)
 	local y = math.clamp(loc.Y, -half.Y, half.Y)
 	pulse(panel, panel.CFrame:PointToWorldSpace(Vector3.new(x, y, 0)))
+	field.splashAt.Position = Vector3.new(x, y, 0)
+	field.splash:Emit(CONFIG.Splash)
 	flash(field)
 end
 

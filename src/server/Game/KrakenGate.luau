@@ -2,11 +2,13 @@
 -- Ворота Кракена, первый прототип (раздел «Ворота Кракена» дизайн-документа): круглый люк
 -- из толстого стекла в полу между пирсом и аквариумами. Под стеклом тёмный колодец.
 -- Щупальца, глаз и трещины рисует клиент (Controllers/Kraken); сервер ведёт только время
--- (Systems/Kraken). Колодец в рельефе вырезает Game/Bay.
+-- (Systems/Kraken). Колодец в рельефе вырезает Game/Bay. Обод — одна модель nature_rim
+-- (art/harbor/nature.py): у стекла вровень с ним, наружу пологий скат ниже земли, шагать некуда.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local Skins = require(ReplicatedStorage.Shared.Skins)
 
 local KrakenGate = {}
 
@@ -84,46 +86,63 @@ function KrakenGate.build(folder: Instance): Model
 	light.Brightness = 1.4
 	light.Parent = glow
 
-	-- Обод: каменное кольцо, стальной обруч с болтами и восемь фонарей.
-	local rim = 40
+	-- Обод. По нему ходят, поэтому детали складываются в гладкий конус: полка вровень со стеклом
+	-- и скат на 0,35 ниже земли. С моделью детали невидимы, без неё это и есть обод.
+	local skin = Skins.place("nature_rim", CFrame.new(K.X, top, K.Z), model)
+	local flat, out, drop = K.Radius + 2.3, K.Radius + 9.6, 0.65
+	local slope = math.atan(drop / (out - flat))
+	local long = (out - flat) / math.cos(slope)
+	local rim = 36
 	for i = 1, rim do
-		local a = i / rim * math.pi * 2
-		local at = center * CFrame.Angles(0, a, 0)
-		part(model, {
-			Name = "RimStone",
-			Size = Vector3.new(2 * (K.Radius + 7) * math.tan(math.pi / rim) - 0.08, 1.4, 6),
-			CFrame = at * CFrame.new(0, top - 0.55, K.Radius + 4.2),
-			Color = stone:Lerp(rgb(150, 146, 138), (i * 7 % 5) / 5),
-			Material = M.Slate,
-		})
-		part(model, {
+		local at = center * CFrame.Angles(0, i / rim * math.pi * 2, 0)
+		local steelRing = part(model, {
 			Name = "RimSteel",
-			Size = Vector3.new(2 * (K.Radius + 1.6) * math.tan(math.pi / rim) + 0.05, 1.2, 1.5),
-			CFrame = at * CFrame.new(0, top - 0.3, K.Radius + 0.8),
+			Size = Vector3.new(2 * flat * math.tan(math.pi / rim) + 0.05, 1.4, 2.7),
+			CFrame = at * CFrame.new(0, top + 0.03 - 0.7, flat - 1.35),
 			Color = steel,
 			Material = M.DiamondPlate,
 		})
-		if i % 2 == 0 then
+		local stoneRing = part(model, {
+			Name = "RimStone",
+			Size = Vector3.new(2 * out * math.tan(math.pi / rim) + 0.05, 2.4, long),
+			CFrame = at
+				* CFrame.new(0, top + 0.03, flat)
+				* CFrame.Angles(slope, 0, 0)
+				* CFrame.new(0, -1.2, long / 2),
+			Color = stone:Lerp(rgb(150, 146, 138), (i * 7 % 5) / 5),
+			Material = M.Slate,
+		})
+		if skin then
+			Skins.hide(steelRing)
+			Skins.hide(stoneRing)
+		elseif i % 3 == 0 then
 			part(model, {
 				Name = "Bolt",
 				Shape = Enum.PartType.Ball,
-				Size = Vector3.one * 0.6,
-				CFrame = at * CFrame.new(0, top + 0.28, K.Radius + 0.8),
+				Size = Vector3.one * 0.5,
+				CFrame = at * CFrame.new(0, top, flat - 1.1),
 				Color = brass,
 				Material = M.Metal,
 				CanCollide = false,
 			})
 		end
-		if i % 5 == 0 then
-			part(model, {
-				Name = "RimLamp",
-				Size = Vector3.new(1, 0.5, 0.6),
-				CFrame = at * CFrame.new(0, top + 0.1, K.Radius + 2.8),
-				Color = rgb(90, 230, 255),
-				Material = M.Neon,
-				CanCollide = false,
-			})
-		end
+	end
+	-- Восемь светящихся стёкол в оправах модели.
+	for i = 1, 8 do
+		local a = (i - 0.5) / 8 * math.pi * 2
+		local r = K.Radius + 3.8
+		part(model, {
+			Name = "RimLamp",
+			Size = Vector3.new(0.5, 0.2, 1.84),
+			CFrame = center
+				* CFrame.Angles(0, -a, 0)
+				* CFrame.new(r, top + 0.03 - (r - flat) * drop / (out - flat) + 0.11, 0),
+			Color = rgb(90, 230, 255),
+			Material = M.Neon,
+			CanCollide = false,
+			CanQuery = false,
+			CastShadow = false,
+		})
 	end
 
 	-- Стекло: по нему ходят. Сквозь Material.Glass видно только непрозрачное — всё, что под ним,

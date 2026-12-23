@@ -12,12 +12,27 @@ local ModelInfo: { [string]: Info } = {
 	},
 	airplane = {
 		category = "sea",
-		size = Vector3.new(36.25, 11.107, 32.859),
-		center = Vector3.new(0, 2.855, 0.405),
+		size = Vector3.new(23.186, 9.283, 18.234),
+		center = Vector3.new(0, 0.245, 1.117),
+	},
+	airplane_banner = {
+		category = "sea",
+		size = Vector3.new(0.722, 4.074, 8.415),
+		center = Vector3.new(-0.032, 0.011, 3.213),
+	},
+	airplane_prop = {
+		category = "sea",
+		size = Vector3.new(3.496, 3.985, 1.05),
+		center = Vector3.new(0.502, 0, -0.325),
+	},
+	anemone = {
+		category = "aquarium",
+		size = Vector3.new(4.48, 2.845, 3.957),
+		center = Vector3.new(0.044, 1.423, 0.067),
 	},
 	aquarium_base = {
 		category = "aquarium",
-		size = Vector3.new(55.91, 1.5, 33.91),
+		size = Vector3.new(55.91, 1.5, 41.91),
 		center = Vector3.new(0, 0.75, 0),
 	},
 	aquarium_column = {
@@ -30,9 +45,14 @@ local ModelInfo: { [string]: Info } = {
 		size = Vector3.new(11.6, 13.22, 1.9),
 		center = Vector3.new(0, 6.61, 0),
 	},
+	aquarium_ramp = {
+		category = "aquarium",
+		size = Vector3.new(11.12, 2.511, 10.095),
+		center = Vector3.new(0, 1.029, -5.013),
+	},
 	aquarium_rim = {
 		category = "aquarium",
-		size = Vector3.new(28.6, 1.18, 1.36),
+		size = Vector3.new(36.6, 1.18, 1.36),
 		center = Vector3.new(0, 0, 0),
 	},
 	aquarium_rim_long = {
@@ -40,15 +60,35 @@ local ModelInfo: { [string]: Info } = {
 		size = Vector3.new(50.6, 1.18, 1.36),
 		center = Vector3.new(0, 0, 0),
 	},
+	aquarium_sand = {
+		category = "aquarium",
+		size = Vector3.new(51.4, 1.363, 37.4),
+		center = Vector3.new(0, 0.817, 0),
+	},
+	aquarium_sill = {
+		category = "aquarium",
+		size = Vector3.new(19.8, 1.18, 1.36),
+		center = Vector3.new(0, 0, 0),
+	},
+	aquarium_water = {
+		category = "aquarium",
+		size = Vector3.new(51.3, 0.02, 37.3),
+		center = Vector3.new(0, 0, 0),
+	},
 	beach_ball = {
 		category = "beach",
-		size = Vector3.new(1.8, 1.785, 1.784),
-		center = Vector3.new(0, 0.55, 0),
+		size = Vector3.new(1.835, 1.836, 1.802),
+		center = Vector3.new(0.001, 0.55, 0),
 	},
 	beach_crab = {
 		category = "beach",
 		size = Vector3.new(3.054, 1.747, 2.085),
 		center = Vector3.new(0, 0.881, -0.076),
+	},
+	blimp_prop = {
+		category = "sea",
+		size = Vector3.new(3, 3, 0.6),
+		center = Vector3.new(0, 0, 0.15),
 	},
 	bollard = {
 		category = "harbor",
@@ -87,23 +127,23 @@ local ModelInfo: { [string]: Info } = {
 	},
 	container_ship = {
 		category = "sea",
-		size = Vector3.new(22, 33, 124),
-		center = Vector3.new(0, 12.5, 0),
+		size = Vector3.new(23.2, 35.406, 124.172),
+		center = Vector3.new(0, 13.703, -0.064),
 	},
 	coral_brain = {
 		category = "aquarium",
-		size = Vector3.new(4.44, 2.779, 3.977),
-		center = Vector3.new(-0.033, 1.111, 0.011),
+		size = Vector3.new(4.143, 2.442, 3.748),
+		center = Vector3.new(-0.053, 1.064, -0.054),
 	},
 	coral_branch = {
 		category = "aquarium",
-		size = Vector3.new(4.406, 4.13, 3.935),
-		center = Vector3.new(-0.084, 2.065, 0.144),
+		size = Vector3.new(4.359, 4.038, 4.41),
+		center = Vector3.new(-0.11, 2.019, 0.031),
 	},
 	coral_tube = {
 		category = "aquarium",
-		size = Vector3.new(3.663, 3.782, 3.397),
-		center = Vector3.new(0.11, 1.891, -0.027),
+		size = Vector3.new(3.472, 4.774, 3.553),
+		center = Vector3.new(-0.015, 2.387, 0.036),
 	},
 	crown = {
 		category = "social",
@@ -132,8 +172,8 @@ local ModelInfo: { [string]: Info } = {
 	},
 	donut_ring = {
 		category = "beach",
-		size = Vector3.new(4.705, 1.475, 4.706),
-		center = Vector3.new(0.001, 0.375, -0.023),
+		size = Vector3.new(4.73, 1.527, 4.73),
+		center = Vector3.new(0, 0.379, 0),
 	},
 	egg = {
 		category = "egg",
@@ -145,30 +185,50 @@ local ModelInfo: { [string]: Info } = {
 		size = Vector3.new(8.689, 4, 1.014),
 		center = Vector3.new(0.026, 1.9, 0),
 	},
+	fish_blimp = {
+		category = "sea",
+		size = Vector3.new(17.577, 18.377, 32.073),
+		center = Vector3.new(0, -0.5, 1.043),
+	},
 	flamingo = {
 		category = "beach",
-		size = Vector3.new(6.509, 6.819, 7.551),
-		center = Vector3.new(0, 2.981, -0.464),
+		size = Vector3.new(6.533, 6.874, 7.593),
+		center = Vector3.new(0, 2.973, -0.453),
 	},
 	gull_body = {
 		category = "harbor",
-		size = Vector3.new(0.613, 0.607, 2.679),
-		center = Vector3.new(-0, 0.006, 0.013),
+		size = Vector3.new(0.769, 0.743, 2.977),
+		center = Vector3.new(0, 0.025, -0.05),
+	},
+	gull_sit = {
+		category = "harbor",
+		size = Vector3.new(0.91, 1.759, 2.85),
+		center = Vector3.new(0, 0.885, 0.267),
 	},
 	gull_wing = {
 		category = "harbor",
-		size = Vector3.new(2.5, 0.174, 1.06),
-		center = Vector3.new(1.25, 0, -0.046),
+		size = Vector3.new(1.517, 0.162, 1.188),
+		center = Vector3.new(0.615, 0, 0.195),
+	},
+	gull_wing_tip = {
+		category = "harbor",
+		size = Vector3.new(2.375, 0.121, 1.152),
+		center = Vector3.new(1.118, 0, 0.172),
 	},
 	helicopter = {
 		category = "sea",
-		size = Vector3.new(5.3, 9.273, 19.781),
-		center = Vector3.new(0, 1.089, 5.436),
+		size = Vector3.new(5.953, 9.03, 20.632),
+		center = Vector3.new(0, 0.885, 5.205),
 	},
 	helicopter_rotor = {
 		category = "sea",
-		size = Vector3.new(21.9, 0.55, 21.9),
-		center = Vector3.new(0, 0.075, 0),
+		size = Vector3.new(22.8, 1.03, 22.8),
+		center = Vector3.new(0, -0.105, 0),
+	},
+	helicopter_tail_rotor = {
+		category = "sea",
+		size = Vector3.new(0.38, 3.8, 3.8),
+		center = Vector3.new(0.07, 0, 0),
 	},
 	item_banana_peel = {
 		category = "items",
@@ -317,28 +377,53 @@ local ModelInfo: { [string]: Info } = {
 	},
 	jet_ski = {
 		category = "sea",
-		size = Vector3.new(2.499, 4.29, 6.2),
-		center = Vector3.new(0, 1.645, 0),
+		size = Vector3.new(2.812, 4.242, 7.198),
+		center = Vector3.new(0, 1.579, -0.069),
 	},
 	kelp = {
 		category = "aquarium",
-		size = Vector3.new(2.901, 8.938, 2.403),
-		center = Vector3.new(0.136, 4.469, -0.009),
+		size = Vector3.new(3.171, 8.153, 3.614),
+		center = Vector3.new(0.02, 3.996, -0.03),
 	},
 	kiosk = {
 		category = "harbor",
-		size = Vector3.new(13.422, 11.87, 10.222),
-		center = Vector3.new(-0.091, 5.935, -0.869),
+		size = Vector3.new(22.986, 15.6, 12.148),
+		center = Vector3.new(0.272, 7.77, -0.671),
+	},
+	kraken_eye = {
+		category = "sea",
+		size = Vector3.new(6.153, 6.1, 3.248),
+		center = Vector3.new(-0.027, 0.059, -0.376),
+	},
+	kraken_head = {
+		category = "sea",
+		size = Vector3.new(23.678, 15.184, 21.185),
+		center = Vector3.new(-0.006, 1.35, 0.002),
+	},
+	kraken_lid = {
+		category = "sea",
+		size = Vector3.new(4.403, 2.397, 2.531),
+		center = Vector3.new(0, 0.966, -1.02),
+	},
+	kraken_tentacle = {
+		category = "sea",
+		size = Vector3.new(5.184, 45.446, 6.454),
+		center = Vector3.new(0, 21.423, 0.574),
 	},
 	life_raft = {
 		category = "sea",
-		size = Vector3.new(7.537, 5.885, 7.537),
-		center = Vector3.new(0, 2.458, 0),
+		size = Vector3.new(7.86, 6.469, 7.86),
+		center = Vector3.new(0, 2.676, 0),
 	},
 	like_stand = {
 		category = "social",
 		size = Vector3.new(3.1, 6.015, 3.1),
 		center = Vector3.new(0, 3.007, -0),
+	},
+	lobster_pots = {
+		category = "sea",
+		size = Vector3.new(5.81, 4.27, 4.6),
+		center = Vector3.new(0.025, 1.605, 0),
 	},
 	lounger = {
 		category = "beach",
@@ -355,6 +440,161 @@ local ModelInfo: { [string]: Info } = {
 		size = Vector3.new(3.667, 7.625, 2.122),
 		center = Vector3.new(-0.127, 3.792, 0.121),
 	},
+	mooring_posts = {
+		category = "sea",
+		size = Vector3.new(8.365, 11.605, 4.503),
+		center = Vector3.new(0.095, -1.203, 0.978),
+	},
+	nature_bigleaf = {
+		category = "nature",
+		size = Vector3.new(10.32, 4.015, 9.963),
+		center = Vector3.new(0.086, 0.854, 0.018),
+	},
+	nature_boulder_a = {
+		category = "nature",
+		size = Vector3.new(8.851, 6.577, 7.422),
+		center = Vector3.new(0.242, 1.845, -0.602),
+	},
+	nature_boulder_b = {
+		category = "nature",
+		size = Vector3.new(9.459, 4.822, 5.541),
+		center = Vector3.new(0.495, 1.49, -0.35),
+	},
+	nature_boulder_c = {
+		category = "nature",
+		size = Vector3.new(6.282, 8.226, 4.763),
+		center = Vector3.new(0.398, 3.126, -0.452),
+	},
+	nature_bush = {
+		category = "nature",
+		size = Vector3.new(7.065, 3.12, 6.531),
+		center = Vector3.new(0.132, 1.238, 0.092),
+	},
+	nature_bush_far = {
+		category = "nature",
+		size = Vector3.new(7.281, 3.566, 6.601),
+		center = Vector3.new(0.007, 1.346, 0.065),
+	},
+	nature_bush_flower = {
+		category = "nature",
+		size = Vector3.new(6.61, 3.172, 6.558),
+		center = Vector3.new(-0.078, 1.354, -0.098),
+	},
+	nature_cloud_a = {
+		category = "nature",
+		size = Vector3.new(15.273, 5.258, 7.298),
+		center = Vector3.new(0.23, 2.352, -0.059),
+	},
+	nature_cloud_b = {
+		category = "nature",
+		size = Vector3.new(15.465, 5.183, 6.82),
+		center = Vector3.new(0.03, 2.339, -0.337),
+	},
+	nature_cloud_c = {
+		category = "nature",
+		size = Vector3.new(9.743, 3.629, 4.941),
+		center = Vector3.new(-0.006, 1.6, -0.022),
+	},
+	nature_collar = {
+		category = "nature",
+		size = Vector3.new(16.8, 1.156, 16.8),
+		center = Vector3.new(0, -0.222, 0),
+	},
+	nature_driftwood = {
+		category = "nature",
+		size = Vector3.new(9.108, 2.985, 3.301),
+		center = Vector3.new(-0.383, 1.143, -0.061),
+	},
+	nature_fern = {
+		category = "nature",
+		size = Vector3.new(5.903, 1.784, 5.671),
+		center = Vector3.new(-0.033, 0.866, 0.155),
+	},
+	nature_flowers = {
+		category = "nature",
+		size = Vector3.new(3.197, 2.055, 3.014),
+		center = Vector3.new(-0.109, 0.812, -0.111),
+	},
+	nature_palm_fan = {
+		category = "nature",
+		size = Vector3.new(11.442, 12.002, 11.972),
+		center = Vector3.new(0.685, 5.419, -0.075),
+	},
+	nature_palm_far = {
+		category = "nature",
+		size = Vector3.new(15.56, 17.133, 14.676),
+		center = Vector3.new(2.736, 8.111, 0.307),
+	},
+	nature_palm_lean = {
+		category = "nature",
+		size = Vector3.new(16.928, 13.916, 13.057),
+		center = Vector3.new(7.079, 6.517, -0.236),
+	},
+	nature_path = {
+		category = "nature",
+		size = Vector3.new(6.195, 0.674, 5.82),
+		center = Vector3.new(-0.148, -0.163, 0),
+	},
+	nature_path_b = {
+		category = "nature",
+		size = Vector3.new(6.018, 0.679, 5.82),
+		center = Vector3.new(0.047, -0.16, 0),
+	},
+	nature_pebbles = {
+		category = "nature",
+		size = Vector3.new(3.843, 0.583, 3.41),
+		center = Vector3.new(-0.165, 0.083, 0.075),
+	},
+	nature_pine = {
+		category = "nature",
+		size = Vector3.new(11.919, 20.616, 12.561),
+		center = Vector3.new(0.147, 9.708, 0.007),
+	},
+	nature_pine_far = {
+		category = "nature",
+		size = Vector3.new(10.892, 21.236, 11.906),
+		center = Vector3.new(0.473, 10.018, 0.046),
+	},
+	nature_ramp_side = {
+		category = "nature",
+		size = Vector3.new(2.323, 4.215, 10.92),
+		center = Vector3.new(0.069, 0.212, 0.073),
+	},
+	nature_reed = {
+		category = "nature",
+		size = Vector3.new(3.511, 4.783, 3.41),
+		center = Vector3.new(0.052, 2.209, 0.02),
+	},
+	nature_rim = {
+		category = "nature",
+		size = Vector3.new(49.2, 1.548, 49.2),
+		center = Vector3.new(0, -0.426, 0),
+	},
+	nature_tree = {
+		category = "nature",
+		size = Vector3.new(14.271, 15.206, 14.294),
+		center = Vector3.new(0.068, 7.036, 0.133),
+	},
+	nature_tree_far = {
+		category = "nature",
+		size = Vector3.new(15.411, 14.754, 15.128),
+		center = Vector3.new(0.659, 6.727, 0.25),
+	},
+	nature_tuft = {
+		category = "nature",
+		size = Vector3.new(2.744, 1.921, 2.609),
+		center = Vector3.new(-0.034, 0.757, -0.063),
+	},
+	nature_vines = {
+		category = "nature",
+		size = Vector3.new(9.887, 14.703, 4.559),
+		center = Vector3.new(0.148, -5.937, 0.294),
+	},
+	nature_waterfall = {
+		category = "nature",
+		size = Vector3.new(16.524, 54.747, 16.728),
+		center = Vector3.new(0.112, -25.749, 0.637),
+	},
 	oil_rig = {
 		category = "sea",
 		size = Vector3.new(60.654, 67, 48.908),
@@ -367,13 +607,33 @@ local ModelInfo: { [string]: Info } = {
 	},
 	palm = {
 		category = "harbor",
-		size = Vector3.new(13.83, 15.469, 14.841),
-		center = Vector3.new(3.035, 7.448, -0.125),
+		size = Vector3.new(14.512, 17.848, 14.203),
+		center = Vector3.new(3.157, 8.531, -0.051),
 	},
 	parasol = {
 		category = "beach",
 		size = Vector3.new(6.834, 8.29, 6.834),
 		center = Vector3.new(0, 3.645, 0),
+	},
+	pelican_body = {
+		category = "harbor",
+		size = Vector3.new(1.268, 1.453, 5.437),
+		center = Vector3.new(-0.001, 0.131, -0.57),
+	},
+	pelican_sit = {
+		category = "harbor",
+		size = Vector3.new(1.558, 3.214, 4.665),
+		center = Vector3.new(0, 1.596, 0.244),
+	},
+	pelican_wing = {
+		category = "harbor",
+		size = Vector3.new(2.612, 0.262, 1.812),
+		center = Vector3.new(1.054, 0, 0.297),
+	},
+	pelican_wing_tip = {
+		category = "harbor",
+		size = Vector3.new(3.659, 0.184, 1.767),
+		center = Vector3.new(1.722, 0, 0.267),
 	},
 	pier_arch = {
 		category = "harbor",
@@ -402,13 +662,53 @@ local ModelInfo: { [string]: Info } = {
 	},
 	pirate_ship = {
 		category = "sea",
-		size = Vector3.new(16.2, 35.6, 49.148),
-		center = Vector3.new(0, 15.2, -3.522),
+		size = Vector3.new(17.3, 37.555, 49.867),
+		center = Vector3.new(0, 16.178, -3.652),
+	},
+	pond_1 = {
+		category = "training",
+		size = Vector3.new(11.173, 4.131, 10.827),
+		center = Vector3.new(0.14, 1.566, 0.202),
+	},
+	pond_2 = {
+		category = "training",
+		size = Vector3.new(11.023, 4.05, 10.468),
+		center = Vector3.new(0.215, 1.525, 0.039),
+	},
+	pond_3 = {
+		category = "training",
+		size = Vector3.new(11.011, 3.247, 11.08),
+		center = Vector3.new(0.221, 1.203, 0.183),
+	},
+	pond_4 = {
+		category = "training",
+		size = Vector3.new(11.796, 3.49, 10.82),
+		center = Vector3.new(-0.055, 1.287, 0.123),
+	},
+	rift_1 = {
+		category = "training",
+		size = Vector3.new(10.007, 1.862, 10.375),
+		center = Vector3.new(0.048, 0.253, 0.006),
+	},
+	rift_2 = {
+		category = "training",
+		size = Vector3.new(10.331, 3.146, 10.48),
+		center = Vector3.new(-0.012, 0.805, -0.039),
+	},
+	rift_3 = {
+		category = "training",
+		size = Vector3.new(10.255, 3.981, 10.374),
+		center = Vector3.new(-0.054, 1.305, 0.139),
+	},
+	rift_4 = {
+		category = "training",
+		size = Vector3.new(10.447, 5.789, 10.235),
+		center = Vector3.new(0.067, 2.161, 0.075),
 	},
 	rock = {
 		category = "aquarium",
-		size = Vector3.new(6.456, 2.704, 4.574),
-		center = Vector3.new(0.128, 1.352, -0.137),
+		size = Vector3.new(6.285, 3.043, 4.289),
+		center = Vector3.new(0.106, 1.522, -0.175),
 	},
 	rod_abyss = {
 		category = "rods",
@@ -480,6 +780,11 @@ local ModelInfo: { [string]: Info } = {
 		size = Vector3.new(0.834, 1.123, 2.552),
 		center = Vector3.new(0.113, -0.279, 0.056),
 	},
+	rowing_boat = {
+		category = "sea",
+		size = Vector3.new(4.587, 3.164, 8.794),
+		center = Vector3.new(0, 0.898, -0.127),
+	},
 	sand_bucket = {
 		category = "beach",
 		size = Vector3.new(2.214, 2.688, 1.957),
@@ -489,6 +794,16 @@ local ModelInfo: { [string]: Info } = {
 		category = "beach",
 		size = Vector3.new(7.24, 6.3, 6.825),
 		center = Vector3.new(0.033, 2.95, 0.088),
+	},
+	sea_crates = {
+		category = "sea",
+		size = Vector3.new(5.698, 4.072, 5.748),
+		center = Vector3.new(-0.039, 1.024, 0.546),
+	},
+	sea_fan = {
+		category = "aquarium",
+		size = Vector3.new(7.654, 4.483, 1.901),
+		center = Vector3.new(0.349, 2.242, 0.016),
 	},
 	spawn_plaza = {
 		category = "beach",
@@ -502,18 +817,68 @@ local ModelInfo: { [string]: Info } = {
 	},
 	sunken_plane = {
 		category = "sea",
-		size = Vector3.new(17.073, 15.842, 9.79),
-		center = Vector3.new(1.568, 3.174, 0.095),
+		size = Vector3.new(16.294, 14.615, 15.111),
+		center = Vector3.new(1.101, 1.287, 1.271),
 	},
 	swim_ring = {
 		category = "beach",
-		size = Vector3.new(4.581, 1.32, 4.581),
-		center = Vector3.new(0, 0.34, 0),
+		size = Vector3.new(4.762, 1.47, 4.759),
+		center = Vector3.new(0.002, 0.398, -0.002),
+	},
+	tank_amphora = {
+		category = "aquarium",
+		size = Vector3.new(5.744, 3.94, 3.998),
+		center = Vector3.new(0.045, 1.85, 0.081),
+	},
+	tank_bell = {
+		category = "aquarium",
+		size = Vector3.new(6.882, 7.283, 6.041),
+		center = Vector3.new(-0.186, 2.906, -0.125),
+	},
+	tank_castle = {
+		category = "aquarium",
+		size = Vector3.new(13.649, 11.42, 5.867),
+		center = Vector3.new(0.008, 5.59, -0.074),
+	},
+	tank_chest = {
+		category = "aquarium",
+		size = Vector3.new(6.043, 4.329, 4.837),
+		center = Vector3.new(0.134, 1.994, 0.048),
+	},
+	tank_clam = {
+		category = "aquarium",
+		size = Vector3.new(5.709, 3.699, 4.67),
+		center = Vector3.new(-0.018, 1.585, 0.009),
+	},
+	tank_driftwood = {
+		category = "aquarium",
+		size = Vector3.new(8.141, 4.092, 2.876),
+		center = Vector3.new(-0.335, 1.901, -0.206),
+	},
+	tank_pebbles = {
+		category = "aquarium",
+		size = Vector3.new(6.035, 0.721, 3.903),
+		center = Vector3.new(-0.051, 0.132, 0.129),
+	},
+	tank_shells = {
+		category = "aquarium",
+		size = Vector3.new(4.027, 1.1, 2.778),
+		center = Vector3.new(0.084, 0.38, 0.039),
+	},
+	tank_wreck = {
+		category = "aquarium",
+		size = Vector3.new(15.243, 9.101, 7.36),
+		center = Vector3.new(-0.505, 3.904, -0.192),
+	},
+	weed_mat = {
+		category = "sea",
+		size = Vector3.new(8.344, 0.874, 8.505),
+		center = Vector3.new(0.08, 0.453, -0.53),
 	},
 	yacht = {
 		category = "sea",
-		size = Vector3.new(7.997, 13.408, 32.048),
-		center = Vector3.new(0, 5.104, -0.024),
+		size = Vector3.new(9.664, 14.378, 34.627),
+		center = Vector3.new(0, 5.589, 0.744),
 	},
 }
 

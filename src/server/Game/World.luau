@@ -1,7 +1,8 @@
 --!strict
 -- Строит гавань Cast For Sea Monsters: широкий пирс с белой линией заброса, 5 аквариумов
 -- полукругом входом к пирсу, стекло Кракена, пальмы, фонари, свет и границы.
--- Рельеф (пляж, залив, скалы, горы) — Game/Bay. Раскладка — Config.Harbor (раздел 3.8 GDD).
+-- Рельеф (пляж, залив, скалы, горы) — Game/Bay, растения и дорожки — Game/Nature.
+-- Раскладка — Config.Harbor (раздел 3.8 GDD).
 -- Берег вдоль z = 0, океан в сторону +z, уровень воды y = 0.
 
 local CollectionService = game:GetService("CollectionService")
@@ -15,6 +16,7 @@ local Types = require(ReplicatedStorage.Shared.Types)
 
 local Bay = require(script.Parent.Bay)
 local KrakenGate = require(script.Parent.KrakenGate)
+local Nature = require(script.Parent.Nature)
 local SeaProps = require(script.Parent.SeaProps)
 local Reef = require(script.Parent.Reef)
 local Waterfront = require(script.Parent.Waterfront)
@@ -83,10 +85,13 @@ local function setupLighting()
 	terrain.WaterWaveSpeed = 9
 	terrain:SetMaterialColor(Enum.Material.Sand, Bay.SAND_COLOR)
 	terrain:SetMaterialColor(Enum.Material.Ground, Bay.DEEP_COLOR)
-	terrain:SetMaterialColor(Enum.Material.Grass, rgb(104, 142, 68))
-	if not terrain:FindFirstChildOfClass("Clouds") then
-		Kit.create("Clouds", { Cover = 0.45, Density = 0.6, Parent = terrain })
-	end
+	terrain:SetMaterialColor(Enum.Material.Grass, rgb(104, 148, 64))
+	-- Высокие лёгкие облака неба. Пухлые облака пониже — модели, их ведёт Controllers/Clouds.
+	local clouds = terrain:FindFirstChildOfClass("Clouds")
+		or Kit.create("Clouds", { Parent = terrain })
+	clouds.Cover = 0.4
+	clouds.Density = 0.42
+	clouds.Color = rgb(255, 252, 246)
 end
 
 -- Море за стеклом ---------------------------------------------------------------------
@@ -209,9 +214,10 @@ local function buildRamp(model: Model)
 		end
 	end
 	for _, side in { -1, 1 } do
-		-- Бортик с круглым столбиком у песка, рядом фонарь.
+		-- Бортик, рядом фонарь. Модель — брус на каменной подпорке, столбики с канатом; без неё
+		-- бортик с круглым столбиком у песка.
 		local x = side * (P.StemWidth / 2 + 0.1)
-		part({
+		local curb = part({
 			Name = "RampCurb",
 			Size = Vector3.new(0.7, 1.9, LONG + 0.2),
 			CFrame = top * CFrame.new(x, -0.45, -LONG / 2),
@@ -219,18 +225,22 @@ local function buildRamp(model: Model)
 			Material = Enum.Material.Wood,
 			Parent = model,
 		})
-		pillar({
-			Name = "RampPost",
-			Color = rgb(128, 86, 54),
-			Material = Enum.Material.Wood,
-			Parent = model,
-		}, Vector3.new(x, H.LandHeight + 0.5, P.StemStart - LONG - 0.1), 3.4, 1.3)
-		ball({
-			Name = "RampKnob",
-			Color = rgb(255, 205, 70),
-			Material = Enum.Material.SmoothPlastic,
-			Parent = model,
-		}, Vector3.new(x, H.LandHeight + 2.4, P.StemStart - LONG - 0.1), 1.2)
+		if Skins.place("nature_ramp_side", top * CFrame.new(x, 0, -LONG / 2), model) then
+			Skins.hide(curb)
+		else
+			pillar({
+				Name = "RampPost",
+				Color = rgb(128, 86, 54),
+				Material = Enum.Material.Wood,
+				Parent = model,
+			}, Vector3.new(x, H.LandHeight + 0.5, P.StemStart - LONG - 0.1), 3.4, 1.3)
+			ball({
+				Name = "RampKnob",
+				Color = rgb(255, 205, 70),
+				Material = Enum.Material.SmoothPlastic,
+				Parent = model,
+			}, Vector3.new(x, H.LandHeight + 2.4, P.StemStart - LONG - 0.1), 1.2)
+		end
 		buildLamp(
 			model,
 			Vector3.new(side * (P.StemWidth / 2 + 2.4), H.LandHeight, P.StemStart - LONG + 1.2)
@@ -339,20 +349,24 @@ end
 
 -- Пальмы ---------------------------------------------------------------------------
 
--- Места (x, z). Крона радиусом около 7 наклонена к середине пляжа на 3 студа: рядом не должно
--- быть аквариумов и мест тренировки.
-local PALMS = {
-	Vector2.new(-134, -5),
-	Vector2.new(-66, -7),
-	Vector2.new(-34, -10),
-	Vector2.new(44, -7),
-	Vector2.new(72, -6),
-	Vector2.new(134, -6),
+-- Места (x, z) и вид пальмы. Крона радиусом около 7 наклонена к середине пляжа на 3 студа,
+-- склонённая пальма тянется к воде на 9: рядом не должно быть аквариумов и мест тренировки.
+local PALMS: { { at: Vector2, name: string } } = {
+	{ at = Vector2.new(-134, -5), name = "nature_palm_lean" },
+	{ at = Vector2.new(-66, -7), name = "palm" },
+	{ at = Vector2.new(-34, -10), name = "nature_palm_fan" },
+	{ at = Vector2.new(44, -7), name = "palm" },
+	{ at = Vector2.new(72, -6), name = "nature_palm_fan" },
+	{ at = Vector2.new(134, -6), name = "nature_palm_lean" },
 }
 
-local function buildPalm(folder: Instance, base: Vector3, lean: number)
-	local turn = CFrame.Angles(0, (if lean > 0 then 0 else math.pi) + (base.X % 7 - 3) * 0.15, 0)
-	if Skins.place("palm", CFrame.new(base) * turn, folder) then
+local function buildPalm(folder: Instance, base: Vector3, lean: number, name: string)
+	local turn = (if lean > 0 then 0 else math.pi) + (base.X % 7 - 3) * 0.15
+	if name == "nature_palm_lean" then
+		turn = -math.pi / 2 + (if lean > 0 then 0.45 else -0.45) -- к воде и чуть к середине
+	end
+	local frame = CFrame.new(base) * CFrame.Angles(0, turn, 0)
+	if Skins.place(name, frame, folder) or Skins.place("palm", frame, folder) then
 		local trunk = pillar(
 			{ Name = "PalmTrunk", CanQuery = false, Parent = folder },
 			base + Vector3.new(0, 4, 0),
@@ -422,6 +436,58 @@ local function buildBounds(folder: Instance)
 	end
 end
 
+-- Площадка появления -------------------------------------------------------------------
+
+-- Низкий круглый помост и пологий каменный скат вокруг: сходишь без прыжка в любую сторону.
+local function buildSpawn(folder: Instance)
+	local at = Vector3.new(0, H.LandHeight, -24)
+	local frame = CFrame.lookAt(at, Vector3.new(0, H.LandHeight, 0))
+	local inner, outer, high, low = 5.3, 8.4, 0.37, -0.21 -- радиусы и высоты ската над землёй
+	local yellow = rgb(255, 225, 110)
+	local pad = Kit.create("SpawnLocation", {
+		Name = "Spawn",
+		Anchored = true,
+		Size = Vector3.new(7.4, 0.4, 7.4), -- углы не вылезают за круг
+		CFrame = frame * CFrame.new(0, high - 0.21, 0),
+		Transparency = 1,
+		CastShadow = false,
+		Neutral = true,
+		Duration = 0,
+		Parent = folder,
+	})
+	pad.TopSurface = Enum.SurfaceType.Smooth
+	local floor = pillar({
+		Name = "SpawnFloor",
+		Color = yellow,
+		Material = Enum.Material.SmoothPlastic,
+		Parent = folder,
+	}, at + Vector3.new(0, high - 0.5, 0), 1, inner * 2)
+	if Skins.place("spawn_plaza", frame, folder) then
+		Skins.hide(floor)
+	end
+	local collar = Skins.place("nature_collar", frame, folder)
+	local slope = math.atan((high - low) / (outer - inner))
+	local long = (outer - inner) / math.cos(slope)
+	local sides = 24
+	for i = 1, sides do
+		local ring = part({
+			Name = "SpawnSlope",
+			Size = Vector3.new(2 * outer * math.tan(math.pi / sides) + 0.05, 1, long),
+			CFrame = CFrame.new(at) * CFrame.Angles(0, i / sides * math.pi * 2, 0) * CFrame.new(
+				0,
+				high,
+				inner
+			) * CFrame.Angles(slope, 0, 0) * CFrame.new(0, -0.5, long / 2),
+			Color = rgb(206, 192, 164),
+			Material = Enum.Material.Limestone,
+			Parent = folder,
+		})
+		if collar then
+			Skins.hide(ring)
+		end
+	end
+end
+
 -- Сборка ------------------------------------------------------------------------------
 
 function World.build(): { Types.AquariumInfo }
@@ -447,35 +513,23 @@ function World.build(): { Types.AquariumInfo }
 
 	local scenery: Folder = Kit.create("Folder", { Name = "Scenery", Parent = folder })
 	buildBuoys(scenery)
-	for _, at in PALMS do
-		local x, z = at.X, at.Y
+	local palms: { Vector2 } = {}
+	for _, palm in PALMS do
+		local x, z = palm.at.X, palm.at.Y
+		table.insert(palms, palm.at)
 		buildPalm(
 			scenery,
 			Vector3.new(x, Bay.shore(x, z), z), -- на склоне пляжа, а не над ним
-			if x < 0 then 0.5 else -0.5
+			if x < 0 then 0.5 else -0.5,
+			palm.name
 		)
 	end
 	SeaProps.build(folder, Bay.shore, Bay.point)
+	Nature.build(folder, palms)
 	Reef.build(folder, Bay.shore)
 	buildBounds(folder)
 
-	-- Площадка появления: низкая, чтобы с неё сходить без прыжка.
-	local spawnFrame =
-		CFrame.lookAt(Vector3.new(0, H.LandHeight, -24), Vector3.new(0, H.LandHeight, 0))
-	local pad = Kit.create("SpawnLocation", {
-		Name = "Spawn",
-		Anchored = true,
-		Size = Vector3.new(10, 0.4, 10),
-		CFrame = spawnFrame * CFrame.new(0, 0.2, 0),
-		Color = rgb(255, 225, 110),
-		Material = Enum.Material.SmoothPlastic,
-		Neutral = true,
-		Duration = 0,
-		Parent = folder,
-	})
-	if Skins.place("spawn_plaza", spawnFrame, folder) then
-		Skins.hide(pad)
-	end
+	buildSpawn(folder)
 
 	return aquariums
 end

@@ -5,9 +5,11 @@
 """
 
 import math
+import os
 import sys
 
-from harborkit import Matrix, Model, Vector
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from harborkit import MATERIALS, Matrix, Model, Vector, rgb
 
 TAU = math.tau
 
@@ -136,59 +138,121 @@ def beach_crab():
     m.finish(view=(0.5, 0.5, -1.2))
 
 
+def inflated(r, g, b):
+    """Надувной винил: низ насыщеннее, верх светлее, морщинки у шва, блеск."""
+    top = rgb(min(255, r + 26), min(255, g + 26), min(255, b + 26))
+    low = rgb(int(r * 0.78), int(g * 0.72), int(b * 0.8))
+
+    def make(n):
+        up = n.step(-0.9, 0.8, n.axis(n.normal, 2))
+        c = n.mix(up, low, top)
+        # Морщины там, где поверхность стоит вертикально: рядом со швом винил стянут.
+        side = n.step(0.45, 0.05, n.math("ABSOLUTE", n.axis(n.normal, 2)))
+        fold = n.noise(n.scale(n.pos, (2.6, 2.6, 0.5)), 2.2, 3)
+        h = n.math("MULTIPLY", side, fold)
+        return n.mix(n.math("MULTIPLY", n.math("MULTIPLY", side, n.step(0.5, 0.7, fold)), 0.25), c, low), 0.13, 0.0, h, 0.05
+    return make
+
+
+MATERIALS.update({
+    "i_red": inflated(236, 46, 48), "i_white": inflated(248, 248, 246), "i_pink": inflated(255, 92, 162),
+    "i_rose": inflated(255, 160, 204), "i_yellow": inflated(255, 206, 40), "i_blue": inflated(40, 132, 236),
+    "i_teal": inflated(40, 200, 196), "i_dough": inflated(232, 166, 88), "i_glaze": inflated(255, 110, 176),
+    "i_green": inflated(96, 206, 80), "i_clear": inflated(196, 232, 250),
+})
+
+
+def valve(m, at, normal, k=1.0, cap="i_yellow"):
+    """Клапан: круглая нашивка, ниппель, крышка на хвостике."""
+    at, n = Vector(at), Vector(normal).normalized()
+    side = n.cross(Vector((0.3, 1, 0.2))).normalized()
+    m.tube([at - n * 0.02 * k, at + n * 0.03 * k], [0.2 * k, 0.18 * k], "i_clear", 10)
+    m.tube([at, at + n * 0.14 * k], [0.09 * k, 0.075 * k], "i_clear", 8)
+    m.tube([at + n * 0.12 * k, at + n * 0.2 * k], [0.095 * k, 0.085 * k], cap, 8)
+    m.tube([at + n * 0.15 * k, at + n * 0.13 * k + side * 0.17 * k, at + n * 0.03 * k + side * 0.17 * k], 0.02 * k, cap, 4)
+
+
 def swim_ring():
-    """Полосатый спасательный круг-игрушка, радиус 1.6."""
+    """Полосатый надувной круг радиусом 1.6: сварной шов, леер на петлях, клапан, две ручки."""
     m = Model("beach", "swim_ring", 512, seed=65, bevel=0.02)
-    seg, sides = 5, 16
+    seg, sides = 5, 14
     for k in range(8):  # дольки тора с общими границами — без щелей и нахлёстов
         verts, faces = [], []
         for i in range(seg + 1):
             a = (k + i / seg) / 8 * TAU
+            puff = 0.62 + 0.035 * math.sin(i / seg * math.pi)  # между перетяжками раздуто
             for q in range(sides):
                 b = q / sides * TAU
-                rad = 1.6 + math.cos(b) * 0.62
-                verts.append(Vector((math.cos(a) * rad, 0.3 + math.sin(b) * 0.62, math.sin(a) * rad)))
+                rad = 1.6 + math.cos(b) * puff
+                verts.append(Vector((math.cos(a) * rad, 0.3 + math.sin(b) * puff, math.sin(a) * rad)))
         for i in range(seg):
             for q in range(sides):
                 n = (q + 1) % sides
                 faces.append((i * sides + q, i * sides + n, (i + 1) * sides + n, (i + 1) * sides + q))
-        m.add(verts, faces, "v_red" if k % 2 == 0 else "v_white", verts, 0)
-    m.tube(circle((0, 0.3, 0), 2.25, 28), 0.05, "rope", 5, closed=True)
-    m.lathe((0.9, 0.78, 0.9), [(0.1, 0), (0.1, 0.1), (0.05, 0.14), (0.05, 0.22)], "v_yellow", 8)
+        m.add(verts, faces, "i_red" if k % 2 == 0 else "i_white", verts, 0)
+    m.tube(circle((0, 0.3, 0), 2.235, 32), 0.035, "i_white", 4, closed=True)
+    m.tube(circle((0, 0.3, 0), 0.965, 20), 0.03, "i_white", 4, closed=True)
+    rope = []
+    for i in range(48):
+        a = i / 48 * TAU
+        r = 2.3 + 0.1 * abs(math.sin(a * 4))
+        rope.append((math.cos(a) * r, 0.42 - 0.16 * abs(math.sin(a * 4)), math.sin(a) * r))
+    m.tube(rope, 0.055, "rope", 5, closed=True)
+    for k in range(8):  # петли леера стоят на белых полосах
+        q = Matrix.Rotation(-k / 8 * TAU, 3, "Y")
+        m.box(q @ Vector((2.25, 0.42, 0)), (0.14, 0.2, 0.3), "i_blue", q, chamfer=0.04)
+    for s in (-1, 1):  # ручки сверху
+        a = s * 0.5 + 0.39
+        c, t = Vector((math.cos(a), 0, math.sin(a))) * 1.6, Vector((-math.sin(a), 0, math.cos(a)))
+        m.tube([c + t * x + Vector((0, y, 0)) for x, y in ((-0.34, 0.88), (-0.24, 1.08), (0.24, 1.08), (0.34, 0.88))], 0.065, "i_blue", 6)
+    valve(m, (math.cos(2.75) * 1.45, 0.92, math.sin(2.75) * 1.45), (0, 1, 0))
     m.finish(view=(0.6, 0.8, -1))
 
 
 def donut_ring():
-    """Круг-пончик с глазурью и посыпкой."""
+    """Круг-пончик: пышное тесто, толстая глазурь с потёками, посыпка, надкус, клапан."""
     m = Model("beach", "donut_ring", 512, seed=66, bevel=0.02)
     r = m.rng
-    m.tube(circle((0, 0.3, 0), 1.65, 32), 0.68, "v_dough", 14, closed=True)
-    grid = []
-    for i in range(12):  # глазурь с волнистым краем
-        t = i / 11
-        row = []
-        for k in range(49):
-            a = k / 48 * TAU
-            edge = 1.0 + 0.16 * math.sin(a * 7) + 0.08 * math.sin(a * 11 + 1)
-            b = -1.28 * edge + t * 2.5 * edge
-            rad = 1.65 + math.sin(b) * 0.73
-            row.append((math.cos(a) * rad, 0.3 + math.cos(b) * 0.73, math.sin(a) * rad))
+    m.tube(circle((0, 0.3, 0), 1.65, 32), [0.66 + 0.025 * math.sin(i * 1.3) for i in range(32)], "i_dough", 12, closed=True)
+    m.tube(circle((0, 0.28, 0), 2.33, 32), 0.035, "i_dough", 4, closed=True)
+    n, grid = 48, []
+
+    def reach(a):  # как низко стекла глазурь
+        return 1.0 + 0.2 * max(0, math.sin(a * 7)) ** 0.7 + 0.1 * math.sin(a * 11 + 1)
+
+    for i in range(9):
+        t, row = i / 8, []
+        for k in range(n + 1):
+            a = k / n * TAU
+            b = (-1.2 + 2.4 * t) * reach(a)
+            swell = 0.75 if 0 < i < 8 else 0.67  # край подвёрнут к тесту
+            row.append((math.cos(a) * (1.65 + math.sin(b) * swell), 0.3 + math.cos(b) * swell, math.sin(a) * (1.65 + math.sin(b) * swell)))
         grid.append(row)
-    m.sheet(grid, "v_pink")
-    for _ in range(46):
-        a, b = r.uniform(0, TAU), r.uniform(-0.85, 0.85)
-        rad = 1.65 + math.sin(b) * 0.76
-        at = Vector((math.cos(a) * rad, 0.3 + math.cos(b) * 0.76, math.sin(a) * rad))
-        n = Vector((math.cos(a) * math.sin(b), math.cos(b), math.sin(a) * math.sin(b)))
-        d = n.cross(Vector((r.uniform(-1, 1), r.uniform(-1, 1), r.uniform(-1, 1)))).normalized() * 0.13
-        m.tube([at - d, at + d], 0.045, r.choice(("v_white", "v_yellow", "v_blue", "v_teal", "v_orange")), 5)
+    verts = [Vector(p) for row in grid for p in row]
+    faces = [(j * (n + 1) + c, j * (n + 1) + c + 1, (j + 1) * (n + 1) + c + 1, (j + 1) * (n + 1) + c) for j in range(8) for c in range(n)]
+    f = faces[4 * n]
+    if (verts[f[1]] - verts[f[0]]).cross(verts[f[2]] - verts[f[1]]).y < 0:
+        faces = [tuple(reversed(q)) for q in faces]
+    m.add(verts, faces, "i_glaze", verts, 0)
+    for i in range(44):  # посыпка: короткие толстые палочки
+        a, b = i / 44 * TAU + r.uniform(-0.06, 0.06), r.uniform(-0.85, 0.85)
+        nrm = Vector((math.cos(a) * math.sin(b), math.cos(b), math.sin(a) * math.sin(b)))
+        at = Vector((math.cos(a) * 1.65, 0.3, math.sin(a) * 1.65)) + nrm * 0.78
+        d = nrm.cross(Vector((r.uniform(-1, 1), r.uniform(-1, 1), r.uniform(-1, 1)))).normalized() * 0.13
+        m.tube([at - d * 1.2, at - d * 0.9, at + d * 0.9, at + d * 1.2], [0.02, 0.06, 0.06, 0.02], r.choice(("i_white", "i_yellow", "i_blue", "i_teal", "i_green")), 5)
+    valve(m, (-1.05, 0.12, -0.32), (0.9, 0.3, 0.3), 0.9, "i_blue")
     m.finish(view=(0.6, 0.8, -1))
 
 
 def flamingo():
-    """Надувной фламинго высотой около 6, клюв в −Z."""
+    """Надувной фламинго высотой около 6: швы, перья рядами, ресницы, подстаканник с коктейлем."""
     m = Model("beach", "flamingo", 1024, seed=67, bevel=0.02)
-    m.tube(circle((0, 0.4, 0), 2.2, 32), 0.85, "v_pink", 14, closed=True)
+    m.tube(circle((0, 0.4, 0), 2.2, 32), [0.85 + 0.02 * math.sin(i * 1.57) for i in range(32)], "i_pink", 13, closed=True)
+    m.tube(circle((0, 0.4, 0), 3.06, 36), 0.045, "i_rose", 4, closed=True)
+    for k in range(10):  # складки-перетяжки камеры
+        a = (k + 0.5) / 10 * TAU
+        d = Vector((math.cos(a), 0, math.sin(a)))
+        m.tube([d * (2.2 + 0.862 * math.cos(b)) + Vector((0, 0.4 + 0.862 * math.sin(b), 0)) for b in [0.15 + 2.6 * i / 6 for i in range(7)]], 0.022, "i_rose", 3, caps=False)
     neck = [(0, 0.9, -2.2), (0, 2.0, -2.75), (0, 3.1, -2.7), (0, 4.0, -2.2), (0, 4.8, -1.75), (0, 5.5, -1.9), (0, 5.85, -2.4)]
     smooth = []
     for i in range(25):
@@ -197,40 +261,74 @@ def flamingo():
         f -= k
         p = [Vector(neck[j]) for j in (max(k - 1, 0), k, k + 1, min(k + 2, len(neck) - 1))]
         smooth.append(0.5 * (2 * p[1] + (p[2] - p[0]) * f + (2 * p[0] - 5 * p[1] + 4 * p[2] - p[3]) * f * f + (3 * p[1] - p[0] - 3 * p[2] + p[3]) * f ** 3))
-    m.tube(smooth, [0.72 - 0.24 * min(1, i / 14) for i in range(25)], "v_pink", 12)
-    m.blob((0, 5.75, -2.65), (0.66, 0.64, 0.78), "v_pink", 3)
-    m.tube([(0, 5.65, -3.15), (0, 5.5, -3.65), (0, 5.2, -3.95)], [0.42, 0.34, 0.25], "v_white", 10)
-    m.tube([(0, 5.24, -3.93), (0, 4.95, -4.05), (0, 4.65, -3.98)], [0.26, 0.2, 0.05], "black", 10)
-    eyes(m, [(-0.5, 5.95, -2.98), (0.5, 5.95, -2.98)], 0.2, (0, 0, -1))
-    for s in (-1, 1):  # крылья и хвост из надутых перьев
-        for k in range(3):
-            m.blob((s * (2.75 + k * 0.1), 1.15 - k * 0.12, -0.3 + k * 0.75), (0.32, 0.55 - k * 0.07, 0.85), ("v_rose", "v_pink", "v_rose")[k], 2)
-    for k in (-1, 0, 1):
-        m.tube([(k * 0.3, 0.9, 2.5), (k * 0.6, 1.8, 3.0), (k * 0.85, 2.35, 2.85)], [0.38, 0.32, 0.12], "v_rose", 8)
-    for y, z in ((2.0, -2.02), (3.1, -2.02)):
-        m.lathe((0, y, z), [(0.09, 0), (0.05, 0.1)], "v_white", 7)
+    radii = [0.74 - 0.26 * min(1, i / 14) for i in range(25)]
+    m.tube(smooth, radii, "i_pink", 12)
+    for s in (-1, 1):  # шов по бокам шеи
+        m.tube([p + Vector((s * (w + 0.01), 0, 0)) for p, w in zip(smooth[1:23], radii[1:23])], 0.03, "i_rose", 4)
+    m.blob((0, 5.75, -2.65), (0.68, 0.66, 0.8), "i_pink", 3)
+    m.tube([(0, 5.65, -3.15), (0, 5.5, -3.65), (0, 5.2, -3.95)], [0.43, 0.35, 0.26], "i_white", 10)
+    m.tube([(0, 5.24, -3.93), (0, 4.95, -4.05), (0, 4.62, -3.96)], [0.27, 0.21, 0.05], "black", 10)
+    for s in (-1, 1):
+        m.tube([(s * 0.42, 5.55, -3.2), (s * 0.34, 5.38, -3.62), (s * 0.2, 5.08, -3.95)], 0.025, "black", 4)
+        m.blob((s * 0.6, 5.55, -2.85), (0.1, 0.13, 0.17), "i_rose", 2)
+        for j in range(3):  # ресницы
+            m.tube([(s * 0.6, 6.12, -2.98 + j * 0.07), (s * (0.72 + 0.03 * j), 6.3 + 0.03 * j, -3.08 + j * 0.13)], [0.035, 0.008], "black", 4)
+    eyes(m, [(-0.52, 5.97, -2.98), (0.52, 5.97, -2.98)], 0.22, (0, 0, -1))
+    for s in (-1, 1):  # крылья: два ряда надутых перьев
+        for row, y, count in ((0, 1.3, 4), (1, 0.85, 3)):
+            for k in range(count):
+                m.blob((s * (2.72 + 0.14 * row + 0.07 * k), y - k * 0.1, -0.75 + 0.4 * row + k * 0.68), (0.28, 0.44 - k * 0.04, 0.72), "i_rose" if (k + row) % 2 == 0 else "i_white", 2)
+    for k in range(-2, 3):
+        m.tube([(k * 0.24, 0.9, 2.5), (k * 0.5, 1.8, 3.05 - abs(k) * 0.08), (k * 0.78, 2.5 - 0.2 * abs(k), 2.85)], [0.36, 0.3, 0.1], "i_rose" if k % 2 == 0 else "i_white", 8)
+    # Подстаканник на борту: кокос с трубочкой и зонтиком.
+    c = Vector((-1.75, 1.2, 1.35))
+    m.lathe(c + Vector((0, -0.12, 0)), [(0.42, 0), (0.46, 0.22), (0.4, 0.26)], "i_white", 12)
+    m.blob(c + Vector((0, 0.35, 0)), (0.36, 0.34, 0.36), "coconut", 2)
+    m.lathe(c + Vector((0, 0.56, 0)), [(0.27, 0), (0.27, 0.05)], "i_white", 10)
+    m.tube([c + Vector((0.05, 0.5, 0.05)), c + Vector((0.2, 1.05, 0.12)), c + Vector((0.4, 1.12, 0.2))], 0.035, "i_red", 5)
+    m.lathe(c + Vector((-0.14, 0.92, -0.05)), [(0.34, 0), (0.18, 0.12), (0.02, 0.2)], "i_yellow", 8)
+    m.tube([c + Vector((-0.05, 0.5, 0)), c + Vector((-0.14, 1.12, -0.05))], 0.015, "i_white", 4)
+    valve(m, (1.35, 1.24, 1.55), (0.1, 1, 0.1), 1.2)
     m.finish(view=(0.9, 0.35, -1.1))
 
 
 def beach_ball():
-    """Мяч диаметром 1.8 из шести цветных долек."""
+    """Мяч диаметром 1.8: шесть долек, сварные швы, звёзды на белых, клапан."""
     m = Model("beach", "beach_ball", 512, seed=68, bevel=0.02)
-    colors, R, c = ("v_red", "v_white", "v_blue", "v_white", "v_yellow", "v_white"), 0.9, Vector((0, 0.55, 0))
+    colors, R, c = ("i_red", "i_white", "i_blue", "i_white", "i_yellow", "i_white"), 0.9, Vector((0, 0.55, 0))
     q = Matrix.Rotation(0.5, 3, "X") @ Matrix.Rotation(0.3, 3, "Z")
+
+    def on(a, b, r=R):
+        return c + q @ (Vector((math.sin(b) * math.cos(a), math.cos(b), math.sin(b) * math.sin(a))) * r)
+
     for g, mat in enumerate(colors):
-        verts, faces, rows, cols = [], [], 11, 5
+        verts, faces, rows, cols = [], [], 12, 5
         for i in range(rows):
             b = (0.04 + 0.92 * i / (rows - 1)) * math.pi
             for k in range(cols):
-                a = (g + k / (cols - 1)) / 6 * TAU
-                verts.append(c + q @ (Vector((math.sin(b) * math.cos(a), math.cos(b), math.sin(b) * math.sin(a))) * R))
+                puff = R * (1 + 0.012 * math.sin(k / (cols - 1) * math.pi))
+                verts.append(on((g + k / (cols - 1)) / 6 * TAU, b, puff))
         for i in range(rows - 1):
             for k in range(cols - 1):
                 j = i * cols + k
                 faces.append((j, j + 1, j + cols + 1, j + cols))
         m.add(verts, faces, mat, verts, 0)
+        m.tube([on(g / 6 * TAU, (0.08 + 0.84 * i / 10) * math.pi, R + 0.004) for i in range(11)], 0.016, "i_white", 4, caps=False)
+        if mat == "i_white":  # звезда на белой дольке
+            a0 = (g + 0.5) / 6 * TAU
+            pts = []
+            for i in range(10):
+                w = (0.2 if i % 2 == 0 else 0.09)
+                pts.append(on(a0 + math.sin(i / 10 * TAU) * w * 1.1, math.pi / 2 - math.cos(i / 10 * TAU) * w * 1.1, R * 1.02))
+            star = [on(a0, math.pi / 2, R * 1.024)] + pts
+            f = [(0, 1 + i, 1 + (i + 1) % 10) for i in range(10)]
+            if (star[f[0][1]] - star[0]).cross(star[f[0][2]] - star[0]).dot(star[0] - c) < 0:
+                f = [tuple(reversed(x)) for x in f]
+            m.add(star, f, ("i_red", "i_teal", "i_pink")[g // 2], star, 0)
     for s in (-1, 1):
-        m.blob(c + q @ Vector((0, s * R * 0.985, 0)), (0.15, 0.06, 0.15), "v_white", 2)
+        m.blob(c + q @ Vector((0, s * R * 0.985, 0)), (0.17, 0.06, 0.17), "i_white", 2)
+    up = q @ Vector((0, 1, 0))
+    valve(m, c + up * (R + 0.03), up, 0.6, "i_red")
     m.finish()
 
 

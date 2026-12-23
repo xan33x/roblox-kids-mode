@@ -1,7 +1,8 @@
 --!strict
--- Рельеф гавани из Terrain одной картой высот: пляж и поляна с аквариумами, залив, который
--- заворачивает вправо и там кончается, белые меловые скалы вокруг, арка с каменной иглой,
--- а за скалами — снежные горы в дымке с огоньками домиков.
+-- Рельеф гавани из Terrain: пляж и поляна с аквариумами, залив, который заворачивает вправо
+-- и там кончается, скалы уступами с пещерами и водопадами, зелёные холмы над ними, арка
+-- с каменной иглой, а за скалами — снежные горы в дымке с огоньками домиков.
+-- Растения и камни по этим же функциям высоты расставляет Game/Nature.
 -- Море не бесконечное: вода есть только внутри залива, это бережёт слабые телефоны.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -29,12 +30,16 @@ local SLOTS: { { any } } = {
 	{ "WET", M.Sand, rgb(150, 126, 90) },
 	{ "SHELF", M.Sand, rgb(122, 134, 118) },
 	{ "DEEP", M.Ground, Bay.DEEP_COLOR },
-	{ "LAWN", M.Grass, rgb(104, 142, 68) },
-	{ "CHALK", M.Limestone, rgb(236, 230, 214) },
-	{ "CREAM", M.Sandstone, rgb(222, 208, 180) },
-	{ "FLINT", M.Limestone, rgb(188, 178, 160) },
+	{ "LAWN", M.Grass, rgb(104, 148, 64) },
+	{ "MEADOW", M.Grass, rgb(126, 166, 72) }, -- светлые пятна лужайки
+	{ "DUNE", M.LeafyGrass, rgb(158, 158, 100) }, -- между песком и травой
+	{ "CHALK", M.Sandstone, rgb(250, 238, 214) },
+	{ "CREAM", M.Sandstone, rgb(222, 204, 170) },
+	{ "OCHRE", M.Sandstone, rgb(206, 174, 130) },
+	{ "FLINT", M.Rock, rgb(186, 172, 150) },
 	{ "ALGAE", M.Limestone, rgb(98, 104, 80) },
-	{ "TURF", M.Grass, rgb(96, 136, 62) },
+	{ "CAVE", M.Sandstone, rgb(128, 108, 88) }, -- темноту даёт тень,
+	{ "TURF", M.Grass, rgb(104, 150, 62) },
 	{ "SNOW", M.Snow, rgb(238, 244, 252) },
 	{ "GRANITE", M.Rock, rgb(142, 154, 178) },
 	{ "FOREST", M.Grass, rgb(92, 122, 116) },
@@ -118,38 +123,147 @@ end
 
 local CLIFF_DEPTH = 58 -- толщина скал: спину никто не видит
 
--- Высота скалы в точке за краем и сколько от стены до точки: отвес с рёбрами, наверху трава.
-local function cliff(x: number, z: number, d: number, ground: number): (number, number)
-	local ribs = math.noise(x / 13, z / 13, 9.1) * 5 + math.noise(x / 37, z / 37, 2.2) * 9
-	local into = d + ribs
-	-- У подножия — осыпь из гальки.
-	local toe = ground + (1.6 - ground) * smooth(-13, 0, into) * (if z > 4 then 1 else 0)
-	if into <= 0 then
-		return math.max(ground, toe), into
+-- Водопады: край обрыва, сторона к воде и высота кромки. Стена за струёй ровная, наверху русло.
+export type Fall = { x: number, z: number, outX: number, outZ: number, top: number }
+local function fall(x: number, z: number, top: number): Fall
+	local gx = edge(x + 0.5, z) - edge(x - 0.5, z)
+	local gz = edge(x, z + 0.5) - edge(x, z - 0.5)
+	local long = math.sqrt(gx * gx + gz * gz)
+	return { x = x, z = z, outX = -gx / long, outZ = -gz / long, top = top }
+end
+Bay.FALLS = {
+	fall(-(WIDE + (NARROW - WIDE) * smooth(0, STRAIGHT, 128)), 128, 52), -- справа от пирса
+	-- Вдали, прямо за пирсом: внешний берег поворота.
+	fall(0, STRAIGHT + math.sqrt((TURN + NARROW) ^ 2 - TURN ^ 2), 66),
+}
+
+-- Пещеры: { x, y, z, полуоси }. Внутри тёмный камень.
+local CAVES = {
+	{ -131, 9, 62, 17, 11, 13 },
+	{ 130, 5, 52, 16, 10, 10 },
+	{ -103, 34, 158, 12, 8, 9 },
+	{ -10, 7, 372, 20, 12, 18 },
+}
+
+-- Слои породы: { толщина, цвет, насколько слой утоплен в стену }. Мягкие утоплены, твёрдые торчат.
+local LAYERS = {
+	{ 10, SLOT.CHALK, -0.8 },
+	{ 3, SLOT.CREAM, 1.2 },
+	{ 13, SLOT.CHALK, -0.4 },
+	{ 5, SLOT.OCHRE, 1.6 },
+	{ 7, SLOT.CREAM, 0.4 },
+	{ 15, SLOT.CHALK, -0.9 },
+	{ 3, SLOT.FLINT, 1.8 },
+	{ 9, SLOT.CREAM, 0 },
+	{ 6, SLOT.CHALK, -0.7 },
+	{ 4, SLOT.OCHRE, 1.2 },
+}
+local LAYER_SLOT: { number }, LAYER_PUSH: { number } = {}, {}
+for _, layer in LAYERS do
+	for _ = 1, layer[1] do
+		table.insert(LAYER_SLOT, layer[2])
+		table.insert(LAYER_PUSH, layer[3])
 	end
-	local sea = smooth(-110, 50, z)
-	local top = 34 + 36 * sea + math.noise(x / 61, z / 61, 7.7) * 22
-	-- Уступ на середине высоты, чтобы стена не была гладкой.
-	local face = 0.55 * smooth(0, 5, into) + 0.45 * smooth(9, 15, into)
-	return toe + (top - toe) * face + smooth(15, CLIFF_DEPTH, into) * 8, into
+end
+local LAYERS_TALL = #LAYER_SLOT
+
+-- Скала в точке x, z. into — сколько студов вглубь от подножия стены (меньше 0 — перед ней).
+-- Стена идёт уступами: до высоты low, потом отступ back1 до mid, потом ещё back2 до top.
+export type Hill = {
+	into: number,
+	back1: number,
+	back2: number,
+	low: number,
+	mid: number,
+	top: number,
+	calm: number, -- 1 — русло водопада
+	sea: number, -- 0 — на поляне, 1 — у воды
+}
+
+local function hill(x: number, z: number, d: number): Hill
+	local sea = smooth(-12, 16, z)
+	local calm, bed = 0, 0
+	for _, f in Bay.FALLS do
+		local dx, dz = x - f.x, z - f.z
+		local inward = -(dx * f.outX + dz * f.outZ)
+		if inward > -20 and inward < 80 then
+			local near = 1 - smooth(7, 17, math.abs(dz * f.outX - dx * f.outZ))
+			if near > calm then
+				calm, bed = near, f.top - 0.5
+			end
+		end
+	end
+	-- Контрфорсы и бухты. На поляне скала только отступает: рядом стоят аквариумы.
+	local ribs = math.noise(x / 15, z / 15, 9.1) * 6
+		+ math.noise(x / 43, z / 43, 2.2) * 15
+		- math.abs(math.noise(x / 23, z / 23, 5.3)) * 18
+		+ 5
+	local shy = math.min(ribs - 5, -1)
+	local into = d + (shy + (ribs - shy) * sea) * (1 - calm)
+	local back1 = math.max(0, 6 + math.noise(x / 29, z / 29, 6.4) * 15) * (1 - calm)
+	local back2 = math.max(0, 5 + math.noise(x / 25, z / 25, 8.8) * 15) * (1 - calm)
+	local far = into - back1 - back2
+	local top = 36
+		+ 30 * smooth(-110, 50, z)
+		+ math.noise(x / 66, z / 66, 7.7) * 30
+		+ math.noise(x / 27, z / 27, 3.9) * 8
+	local low = 0.36 * top + 4 + math.noise(x / 38, z / 38, 1.6) * 11
+	local mid = low + 0.33 * top + math.noise(x / 33, z / 33, 4.6) * 8
+	-- Верх — округлый холм: у края спуск, дальше подъём.
+	top += 18 * smooth(8, 52, far) - 7 * (1 - smooth(-2, 16, far))
+	top = math.min(top + (bed - top) * calm, 100)
+	return {
+		into = into,
+		back1 = back1,
+		back2 = back2,
+		low = math.min(low, top - 5),
+		mid = math.min(mid, top - 4),
+		top = top,
+		calm = calm,
+		sea = sea,
+	}
 end
 
--- Полосы мела: светлые слои с тонкими прослойками кремня; у воды водоросли, наверху дёрн.
-local function cliffSlot(x: number, y: number, z: number, turf: boolean): number
-	if turf then
-		return SLOT.TURF
+-- Скала в точке или nil, если до неё далеко. Второе значение — высота земли с осыпью у стены.
+function Bay.hill(x: number, z: number): (Hill?, number)
+	local ground, d = Bay.shore(x, z), edge(x, z)
+	if d < -34 or d > CLIFF_DEPTH + 12 then
+		return nil, ground
 	end
-	local wave = y + math.noise(x / 45, z / 45, 3.3) * 6
-	if wave < 4 and z > 0 then
-		return SLOT.ALGAE
+	local h = hill(x, z, d)
+	if z > 4 then
+		ground += (1.6 - ground) * smooth(-13, 0, h.into)
 	end
-	local band = wave % 21
-	if band < 4 then
-		return SLOT.FLINT
-	elseif band < 11 then
-		return SLOT.CREAM
+	return h, ground
+end
+
+-- Граница песка и травы: больше 5 — лужайка, от −3 до 5 — переход, меньше — песок.
+function Bay.lawn(x: number, z: number): number
+	return -42 + math.noise(x / 25, z / 25, 2.4) * 9 + math.noise(x / 9, z / 9, 8.1) * 7 - z
+end
+
+-- Цвет камня: слои наклонены и изогнуты, местами потёки.
+local function rockSlots(x: number, z: number): (y: number) -> (number, number)
+	local warp = math.noise(x / 70, z / 70, 3.3) * 34 + math.noise(x / 19, z / 19, 6.6) * 7
+	local stain = math.noise(x / 8, z / 8, 12.5)
+	local algae = if z > 0 then 5 - warp * 0.12 else -100
+	return function(y: number): (number, number)
+		local i = math.floor(y + warp) % LAYERS_TALL + 1
+		local slot = LAYER_SLOT[i]
+		if y < algae then
+			slot = SLOT.ALGAE
+		elseif stain > 0.28 and slot == SLOT.CHALK then
+			slot = SLOT.CREAM
+		elseif stain < -0.3 and slot == SLOT.CREAM then
+			slot = SLOT.OCHRE
+		end
+		return slot, LAYER_PUSH[i]
 	end
-	return SLOT.CHALK
+end
+
+-- Сколько клетки высотой от bottom закрыто породой до высоты height.
+local function filled(height: number, bottom: number): number
+	return math.clamp((height - Bay.TERRAIN_LIFT - bottom) / CELL, 0, 1)
 end
 
 -- Арка: гребень от правой скалы в воду с проёмом; рядом отдельно стоит игла.
@@ -212,49 +326,45 @@ end
 
 -- Запись вокселей -----------------------------------------------------------------------
 
-type Column = (x: number, z: number) -> (number, (y: number) -> number, boolean)
-type Extra = ((x: number, y: number, z: number) -> number)?
+-- Столбик заполняет solids и slots снизу вверх с высоты low и говорит, есть ли над ним вода.
+type Column = (
+	x: number,
+	z: number,
+	low: number,
+	count: number,
+	solids: { number },
+	slots: { number }
+) -> boolean
 
--- Пишет карту высот полосами по 32 клетки: одна большая таблица заняла бы слишком много памяти.
-local function write(low: Vector3, high: Vector3, column: Column, extra: Extra)
+-- Пишет рельеф полосами по 32 клетки: одна большая таблица заняла бы слишком много памяти.
+local function write(low: Vector3, high: Vector3, column: Column)
 	local terrain = workspace.Terrain
 	local size = (high - low) / CELL
+	local tall = size.Y
+	local solid, slot = table.create(tall, 0), table.create(tall, 0)
 	for x0 = 0, size.X - 1, 32 do
 		local wide = math.min(32, size.X - x0)
 		local materials, solids, liquids = {}, {}, {}
 		for xi = 1, wide do
 			local x = low.X + (x0 + xi - 0.5) * CELL
 			local materialX, solidX, liquidX = {}, {}, {}
-			for yi = 1, size.Y do
+			for yi = 1, tall do
 				materialX[yi] = table.create(size.Z, 0)
 				solidX[yi] = table.create(size.Z, 0)
 				liquidX[yi] = table.create(size.Z, 0)
 			end
 			for zi = 1, size.Z do
-				local z = low.Z + (zi - 0.5) * CELL
-				local height, slotAt, wet = column(x, z)
-				for yi = 1, size.Y do
-					local bottom = low.Y + (yi - 1) * CELL
-					local y = bottom + CELL / 2
-					local solid = math.clamp((height - Bay.TERRAIN_LIFT - bottom) / CELL, 0, 1)
-					local slot = 0
-					if solid > 0 then
-						slot = slotAt(y)
+				for yi = 1, tall do
+					solid[yi] = 0
+				end
+				local wet = column(x, low.Z + (zi - 0.5) * CELL, low.Y, tall, solid, slot)
+				for yi = 1, tall do
+					local fill = solid[yi]
+					if fill > 0 then
+						materialX[yi][zi] = slot[yi]
+						solidX[yi][zi] = fill
 					end
-					if extra then
-						local more = extra(x, y, z)
-						if more > solid then
-							solid = more
-							slot = cliffSlot(x, y, z, y > 53)
-						end
-					end
-					if solid > 0 then
-						materialX[yi][zi] = slot
-						solidX[yi][zi] = solid
-					elseif bottom >= math.max(height, H.WaterLevel) and not extra then
-						break
-					end
-					if wet and solid < 1 and bottom < H.WaterLevel then
+					if wet and fill < 1 and low.Y + (yi - 1) * CELL < H.WaterLevel then
 						liquidX[yi][zi] = 1
 					end
 				end
@@ -270,62 +380,179 @@ local function write(low: Vector3, high: Vector3, column: Column, extra: Extra)
 	end
 end
 
-local function bayColumn(x: number, z: number): (number, (number) -> number, boolean)
-	local K = H.Kraken
-	if (x - K.X) ^ 2 + (z - K.Z) ^ 2 < (K.Radius + 5) ^ 2 then
-		-- Колодец под стеклом Кракена (Game/KrakenGate).
-		return -34, function()
-			return SLOT.DEEP
-		end, false
-	end
-	local ground = Bay.shore(x, z)
-	local d = edge(x, z)
-	if d > CLIFF_DEPTH + 12 then
-		return -100, function()
-			return 0
-		end, false
-	end
-	local height, into = ground, -1
-	if d > -30 then
-		height, into = cliff(x, z, d, ground)
+-- Цвет земли перед скалами.
+local function groundSlot(x: number, z: number, height: number): number
+	if z < -20 then
+		local lawn = Bay.lawn(x, z)
+		if lawn > 5 then
+			return if math.noise(x / 17, z / 17, 14.2) > 0.12 then SLOT.MEADOW else SLOT.LAWN
+		end
+		return if lawn > -3 then SLOT.DUNE else SLOT.DRY
+	elseif height > 0.9 then
+		return SLOT.DRY
+	elseif height > -1.2 then
+		return SLOT.WET
 	end
 	local patch = math.noise(x / 47, z / 29, 1.3) * 5
-	local grassy = z < -42 + math.noise(x / 25, z / 25, 2.4) * 9
-	local rocky = height > ground + 1.5
-	return height,
-		function(y: number): number
-			if rocky then
-				return cliffSlot(x, y, z, into > 14 and y > height - 9)
-			elseif grassy then
-				return SLOT.LAWN
-			elseif height + patch < -17 then
-				return SLOT.DEEP
-			elseif height + patch < -8 then
-				return SLOT.SHELF
-			elseif height < 0.9 and height > -1.2 then
-				return SLOT.WET
-			end
-			return SLOT.DRY
-		end,
-		z > -12 and height < H.LandHeight - 0.2
+	if height + patch < -17 then
+		return SLOT.DEEP
+	elseif height + patch < -8 then
+		return SLOT.SHELF
+	end
+	return SLOT.DRY
 end
 
-local function rangeColumn(x: number, z: number): (number, (number) -> number, boolean)
+local function bayColumn(
+	x: number,
+	z: number,
+	low: number,
+	count: number,
+	solids: { number },
+	slots: { number }
+): boolean
+	local d = edge(x, z)
+	if d > CLIFF_DEPTH + 12 then
+		return false
+	end
+	local ground = Bay.shore(x, z)
+	local K = H.Kraken
+	local pit = (x - K.X) ^ 2 + (z - K.Z) ^ 2 < (K.Radius + 5) ^ 2
+	if pit then
+		ground = -34 -- колодец под стеклом Кракена (Game/KrakenGate)
+	end
+	local slot = if pit then SLOT.DEEP else groundSlot(x, z, ground)
+	local h = if d > -34 then hill(x, z, d) else nil
+	if h and z > 4 then
+		ground += (1.6 - ground) * smooth(-13, 0, h.into)
+	end
+	for yi = 1, count do
+		local fill = filled(ground, low + (yi - 1) * CELL)
+		if fill <= 0 then
+			break
+		end
+		solids[yi], slots[yi] = fill, slot
+	end
+	-- Перед самыми выступающими слоями скалы (подножие 8 + уступ 3) стены ещё нет.
+	if h and h.into > -14 then
+		local caves: { { number } } = {}
+		for _, cave in CAVES do
+			if math.abs(x - cave[1]) < cave[4] * 1.4 and math.abs(z - cave[3]) < cave[6] * 1.4 then
+				table.insert(caves, cave)
+			end
+		end
+		local rock = rockSlots(x, z)
+		local rough = 1 - h.calm
+		local lip = if h.back1 > 2 then 3 else 0
+		-- Трава свисает с кромок языками, а на холме лежит сплошь.
+		local drip = 3 + 13 * math.max(0, math.noise(x / 6.5, z / 6.5, 13.7))
+		local far = h.back1 + h.back2
+		local cover, turf = drip + 2, SLOT.TURF
+		if h.into - far > 6 then
+			cover = 18
+			turf = if math.noise(x / 21, z / 21, 14.2) > 0.14 then SLOT.MEADOW else SLOT.TURF
+		end
+		for yi = 1, count do
+			local bottom = low + (yi - 1) * CELL
+			local y = bottom + CELL / 2
+			local roof = filled(h.top, bottom)
+			if roof <= 0 then
+				break
+			end
+			local color, push = rock(y)
+			local flare = 8 * h.sea * math.max(0, 1 - (y + 2) / 16) ^ 2 * rough
+			local deep = (h.into + flare - push * rough) / CELL + 0.5
+			local under, below = filled(h.low, bottom), filled(h.mid, bottom)
+			-- Ниже уступа стена нависает, выше — отступает.
+			local fill = 0
+			if under > 0 then
+				local over = if y < h.low then lip * math.max(0, 1 - (h.low - y) / 9) else 0
+				fill = under * math.clamp(deep + over / CELL, 0, 1)
+			end
+			if under < 1 then
+				fill += (1 - under) * (below * math.clamp(deep - h.back1 / CELL, 0, 1) + (1 - below) * math.clamp(
+					deep - far / CELL,
+					0,
+					1
+				))
+			end
+			fill = math.min(fill, roof)
+			if
+				y > 9
+				and (
+					y > h.top - cover
+					or (y < h.low and y > h.low - drip)
+					or (y < h.mid and y > h.mid - drip * 0.8)
+				)
+			then
+				color = turf
+			end
+			for _, cave in caves do
+				local q = math.sqrt(
+					((x - cave[1]) / cave[4]) ^ 2
+						+ ((y - cave[2]) / cave[5]) ^ 2
+						+ ((z - cave[3]) / cave[6]) ^ 2
+				)
+				local small = math.min(cave[4], cave[5], cave[6])
+				fill = math.min(fill, math.clamp((q - 1) * small / CELL + 0.5, 0, 1))
+				if q < 1.2 then
+					color = SLOT.CAVE
+				end
+			end
+			-- Совсем тонкие клетки висели бы в воздухе крошками.
+			if fill > 0.12 and fill > solids[yi] then
+				solids[yi], slots[yi] = fill, color
+			end
+		end
+	end
+	return z > -12 and ground < H.LandHeight - 0.2
+end
+
+-- Арка и игла поверх залива.
+local function archColumn(
+	x: number,
+	z: number,
+	low: number,
+	count: number,
+	solids: { number },
+	slots: { number }
+): boolean
+	local wet = bayColumn(x, z, low, count, solids, slots)
+	local rock = rockSlots(x, z)
+	for yi = 1, count do
+		local y = low + (yi - 0.5) * CELL
+		local fill = archSolid(x, y, z)
+		if fill > solids[yi] then
+			solids[yi] = fill
+			slots[yi] = if y > 50 then SLOT.TURF else (rock(y))
+		end
+	end
+	return wet
+end
+
+local function rangeColumn(
+	x: number,
+	z: number,
+	low: number,
+	count: number,
+	solids: { number },
+	slots: { number }
+): boolean
 	local height = mountain(x, z)
 	-- Крутизна: на отвесах снег не держится.
 	local steep = math.abs(mountain(x + CELL, z) - height)
 		+ math.abs(mountain(x, z + CELL) - height)
-	local line = 178 + math.noise(x / 33, z / 33, 4.4) * 46
-	return height,
-		function(y: number): number
-			if y > line + steep * 5 then
-				return SLOT.SNOW
-			elseif y > 104 + math.noise(x / 21, z / 21, 7.2) * 30 or steep > 13 then
-				return SLOT.GRANITE
-			end
-			return SLOT.FOREST
-		end,
-		false
+	local snow = 178 + math.noise(x / 33, z / 33, 4.4) * 46 + steep * 5
+	local stone = if steep > 13 then -1 else 104 + math.noise(x / 21, z / 21, 7.2) * 30
+	for yi = 1, count do
+		local fill = filled(height, low + (yi - 1) * CELL)
+		if fill <= 0 then
+			break
+		end
+		local y = low + (yi - 0.5) * CELL
+		solids[yi] = fill
+		slots[yi] = if y > snow then SLOT.SNOW elseif y > stone then SLOT.GRANITE else SLOT.FOREST
+	end
+	return false
 end
 
 -- Домики в горах ---------------------------------------------------------------------------
@@ -435,19 +662,18 @@ function Bay.build(folder: Instance)
 		terrain:SetMaterialSlot(22 + i, slot[2], "", slot[3])
 	end
 	local B = H.Bay
-	write(Vector3.new(B.minX, -36, -260), Vector3.new(180, 108, 260), bayColumn, nil)
-	write(Vector3.new(180, -36, -260), Vector3.new(280, 108, 260), bayColumn, nil)
-	write(Vector3.new(B.minX, -36, 260), Vector3.new(B.maxX, 108, 532), bayColumn, nil)
-	write(Vector3.new(280, -36, 176), Vector3.new(B.maxX, 108, 260), bayColumn, nil)
+	write(Vector3.new(B.minX, -36, -260), Vector3.new(180, 108, 260), bayColumn)
+	write(Vector3.new(180, -36, -260), Vector3.new(280, 108, 260), bayColumn)
+	write(Vector3.new(B.minX, -36, 260), Vector3.new(B.maxX, 108, 532), bayColumn)
+	write(Vector3.new(280, -36, 176), Vector3.new(B.maxX, 108, 260), bayColumn)
 	-- Арка и игла: отдельный участок поверх, с проёмами.
-	write(Vector3.new(8, -36, 100), Vector3.new(148, 108, 184), bayColumn, archSolid)
+	write(Vector3.new(8, -36, 100), Vector3.new(148, 108, 184), archColumn)
 	-- Луг между скалами и горами и сами горы.
 	terrain:FillBlock(CFrame.new(0, 6, -300), Vector3.new(1280, 16, 80), Enum.Material.Grass)
 	write(
 		Vector3.new(RANGE.minX, 0, RANGE.minZ),
 		Vector3.new(RANGE.maxX, 480, RANGE.maxZ),
-		rangeColumn,
-		nil
+		rangeColumn
 	)
 	buildCabins(folder)
 	buildMist(folder)

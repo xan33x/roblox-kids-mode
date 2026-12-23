@@ -1,0 +1,142 @@
+{
+ "rod": {
+  "atlas": "a",
+  "x": 0,
+  "y": 0
+ },
+ "fish": {
+  "atlas": "a",
+  "x": 256,
+  "y": 0
+ },
+ "book": {
+  "atlas": "a",
+  "x": 512,
+  "y": 0
+ },
+ "scroll": {
+  "atlas": "a",
+  "x": 768,
+  "y": 0
+ },
+ "anchor": {
+  "atlas": "a",
+  "x": 0,
+  "y": 256
+ },
+ "dumbbell": {
+  "atlas": "a",
+  "x": 256,
+  "y": 256
+ },
+ "backpack": {
+  "atlas": "a",
+  "x": 512,
+  "y": 256
+ },
+ "bolt": {
+  "atlas": "a",
+  "x": 768,
+  "y": 256
+ },
+ "upgrade": {
+  "atlas": "a",
+  "x": 0,
+  "y": 512
+ },
+ "heart": {
+  "atlas": "a",
+  "x": 256,
+  "y": 512
+ },
+ "crown": {
+  "atlas": "a",
+  "x": 512,
+  "y": 512
+ },
+ "trophy": {
+  "atlas": "a",
+  "x": 768,
+  "y": 512
+ },
+ "lock": {
+  "atlas": "a",
+  "x": 0,
+  "y": 768
+ },
+ "bag": {
+  "atlas": "a",
+  "x": 256,
+  "y": 768
+ },
+ "coin": {
+  "atlas": "a",
+  "x": 512,
+  "y": 768
+ },
+ "hand": {
+  "atlas": "a",
+  "x": 768,
+  "y": 768
+ },
+ "gem": {
+  "atlas": "b",
+  "x": 0,
+  "y": 0
+ },
+ "clover": {
+  "atlas": "b",
+  "x": 256,
+  "y": 0
+ },
+ "flame": {
+  "atlas": "b",
+  "x": 512,
+  "y": 0
+ },
+ "egg": {
+  "atlas": "b",
+  "x": 768,
+  "y": 0
+ },
+ "star": {
+  "atlas": "b",
+  "x": 0,
+  "y": 256
+ },
+ "check": {
+  "atlas": "b",
+  "x": 256,
+  "y": 256
+ },
+ "pin": {
+  "atlas": "b",
+  "x": 512,
+  "y": 256
+ },
+ "alert": {
+  "atlas": "b",
+  "x": 768,
+  "y": 256
+ },
+ "timer": {
+  "atlas": "b",
+  "x": 0,
+  "y": 512
+ },
+ "swap": {
+  "atlas": "b",
+  "x": 256,
+  "y": 512
+ },
+ "gift": {
+  "atlas": "b",
+  "x": 512,
+  "y": 512
+ },
+ "power": {
+  "atlas": "b",
+  "x": 768,
+  "y": 512
+ }
+}

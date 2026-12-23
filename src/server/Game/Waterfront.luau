@@ -1,6 +1,6 @@
 --!strict
 -- Вход на причал (набросок, раздел 3.8): белая с красным деревянная арка с цветной надписью,
--- бочка с удочками у воды и киоск снастей с торговцем. Киоск открывает магазин удочек
+-- бочка с удочками у воды и широкий киоск снастей с торговцем. Киоск открывает магазин удочек
 -- (ProximityPrompt «ShopPrompt», его ловит Controllers/ShopUi).
 -- Это черновой вид для ориентира: размеры и места менять здесь, детали дорабатывать потом.
 -- Модели — art/harbor/waterfront.py, ставятся вместо набросков (Shared/Skins). TODO: фото в рамке.
@@ -85,7 +85,12 @@ local function ball(
 end
 
 -- Надпись на табличке: каждая буква своим цветом.
-local function sign(board: BasePart, face: Enum.NormalId, text: string, colors: { Color3 }?)
+local function sign(
+	board: BasePart,
+	face: Enum.NormalId,
+	text: string,
+	colors: { Color3 }?
+): TextLabel
 	local gui = Instance.new("SurfaceGui")
 	gui.Face = face
 	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
@@ -117,6 +122,7 @@ local function sign(board: BasePart, face: Enum.NormalId, text: string, colors: 
 		label.Text = text
 	end
 	label.Parent = gui
+	return label
 end
 
 local RAINBOW = {
@@ -142,8 +148,8 @@ local function dress(m: Model, name: string, at: CFrame): boolean
 	return Skins.place(name, at, m) ~= nil
 end
 
--- Тёплый свет подвесного фонарика модели.
-local function glow(m: Model, at: CFrame)
+-- Тёплый свет подвесного фонарика модели. shine = false — только светится сам, без лампы.
+local function glow(m: Model, at: CFrame, shine: boolean?, range: number?)
 	local lamp = Instance.new("Part")
 	lamp.Name = "LanternGlow"
 	lamp.Shape = Enum.PartType.Ball
@@ -154,13 +160,16 @@ local function glow(m: Model, at: CFrame)
 	lamp.Anchored = true
 	lamp.CanCollide = false
 	lamp.CanQuery = false
+	lamp.CanTouch = false
 	lamp.CastShadow = false
-	local light = Instance.new("PointLight")
-	light.Color = Color3.fromRGB(255, 205, 130)
-	light.Range = 11
-	light.Brightness = 1.1
-	light.Shadows = false
-	light.Parent = lamp
+	if shine ~= false then
+		local light = Instance.new("PointLight")
+		light.Color = Color3.fromRGB(255, 205, 130)
+		light.Range = range or 11
+		light.Brightness = 1.1
+		light.Shadows = false
+		light.Parent = lamp
+	end
 	lamp.Parent = m
 end
 
@@ -371,209 +380,177 @@ local function merchant(parent: Instance, at: CFrame)
 end
 
 -- Киоск снастей -----------------------------------------------------------------------------
--- at: центр пола; −Z (LookVector) смотрит на покупателя.
+-- at: центр пола; −Z (LookVector) смотрит на покупателя. Размеры — как в kiosk() модели:
+-- справа от торговца витрина, слева длинный прилавок, снаружи по бокам стойка удочек и ящики.
+
+-- Прежняя модель киоска узкая: пока её не заменили, она на это место не годится — виден набросок.
+local function wideKiosk(m: Model, at: CFrame): boolean
+	local skin = Skins.place("kiosk", at, m)
+	if not skin then
+		return false
+	end
+	local size = skin:GetExtentsSize()
+	if size.X < size.Y * 1.3 then
+		skin:Destroy()
+		return false
+	end
+	return true
+end
 
 local function kiosk(folder: Instance, at: CFrame)
 	local m = Instance.new("Model")
 	m.Name = "TackleShop"
 	m.Parent = folder
-	local W, D, Hh = 10, 7, 8
-	box(
-		m,
-		at * CFrame.new(0, 0.25, 0),
-		Vector3.new(W, 0.5, D),
-		OAK:Lerp(Color3.new(0.5, 0.4, 0.3), 0.3),
-		Enum.Material.WoodPlanks,
-		"Floor"
-	)
-	box(
-		m,
-		at * CFrame.new(0, Hh / 2, D / 2 - 0.25),
-		Vector3.new(W, Hh, 0.5),
-		OAK,
-		Enum.Material.WoodPlanks,
-		"BackWall"
-	)
+	local W, D, Hh = 18, 8, 8.6
+	local MID = 2.6 -- столб между окнами
+	local TEAL = Color3.fromRGB(46, 160, 166)
+	local CREAM = Color3.fromRGB(248, 220, 170)
+	local DARK = Color3.fromRGB(120, 80, 50)
+	local PLANKS = Enum.Material.WoodPlanks
+	box(m, at * CFrame.new(0, 0.25, 0), Vector3.new(W, 0.5, D), DARK, PLANKS, "Floor")
+	local back = at * CFrame.new(0, Hh / 2, D / 2 - 0.25)
+	box(m, back, Vector3.new(W, Hh, 0.5), CREAM, PLANKS, "BackWall")
 	for _, s in { -1, 1 } do
-		box(
-			m,
-			at * CFrame.new(s * (W / 2 - 0.25), Hh / 2, 0),
-			Vector3.new(0.5, Hh, D),
-			OAK,
-			Enum.Material.WoodPlanks,
-			"SideWall"
-		)
-		box(
-			m,
-			at * CFrame.new(s * (W / 2 - 0.25), Hh / 2, -D / 2),
-			Vector3.new(0.7, Hh, 0.7),
-			RED,
-			Enum.Material.WoodPlanks,
-			"Corner"
-		)
+		local x = s * (W / 2 - 0.3)
+		box(m, at * CFrame.new(x, Hh / 2, 0), Vector3.new(0.5, Hh, D), TEAL, PLANKS, "SideWall")
+		for _, z in { -D / 2, D / 2 } do
+			local post = at * CFrame.new(x, Hh / 2, z)
+			box(m, post, Vector3.new(0.85, Hh, 0.85), RED, PLANKS, "Corner")
+		end
 	end
-	-- Прилавок спереди.
+	local middle = at * CFrame.new(MID, 6.1, -D / 2 + 0.65)
+	box(m, middle, Vector3.new(0.5, 4.8, 0.5), RED, PLANKS, "MiddlePost")
+	-- Прилавок во всю ширину.
 	local counter = box(
 		m,
-		at * CFrame.new(0, 1.9, -D / 2 + 1),
+		at * CFrame.new(0, 1.95, -D / 2 + 0.9),
 		Vector3.new(W - 1, 3.3, 1.2),
 		OAK,
-		Enum.Material.WoodPlanks,
+		PLANKS,
 		"Counter"
 	)
-	box(
-		m,
-		at * CFrame.new(0, 3.65, -D / 2 + 1),
-		Vector3.new(W - 0.6, 0.25, 1.6),
-		RED,
-		Enum.Material.WoodPlanks,
-		"CounterTop"
-	)
+	local top = at * CFrame.new(0, 3.64, -D / 2 + 0.9)
+	box(m, top, Vector3.new(W - 0.6, 0.3, 1.9), RED, PLANKS, "CounterTop")
 	-- Крыша и полосатый навес.
-	box(
-		m,
-		at * CFrame.new(0, Hh + 0.3, 0),
-		Vector3.new(W + 1, 0.6, D + 1),
-		OAK,
-		Enum.Material.WoodPlanks,
-		"Roof"
-	)
-	for i = 0, 7 do
-		local x = -W / 2 - 0.25 + (i + 0.5) * (W + 0.5) / 8
+	local roof = at * CFrame.new(0, Hh + 0.3, 0)
+	box(m, roof, Vector3.new(W + 1, 0.6, D + 1), WHITE, PLANKS, "Roof")
+	local stripes = 15
+	for i = 0, stripes - 1 do
+		local x = ((i + 0.5) / stripes - 0.5) * (W + 1.2)
 		new(m, {
 			Name = "Awning",
-			Size = Vector3.new((W + 0.5) / 8, 0.3, 2.6),
-			CFrame = at * CFrame.new(x, Hh - 0.4, -D / 2 - 1.1) * CFrame.Angles(-0.35, 0, 0),
+			Size = Vector3.new((W + 1.2) / stripes, 0.25, 2.7),
+			CFrame = at * CFrame.new(x, Hh - 0.05, -D / 2 - 0.95) * CFrame.Angles(-0.38, 0, 0),
 			Color = if i % 2 == 0 then RED else WHITE,
 			Material = Enum.Material.Fabric,
 			CanCollide = false,
 		})
 	end
-	-- Табличка на крыше.
-	local board = box(
-		m,
-		at * CFrame.new(0, Hh + 2.2, -D / 2 + 1),
-		Vector3.new(W - 1, 2.6, 0.4),
-		WHITE,
-		Enum.Material.WoodPlanks,
-		"ShopSign"
-	)
-	box(
-		m,
-		at * CFrame.new(0, Hh + 2.2, -D / 2 + 1.05),
-		Vector3.new(W - 0.5, 3.1, 0.3),
-		RED,
-		Enum.Material.WoodPlanks,
-		"ShopSignFrame"
-	)
-	sign(board, Enum.NormalId.Front, "TACKLE SHOP", nil)
+	-- Вывеска над навесом: доска чуть впереди досок модели, иначе надпись спрячется в них.
+	local signAt = at * CFrame.new(0, 11, -3.45)
+	local board = box(m, signAt, Vector3.new(15, 2.9, 0.38), WHITE, PLANKS, "ShopSign")
+	box(m, signAt, Vector3.new(16, 3.8, 0.3), RED, PLANKS, "ShopSignFrame")
+	local title = sign(board, Enum.NormalId.Front, "TACKLE SHOP", nil)
+	title.TextColor3 = Color3.fromRGB(226, 40, 46)
+	title.TextStrokeTransparency = 1
+	title.AnchorPoint = Vector2.new(0.5, 0.5)
+	title.Position = UDim2.fromScale(0.5, 0.5)
+	title.Size = UDim2.fromScale(0.94, 0.92)
+	local ink = Instance.new("UIStroke")
+	ink.Color = Color3.fromRGB(27, 35, 72)
+	ink.Thickness = 5
+	ink.LineJoinMode = Enum.LineJoinMode.Round
+	ink.Parent = title
 
-	-- Задняя стена: удочки, полка с улучшениями, рыба на табличке, рамка для фото.
-	local wallZ = D / 2 - 0.55
-	for i = 0, 4 do
-		local x = -W / 2 + 1.2 + i * 0.55
-		cyl(
-			m,
-			at * CFrame.new(x, 3.8, wallZ),
-			6,
-			0.16,
-			Color3.fromRGB(70 + i * 20, 50, 40),
-			Enum.Material.Wood,
-			"WallRod"
-		)
-		box(
-			m,
-			at * CFrame.new(x, 2, wallZ - 0.2),
-			Vector3.new(0.3, 0.3, 0.3),
-			Color3.fromRGB(190, 190, 200),
-			Enum.Material.Metal,
-			"WallReel"
-		)
+	-- Задняя стена: удочки, полка с наживкой, рыба на табличке.
+	local wallZ = D / 2 - 0.6
+	local PAINTS = {
+		RED,
+		Color3.fromRGB(60, 160, 230),
+		Color3.fromRGB(240, 200, 30),
+		Color3.fromRGB(60, 180, 90),
+		Color3.fromRGB(150, 80, 210),
+	}
+	local wood = Enum.Material.Wood
+	for i, color in PAINTS do
+		cyl(m, at * CFrame.new(-8.5 + i * 0.5, 4.4, wallZ), 7, 0.16, color, wood, "WallRod")
+		cyl(m, at * CFrame.new(-1.6 + i * 0.7, 5.2, wallZ - 0.2), 0.7, 0.6, color, nil, "Bait")
 	end
-	box(
-		m,
-		at * CFrame.new(1.8, 3.2, wallZ - 0.2),
-		Vector3.new(4, 0.25, 0.8),
-		OAK:Lerp(Color3.new(0.4, 0.3, 0.2), 0.4),
-		Enum.Material.WoodPlanks,
-		"Shelf"
-	)
-	-- Катушки лески и банки с наживкой.
-	for i, color in
-		{
-			Color3.fromRGB(60, 160, 230),
-			Color3.fromRGB(240, 200, 30),
-			Color3.fromRGB(200, 90, 50),
-			Color3.fromRGB(150, 80, 210),
-		}
-	do
-		cyl(
-			m,
-			at * CFrame.new(0.4 + (i - 1) * 0.95, 3.68, wallZ - 0.2),
-			0.7,
-			0.62,
-			color,
-			nil,
-			"Tackle"
-		)
-	end
-	-- Рыба на деревянной табличке (трофей).
-	local plaque = at * CFrame.new(1.6, 5.6, wallZ - 0.05)
-	box(
-		m,
-		plaque,
-		Vector3.new(2.6, 1.4, 0.15),
-		Color3.fromRGB(120, 80, 50),
-		Enum.Material.Wood,
-		"Plaque"
-	)
+	local shelf = at * CFrame.new(0.5, 4.75, wallZ - 0.2)
+	box(m, shelf, Vector3.new(3.6, 0.2, 0.9), RED, PLANKS, "Shelf")
+	local plaque = at * CFrame.new(0.55, 6.95, wallZ)
+	box(m, plaque, Vector3.new(3.5, 1.7, 0.2), DARK, wood, "Plaque")
 	local bass = new(m, {
 		Name = "TrophyBass",
-		Size = Vector3.new(1.8, 0.8, 0.35),
-		CFrame = plaque * CFrame.new(0.1, 0, -0.2),
+		Size = Vector3.new(2.4, 1, 0.4),
+		CFrame = plaque * CFrame.new(0.2, 0, -0.25),
 		Color = Color3.fromRGB(95, 140, 70),
 		Material = Enum.Material.SmoothPlastic,
 	})
 	local mesh = Instance.new("SpecialMesh")
 	mesh.MeshType = Enum.MeshType.Sphere
 	mesh.Parent = bass
-	new(m, {
-		Name = "TrophyTail",
-		Size = Vector3.new(0.2, 0.8, 0.5),
-		CFrame = plaque * CFrame.new(-1, 0, -0.2) * CFrame.Angles(0, math.pi / 2, math.pi / 2),
-		Color = Color3.fromRGB(80, 120, 60),
-	}, "WedgePart")
+	-- Витрина ступенями: катушки, леска, поплавки.
+	for row = 0, 2 do
+		local step = at * CFrame.new(5.65, 3.85 + row, -2.3 + row)
+		box(m, step, Vector3.new(5.5, 0.2, 1), OAK, PLANKS, "Shelf")
+		for i, color in PAINTS do
+			local spot = step * CFrame.new(-3 + i, 0.45, 0)
+			if row == 1 then
+				cyl(m, spot, 0.75, 0.7, color, nil, "Spool").CanCollide = false
+			else
+				ball(m, spot.Position, 0.7, color, "Lure")
+			end
+		end
+	end
 	-- Рамка для фото: картинку вставить Decal'ом на PhotoCanvas (лицом в магазин).
+	local photo = at * CFrame.new(-1.9, 6.95, wallZ)
+	box(m, photo, Vector3.new(1.2, 1.5, 0.12), Color3.fromRGB(60, 40, 30), wood, "PhotoFrame")
 	box(
 		m,
-		at * CFrame.new(3.6, 5.6, wallZ - 0.05),
-		Vector3.new(1.6, 1.9, 0.12),
-		Color3.fromRGB(60, 40, 30),
-		Enum.Material.Wood,
-		"PhotoFrame"
-	)
-	box(
-		m,
-		at * CFrame.new(3.6, 5.6, wallZ - 0.12),
-		Vector3.new(1.25, 1.55, 0.05),
+		photo * CFrame.new(0, 0, -0.07),
+		Vector3.new(0.95, 1.25, 0.05),
 		Color3.fromRGB(250, 248, 240),
 		nil,
 		"PhotoCanvas"
 	)
+	-- Снаружи: стойка удочек со стороны ворот, бочка и ящики со стороны доски заказов.
+	box(m, at * CFrame.new(-9.8, 2.6, 0.3), Vector3.new(0.8, 5.2, 6.2), DARK, PLANKS, "RodRack")
+	cyl(m, at * CFrame.new(10.5, 1.25, -3.1), 2.5, 2.2, OAK, PLANKS, "Barrel")
+	box(m, at * CFrame.new(10.5, 0.95, -0.35), Vector3.new(2, 1.9, 2), OAK, PLANKS, "Crate")
+	box(m, at * CFrame.new(10.4, 0.8, 2.2), Vector3.new(1.6, 1.6, 1.6), OAK, PLANKS, "Crate")
 
-	if dress(m, "kiosk", at) then
-		for _, s in { -1, 1 } do
-			glow(m, at * CFrame.new(s * 3.7, 6.65, -4.3))
+	if wideKiosk(m, at) then
+		for _, inst in m:GetChildren() do
+			if inst:IsA("BasePart") and not string.find(inst.Name, "^Photo") then
+				Skins.hide(inst)
+			end
+		end
+		-- Лампочки по раме вывески.
+		for i = 0, 12 do
+			for _, y in { 9.32, 12.68 } do
+				local spot = at * CFrame.new(-6.9 + i * 1.15, y, -3.98)
+				local bulb = ball(m, spot.Position, 0.36, Color3.fromRGB(255, 214, 120), "Bulb")
+				bulb.Material = Enum.Material.Neon
+				bulb.CastShadow = false
+				bulb.CanQuery = false
+				bulb.CanTouch = false
+			end
 		end
 	end
-	merchant(m, at * CFrame.new(-0.5, 0.5, 0.6))
+	for _, x in { -7.4, MID, 7.4 } do
+		glow(m, at * CFrame.new(x, 7.3, -5), x ~= MID)
+	end
+	-- Свет под потолком: товар и торговца видно в тени навеса.
+	glow(m, at * CFrame.new(0, 8.2, -1), true, 16)
+	merchant(m, at * CFrame.new(-3, 0.5, 0.6))
 
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.Name = "ShopPrompt"
 	prompt.ActionText = "Shop"
 	prompt.ObjectText = "Tackle Shop"
 	prompt.HoldDuration = 0
-	prompt.MaxActivationDistance = 12
+	prompt.MaxActivationDistance = 13 -- прилавок длинный: ловит и у его краёв
 	prompt.RequiresLineOfSight = false
 	prompt.Parent = counter
 end
@@ -727,7 +704,7 @@ local function gateway(folder: Instance, landY: number, deckStartZ: number, deck
 			fish.Size = UDim2.fromScale(0.9, 0.9)
 			fish.BackgroundTransparency = 1
 			fish.ScaleType = Enum.ScaleType.Fit
-			fish.Image = "rbxassetid://90496710740794" -- наклейка рыбы (art/ui/stickers.py)
+			fish.Image = "rbxassetid://102290259647555" -- рыба из значков (client/Ui, ICONS)
 			fish.ImageRectOffset = Vector2.new(256, 0)
 			fish.ImageRectSize = Vector2.new(256, 256)
 			fish.Parent = gui
@@ -777,11 +754,12 @@ function Waterfront.build(folder: Instance, landY: number, deckStartZ: number, d
 	gateway(m, landY, deckStartZ, deckWidth)
 	-- На ровной земле: ближе к воде берег уже спускается и бочка висела бы в воздухе.
 	barrel(m, CFrame.new(-deckWidth / 2 - 5, landY, deckStartZ - 9))
-	-- Киоск справа от входа, прилавком к аквариумам (на сушу, −Z).
-	local kioskAt = Vector3.new(deckWidth / 2 + 13, landY, deckStartZ - 11)
+	-- Киоск справа от входа, прилавком к аквариумам (на сушу, −Z). Занимает x 23…46: между тумбой
+	-- ворот и доской заказов, перед листьями пальмы у x = 44 (World.PALMS).
+	local kioskAt = Vector3.new(deckWidth / 2 + 16, landY, deckStartZ - 15.5)
 	kiosk(m, CFrame.lookAt(kioskAt, kioskAt - Vector3.new(0, 0, 1)))
 	-- Доска заказов справа от киоска, чуть повёрнута к середине гавани.
-	local boardAt = kioskAt + Vector3.new(11.5, 0, -3.5)
+	local boardAt = kioskAt + Vector3.new(17.8, 0, -3)
 	orderBoard(m, CFrame.lookAt(boardAt, boardAt + Vector3.new(-0.3, 0, -1)))
 end
 

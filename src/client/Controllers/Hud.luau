@@ -107,6 +107,14 @@ function Hud.start()
 	})
 	needText.TextXAlignment = Enum.TextXAlignment.Center
 	local needPop = Ui.new("UIScale", { Parent = need })
+	Ui.icon("anchor", {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.new(1, -6, 0.5, 0),
+		Size = UDim2.fromOffset(66, 66),
+		Rotation = 8,
+		ZIndex = 5,
+		Parent = goal.frame,
+	})
 	-- По центру; на узком экране — сразу за деньгами. На тренировке — внизу: наверху висит табло
 	-- ведра, а сила, которая растёт, должна быть перед глазами.
 	local function placeGoal()

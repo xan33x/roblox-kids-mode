@@ -16,30 +16,72 @@
  "airplane": {
   "category": "sea",
   "size": [
-   36.25,
-   11.107,
-   32.859
+   23.186,
+   9.283,
+   18.234
   ],
   "center": [
    0.0,
-   2.855,
-   0.405
+   0.245,
+   1.117
   ],
-  "triangles": 820
+  "triangles": 4422
+ },
+ "airplane_banner": {
+  "category": "sea",
+  "size": [
+   0.722,
+   4.074,
+   8.415
+  ],
+  "center": [
+   -0.032,
+   0.011,
+   3.213
+  ],
+  "triangles": 1140
+ },
+ "airplane_prop": {
+  "category": "sea",
+  "size": [
+   3.496,
+   3.985,
+   1.05
+  ],
+  "center": [
+   0.502,
+   0.0,
+   -0.325
+  ],
+  "triangles": 260
+ },
+ "anemone": {
+  "category": "aquarium",
+  "size": [
+   4.48,
+   2.845,
+   3.957
+  ],
+  "center": [
+   0.044,
+   1.423,
+   0.067
+  ],
+  "triangles": 2716
  },
  "aquarium_base": {
   "category": "aquarium",
   "size": [
    55.91,
    1.5,
-   33.91
+   41.91
   ],
   "center": [
    0.0,
    0.75,
    0.0
   ],
-  "triangles": 3292
+  "triangles": 3676
  },
  "aquarium_column": {
   "category": "aquarium",
@@ -69,10 +111,24 @@
   ],
   "triangles": 2392
  },
+ "aquarium_ramp": {
+  "category": "aquarium",
+  "size": [
+   11.12,
+   2.511,
+   10.095
+  ],
+  "center": [
+   0.0,
+   1.029,
+   -5.013
+  ],
+  "triangles": 2204
+ },
  "aquarium_rim": {
   "category": "aquarium",
   "size": [
-   28.6,
+   36.6,
    1.18,
    1.36
   ],
@@ -81,7 +137,7 @@
    0.0,
    0.0
   ],
-  "triangles": 804
+  "triangles": 956
  },
  "aquarium_rim_long": {
   "category": "aquarium",
@@ -97,19 +153,61 @@
   ],
   "triangles": 1204
  },
- "beach_ball": {
-  "category": "beach",
+ "aquarium_sand": {
+  "category": "aquarium",
   "size": [
-   1.8,
-   1.785,
-   1.784
+   51.4,
+   1.363,
+   37.4
   ],
   "center": [
    0.0,
+   0.817,
+   0.0
+  ],
+  "triangles": 3952
+ },
+ "aquarium_sill": {
+  "category": "aquarium",
+  "size": [
+   19.8,
+   1.18,
+   1.36
+  ],
+  "center": [
+   0.0,
+   0.0,
+   0.0
+  ],
+  "triangles": 620
+ },
+ "aquarium_water": {
+  "category": "aquarium",
+  "size": [
+   51.3,
+   0.02,
+   37.3
+  ],
+  "center": [
+   0.0,
+   0.0,
+   0.0
+  ],
+  "triangles": 1976
+ },
+ "beach_ball": {
+  "category": "beach",
+  "size": [
+   1.835,
+   1.836,
+   1.802
+  ],
+  "center": [
+   0.001,
    0.55,
    0.0
   ],
-  "triangles": 640
+  "triangles": 1310
  },
  "beach_crab": {
   "category": "beach",
@@ -124,6 +222,20 @@
    -0.076
   ],
   "triangles": 2360
+ },
+ "blimp_prop": {
+  "category": "sea",
+  "size": [
+   3.0,
+   3.0,
+   0.6
+  ],
+  "center": [
+   0.0,
+   0.0,
+   0.15
+  ],
+  "triangles": 280
  },
  "bollard": {
   "category": "harbor",
@@ -226,58 +338,58 @@
  "container_ship": {
   "category": "sea",
   "size": [
-   22.0,
-   33.0,
-   124.0
+   23.2,
+   35.406,
+   124.172
   ],
   "center": [
    0.0,
-   12.5,
-   0.0
+   13.703,
+   -0.064
   ],
-  "triangles": 898
+  "triangles": 5370
  },
  "coral_brain": {
   "category": "aquarium",
   "size": [
-   4.44,
-   2.779,
-   3.977
+   4.143,
+   2.442,
+   3.748
   ],
   "center": [
-   -0.033,
-   1.111,
-   0.011
+   -0.053,
+   1.064,
+   -0.054
   ],
-  "triangles": 1920
+  "triangles": 2616
  },
  "coral_branch": {
   "category": "aquarium",
   "size": [
-   4.406,
-   4.13,
-   3.935
+   4.359,
+   4.038,
+   4.41
   ],
   "center": [
-   -0.084,
-   2.065,
-   0.144
+   -0.11,
+   2.019,
+   0.031
   ],
-  "triangles": 2180
+  "triangles": 3168
  },
  "coral_tube": {
   "category": "aquarium",
   "size": [
-   3.663,
-   3.782,
-   3.397
+   3.472,
+   4.774,
+   3.553
   ],
   "center": [
-   0.11,
-   1.891,
-   -0.027
+   -0.015,
+   2.387,
+   0.036
   ],
-  "triangles": 1124
+  "triangles": 2092
  },
  "crown": {
   "category": "social",
@@ -348,16 +460,16 @@
  "donut_ring": {
   "category": "beach",
   "size": [
-   4.705,
-   1.475,
-   4.706
+   4.73,
+   1.527,
+   4.73
   ],
   "center": [
-   0.001,
-   0.375,
-   -0.023
+   0.0,
+   0.379,
+   0.0
   ],
-  "triangles": 3744
+  "triangles": 3488
  },
  "egg": {
   "category": "egg",
@@ -386,75 +498,131 @@
   ],
   "triangles": 440
  },
- "flamingo": {
-  "category": "beach",
+ "fish_blimp": {
+  "category": "sea",
   "size": [
-   6.509,
-   6.819,
-   7.551
+   17.577,
+   18.377,
+   32.073
   ],
   "center": [
    0.0,
-   2.981,
-   -0.464
+   -0.5,
+   1.043
   ],
-  "triangles": 2944
+  "triangles": 6516
+ },
+ "flamingo": {
+  "category": "beach",
+  "size": [
+   6.533,
+   6.874,
+   7.593
+  ],
+  "center": [
+   0.0,
+   2.973,
+   -0.453
+  ],
+  "triangles": 5202
  },
  "gull_body": {
   "category": "harbor",
   "size": [
-   0.613,
-   0.607,
-   2.679
+   0.769,
+   0.743,
+   2.977
   ],
   "center": [
-   -0.0,
-   0.006,
-   0.013
+   0.0,
+   0.025,
+   -0.05
   ],
-  "triangles": 930
+  "triangles": 1562
+ },
+ "gull_sit": {
+  "category": "harbor",
+  "size": [
+   0.91,
+   1.759,
+   2.85
+  ],
+  "center": [
+   0.0,
+   0.885,
+   0.267
+  ],
+  "triangles": 2874
  },
  "gull_wing": {
   "category": "harbor",
   "size": [
-   2.5,
-   0.174,
-   1.06
+   1.517,
+   0.162,
+   1.188
   ],
   "center": [
-   1.25,
+   0.615,
    0.0,
-   -0.046
+   0.195
   ],
-  "triangles": 84
+  "triangles": 464
+ },
+ "gull_wing_tip": {
+  "category": "harbor",
+  "size": [
+   2.375,
+   0.121,
+   1.152
+  ],
+  "center": [
+   1.118,
+   0.0,
+   0.172
+  ],
+  "triangles": 492
  },
  "helicopter": {
   "category": "sea",
   "size": [
-   5.3,
-   9.273,
-   19.781
+   5.953,
+   9.03,
+   20.632
   ],
   "center": [
    0.0,
-   1.089,
-   5.436
+   0.885,
+   5.205
   ],
-  "triangles": 1312
+  "triangles": 5202
  },
  "helicopter_rotor": {
   "category": "sea",
   "size": [
-   21.9,
-   0.55,
-   21.9
+   22.8,
+   1.03,
+   22.8
   ],
   "center": [
    0.0,
-   0.075,
+   -0.105,
    0.0
   ],
-  "triangles": 140
+  "triangles": 984
+ },
+ "helicopter_tail_rotor": {
+  "category": "sea",
+  "size": [
+   0.38,
+   3.8,
+   3.8
+  ],
+  "center": [
+   0.07,
+   0.0,
+   0.0
+  ],
+  "triangles": 280
  },
  "item_banana_peel": {
   "category": "items",
@@ -865,58 +1033,114 @@
  "jet_ski": {
   "category": "sea",
   "size": [
-   2.499,
-   4.29,
-   6.2
+   2.812,
+   4.242,
+   7.198
   ],
   "center": [
    0.0,
-   1.645,
-   0.0
+   1.579,
+   -0.069
   ],
-  "triangles": 1382
+  "triangles": 4992
  },
  "kelp": {
   "category": "aquarium",
   "size": [
-   2.901,
-   8.938,
-   2.403
+   3.171,
+   8.153,
+   3.614
   ],
   "center": [
-   0.136,
-   4.469,
-   -0.009
+   0.02,
+   3.996,
+   -0.03
   ],
-  "triangles": 872
+  "triangles": 1408
  },
  "kiosk": {
   "category": "harbor",
   "size": [
-   13.422,
-   11.87,
-   10.222
+   22.986,
+   15.6,
+   12.148
   ],
   "center": [
-   -0.091,
-   5.935,
-   -0.869
+   0.272,
+   7.77,
+   -0.671
   ],
-  "triangles": 8682
+  "triangles": 19850
+ },
+ "kraken_eye": {
+  "category": "sea",
+  "size": [
+   6.153,
+   6.1,
+   3.248
+  ],
+  "center": [
+   -0.027,
+   0.059,
+   -0.376
+  ],
+  "triangles": 2440
+ },
+ "kraken_head": {
+  "category": "sea",
+  "size": [
+   23.678,
+   15.184,
+   21.185
+  ],
+  "center": [
+   -0.006,
+   1.35,
+   0.002
+  ],
+  "triangles": 4204
+ },
+ "kraken_lid": {
+  "category": "sea",
+  "size": [
+   4.403,
+   2.397,
+   2.531
+  ],
+  "center": [
+   0.0,
+   0.966,
+   -1.02
+  ],
+  "triangles": 874
+ },
+ "kraken_tentacle": {
+  "category": "sea",
+  "size": [
+   5.184,
+   45.446,
+   6.454
+  ],
+  "center": [
+   0.0,
+   21.423,
+   0.574
+  ],
+  "triangles": 9917
  },
  "life_raft": {
   "category": "sea",
   "size": [
-   7.537,
-   5.885,
-   7.537
+   7.86,
+   6.469,
+   7.86
   ],
   "center": [
    0.0,
-   2.458,
+   2.676,
    0.0
   ],
-  "triangles": 2300
+  "triangles": 5932
  },
  "like_stand": {
   "category": "social",
@@ -930,6 +1154,20 @@
    3.007,
    -0.0
   ]
+ },
+ "lobster_pots": {
+  "category": "sea",
+  "size": [
+   5.81,
+   4.27,
+   4.6
+  ],
+  "center": [
+   0.025,
+   1.605,
+   0.0
+  ],
+  "triangles": 4052
  },
  "lounger": {
   "category": "beach",
@@ -972,6 +1210,440 @@
   ],
   "triangles": 12840
  },
+ "mooring_posts": {
+  "category": "sea",
+  "size": [
+   8.365,
+   11.605,
+   4.503
+  ],
+  "center": [
+   0.095,
+   -1.203,
+   0.978
+  ],
+  "triangles": 3126
+ },
+ "nature_bigleaf": {
+  "category": "nature",
+  "size": [
+   10.32,
+   4.015,
+   9.963
+  ],
+  "center": [
+   0.086,
+   0.854,
+   0.018
+  ],
+  "triangles": 968
+ },
+ "nature_boulder_a": {
+  "category": "nature",
+  "size": [
+   8.851,
+   6.577,
+   7.422
+  ],
+  "center": [
+   0.242,
+   1.845,
+   -0.602
+  ],
+  "triangles": 696
+ },
+ "nature_boulder_b": {
+  "category": "nature",
+  "size": [
+   9.459,
+   4.822,
+   5.541
+  ],
+  "center": [
+   0.495,
+   1.49,
+   -0.35
+  ],
+  "triangles": 630
+ },
+ "nature_boulder_c": {
+  "category": "nature",
+  "size": [
+   6.282,
+   8.226,
+   4.763
+  ],
+  "center": [
+   0.398,
+   3.126,
+   -0.452
+  ],
+  "triangles": 538
+ },
+ "nature_bush": {
+  "category": "nature",
+  "size": [
+   7.065,
+   3.12,
+   6.531
+  ],
+  "center": [
+   0.132,
+   1.238,
+   0.092
+  ],
+  "triangles": 1455
+ },
+ "nature_bush_far": {
+  "category": "nature",
+  "size": [
+   7.281,
+   3.566,
+   6.601
+  ],
+  "center": [
+   0.007,
+   1.346,
+   0.065
+  ],
+  "triangles": 337
+ },
+ "nature_bush_flower": {
+  "category": "nature",
+  "size": [
+   6.61,
+   3.172,
+   6.558
+  ],
+  "center": [
+   -0.078,
+   1.354,
+   -0.098
+  ],
+  "triangles": 1385
+ },
+ "nature_cloud_a": {
+  "category": "nature",
+  "size": [
+   15.273,
+   5.258,
+   7.298
+  ],
+  "center": [
+   0.23,
+   2.352,
+   -0.059
+  ],
+  "triangles": 1480
+ },
+ "nature_cloud_b": {
+  "category": "nature",
+  "size": [
+   15.465,
+   5.183,
+   6.82
+  ],
+  "center": [
+   0.03,
+   2.339,
+   -0.337
+  ],
+  "triangles": 1480
+ },
+ "nature_cloud_c": {
+  "category": "nature",
+  "size": [
+   9.743,
+   3.629,
+   4.941
+  ],
+  "center": [
+   -0.006,
+   1.6,
+   -0.022
+  ],
+  "triangles": 1480
+ },
+ "nature_collar": {
+  "category": "nature",
+  "size": [
+   16.8,
+   1.156,
+   16.8
+  ],
+  "center": [
+   0.0,
+   -0.222,
+   0.0
+  ],
+  "triangles": 1568
+ },
+ "nature_driftwood": {
+  "category": "nature",
+  "size": [
+   9.108,
+   2.985,
+   3.301
+  ],
+  "center": [
+   -0.383,
+   1.143,
+   -0.061
+  ],
+  "triangles": 490
+ },
+ "nature_fern": {
+  "category": "nature",
+  "size": [
+   5.903,
+   1.784,
+   5.671
+  ],
+  "center": [
+   -0.033,
+   0.866,
+   0.155
+  ],
+  "triangles": 1584
+ },
+ "nature_flowers": {
+  "category": "nature",
+  "size": [
+   3.197,
+   2.055,
+   3.014
+  ],
+  "center": [
+   -0.109,
+   0.812,
+   -0.111
+  ],
+  "triangles": 468
+ },
+ "nature_palm_fan": {
+  "category": "nature",
+  "size": [
+   11.442,
+   12.002,
+   11.972
+  ],
+  "center": [
+   0.685,
+   5.419,
+   -0.075
+  ],
+  "triangles": 2084
+ },
+ "nature_palm_far": {
+  "category": "nature",
+  "size": [
+   15.56,
+   17.133,
+   14.676
+  ],
+  "center": [
+   2.736,
+   8.111,
+   0.307
+  ],
+  "triangles": 1018
+ },
+ "nature_palm_lean": {
+  "category": "nature",
+  "size": [
+   16.928,
+   13.916,
+   13.057
+  ],
+  "center": [
+   7.079,
+   6.517,
+   -0.236
+  ],
+  "triangles": 4632
+ },
+ "nature_path": {
+  "category": "nature",
+  "size": [
+   6.195,
+   0.674,
+   5.82
+  ],
+  "center": [
+   -0.148,
+   -0.163,
+   0.0
+  ],
+  "triangles": 500
+ },
+ "nature_path_b": {
+  "category": "nature",
+  "size": [
+   6.018,
+   0.679,
+   5.82
+  ],
+  "center": [
+   0.047,
+   -0.16,
+   0.0
+  ],
+  "triangles": 280
+ },
+ "nature_pebbles": {
+  "category": "nature",
+  "size": [
+   3.843,
+   0.583,
+   3.41
+  ],
+  "center": [
+   -0.165,
+   0.083,
+   0.075
+  ],
+  "triangles": 452
+ },
+ "nature_pine": {
+  "category": "nature",
+  "size": [
+   11.919,
+   20.616,
+   12.561
+  ],
+  "center": [
+   0.147,
+   9.708,
+   0.007
+  ],
+  "triangles": 2486
+ },
+ "nature_pine_far": {
+  "category": "nature",
+  "size": [
+   10.892,
+   21.236,
+   11.906
+  ],
+  "center": [
+   0.473,
+   10.018,
+   0.046
+  ],
+  "triangles": 250
+ },
+ "nature_ramp_side": {
+  "category": "nature",
+  "size": [
+   2.323,
+   4.215,
+   10.92
+  ],
+  "center": [
+   0.069,
+   0.212,
+   0.073
+  ],
+  "triangles": 3032
+ },
+ "nature_reed": {
+  "category": "nature",
+  "size": [
+   3.511,
+   4.783,
+   3.41
+  ],
+  "center": [
+   0.052,
+   2.209,
+   0.02
+  ],
+  "triangles": 240
+ },
+ "nature_rim": {
+  "category": "nature",
+  "size": [
+   49.2,
+   1.548,
+   49.2
+  ],
+  "center": [
+   0.0,
+   -0.426,
+   0.0
+  ],
+  "triangles": 7656
+ },
+ "nature_tree": {
+  "category": "nature",
+  "size": [
+   14.271,
+   15.206,
+   14.294
+  ],
+  "center": [
+   0.068,
+   7.036,
+   0.133
+  ],
+  "triangles": 4476
+ },
+ "nature_tree_far": {
+  "category": "nature",
+  "size": [
+   15.411,
+   14.754,
+   15.128
+  ],
+  "center": [
+   0.659,
+   6.727,
+   0.25
+  ],
+  "triangles": 880
+ },
+ "nature_tuft": {
+  "category": "nature",
+  "size": [
+   2.744,
+   1.921,
+   2.609
+  ],
+  "center": [
+   -0.034,
+   0.757,
+   -0.063
+  ],
+  "triangles": 156
+ },
+ "nature_vines": {
+  "category": "nature",
+  "size": [
+   9.887,
+   14.703,
+   4.559
+  ],
+  "center": [
+   0.148,
+   -5.937,
+   0.294
+  ],
+  "triangles": 1166
+ },
+ "nature_waterfall": {
+  "category": "nature",
+  "size": [
+   16.524,
+   54.747,
+   16.728
+  ],
+  "center": [
+   0.112,
+   -25.749,
+   0.637
+  ],
+  "triangles": 2456
+ },
  "oil_rig": {
   "category": "sea",
   "size": [
@@ -1002,16 +1674,16 @@
  "palm": {
   "category": "harbor",
   "size": [
-   13.83,
-   15.469,
-   14.841
+   14.512,
+   17.848,
+   14.203
   ],
   "center": [
-   3.035,
-   7.448,
-   -0.125
+   3.157,
+   8.531,
+   -0.051
   ],
-  "triangles": 3242
+  "triangles": 5520
  },
  "parasol": {
   "category": "beach",
@@ -1026,6 +1698,62 @@
    0.0
   ],
   "triangles": 952
+ },
+ "pelican_body": {
+  "category": "harbor",
+  "size": [
+   1.268,
+   1.453,
+   5.437
+  ],
+  "center": [
+   -0.001,
+   0.131,
+   -0.57
+  ],
+  "triangles": 2000
+ },
+ "pelican_sit": {
+  "category": "harbor",
+  "size": [
+   1.558,
+   3.214,
+   4.665
+  ],
+  "center": [
+   0.0,
+   1.596,
+   0.244
+  ],
+  "triangles": 3412
+ },
+ "pelican_wing": {
+  "category": "harbor",
+  "size": [
+   2.612,
+   0.262,
+   1.812
+  ],
+  "center": [
+   1.054,
+   0.0,
+   0.297
+  ],
+  "triangles": 492
+ },
+ "pelican_wing_tip": {
+  "category": "harbor",
+  "size": [
+   3.659,
+   0.184,
+   1.767
+  ],
+  "center": [
+   1.722,
+   0.0,
+   0.267
+  ],
+  "triangles": 492
  },
  "pier_arch": {
   "category": "harbor",
@@ -1100,30 +1828,142 @@
  "pirate_ship": {
   "category": "sea",
   "size": [
-   16.2,
-   35.6,
-   49.148
+   17.3,
+   37.555,
+   49.867
   ],
   "center": [
    0.0,
-   15.2,
-   -3.522
+   16.178,
+   -3.652
   ],
-  "triangles": 3066
+  "triangles": 8378
+ },
+ "pond_1": {
+  "category": "training",
+  "size": [
+   11.173,
+   4.131,
+   10.827
+  ],
+  "center": [
+   0.14,
+   1.566,
+   0.202
+  ],
+  "triangles": 14176
+ },
+ "pond_2": {
+  "category": "training",
+  "size": [
+   11.023,
+   4.05,
+   10.468
+  ],
+  "center": [
+   0.215,
+   1.525,
+   0.039
+  ],
+  "triangles": 15632
+ },
+ "pond_3": {
+  "category": "training",
+  "size": [
+   11.011,
+   3.247,
+   11.08
+  ],
+  "center": [
+   0.221,
+   1.203,
+   0.183
+  ],
+  "triangles": 16173
+ },
+ "pond_4": {
+  "category": "training",
+  "size": [
+   11.796,
+   3.49,
+   10.82
+  ],
+  "center": [
+   -0.055,
+   1.287,
+   0.123
+  ],
+  "triangles": 13150
+ },
+ "rift_1": {
+  "category": "training",
+  "size": [
+   10.007,
+   1.862,
+   10.375
+  ],
+  "center": [
+   0.048,
+   0.253,
+   0.006
+  ],
+  "triangles": 6460
+ },
+ "rift_2": {
+  "category": "training",
+  "size": [
+   10.331,
+   3.146,
+   10.48
+  ],
+  "center": [
+   -0.012,
+   0.805,
+   -0.039
+  ],
+  "triangles": 7778
+ },
+ "rift_3": {
+  "category": "training",
+  "size": [
+   10.255,
+   3.981,
+   10.374
+  ],
+  "center": [
+   -0.054,
+   1.305,
+   0.139
+  ],
+  "triangles": 12046
+ },
+ "rift_4": {
+  "category": "training",
+  "size": [
+   10.447,
+   5.789,
+   10.235
+  ],
+  "center": [
+   0.067,
+   2.161,
+   0.075
+  ],
+  "triangles": 8936
  },
  "rock": {
   "category": "aquarium",
   "size": [
-   6.456,
-   2.704,
-   4.574
+   6.285,
+   3.043,
+   4.289
   ],
   "center": [
-   0.128,
-   1.352,
-   -0.137
+   0.106,
+   1.522,
+   -0.175
   ],
-  "triangles": 1040
+  "triangles": 3264
  },
  "rod_abyss": {
   "category": "rods",
@@ -1320,6 +2160,20 @@
   ],
   "triangles": 3762
  },
+ "rowing_boat": {
+  "category": "sea",
+  "size": [
+   4.587,
+   3.164,
+   8.794
+  ],
+  "center": [
+   0.0,
+   0.898,
+   -0.127
+  ],
+  "triangles": 3980
+ },
  "sand_bucket": {
   "category": "beach",
   "size": [
@@ -1347,6 +2201,34 @@
    0.088
   ],
   "triangles": 4524
+ },
+ "sea_crates": {
+  "category": "sea",
+  "size": [
+   5.698,
+   4.072,
+   5.748
+  ],
+  "center": [
+   -0.039,
+   1.024,
+   0.546
+  ],
+  "triangles": 2944
+ },
+ "sea_fan": {
+  "category": "aquarium",
+  "size": [
+   7.654,
+   4.483,
+   1.901
+  ],
+  "center": [
+   0.349,
+   2.242,
+   0.016
+  ],
+  "triangles": 3730
  },
  "spawn_plaza": {
   "category": "beach",
@@ -1379,43 +2261,183 @@
  "sunken_plane": {
   "category": "sea",
   "size": [
-   17.073,
-   15.842,
-   9.79
+   16.294,
+   14.615,
+   15.111
   ],
   "center": [
-   1.568,
-   3.174,
-   0.095
+   1.101,
+   1.287,
+   1.271
   ],
-  "triangles": 816
+  "triangles": 3658
  },
  "swim_ring": {
   "category": "beach",
   "size": [
-   4.581,
-   1.32,
-   4.581
+   4.762,
+   1.47,
+   4.759
   ],
   "center": [
-   0.0,
-   0.34,
-   0.0
+   0.002,
+   0.398,
+   -0.002
   ],
-  "triangles": 1620
+  "triangles": 2568
+ },
+ "tank_amphora": {
+  "category": "aquarium",
+  "size": [
+   5.744,
+   3.94,
+   3.998
+  ],
+  "center": [
+   0.045,
+   1.85,
+   0.081
+  ],
+  "triangles": 2844
+ },
+ "tank_bell": {
+  "category": "aquarium",
+  "size": [
+   6.882,
+   7.283,
+   6.041
+  ],
+  "center": [
+   -0.186,
+   2.906,
+   -0.125
+  ],
+  "triangles": 7392
+ },
+ "tank_castle": {
+  "category": "aquarium",
+  "size": [
+   13.649,
+   11.42,
+   5.867
+  ],
+  "center": [
+   0.008,
+   5.59,
+   -0.074
+  ],
+  "triangles": 6608
+ },
+ "tank_chest": {
+  "category": "aquarium",
+  "size": [
+   6.043,
+   4.329,
+   4.837
+  ],
+  "center": [
+   0.134,
+   1.994,
+   0.048
+  ],
+  "triangles": 8266
+ },
+ "tank_clam": {
+  "category": "aquarium",
+  "size": [
+   5.709,
+   3.699,
+   4.67
+  ],
+  "center": [
+   -0.018,
+   1.585,
+   0.009
+  ],
+  "triangles": 5504
+ },
+ "tank_driftwood": {
+  "category": "aquarium",
+  "size": [
+   8.141,
+   4.092,
+   2.876
+  ],
+  "center": [
+   -0.335,
+   1.901,
+   -0.206
+  ],
+  "triangles": 2936
+ },
+ "tank_pebbles": {
+  "category": "aquarium",
+  "size": [
+   6.035,
+   0.721,
+   3.903
+  ],
+  "center": [
+   -0.051,
+   0.132,
+   0.129
+  ],
+  "triangles": 2880
+ },
+ "tank_shells": {
+  "category": "aquarium",
+  "size": [
+   4.027,
+   1.1,
+   2.778
+  ],
+  "center": [
+   0.084,
+   0.38,
+   0.039
+  ],
+  "triangles": 2512
+ },
+ "tank_wreck": {
+  "category": "aquarium",
+  "size": [
+   15.243,
+   9.101,
+   7.36
+  ],
+  "center": [
+   -0.505,
+   3.904,
+   -0.192
+  ],
+  "triangles": 5238
+ },
+ "weed_mat": {
+  "category": "sea",
+  "size": [
+   8.344,
+   0.874,
+   8.505
+  ],
+  "center": [
+   0.08,
+   0.453,
+   -0.53
+  ],
+  "triangles": 3212
  },
  "yacht": {
   "category": "sea",
   "size": [
-   7.997,
-   13.408,
-   32.048
+   9.664,
+   14.378,
+   34.627
   ],
   "center": [
    0.0,
-   5.104,
-   -0.024
+   5.589,
+   0.744
   ],
-  "triangles": 830
+  "triangles": 5360
  }
 }

@@ -2,12 +2,16 @@
 -- Декор моря и пляжа. Ставятся модели из art/harbor (beach.py, ships.py), если они
 -- загружены (Shared/Skins), иначе эскизы из деталей:
 --   пляж (z < 0): песочные замки, вёдра с песком, детские формочки, лопатки, крабы, камушки;
+--   у пирса: причальные столбы, гребная лодка, ловушки для омаров, ящики с бочками, ковры
+--   водорослей;
 --   близко (z 35–140, вокруг места заброса): надувные круги, фламинго, буйки,
 --   собачка на каяке, мяч;
---   далеко (z 150–900): яхты, контейнеровозы, пиратские корабли, гидроциклы с ездоками,
---   спасательные плоты с вещами, нефтяные платформы, авианосец с истребителями,
---   торчащие крылья затонувших самолётов, вертолёты и самолёты в небе.
--- Плавающее помечено тегом SeaBob (качается), винты — тегом SeaSpin (Controllers/SeaProps).
+--   далеко (z 150–900): яхты, контейнеровоз, пиратский корабль, гидроциклы с ездоками,
+--   спасательный плот, торчащее крыло затонувшего самолёта;
+--   в небе: вертолёт, гидросамолёт с флагами и дирижабль-рыба.
+-- Двигает всё клиент (Controllers/SeaProps) по тегам: SeaBob — качается на месте, SeaRoute — ходит
+-- по кругу, SeaTrail — флаг на его следу, SeaSpin — винт, SeaBlink — мигающий огонь.
+-- BirdPerch — сюда садятся птицы (Controllers/Gulls).
 -- Раскладка постоянная (свой seed), чтобы у всех игроков одинаково.
 
 local CollectionService = game:GetService("CollectionService")
@@ -89,6 +93,67 @@ local function ring(m: Instance, at: CFrame, r: number, t: number, color: Color3
 			if stripe and i % 2 == 1 then stripe else color
 		)
 	end
+end
+
+-- Опорная точка модели: вокруг неё качаются и по ней ведут. Без этого берётся середина габаритов.
+local function anchor(m: Model, at: CFrame)
+	m.WorldPivot = at
+end
+
+-- Винт: отдельная модель внутри судна, крутится вокруг своей оси axis ("X", "Y" или "Z").
+local function spinner(m: Model, name: string, at: CFrame, axis: string, speed: number)
+	local spin = Instance.new("Model")
+	spin.Name = "Rotor"
+	if skinned(spin, name, at) then
+		anchor(spin, at)
+		spin:SetAttribute("Axis", axis)
+		spin:SetAttribute("Speed", speed)
+		spin.Parent = m
+		CollectionService:AddTag(spin, "SeaSpin")
+	end
+end
+
+-- Бортовой огонь: вспыхивает реже раза в секунду.
+local function beacon(m: Model, at: CFrame, color: Color3, size: number)
+	local lamp = p(m, "S", Vector3.one * size, at, color, M.Neon)
+	lamp.Name = "Beacon"
+	lamp.CastShadow = false
+	lamp:SetAttribute("Phase", rng:NextNumber(0, 1.4))
+	CollectionService:AddTag(lamp, "SeaBlink")
+end
+
+type Route = {
+	center: Vector3, -- середина круга, Y — высота
+	wide: number, -- полуоси
+	deep: number,
+	speed: number, -- студов в секунду; минус — в другую сторону
+	lift: number?, -- на сколько поднимается и опускается за круг
+	bank: number?, -- крен в поворотах: 1 — как у самолёта, минус — наружу, как у корабля
+	pitch: number?, -- постоянный наклон носа, радиан
+	wake: number?, -- пена за кормой: расстояние от середины до кормы
+}
+
+-- Модель ходит по овалу; нос модели — в −Z.
+local function sail(m: Model, route: Route)
+	CollectionService:RemoveTag(m, "SeaBob")
+	m:SetAttribute("Center", route.center)
+	m:SetAttribute("Wide", route.wide)
+	m:SetAttribute("Deep", route.deep)
+	m:SetAttribute("Speed", route.speed)
+	m:SetAttribute("Lift", route.lift or 0)
+	m:SetAttribute("Bank", route.bank or 0)
+	m:SetAttribute("Pitch", route.pitch or 0)
+	m:SetAttribute("Wake", route.wake)
+	CollectionService:AddTag(m, "SeaRoute")
+end
+
+-- Невидимая площадка для птицы: ноги встанут на её середину.
+local function perch(m: Instance, at: CFrame)
+	local spot = p(m, "B", Vector3.new(0.4, 0.1, 0.4), at, WHITE)
+	spot.Name = "Perch"
+	spot.Transparency = 1
+	spot.CastShadow = false
+	CollectionService:AddTag(spot, "BirdPerch")
 end
 
 local function yaw(): CFrame
@@ -223,6 +288,7 @@ local function buoy(f: Instance, at: CFrame)
 	local m = model(f, "Buoy", "SeaBob", 0.35)
 	if skinned(m, "buoy", at, 0.75) then
 		p(m, "S", Vector3.one * 0.9, at * CFrame.new(0, 3.9, 0), YELLOW, M.Neon)
+		perch(m, at * CFrame.new(0, 4.6, 0))
 		return
 	end
 	p(
@@ -297,6 +363,27 @@ local function beachBall(f: Instance, at: CFrame)
 	end
 end
 
+-- Мелочь у пирса. Есть только моделями: из простых фигур она хуже, чем пустая вода.
+local function small(f: Instance, name: string, at: CFrame, amp: number, scale: number?): Model?
+	if not Skins.has(name) then
+		return nil
+	end
+	local m = model(f, name, if amp > 0 then "SeaBob" else nil, amp)
+	skinned(m, name, at, scale)
+	anchor(m, at)
+	return m
+end
+
+-- Два причальных столба с канатом и лодка между ними. На столбах сидят птицы.
+local function mooring(f: Instance, at: CFrame)
+	local posts = small(f, "mooring_posts", at, 0)
+	if posts then
+		perch(posts, at * CFrame.new(-3.2, 3.9, 0))
+		perch(posts, at * CFrame.new(3.2, 4.6, 0))
+	end
+	small(f, "rowing_boat", at * CFrame.new(0, 0, 4.4) * CFrame.Angles(0, math.pi / 2, 0), 0.16)
+end
+
 -- Далеко -----------------------------------------------------------------------------
 
 local function yacht(f: Instance, at: CFrame)
@@ -351,8 +438,11 @@ local function containerShip(f: Instance, at: CFrame)
 	end
 end
 
-local function pirateShip(f: Instance, at: CFrame)
-	local m = model(f, "PirateShip", "SeaBob", 0.6)
+local function pirateShip(f: Instance, route: Route)
+	local m = model(f, "PirateShip")
+	local at = CFrame.new(route.center)
+	anchor(m, at)
+	sail(m, route)
 	if skinned(m, "pirate_ship", at) then
 		return
 	end
@@ -391,8 +481,11 @@ local function pirateShip(f: Instance, at: CFrame)
 	end
 end
 
-local function jetSki(f: Instance, at: CFrame, color: Color3)
-	local m = model(f, "JetSki", "SeaBob", 0.4)
+local function jetSki(f: Instance, route: Route, color: Color3)
+	local m = model(f, "JetSki")
+	local at = CFrame.new(route.center)
+	anchor(m, at)
+	sail(m, route)
 	if skinned(m, "jet_ski", at) then
 		return
 	end
@@ -502,36 +595,66 @@ local function sunkenWing(f: Instance, at: CFrame)
 	p(m, "C", Vector3.new(4, 3, 3), at * CFrame.new(2, 0.5, -2), c(90, 90, 95), M.CorrodedMetal)
 end
 
-local function helicopter(f: Instance, at: CFrame)
-	local m = model(f, "Helicopter", "SeaBob", 2)
-	if skinned(m, "helicopter", at) then
-		local spin = model(m, "Rotor", "SeaSpin", 0)
-		spin:SetAttribute("Speed", 14)
-		skinned(spin, "helicopter_rotor", at * CFrame.new(0, 3.3, 0.6))
-		return
+local function helicopter(f: Instance, route: Route)
+	local m = model(f, "Helicopter")
+	local at = CFrame.new(route.center)
+	anchor(m, at)
+	if not skinned(m, "helicopter", at) then
+		p(m, "S", Vector3.new(6, 5, 9), at, RED)
+		p(m, "B", Vector3.new(1, 1, 10), at * CFrame.new(0, 0.8, 9), RED)
+		p(m, "B", Vector3.new(0.3, 3, 1.4), at * CFrame.new(0, 2, 13.5), RED)
+		for _, x in { -2.2, 2.2 } do
+			p(m, "B", Vector3.new(0.3, 0.3, 8), at * CFrame.new(x, -3.4, 0), BLACK)
+		end
 	end
-	p(m, "S", Vector3.new(6, 5, 9), at, RED)
-	p(m, "B", Vector3.new(5.6, 2.4, 3), at * CFrame.new(0, 0.6, -3.2), c(60, 140, 220), M.Glass)
-	p(m, "B", Vector3.new(1, 1, 10), at * CFrame.new(0, 0.8, 9), RED)
-	p(m, "B", Vector3.new(0.3, 3, 1.4), at * CFrame.new(0, 2, 13.5), RED)
-	for _, x in { -2.2, 2.2 } do
-		p(m, "B", Vector3.new(0.3, 0.3, 8), at * CFrame.new(x, -3.4, 0), BLACK)
-	end
-	local rotor = model(m, "Rotor", "SeaSpin", 0)
-	rotor:SetAttribute("Speed", 14)
-	p(rotor, "B", Vector3.new(22, 0.2, 1), at * CFrame.new(0, 3, 0), BLACK)
-	p(rotor, "B", Vector3.new(1, 0.2, 22), at * CFrame.new(0, 3, 0), BLACK)
+	-- На скорости лопасти сливаются в круг: крутим медленнее настоящего, чтобы не рябило.
+	spinner(m, "helicopter_rotor", at * CFrame.new(0, 3.3, 0.6), "Y", 17)
+	spinner(m, "helicopter_tail_rotor", at * CFrame.new(0.62, 4, 13.6), "X", 23)
+	beacon(m, at * CFrame.new(0, 5.2, 14.2), RED, 0.5)
+	beacon(m, at * CFrame.new(0, -2.5, 1.5), WHITE, 0.5)
+	sail(m, route)
 end
 
-local function plane(f: Instance, at: CFrame, color: Color3)
-	local m = model(f, "Plane", "SeaBob", 3)
-	if skinned(m, "airplane", at) then
+-- Гидросамолёт тянет на тросе три флага с рыбами: каждый идёт по следу самолёта сам.
+local function seaplane(f: Instance, route: Route)
+	if not Skins.has("airplane") or not Skins.has("airplane_prop") then
 		return
 	end
-	p(m, "S", Vector3.new(5, 5, 30), at, WHITE)
-	p(m, "W", Vector3.new(34, 1, 8), at * CFrame.new(0, -0.5, 1), color)
-	p(m, "W", Vector3.new(0.6, 7, 5), at * CFrame.new(0, 4, 13), color)
-	p(m, "W", Vector3.new(12, 0.6, 4), at * CFrame.new(0, 0.5, 13), color)
+	local m = model(f, "Seaplane")
+	local at = CFrame.new(route.center)
+	anchor(m, at)
+	skinned(m, "airplane", at)
+	spinner(m, "airplane_prop", at * CFrame.new(0, 0.2, -8.2), "Z", 24)
+	beacon(m, at * CFrame.new(11.4, 2.9, -1.6), c(60, 230, 90), 0.5)
+	beacon(m, at * CFrame.new(-11.4, 2.9, -1.6), RED, 0.5)
+	if Skins.has("airplane_banner") then
+		for i = 1, 3 do
+			local flag = Instance.new("Model")
+			flag.Name = "Trail"
+			skinned(flag, "airplane_banner", at)
+			anchor(flag, at)
+			flag:SetAttribute("Lag", 15 + (i - 1) * 8.2)
+			flag:SetAttribute("Order", i)
+			flag.Parent = m
+			CollectionService:AddTag(flag, "SeaTrail")
+		end
+	end
+	sail(m, route)
+end
+
+local function blimp(f: Instance, route: Route)
+	if not Skins.has("fish_blimp") then
+		return
+	end
+	local m = model(f, "FishBlimp")
+	local at = CFrame.new(route.center)
+	anchor(m, at)
+	skinned(m, "fish_blimp", at)
+	for _, side in { -1, 1 } do
+		spinner(m, "blimp_prop", at * CFrame.new(side * 4.4, -7.2, 5), "Z", 12)
+	end
+	beacon(m, at * CFrame.new(0, -10.3, -1), RED, 0.6)
+	sail(m, route)
 end
 
 -- Раскладка ----------------------------------------------------------------------------
@@ -574,10 +697,10 @@ function SeaProps.build(
 			solid(f, Vector3.new(2.2, 1.5, 5.8), at * CFrame.new(side * 2.4, 0, 0))
 		end
 	end
-	local castle = beach(-76, -10, 0.5)
+	local castle = beach(-50, -13, 0.5)
 	sandCastle(f, castle)
 	solid(f, Vector3.new(6.4, 4.4, 6.2), castle)
-	local bucket = beach(-70, -13, 0.9)
+	local bucket = beach(-44, -16, 0.9)
 	sandBucket(f, bucket, RED)
 	solid(f, Vector3.new(1.8, 2, 1.8), bucket)
 	for _, spot in { { -22, -7, 0.6 }, { 56, -7, 2.6 } } do
@@ -596,24 +719,91 @@ function SeaProps.build(
 	for _, x in { -70, 70 } do
 		buoy(f, CFrame.new(x, 0, 92))
 	end
+	-- Рыбацкое хозяйство по бокам пирса: справа лодка, слева ловушки.
+	mooring(f, CFrame.new(29, 0, 14) * CFrame.Angles(0, -0.25, 0))
+	small(f, "lobster_pots", CFrame.new(-27, 0, 17) * CFrame.Angles(0, 0.5, 0), 0.14)
+	small(f, "sea_crates", CFrame.new(-48, 0, 28) * CFrame.Angles(0, 0.9, 0), 0.2)
+	for i, spot in { { -25, 58 }, { 48, 34 } } do
+		local at = CFrame.new(spot[1], 0.02, spot[2]) * CFrame.Angles(0, i * 1.9, 0)
+		small(f, "weed_mat", at, 0.07, 0.85 + (i % 3) * 0.2)
+	end
+	-- Сваи пирса спереди и сбоку: на них тоже садятся птицы. Верх сваи — y = 3.4 (Game/World).
+	for _, spot in { { -12, 26.45 }, { 12, 26.45 }, { -18.45, 15 }, { 18.45, 15 } } do
+		perch(f, CFrame.new(spot[1], 3.42, spot[2]))
+	end
 
 	-- Дальше по заливу до поворота: путь от пляжа, сдвиг вбок, разворот. За поворотом не видно,
 	-- туда ничего не ставим.
 	local function at(s: number, side: number, turn: number): CFrame
 		return CFrame.new(bayAt(s, side)) * CFrame.Angles(0, turn, 0)
 	end
-	jetSki(f, at(165, -52, 0.8), pick())
+	-- Первый гидроцикл кружит слева от каменной иглы, второй — за ней.
+	jetSki(f, {
+		center = Vector3.new(-48, 0, 178),
+		wide = 30,
+		deep = 22,
+		speed = 24,
+		bank = 0.8,
+		pitch = 0.07,
+		wake = 3,
+	}, pick())
 	lifeRaft(f, at(200, -66, 0.3))
-	jetSki(f, at(235, 40, 2.4), pick())
+	jetSki(f, {
+		center = bayAt(240, 12),
+		wide = 24,
+		deep = 26,
+		speed = -21,
+		bank = 0.8,
+		pitch = 0.07,
+		wake = 3,
+	}, pick())
 	sunkenWing(f, at(262, -58, 0.7))
-	yacht(f, at(290, 38, 2.1))
-	pirateShip(f, at(330, -28, 1.1))
-	yacht(f, at(420, -46, 1.9))
+	yacht(f, at(290, 52, 2.1))
+	pirateShip(f, {
+		center = bayAt(345, -14),
+		wide = 44,
+		deep = 30,
+		speed = 6,
+		bank = -0.5,
+		wake = 20,
+	})
 	containerShip(f, at(505, 10, 1.62))
-	helicopter(f, CFrame.new(-46, 62, 210) * CFrame.Angles(0, 0.9, 0))
+
+	-- Небо. Скалы по бокам залива до 100 студов, игла и арка — до 65: пути выше них.
+	helicopter(f, {
+		center = Vector3.new(-6, 72, 122),
+		wide = 70,
+		deep = 78,
+		speed = 32,
+		lift = 5,
+		bank = 1,
+		pitch = -0.12,
+	})
+	blimp(f, {
+		center = Vector3.new(-26, 98, 178),
+		wide = 52,
+		deep = 40,
+		speed = -8,
+		lift = 3,
+		bank = 0.4,
+	})
+	seaplane(f, {
+		center = Vector3.new(0, 126, 120),
+		wide = 165,
+		deep = 125,
+		speed = 50,
+		lift = 7,
+		bank = 1,
+	})
+	-- Опорную точку записываем явно: клиент берёт её сразу, не дожидаясь всех деталей.
+	for _, inst in f:GetChildren() do
+		if inst:IsA("Model") then
+			inst.WorldPivot = inst:GetPivot()
+		end
+	end
 end
 
--- Нефтяная платформа, авианосец и самолёт в залив не помещаются: ждут мира с открытым морем.
-SeaProps.OpenSea = { oilRig = oilRig, carrier = carrier, plane = plane }
+-- Нефтяная платформа и авианосец в залив не помещаются: ждут мира с открытым морем.
+SeaProps.OpenSea = { oilRig = oilRig, carrier = carrier }
 
 return SeaProps

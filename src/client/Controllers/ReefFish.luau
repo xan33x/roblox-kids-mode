@@ -1,5 +1,6 @@
 --!strict
--- Живое море у пирса: стайки мелких рыб кружат над рифом, мимо проплывают черепаха и скат.
+-- Живое море у пирса: стайки мелких рыб кружат над рифом, мимо проплывают черепаха и скат,
+-- а дальше в заливе стайка дельфинов выпрыгивает из воды.
 -- Их нельзя поймать, это украшение: у каждого игрока свои, сервер о них не знает.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -8,6 +9,7 @@ local RunService = game:GetService("RunService")
 local AquariumSwim = require(script.Parent.AquariumSwim)
 local Config = require(ReplicatedStorage.Shared.Config)
 local FishModel = require(ReplicatedStorage.Shared.FishModel)
+local SeaFx = require(script.Parent.Parent.SeaFx)
 local Ui = require(script.Parent.Parent.Ui)
 
 local ReefFish = {}
@@ -90,6 +92,23 @@ local SHOALS: { Shoal } = {
 	},
 }
 
+-- Дельфины: стайка плывёт по овалу и раз в несколько секунд прыгает друг за другом.
+local PODS = {
+	{ count = 3, size = 5, center = Vector3.new(-20, 0, 132), wide = 58, deep = 20, speed = 17 },
+}
+local POD_RANGE = 300
+local LEAP = 1.35 -- секунд в воздухе
+local EVERY = 7 -- между прыжками одного дельфина
+
+type Dolphin = {
+	model: Model,
+	rig: any,
+	pod: number,
+	order: number,
+	a: number, -- место на овале
+	wet: boolean, -- под водой
+}
+
 type Swimmer = { model: Model, rig: any, shoal: Shoal, lag: number, off: Vector3 }
 
 function ReefFish.start()
@@ -118,7 +137,65 @@ function ReefFish.start()
 			end
 		end
 	end)
-	RunService.RenderStepped:Connect(function()
+	local dolphins: { Dolphin } = {}
+	task.spawn(function()
+		if not FishModel.has("dolphin") then
+			return
+		end
+		for index, pod in PODS do
+			for order = 1, pod.count do
+				local size = pod.size * (1 - 0.14 * (order - 1))
+				local model = FishModel.create("dolphin", size, nil)
+				table.insert(dolphins, {
+					model = model,
+					rig = FishModel.rig(model),
+					pod = index,
+					order = order,
+					a = -order * 0.13,
+					wet = true,
+				})
+				task.wait()
+			end
+		end
+	end)
+
+	-- Прыжок: дуга над водой, нос идёт по касательной, на входе и выходе всплеск.
+	local function swim(one: Dolphin, eye: Vector3, dt: number, t: number)
+		local pod = PODS[one.pod]
+		local slope = Vector3.new(-math.sin(one.a) * pod.wide, 0, math.cos(one.a) * pod.deep)
+		one.a += pod.speed * dt / slope.Magnitude
+		local beat = (t - one.order * 0.55) % EVERY
+		local k = beat / LEAP
+		local up = k < 1
+		local at = pod.center
+			+ Vector3.new(math.cos(one.a) * pod.wide, 0, math.sin(one.a) * pod.deep)
+			+ slope.Unit:Cross(Vector3.yAxis) * (one.order - 2) * 4.5
+		local shown = (at - eye).Magnitude < POD_RANGE
+		if up == one.wet then
+			one.wet = not up
+			if shown then
+				SeaFx.splash(Vector3.new(at.X, WATER, at.Z), if up then 1 else 1.5)
+			end
+		end
+		-- Между прыжками идёт у самой поверхности: видны спина и плавник.
+		local depth = if up
+			then 0
+			else -1.5 - 1.3 * math.sin((beat - LEAP) / (EVERY - LEAP) * math.pi)
+		local high = if up then math.sin(k * math.pi) * 6.5 - 1.5 else depth
+		local climb = if up then math.cos(k * math.pi) * 6.5 * math.pi / LEAP / pod.speed else 0
+		one.model.Parent = if shown then folder else nil
+		if shown then
+			one.model:PivotTo(
+				CFrame.lookAlong(
+					Vector3.new(at.X, WATER + high, at.Z),
+					slope.Unit + Vector3.new(0, climb, 0)
+				) * CFrame.Angles(0, 0, if up then (one.order - 2) * 0.35 * k else 0)
+			)
+			FishModel.animate(one.rig, t * (if up then 2.6 else 1.6) + one.order)
+		end
+	end
+
+	RunService.RenderStepped:Connect(function(dt)
 		local camera = workspace.CurrentCamera
 		if not camera then
 			return
@@ -130,6 +207,9 @@ function ReefFish.start()
 			return
 		end
 		local t = os.clock()
+		for _, one in dolphins do
+			swim(one, eye, math.min(dt, 0.1), t)
+		end
 		for _, one in swimmers do
 			local s = one.shoal
 			local middle = Vector3.new(s.center.X, WATER - s.center.Y, s.center.Z)

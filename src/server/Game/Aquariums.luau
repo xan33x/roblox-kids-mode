@@ -1,12 +1,16 @@
 --!strict
--- Аквариум игрока: основание, стёкла, рама, вход, вода, дно с украшениями, табличка дохода,
--- стойка для лайков и место тренировки. Рыб сажает Systems/AquariumDisplay.
--- Раскладка — Config.Harbor.Aquarium (раздел 3.5 GDD).
+-- Аквариум игрока: основание с пандусом, стёкла с бликами, рама, вход, вода до ватерлинии, дно
+-- с барханами и украшениями, табличка дохода, стойка для лайков и место тренировки.
+-- Рыб сажает Systems/AquariumDisplay, воду оживляет Controllers/AquariumFx.
+-- Раскладка — Config.Harbor.Aquarium (раздел 3.5 GDD), высоты воды и песка — Shared/FishHabits.
+-- Стёкла — не Material.Glass: он не рисует прозрачное за собой, и вода внутри пропадала.
 
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local FishHabits = require(ReplicatedStorage.Shared.FishHabits)
+local ModelInfo = require(ReplicatedStorage.Shared.ModelInfo)
 local Skins = require(ReplicatedStorage.Shared.Skins)
 local Types = require(ReplicatedStorage.Shared.Types)
 local Kit = require(script.Parent.Kit)
@@ -14,40 +18,164 @@ local Kit = require(script.Parent.Kit)
 local Aquariums = {}
 
 local H = Config.Harbor
-local SPARKLE = "rbxasset://textures/particles/sparkles_main.dds"
+local PICTURES = H.Aquarium.Textures
+local FLOOR, SURFACE = FishHabits.FLOOR, FishHabits.SURFACE
+local RAMP = 9.6 -- длина пандуса у входа: подъём 1,9 студа без прыжка
+local SAND_LIFT = 0.15 -- на столько сетка песка поднята над своим нулём (LIFT в aquarium_decor.py)
+local SILL_X, SILL = 15.4, 19.8 -- середина и длина передней нижней балки (aquarium_sill)
 local part, ball = Kit.part, Kit.ball
+
+type Place = (x: number, y: number, z: number) -> CFrame
 
 local function rgb(r: number, g: number, b: number): Color3
 	return Color3.fromRGB(r, g, b)
 end
 
--- Дно аквариума: модель, место (x, z), поворот и масштаб. Середина свободна для игрока и рыб.
-local AQUARIUM_DECOR: { { any } } = {
-	{ "rock", -20, 10.5, 0.4, 1.1 },
-	{ "rock", 21, 9, 2.2, 0.9 },
-	{ "rock", 22, -9.5, 4, 0.6 },
-	{ "rock", 2, 12, 5.2, 0.7 },
-	{ "coral_branch", -15, 11.5, 0, 1.2 },
-	{ "coral_branch", 23, 2, 2, 0.9 },
-	{ "coral_branch", 9, 12, 3.4, 1 },
-	{ "coral_branch", -23, -2, 4.4, 0.8 },
-	{ "coral_brain", 15, 11, 1, 1.1 },
-	{ "coral_brain", -22.5, -9, 3, 0.8 },
-	{ "coral_brain", -6, 12.4, 2, 0.8 },
-	{ "coral_tube", -10, 12, 0.5, 1.1 },
-	{ "coral_tube", -23, 4, 2.6, 1 },
-	{ "coral_tube", 22.5, -4, 1.4, 0.8 },
-	{ "kelp", -23.5, 12.5, 0, 1.5 },
-	{ "kelp", 23.5, 12.5, 1.2, 1.6 },
-	{ "kelp", -2, 13, 2.4, 1.3 },
-	{ "kelp", 19, 13, 3.6, 1.2 },
-	{ "kelp", -18.5, 13, 4.1, 1.4 },
+-- Украшения дна. Крупное — вдоль задней стенки и по бокам, середина свободна для игрока и рыб.
+-- radius — круг, куда не садятся жители дна (0 — можно), sway — размах качания на клиенте,
+-- solid — невидимые коробки, чтобы не ходить сквозь: { x, z, ширина, высота, глубина },
+-- vent — откуда идут пузыри: { x, y, z }. Всё в координатах модели при масштабе 1.
+type Decor = {
+	name: string,
+	x: number,
+	z: number,
+	turn: number,
+	scale: number,
+	radius: number,
+	sway: number?,
+	solid: { { number } }?,
+	vent: { number }?,
 }
 
+local DECOR: { Decor } = {
+	{
+		name = "tank_castle",
+		x = -1,
+		z = 13.6,
+		turn = 0,
+		scale = 1,
+		radius = 6.6,
+		solid = { { 3.9, 0.3, 3, 8, 3 }, { -3.9, 0.1, 2.8, 4, 2.8 } },
+		vent = { -3.9, 4.6, 0.1 },
+	},
+	{
+		name = "tank_wreck",
+		x = 15.4,
+		z = 12.6,
+		turn = 0.16,
+		scale = 0.98,
+		radius = 7,
+		solid = { { 0.3, 0.2, 10.5, 4, 3.6 } },
+		vent = { 0.4, 2.4, -0.6 },
+	},
+	{
+		name = "tank_bell",
+		x = -20.6,
+		z = 12.6,
+		turn = -0.5,
+		scale = 1,
+		radius = 4.2,
+		solid = { { 0, 0, 3.8, 5.6, 3.8 } },
+	},
+	{
+		name = "tank_chest",
+		x = -12,
+		z = 11,
+		turn = -0.22,
+		scale = 0.92,
+		radius = 3.2,
+		solid = { { 0, 0, 3.6, 2, 2.4 } },
+		vent = { 0.4, 2, 0 },
+	},
+	{ name = "tank_clam", x = -21.4, z = 0.5, turn = -1.35, scale = 0.95, radius = 3.4 },
+	{ name = "tank_driftwood", x = 21.6, z = 0.6, turn = 1.45, scale = 0.95, radius = 4 },
+	{ name = "tank_amphora", x = 21.2, z = -11.6, turn = 0.9, scale = 0.95, radius = 3 },
+	{ name = "rock", x = -22.4, z = -7.6, turn = 1.4, scale = 0.72, radius = 2.6 },
+	{ name = "rock", x = 23, z = 7.4, turn = 2.2, scale = 0.66, radius = 2.4 },
+	{ name = "rock", x = 7.6, z = 16, turn = 5.2, scale = 0.7, radius = 2.4 },
+	{ name = "rock", x = -8.6, z = 16.8, turn = 0.4, scale = 0.62, radius = 2.2 },
+	{ name = "coral_branch", x = -15.4, z = 15.6, turn = 0, scale = 1.25, radius = 2.4 },
+	{ name = "coral_branch", x = 23, z = -4.6, turn = 2, scale = 0.85, radius = 1.8 },
+	{ name = "coral_branch", x = 7, z = 10.6, turn = 3.4, scale = 0.72, radius = 1.6 },
+	{ name = "coral_brain", x = -16.6, z = 8, turn = 1, scale = 0.72, radius = 1.6 },
+	{ name = "coral_brain", x = 23.2, z = 11.6, turn = 3, scale = 0.8, radius = 1.8 },
+	{ name = "coral_brain", x = -22.6, z = -15.4, turn = 2, scale = 0.8, radius = 1.8 },
+	{ name = "coral_tube", x = -23.2, z = 6, turn = 2.6, scale = 1, radius = 1.8 },
+	{ name = "coral_tube", x = 22.6, z = -16, turn = 1.4, scale = 0.8, radius = 1.6 },
+	{ name = "coral_tube", x = -7.8, z = 11.8, turn = 0.5, scale = 0.6, radius = 1.2 },
+	{ name = "anemone", x = -20, z = -11.8, turn = 0.4, scale = 0.8, radius = 1.8, sway = 0.35 },
+	{ name = "anemone", x = 18.4, z = 6.6, turn = 2, scale = 0.7, radius = 1.6, sway = 0.35 },
+	{ name = "anemone", x = 13.4, z = -16.6, turn = 4, scale = 0.5, radius = 1.2, sway = 0.35 },
+	{ name = "sea_fan", x = -10.6, z = 16.9, turn = 0.1, scale = 1.25, radius = 0, sway = 0.5 },
+	{ name = "sea_fan", x = 23.6, z = 3.8, turn = 1.4, scale = 0.95, radius = 0, sway = 0.5 },
+	{ name = "sea_fan", x = -24, z = -4, turn = -1.45, scale = 0.9, radius = 0, sway = 0.5 },
+	{ name = "tank_shells", x = 10.4, z = -15.8, turn = 0.3, scale = 0.85, radius = 0 },
+	{ name = "tank_shells", x = -15.4, z = 4.6, turn = 2.4, scale = 0.8, radius = 0 },
+	{ name = "tank_pebbles", x = -10.8, z = -16, turn = 0.2, scale = 1, radius = 0 },
+	{ name = "tank_pebbles", x = 17.6, z = -8.4, turn = 1.3, scale = 1.1, radius = 0 },
+	{ name = "tank_pebbles", x = -2, z = 8, turn = 2.9, scale = 1.1, radius = 0 },
+	{ name = "kelp", x = -23, z = 16.2, turn = 0, scale = 1.4, radius = 1.2, sway = 1 },
+	{ name = "kelp", x = 22.8, z = 16, turn = 1.2, scale = 1.35, radius = 1.2, sway = 1 },
+	{ name = "kelp", x = 4.4, z = 16.3, turn = 3.14, scale = 1.2, radius = 1.2, sway = 1 },
+	{ name = "kelp", x = -6.2, z = 16.2, turn = 0.1, scale = 1.25, radius = 1.2, sway = 1 },
+	{ name = "kelp", x = -18.4, z = 16.4, turn = 1.6, scale = 1.15, radius = 1.2, sway = 1 },
+	{ name = "kelp", x = 23.6, z = -8.4, turn = 5, scale = 0.9, radius = 1.2, sway = 1 },
+	{ name = "kelp", x = -23.4, z = -12.4, turn = 1.6, scale = 1, radius = 1.2, sway = 1 },
+}
+
+-- Занятые места дна в координатах аквариума: X, Z — середина, Y — радиус (Systems/AquariumDisplay).
+function Aquariums.obstacles(): { Vector3 }
+	local found: { Vector3 } = {}
+	for _, item in DECOR do
+		if item.radius > 0 and Skins.has(item.name) then
+			table.insert(found, Vector3.new(item.x, item.radius * item.scale, item.z))
+		end
+	end
+	return found
+end
+
+-- Есть ли сетка барханов: без неё дно плоское.
+function Aquariums.dunes(): boolean
+	return Skins.has("aquarium_sand")
+end
+
+-- Модель загружена и подходит под нынешний размер бака: старое основание было короче.
+local function fits(name: string, axis: string, size: number): boolean
+	local info = ModelInfo[name]
+	return info ~= nil and Skins.has(name) and math.abs((info.size :: any)[axis] - size) < 2.5
+end
+
+-- Деталь-украшение: не сталкивается, лучи и касания не ловит, тени не даёт.
+local function veil(props: { [string]: any }): Part
+	props.CanCollide = false
+	props.CanQuery = false
+	props.CanTouch = false
+	props.CastShadow = false
+	return part(props)
+end
+
+-- Невидимая опора для ног.
+local function step(
+	model: Model,
+	className: string,
+	name: string,
+	size: Vector3,
+	frame: CFrame
+): any
+	return Kit.create(className, {
+		Name = name,
+		Anchored = true,
+		Size = size,
+		CFrame = frame,
+		Transparency = 1,
+		CastShadow = false,
+		Parent = model,
+	})
+end
+
 -- Одевает набросок аквариума в модели из art/harbor/aquarium.py, если они загружены.
-local function dressAquarium(model: Model, at: (number, number, number) -> CFrame)
-	local A = H.Aquarium
-	local S = A.Size
+local function dressAquarium(model: Model, at: Place)
+	local S = H.Aquarium.Size
 	local function hideAll(name: string)
 		for _, child in model:GetChildren() do
 			if child.Name == name and child:IsA("BasePart") then
@@ -55,8 +183,12 @@ local function dressAquarium(model: Model, at: (number, number, number) -> CFram
 			end
 		end
 	end
-	if Skins.place("aquarium_base", at(0, 0, 0), model) then
+	if fits("aquarium_base", "Z", S.Z + 4) and Skins.place("aquarium_base", at(0, 0, 0), model) then
 		hideAll("Base")
+	end
+	if Skins.place("aquarium_ramp", at(0, 0, -S.Z / 2), model) then
+		hideAll("Ramp")
+		hideAll("RampEdge")
 	end
 	if Skins.has("aquarium_column") then
 		hideAll("Corner")
@@ -66,7 +198,7 @@ local function dressAquarium(model: Model, at: (number, number, number) -> CFram
 			end
 		end
 	end
-	if Skins.has("aquarium_rim") and Skins.has("aquarium_rim_long") then
+	if fits("aquarium_rim", "X", S.Z - 1.4) and Skins.has("aquarium_rim_long") then
 		hideAll("Rim")
 		local quarter = CFrame.Angles(0, math.pi / 2, 0)
 		for _, y in { 2, 1.5 + S.Y } do
@@ -79,13 +211,368 @@ local function dressAquarium(model: Model, at: (number, number, number) -> CFram
 			end
 		end
 	end
+	-- Спереди внизу две короткие балки по сторонам от входа.
+	if Skins.has("aquarium_sill") then
+		hideAll("Sill")
+		for _, side in { -1, 1 } do
+			Skins.place("aquarium_sill", at(side * SILL_X, 2, -S.Z / 2), model)
+		end
+	end
 	Skins.place("aquarium_door", at(0, 1.5, -S.Z / 2), model)
-	for _, item in AQUARIUM_DECOR do
-		local frame = at(item[2], 1.85, item[3]) * CFrame.Angles(0, item[4], 0)
-		local decor = Skins.place(item[1], frame, model, item[5])
-		if decor and item[1] == "kelp" then
+
+	local dunes = Aquariums.dunes()
+	if
+		dunes and Skins.place("aquarium_sand", at(0, FLOOR - FishHabits.SINK - SAND_LIFT, 0), model)
+	then
+		hideAll("Sand")
+		-- Подложка под сеткой: чтобы под край песка нельзя было заглянуть.
+		veil({
+			Name = "SandBed",
+			Size = Vector3.new(S.X - 0.2, 0.26, S.Z - 0.2),
+			CFrame = at(0, 1.61, 0),
+			Color = rgb(222, 184, 124),
+			Material = Enum.Material.Sand,
+			Parent = model,
+		})
+	end
+	for _, item in DECOR do
+		local ground = FishHabits.floor(item.x, item.z, dunes) - 0.05
+		local frame = at(item.x, ground, item.z) * CFrame.Angles(0, item.turn, 0)
+		local decor = Skins.place(item.name, frame, model, item.scale)
+		if not decor then
+			continue
+		end
+		-- Издалека мелочь не видна: клиент её прячет (Controllers/AquariumFx).
+		if item.radius < 4 then
+			decor:SetAttribute("Small", true)
+		end
+		if item.sway then
+			decor:SetAttribute("Sway", item.sway)
 			CollectionService:AddTag(decor, "SeaSway")
 		end
+		local k = item.scale
+		if item.solid then
+			for _, box in item.solid do
+				step(
+					model,
+					"Part",
+					"DecorBlock",
+					Vector3.new(box[3], box[4], box[5]) * k,
+					frame * CFrame.new(box[1] * k, box[4] * k / 2, box[2] * k)
+				)
+			end
+		end
+		if item.vent then
+			local v = item.vent
+			local vent = veil({
+				Name = "Vent",
+				Size = Vector3.new(0.6, 0.2, 0.6),
+				CFrame = at(0, 0, 0).Rotation
+					+ (frame * CFrame.new(v[1] * k, v[2] * k, v[3] * k)).Position,
+				Transparency = 1,
+				Parent = model,
+			})
+			CollectionService:AddTag(vent, "AquariumVent")
+		end
+	end
+end
+
+-- Стекло ------------------------------------------------------------------------------
+
+local function fade(...: number): NumberSequence
+	local list = { ... }
+	local points = {}
+	for i = 1, #list, 2 do
+		table.insert(points, NumberSequenceKeypoint.new(list[i], list[i + 1]))
+	end
+	return NumberSequence.new(points)
+end
+
+-- Косые блики: широкая и узкая полоса рядом, дальше ещё пара.
+local GLOSS = fade(
+	0,
+	1,
+	0.13,
+	1,
+	0.135,
+	0.76,
+	0.24,
+	0.88,
+	0.245,
+	1,
+	0.27,
+	1,
+	0.275,
+	0.84,
+	0.3,
+	0.88,
+	0.305,
+	1,
+	0.62,
+	1,
+	0.625,
+	0.82,
+	0.7,
+	0.9,
+	0.705,
+	1,
+	1,
+	1
+)
+
+local function sheet(gui: Instance, y: number, height: number, color: Color3): Frame
+	return Kit.create("Frame", {
+		Position = UDim2.fromScale(0, y),
+		Size = UDim2.fromScale(1, height),
+		BackgroundColor3 = color,
+		BorderSizePixel = 0,
+		Parent = gui,
+	})
+end
+
+local function paneGui(pane: BasePart, face: Enum.NormalId): SurfaceGui
+	return Kit.create("SurfaceGui", {
+		Name = "Glaze",
+		Face = face,
+		SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud,
+		PixelsPerStud = 10,
+		LightInfluence = 0.15,
+		MaxDistance = 210,
+		Active = false,
+		Parent = pane,
+	})
+end
+
+-- Вид стекла с одной стороны: блики, светлые фаски по краям, дымка сверху. water — насколько
+-- густо сквозь него синеет вода (только изнутри бака): прозрачность сверху и у дна.
+local function glaze(pane: BasePart, face: Enum.NormalId, low: number, water: { number }?)
+	local gui = paneGui(pane, face)
+	local tall = pane.Size.Y
+	if water then
+		local top = math.clamp((low + tall - SURFACE) / tall, 0, 1)
+		if top < 1 then
+			local blue = sheet(gui, top, 1 - top, Color3.new(1, 1, 1))
+			Kit.create("UIGradient", {
+				Rotation = 90,
+				Color = ColorSequence.new(rgb(108, 214, 240), rgb(12, 62, 150)),
+				Transparency = NumberSequence.new(water[1], water[2]),
+				Parent = blue,
+			})
+		end
+	end
+	local gloss = sheet(gui, 0, 1, rgb(236, 250, 255))
+	Kit.create("UIGradient", { Rotation = 34, Transparency = GLOSS, Parent = gloss })
+	local haze = sheet(gui, 0, 0.3, rgb(240, 252, 255))
+	Kit.create(
+		"UIGradient",
+		{ Rotation = 90, Transparency = NumberSequence.new(0.72, 1), Parent = haze }
+	)
+	-- Фаски: яркая кромка и мягкий свет от неё внутрь стекла.
+	local wide = if face == Enum.NormalId.Left or face == Enum.NormalId.Right
+		then pane.Size.Z
+		else pane.Size.X
+	for _, side in { 0, 1 } do
+		local bar = sheet(gui, 0, 1, rgb(226, 250, 255))
+		bar.AnchorPoint = Vector2.new(side, 0)
+		bar.Position = UDim2.fromScale(side, 0)
+		bar.Size = UDim2.fromScale(1.1 / wide, 1)
+		Kit.create("UIGradient", {
+			Rotation = if side == 0 then 0 else 180,
+			Transparency = fade(0, 0.15, 0.28, 0.25, 0.32, 0.72, 1, 1),
+			Parent = bar,
+		})
+		local flat = sheet(gui, side, 0.9 / tall, rgb(226, 250, 255))
+		flat.AnchorPoint = Vector2.new(0, side)
+		Kit.create("UIGradient", {
+			Rotation = if side == 0 then 90 else 270,
+			Transparency = fade(0, 0.2, 0.28, 0.3, 0.32, 0.76, 1, 1),
+			Parent = flat,
+		})
+	end
+	if PICTURES.Glass ~= "" then
+		Kit.create("Texture", {
+			Texture = PICTURES.Glass,
+			Face = face,
+			Color3 = rgb(240, 252, 255),
+			StudsPerTileU = 13,
+			StudsPerTileV = 13,
+			Transparency = 0.12,
+			Parent = pane,
+		})
+	end
+end
+
+-- Вода --------------------------------------------------------------------------------
+
+local function buildWater(model: Model, at: Place)
+	local S = H.Aquarium.Size
+	local wide, deep = S.X - 0.75, S.Z - 0.75
+	local depth = SURFACE - FLOOR
+	-- Толща: снаружи бак выглядит налитым до ватерлинии, у дна вода темнее.
+	local body = veil({
+		Name = "Water",
+		Size = Vector3.new(wide, depth - 0.08, deep),
+		CFrame = at(0, FLOOR + depth / 2 - 0.04, 0),
+		Color = rgb(36, 150, 226),
+		Material = Enum.Material.SmoothPlastic,
+		Transparency = 0.84,
+		Parent = model,
+	})
+	for _, face in { Enum.NormalId.Front, Enum.NormalId.Left, Enum.NormalId.Right } do
+		local shade = sheet(paneGui(body, face), 0, 1, Color3.new(1, 1, 1))
+		Kit.create("UIGradient", {
+			Rotation = 90,
+			Color = ColorSequence.new(rgb(120, 226, 246), rgb(8, 52, 136)),
+			Transparency = fade(0, 0.72, 0.06, 0.92, 0.4, 0.94, 1, 0.74),
+			Parent = shade,
+		})
+	end
+
+	-- Гладь: видна и сверху, и снизу. Рябь по ней гонит клиент.
+	local top = veil({
+		Name = "WaterTop",
+		Size = Vector3.new(wide, 0.06, deep),
+		CFrame = at(0, SURFACE, 0),
+		Color = rgb(142, 228, 250),
+		Material = Enum.Material.SmoothPlastic,
+		Transparency = 0.5,
+		Reflectance = 0.12,
+		Parent = model,
+	})
+	-- Блики на песке: невидимая плоскость с картинкой чуть выше дна.
+	local caustics = veil({
+		Name = "Caustics",
+		Size = Vector3.new(wide, 0.05, deep),
+		CFrame = at(0, FLOOR + 0.16, 0),
+		Transparency = 1,
+		Parent = model,
+	})
+	if PICTURES.Caustics ~= "" then
+		local function light(target: Part, face: Enum.NormalId, tile: number, clear: number)
+			Kit.create("Texture", {
+				Name = "Drift", -- по имени её двигает Controllers/AquariumFx
+				Texture = PICTURES.Caustics,
+				Face = face,
+				Color3 = rgb(226, 252, 255),
+				StudsPerTileU = tile,
+				StudsPerTileV = tile,
+				Transparency = clear,
+				Parent = target,
+			})
+		end
+		light(caustics, Enum.NormalId.Top, 13, 0.45)
+		light(caustics, Enum.NormalId.Top, 19, 0.6)
+		light(top, Enum.NormalId.Top, 16, 0.4)
+		light(top, Enum.NormalId.Bottom, 16, 0.3)
+		light(top, Enum.NormalId.Bottom, 23, 0.5)
+	end
+	local waves = Skins.place("aquarium_water", at(0, SURFACE, 0), model)
+	if waves then
+		for _, inst in waves:GetDescendants() do
+			if inst:IsA("BasePart") then
+				inst.Color = rgb(142, 228, 250)
+				inst.Material = Enum.Material.SmoothPlastic
+				inst.Transparency = 0.45
+				inst.Reflectance = 0.12
+				inst.CastShadow = false
+			end
+		end
+		top.Transparency = 1 -- картинки ряби на ней остаются видны
+	end
+
+	-- Ватерлиния: светлая полоска по стеклу и пена вдоль стенок.
+	for _, side in
+		{
+			{ 0, -1, S.X },
+			{ 0, 1, S.X },
+			{ -1, 0, S.Z },
+			{ 1, 0, S.Z },
+		}
+	do
+		local along = side[3] - 0.7
+		local frame = at(side[1] * (S.X / 2 - 0.36), SURFACE, side[2] * (S.Z / 2 - 0.36))
+		-- Длинная сторона полоски идёт вдоль стенки, рваный край пены — к середине бака.
+		if side[1] ~= 0 then
+			frame *= CFrame.Angles(0, side[1] * math.pi / 2, 0)
+		elseif side[2] < 0 then
+			frame *= CFrame.Angles(0, math.pi, 0)
+		end
+		veil({
+			Name = "Waterline",
+			Size = Vector3.new(along, 0.2, 0.08),
+			CFrame = frame,
+			Color = rgb(232, 253, 255),
+			Material = Enum.Material.Neon,
+			Transparency = 0.35,
+			Parent = model,
+		})
+		if PICTURES.Foam ~= "" then
+			local foam = veil({
+				Name = "Foam",
+				Size = Vector3.new(along, 0.05, 1.5),
+				CFrame = frame * CFrame.new(0, 0.1, -0.7),
+				Transparency = 1,
+				Parent = model,
+			})
+			for _, face in { Enum.NormalId.Top, Enum.NormalId.Bottom } do
+				Kit.create("Texture", {
+					Name = "Foam",
+					Texture = PICTURES.Foam,
+					Face = face,
+					StudsPerTileU = 6,
+					StudsPerTileV = 1.5,
+					Transparency = 0.15,
+					Parent = foam,
+				})
+			end
+		end
+	end
+end
+
+-- Дно: плита, пологие невидимые откосы под намытым песком и пандус у входа.
+local function buildFloor(model: Model, at: Place)
+	local S = H.Aquarium.Size
+	part({
+		Name = "Sand",
+		Size = Vector3.new(S.X, 0.4, S.Z),
+		CFrame = at(0, FLOOR - 0.2, 0),
+		Color = rgb(240, 220, 170),
+		Material = Enum.Material.Sand,
+		Parent = model,
+	})
+	if Aquariums.dunes() then
+		step(model, "WedgePart", "Slope", Vector3.new(S.X, 1, 7), at(0, FLOOR + 0.5, S.Z / 2 - 3.5))
+		for _, side in { -1, 1 } do
+			step(
+				model,
+				"WedgePart",
+				"Slope",
+				Vector3.new(S.Z, 0.8, 6),
+				at(side * (S.X / 2 - 3), FLOOR + 0.4, 0) * CFrame.Angles(0, side * math.pi / 2, 0)
+			)
+		end
+	end
+	local ramp = step(
+		model,
+		"WedgePart",
+		"Ramp",
+		Vector3.new(10, FLOOR, RAMP),
+		at(0, FLOOR / 2, -S.Z / 2 - RAMP / 2)
+	)
+	ramp.Transparency = 0
+	ramp.Material = Enum.Material.WoodPlanks
+	ramp.Color = rgb(176, 124, 78)
+	for _, side in { -1, 1 } do
+		local edge = step(
+			model,
+			"WedgePart",
+			"RampEdge",
+			Vector3.new(0.7, FLOOR + 0.25, RAMP),
+			at(side * 5.2, FLOOR / 2 + 0.125, -S.Z / 2 - RAMP / 2)
+		)
+		edge.Transparency = 0
+		edge.Color = rgb(45, 55, 80)
+		edge.Material = Enum.Material.Metal
 	end
 end
 
@@ -98,7 +585,6 @@ function Aquariums.build(folder: Instance, index: number, center: Vector3): Type
 	local function at(x: number, y: number, z: number): CFrame
 		return cf * CFrame.new(x, y, z)
 	end
-	local glassColor = rgb(185, 230, 255)
 	local frameColor = rgb(45, 55, 80)
 	local t = 0.6
 
@@ -110,43 +596,73 @@ function Aquariums.build(folder: Instance, index: number, center: Vector3): Type
 		Material = Enum.Material.Concrete,
 		Parent = model,
 	})
-	part({
-		Name = "Sand",
-		Size = Vector3.new(S.X, 0.4, S.Z),
-		CFrame = at(0, 1.7, 0),
-		Color = rgb(240, 220, 170),
-		Material = Enum.Material.Sand,
-		Parent = model,
-	})
+	buildFloor(model, at)
 
-	local function glass(name: string, size: Vector3, frame: CFrame)
-		part({
+	-- Стенка из стекла: outer — лицо наружу, inner — внутрь бака.
+	local function glass(
+		name: string,
+		size: Vector3,
+		frame: CFrame,
+		outer: any,
+		inner: any,
+		far: boolean
+	)
+		local pane = part({
 			Name = name,
 			Size = size,
 			CFrame = frame,
-			Color = glassColor,
-			Material = Enum.Material.Glass,
-			Transparency = 0.6,
+			Color = rgb(206, 240, 255),
+			Material = Enum.Material.SmoothPlastic,
+			Transparency = 0.89,
+			Reflectance = 0.06,
 			CastShadow = false,
 			Parent = model,
 		})
+		local low = cf:PointToObjectSpace(frame.Position).Y - size.Y / 2
+		if outer then
+			glaze(pane, outer, low)
+		end
+		-- Дальние стенки синее: рыбы плывут на фоне воды, а не гавани за баком.
+		glaze(pane, inner, low, if far then { 0.62, 0.3 } else { 0.8, 0.55 })
 	end
+	local Face = Enum.NormalId
 	local wallY = 1.5 + S.Y / 2
-	glass("GlassBack", Vector3.new(S.X, S.Y, t), at(0, wallY, S.Z / 2))
-	glass("GlassLeft", Vector3.new(t, S.Y, S.Z), at(-S.X / 2, wallY, 0))
-	glass("GlassRight", Vector3.new(t, S.Y, S.Z), at(S.X / 2, wallY, 0))
-	local side = (S.X - A.DoorWidth) / 2
+	glass("GlassBack", Vector3.new(S.X, S.Y, t), at(0, wallY, S.Z / 2), nil, Face.Front, true)
 	glass(
-		"GlassFrontL",
-		Vector3.new(side, S.Y, t),
-		at(-(A.DoorWidth / 2 + side / 2), wallY, -S.Z / 2)
+		"GlassLeft",
+		Vector3.new(t, S.Y, S.Z),
+		at(-S.X / 2, wallY, 0),
+		Face.Left,
+		Face.Right,
+		true
 	)
-	glass("GlassFrontR", Vector3.new(side, S.Y, t), at(A.DoorWidth / 2 + side / 2, wallY, -S.Z / 2))
+	glass(
+		"GlassRight",
+		Vector3.new(t, S.Y, S.Z),
+		at(S.X / 2, wallY, 0),
+		Face.Right,
+		Face.Left,
+		true
+	)
+	local side = (S.X - A.DoorWidth) / 2
+	for _, sx in { -1, 1 } do
+		glass(
+			if sx < 0 then "GlassFrontL" else "GlassFrontR",
+			Vector3.new(side, S.Y, t),
+			at(sx * (A.DoorWidth / 2 + side / 2), wallY, -S.Z / 2),
+			Face.Front,
+			Face.Back,
+			false
+		)
+	end
 	local lintelH = S.Y - A.DoorHeight
 	glass(
 		"GlassLintel",
 		Vector3.new(A.DoorWidth, lintelH, t),
-		at(0, 1.5 + A.DoorHeight + lintelH / 2, -S.Z / 2)
+		at(0, 1.5 + A.DoorHeight + lintelH / 2, -S.Z / 2),
+		Face.Front,
+		Face.Back,
+		false
 	)
 
 	-- Рама: стойки по углам и обод сверху.
@@ -177,6 +693,16 @@ function Aquariums.build(folder: Instance, index: number, center: Vector3): Type
 			Name = "Rim",
 			Size = Vector3.new(1.4, 1, S.Z),
 			CFrame = at(sx * S.X / 2, 1.5 + S.Y, 0),
+			Color = frameColor,
+			Material = Enum.Material.Metal,
+			Parent = model,
+		})
+	end
+	for _, sx in { -1, 1 } do
+		part({
+			Name = "Sill",
+			Size = Vector3.new(SILL, 1, 1.2),
+			CFrame = at(sx * SILL_X, 2, -S.Z / 2),
 			Color = frameColor,
 			Material = Enum.Material.Metal,
 			Parent = model,
@@ -229,25 +755,12 @@ function Aquariums.build(folder: Instance, index: number, center: Vector3): Type
 		Parent = field,
 	})
 
-	-- Вода внутри: снаружи аквариум выглядит наполненным, изнутри стенки воды не видны.
-	part({
-		Name = "Water",
-		Size = Vector3.new(S.X - 1, S.Y - 3, S.Z - 1),
-		CFrame = at(0, 1.9 + (S.Y - 3) / 2, 0),
-		Color = rgb(40, 140, 220),
-		Transparency = 0.8,
-		CanCollide = false,
-		CanQuery = false,
-		CanTouch = false,
-		CastShadow = false,
-		Parent = model,
-	})
-
+	buildWater(model, at)
 	dressAquarium(model, at)
 
 	-- Дно: камни, кораллы и водоросли.
 	local decor = { rgb(255, 120, 140), rgb(255, 170, 90), rgb(150, 110, 220), rgb(120, 125, 135) }
-	for k = 1, if Skins.has("coral_branch") then 0 else 5 do
+	for k = 1, if Skins.has("coral_branch") then 0 else 6 do
 		local angle = k * 1.3
 		ball(
 			{
@@ -274,47 +787,30 @@ function Aquariums.build(folder: Instance, index: number, center: Vector3): Type
 			Parent = model,
 		})
 	end
-	local bubbles = part({
-		Name = "Bubbles",
-		Size = Vector3.new(S.X - 4, 0.2, S.Z - 4),
-		CFrame = at(0, 2, 0),
-		Transparency = 1,
-		CanCollide = false,
-		CanQuery = false,
-		Parent = model,
-	})
-	Kit.create("ParticleEmitter", {
-		Texture = SPARKLE,
-		Color = ColorSequence.new(rgb(220, 245, 255)),
-		LightEmission = 0.5,
-		Rate = 10,
-		Lifetime = NumberRange.new(5, 8),
-		Speed = NumberRange.new(3, 6),
-		EmissionDirection = Enum.NormalId.Top,
-		SpreadAngle = Vector2.new(5, 5),
-		Size = NumberSequence.new(0.35),
-		Parent = bubbles,
-	})
 	Kit.create("PointLight", {
-		Color = rgb(120, 200, 255),
-		Range = 30,
-		Brightness = 0.8,
+		Color = rgb(120, 206, 255),
+		Range = 34,
+		Brightness = 0.9,
 		Shadows = false,
-		Parent = bubbles,
+		Parent = Kit.create("Attachment", {
+			Name = "Glow",
+			Position = Vector3.new(0, S.Y / 2, 0),
+			Parent = model:FindFirstChild("Base"),
+		}),
 	})
 
-	-- Зона «внутри»: по ней сервер надевает костюм и показывает табло.
+	-- Зона «внутри» — ровно объём воды: по ней работают эффекты под водой и рассадка рыб.
 	local inside = part({
 		Name = "Inside",
-		Size = Vector3.new(S.X - 2, S.Y - 3, S.Z - 2),
-		CFrame = at(0, 1.9 + (S.Y - 3) / 2, 0),
+		Size = Vector3.new(S.X - 1.2, SURFACE - FLOOR, S.Z - 1.2),
+		CFrame = at(0, (FLOOR + SURFACE) / 2, 0),
 		Transparency = 1,
 		CanCollide = false,
 		CanQuery = false,
 		Parent = model,
 	})
 	inside:SetAttribute("Aquarium", index)
-	CollectionService:AddTag(inside, "AquariumInside") -- лучи и блики рисует Controllers/AquariumFx
+	CollectionService:AddTag(inside, "AquariumInside") -- лучи, пузыри и рябь — Controllers/AquariumFx
 
 	-- Прозрачная табличка на стекле над входом: доход в секунду. Чей аквариум, видно и так.
 	local plate = part({
@@ -339,7 +835,8 @@ function Aquariums.build(folder: Instance, index: number, center: Vector3): Type
 		Position = UDim2.fromScale(0.03, 0.5),
 		Size = UDim2.fromScale(0.21, 0.84),
 		BackgroundTransparency = 1,
-		Image = "rbxassetid://119303969434934", -- монета из атласа значков (client/Ui)
+		Image = "rbxassetid://102290259647555", -- монета из атласа значков (client/Ui)
+		ImageRectOffset = Vector2.new(512, 768),
 		ImageRectSize = Vector2.new(256, 256),
 		ScaleType = Enum.ScaleType.Fit,
 		Parent = sign.Parent,

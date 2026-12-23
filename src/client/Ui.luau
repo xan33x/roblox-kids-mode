@@ -488,36 +488,48 @@ function Ui.extrude(label: TextLabel, color: Color3, drop: number?): TextLabel
 	return shade
 end
 
--- Значки: библиотека скила (references/icon-catalog.md, варианты 1st Outline) и свои наклейки
--- (art/ui/stickers.py) — чего в библиотеке нет.
-local LIBRARY: { [string]: string } = {
-	coin = "81781760189273",
-	cash = "88694661500877",
-	book = "116366045684496",
-	flame = "132160586991855",
-	clover = "83040598127035",
-	trophy = "85191169051998",
-	lock = "99673707827333",
-	bolt = "127328968787687",
-	bag = "81391800986893",
-	backpack = "128512969418141",
-	gem = "75464478896141",
-	crown = "99075977473111",
-	check = "75340450258025",
-	upgrade = "120868141819368",
-	egg = "95204264322969",
-	star = "105103627769338",
-	pin = "125727545883099",
-	heart = "123551223225225",
-	scroll = "75827005467818",
-	alert = "113143163773771",
-}
-local STICKERS = "rbxassetid://90496710740794"
-local STICKER_AT: { [string]: Vector2 } = {
-	rod = Vector2.new(0, 0),
-	fish = Vector2.new(256, 0),
-	anchor = Vector2.new(0, 256),
-	dumbbell = Vector2.new(256, 256),
+-- Значки: свои 3D-наклейки двумя листами 1024×1024 (art/ui/icons3d.py). Пачка денег — из библиотеки
+-- скила (references/icon-catalog.md): владельцу она нравится и такой.
+local CASH = "rbxassetid://88694661500877"
+local ICONS: { { image: string, at: { [string]: Vector2 } } } = {
+	{
+		image = "rbxassetid://102290259647555",
+		at = {
+			rod = Vector2.new(0, 0),
+			fish = Vector2.new(256, 0),
+			book = Vector2.new(512, 0),
+			scroll = Vector2.new(768, 0),
+			anchor = Vector2.new(0, 256),
+			dumbbell = Vector2.new(256, 256),
+			backpack = Vector2.new(512, 256),
+			bolt = Vector2.new(768, 256),
+			upgrade = Vector2.new(0, 512),
+			heart = Vector2.new(256, 512),
+			crown = Vector2.new(512, 512),
+			trophy = Vector2.new(768, 512),
+			lock = Vector2.new(0, 768),
+			bag = Vector2.new(256, 768),
+			coin = Vector2.new(512, 768),
+			hand = Vector2.new(768, 768),
+		},
+	},
+	{
+		image = "rbxassetid://72595682159397",
+		at = {
+			gem = Vector2.new(0, 0),
+			clover = Vector2.new(256, 0),
+			flame = Vector2.new(512, 0),
+			egg = Vector2.new(768, 0),
+			star = Vector2.new(0, 256),
+			check = Vector2.new(256, 256),
+			pin = Vector2.new(512, 256),
+			alert = Vector2.new(768, 256),
+			timer = Vector2.new(0, 512),
+			swap = Vector2.new(256, 512),
+			gift = Vector2.new(512, 512),
+			power = Vector2.new(768, 512),
+		},
+	},
 }
 
 -- Кубики удачи (art/harbor/dice.py -- icons): die_gray, die_gold, die_rainbow.
@@ -530,22 +542,20 @@ function Ui.icon(name: string, props: { [string]: any }): ImageLabel
 	props.Flip = nil
 	props.BackgroundTransparency = 1
 	props.ScaleType = Enum.ScaleType.Fit
-	local at = STICKER_AT[name]
-	if at then
-		props.Image = STICKERS
-		props.ImageRectOffset = at + Vector2.new(if flip then 256 else 0, 0)
-		props.ImageRectSize = Vector2.new(if flip then -256 else 256, 256)
-	elseif DICE_AT[name] then
+	if DICE_AT[name] then
 		props.Image = DICE
 		props.ImageRectOffset = Vector2.new(DICE_AT[name], 0)
 		props.ImageRectSize = Vector2.new(256, 256)
-	elseif name == "hand" then
-		-- Палец понятнее стрелки мыши: играют чаще с телефона (art/ui/icons.py).
-		props.Image = "rbxassetid://119303969434934"
-		props.ImageRectOffset = Vector2.new(768, 512)
-		props.ImageRectSize = Vector2.new(256, 256)
-	else
-		props.Image = "rbxassetid://" .. (LIBRARY[name] or LIBRARY.star)
+		return Ui.new("ImageLabel", props)
+	end
+	props.Image = CASH
+	for _, sheet in ICONS do
+		local at = sheet.at[name]
+		if at then
+			props.Image = sheet.image
+			props.ImageRectOffset = at + Vector2.new(if flip then 256 else 0, 0)
+			props.ImageRectSize = Vector2.new(if flip then -256 else 256, 256)
+		end
 	end
 	return Ui.new("ImageLabel", props)
 end

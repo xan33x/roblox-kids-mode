@@ -281,8 +281,8 @@ local function buildRing(info: Types.AquariumInfo)
 	icon.Position = UDim2.fromScale(0.5, 0.4)
 	icon.Size = UDim2.fromScale(0.36, 0.36)
 	icon.BackgroundTransparency = 1
-	icon.Image = "rbxassetid://90496710740794" -- гантель (client/Ui, STICKERS)
-	icon.ImageRectOffset = Vector2.new(256, 256)
+	icon.Image = "rbxassetid://72595682159397" -- рука с мышцей (client/Ui, ICONS)
+	icon.ImageRectOffset = Vector2.new(768, 512)
 	icon.ImageRectSize = Vector2.new(256, 256)
 	icon.Parent = gui
 	local word = Instance.new("TextLabel")
