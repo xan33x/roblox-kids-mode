@@ -1,12 +1,12 @@
 --!strict
--- Сцена погружения: крючок висит на месте, а мимо вверх летят скалы и живность биомов —
--- так можно «опуститься» на миллионы километров, не строя глубину. Живёт только у клиента,
--- высоко над картой, и показывается только на время катсцены (Controllers/Cast).
--- Туман подменяет воду: всё дальше VIEW студов тонет в цвете биома, задник не нужен.
+-- Сцена погружения: крючок висит на месте, а мимо вверх летят стены ущелья — так можно
+-- «опуститься» на миллионы километров, не строя глубину. Живёт только у клиента, высоко над
+-- картой, и показывается только на время катсцены (Controllers/Cast).
+-- Модели — art/harbor/dive.py: у каждого биома две стены, два уступа с живностью, гнездо под
+-- яйцо и достопримечательность вдали. Туман подменяет воду: даль тонет в цвете биома.
 
 local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local TweenService = game:GetService("TweenService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local FishModel = require(ReplicatedStorage.Shared.FishModel)
@@ -18,29 +18,144 @@ local DiveScene = {}
 local ORIGIN = Vector3.new(0, 2400, 0)
 DiveScene.Origin = ORIGIN
 
-local VIEW = 135 -- дальше этого — сплошной цвет воды
-local BAND = 34 -- высота одного яруса скал
-local BANDS = 9
-local TOP = ORIGIN.Y + BAND * 3.5
+local BAND = 34 -- высота одного яруса стен
+local BANDS = 7
+local TOP = ORIGIN.Y + BAND * 3
 local M = Enum.Material
 
 local function rgb(r: number, g: number, b: number): Color3
 	return Color3.fromRGB(r, g, b)
 end
 
--- Вид биома: вода, рассеянный свет, яркость солнца, свет скал.
-type Mood = { fog: Color3, ambient: Color3, sun: number, rays: number }
+-- Вид биома: цвет воды и где он всё закрывает, рассеянный свет, солнце, лучи сверху, фонарь у
+-- крючка (в темноте он показывает грани скал) и частицы в воде.
+type Mood = {
+	fog: Color3,
+	near: number,
+	far: number,
+	ambient: Color3,
+	sun: number,
+	rays: number,
+	lamp: Color3,
+	power: number,
+	motes: Color3,
+	fall: number, -- частицы: плюс — всплывают, минус — падают
+}
 local MOODS: { Mood } = {
-	{ fog = rgb(52, 158, 196), ambient = rgb(150, 190, 205), sun = 2.6, rays = 0.55 },
-	{ fog = rgb(20, 128, 142), ambient = rgb(140, 178, 182), sun = 2, rays = 0.38 },
-	{ fog = rgb(26, 84, 58), ambient = rgb(112, 146, 112), sun = 1.4, rays = 0.25 },
-	{ fog = rgb(6, 24, 66), ambient = rgb(72, 96, 146), sun = 0.6, rays = 0.06 },
-	{ fog = rgb(84, 146, 188), ambient = rgb(150, 182, 212), sun = 1.2, rays = 0.12 },
-	{ fog = rgb(52, 12, 8), ambient = rgb(150, 84, 62), sun = 0.5, rays = 0 },
+	{
+		fog = rgb(40, 150, 200),
+		near = 34,
+		far = 170,
+		ambient = rgb(128, 158, 170),
+		sun = 3,
+		rays = 0.6,
+		lamp = rgb(255, 244, 214),
+		power = 0.5,
+		motes = rgb(236, 250, 255),
+		fall = 1.5,
+	},
+	{
+		fog = rgb(14, 112, 146),
+		near = 32,
+		far = 160,
+		ambient = rgb(128, 156, 166),
+		sun = 2.6,
+		rays = 0.45,
+		lamp = rgb(255, 236, 214),
+		power = 0.8,
+		motes = rgb(255, 224, 236),
+		fall = 1.2,
+	},
+	{
+		fog = rgb(18, 72, 54),
+		near = 26,
+		far = 150,
+		ambient = rgb(104, 132, 104),
+		sun = 1.9,
+		rays = 0.32,
+		lamp = rgb(236, 255, 190),
+		power = 1.2,
+		motes = rgb(214, 255, 120),
+		fall = 0.8,
+	},
+	{
+		fog = rgb(6, 20, 60),
+		near = 22,
+		far = 150,
+		ambient = rgb(74, 88, 142),
+		sun = 0.8,
+		rays = 0.05,
+		lamp = rgb(170, 214, 255),
+		power = 2,
+		motes = rgb(110, 236, 255),
+		fall = 0.6,
+	},
+	{
+		fog = rgb(40, 104, 168),
+		near = 28,
+		far = 165,
+		ambient = rgb(124, 152, 190),
+		sun = 1.9,
+		rays = 0.16,
+		lamp = rgb(222, 244, 255),
+		power = 1.2,
+		motes = rgb(255, 255, 255),
+		fall = -2.4,
+	},
+	{
+		fog = rgb(44, 10, 8),
+		near = 24,
+		far = 150,
+		ambient = rgb(126, 82, 74),
+		sun = 0.9,
+		rays = 0,
+		lamp = rgb(255, 190, 140),
+		power = 2,
+		motes = rgb(255, 146, 44),
+		fall = 4,
+	},
+}
+
+-- Свечение моделей (сетка Glow): лава, грибы, жилы. Нет в списке — светить нечему.
+local GLOW: { [string]: Color3 } = {
+	dive_cliff_mangrove_a = rgb(196, 255, 96),
+	dive_cliff_mangrove_b = rgb(110, 255, 160),
+	dive_shelf_mangrove_a = rgb(196, 255, 96),
+	dive_shelf_mangrove_b = rgb(255, 206, 84),
+	dive_nest_mangrove = rgb(190, 255, 100),
+	dive_land_mangrove = rgb(110, 255, 140),
+	dive_cliff_ocean_a = rgb(50, 214, 255),
+	dive_cliff_ocean_b = rgb(176, 92, 255),
+	dive_shelf_ocean_a = rgb(255, 84, 206),
+	dive_shelf_ocean_b = rgb(70, 255, 216),
+	dive_nest_ocean = rgb(58, 224, 255),
+	dive_land_ocean = rgb(140, 110, 255),
+	dive_shelf_frozen_a = rgb(140, 232, 255),
+	dive_nest_frozen = rgb(140, 232, 255),
+	dive_land_frozen = rgb(110, 214, 255),
+}
+local LAVA = rgb(255, 98, 20)
+
+-- Кто плавает в кадре: стайка, её размер и один крупный житель вдали.
+local FISH: { { shoal: { string }, size: number, giant: string, big: number } } = {
+	{ shoal = { "sardine", "anchovy" }, size = 2.3, giant = "sea_turtle", big = 8 },
+	{
+		shoal = { "clownfish", "angelfish", "damselfish" },
+		size = 2.6,
+		giant = "manta_ray",
+		big = 13,
+	},
+	{ shoal = { "perch", "piranha", "archerfish" }, size = 2.6, giant = "electric_eel", big = 12 },
+	{ shoal = { "herring", "squid" }, size = 2.6, giant = "hammerhead", big = 16 },
+	{ shoal = { "ice_cod", "arctic_char" }, size = 2.6, giant = "beluga", big = 14 },
+	{ shoal = { "ember_guppy", "blaze_barracuda" }, size = 2.8, giant = "lava_turtle", big = 9 },
 }
 
 local root = Instance.new("Folder")
 root.Name = "DiveScene"
+
+local rng = Random.new()
+local clock = 0
 
 local function piece(parent: Instance, props: { [string]: any }): BasePart
 	props.Anchored = true
@@ -52,146 +167,79 @@ local function piece(parent: Instance, props: { [string]: any }): BasePart
 	return Ui.new("Part", props)
 end
 
--- Ярусы ------------------------------------------------------------------------------
+-- Модели ------------------------------------------------------------------------------------
 
+-- Сетки, которые светятся: они слегка «дышат» (DiveScene.step).
+type Light = { part: BasePart, color: Color3, phase: number }
+
+local function put(
+	name: string,
+	frame: CFrame,
+	parent: Instance,
+	scale: number?,
+	lights: { Light }?
+): Model?
+	local model = Skins.place(name, frame, parent, scale)
+	if not model then
+		return nil
+	end
+	for _, inst in model:GetDescendants() do
+		if inst:IsA("BasePart") then
+			inst.CastShadow = false
+			if inst.Name == "Glow" then
+				for _, child in inst:GetChildren() do
+					child:Destroy() -- карта цвета закрыла бы неон
+				end
+				local color = GLOW[name] or LAVA
+				inst.Material = M.Neon
+				inst.Color = color
+				if lights then
+					table.insert(
+						lights,
+						{ part = inst, color = color, phase = rng:NextNumber(0, 6) }
+					)
+				end
+			end
+		end
+	end
+	return model
+end
+
+local function yaw(x: number, y: number, z: number, turn: number): CFrame
+	return CFrame.new(x, y, z) * CFrame.Angles(0, turn, 0)
+end
+
+-- Ярусы: по две стены с каждой стороны, уступы и дальняя стена. Стены стоят лицом к крючку.
 type Band = { model: Model, zone: number, y: number }
 local pool: { { Model } } = {}
 for i = 1, #MOODS do
 	pool[i] = {}
 end
-local rng = Random.new()
-
-local ROCK_COLOR = {
-	rgb(150, 138, 112),
-	rgb(120, 112, 110),
-	rgb(78, 92, 70),
-	rgb(44, 54, 78),
-	rgb(150, 184, 208),
-	rgb(46, 34, 34),
-}
-local ROCK_MATERIAL = { M.Sandstone, M.Limestone, M.Slate, M.Slate, M.Ice, M.Basalt }
-
--- Глыба — меш камня без его текстуры, в материале биома; нет модели — обычный блок.
-local function boulder(parent: Instance, zone: number, size: Vector3, cf: CFrame, color: Color3)
-	local shared = ReplicatedStorage:WaitForChild("Shared")
-	local models = shared:FindFirstChild("Models")
-	local source: BasePart? = nil
-	if models then
-		for _, inst in models:GetDescendants() do
-			if inst.Name == "rock" and inst:IsA("MeshPart") then
-				source = inst
-				break
-			end
-		end
-	end
-	local rock: BasePart = if source then source:Clone() else Instance.new("Part")
-	rock:ClearAllChildren()
-	rock.Name = "Wall"
-	rock.Size = size
-	rock.CFrame = cf
-	rock.Color = color
-	rock.Material = ROCK_MATERIAL[zone]
-	rock.Anchored = true
-	rock.CanCollide = false
-	rock.CanQuery = false
-	rock.CanTouch = false
-	rock.CastShadow = false
-	rock.Parent = parent
-end
+local built = 0
 
 local function buildBand(zone: number): Model
+	local id = Config.Zones[zone].id
 	local model = Instance.new("Model")
 	model.Name = "Band" .. zone
-	local function skin(name: string, x: number, y: number, z: number, scale: number)
-		local turn = CFrame.Angles(0, rng:NextNumber(0, 6.28), 0)
-		Skins.place(name, CFrame.new(x, y, z) * turn, model, scale)
-	end
-	-- Стенки ущелья: слева, справа и сзади. Глыбы повёрнуты, чтобы не читались кубами.
-	for i = 1, 9 do
-		local side = if i <= 3 then -1 elseif i <= 6 then 1 else 0
-		local big = rng:NextNumber(18, 30)
-		local x = if side == 0 then (i - 8) * 26 else side * rng:NextNumber(38, 47)
-		local z = if side == 0 then -rng:NextNumber(62, 74) else 22 - (i - 1) % 3 * 26
-		local y = ((i * 5) % 9 / 9 - 0.5) * BAND
-		boulder(
+	built += 1
+	local odd = built % 2 == 1
+	for side = -1, 1, 2 do
+		local v = if (side == 1) == odd then "a" else "b"
+		local w = if v == "a" then "b" else "a"
+		put(`dive_cliff_{id}_{v}`, yaw(side * 41, 0, 6, -side * 1.42), model)
+		put(`dive_cliff_{id}_{w}`, yaw(side * 34, 6, -34, -side * 0.95), model)
+		-- Уступ — то у ближней стены, то у дальней.
+		local close = (side == 1) == odd
+		put(
+			`dive_shelf_{id}_{v}`,
+			if close
+				then yaw(side * 35, rng:NextNumber(-8, 2), -4, -side * 1.05)
+				else yaw(side * 29, rng:NextNumber(4, 12), -31, -side * 0.8),
 			model,
-			zone,
-			Vector3.new(big, big * rng:NextNumber(0.8, 1.1), big) * 1.35,
-			CFrame.new(x, y, z)
-				* CFrame.Angles(
-					rng:NextNumber(-0.5, 0.5),
-					rng:NextNumber(0, 6),
-					rng:NextNumber(-0.5, 0.5)
-				),
-			ROCK_COLOR[zone]:Lerp(Color3.new(0, 0, 0), rng:NextNumber(0, 0.3))
+			if close then 1.1 else 1.3
 		)
-		-- Уступ с живностью на боковых глыбах.
-		if side ~= 0 and i % 3 ~= 1 then
-			local ex, ey = x - side * big * 0.42, y + big * 0.3
-			if zone <= 2 then
-				local corals = { "coral_branch", "coral_brain", "coral_tube" }
-				skin("rock", ex, ey - 2, z, 2.4)
-				for k = 1, if zone == 2 then 3 else 1 do
-					skin(
-						corals[rng:NextInteger(1, 3)],
-						ex - side * k * 2.2,
-						ey,
-						z + k * 2 - 4,
-						rng:NextNumber(1.6, 2.8)
-					)
-				end
-				if zone == 1 then
-					skin("kelp", ex + side, ey, z + 3, 2)
-				end
-			elseif zone == 3 then
-				for k = 1, 3 do
-					skin("kelp", ex - side * k * 3, ey - 6, z + k * 5 - 10, rng:NextNumber(3, 5))
-				end
-			elseif zone == 4 then
-				for _ = 1, 4 do
-					local glow = Color3.fromHSV(rng:NextNumber(0.48, 0.78), 0.55, 1)
-					piece(model, {
-						Name = "Glow",
-						Shape = Enum.PartType.Ball,
-						Size = Vector3.one * rng:NextNumber(0.5, 1.3),
-						Position = Vector3.new(
-							ex - side * rng:NextNumber(0, 6),
-							ey + rng:NextNumber(-8, 6),
-							z + rng:NextNumber(-8, 8)
-						),
-						Color = glow,
-						Material = M.Neon,
-					})
-				end
-			elseif zone == 5 then
-				for k = 1, 3 do
-					piece(model, {
-						Name = "Crystal",
-						Size = Vector3.new(2.2, rng:NextNumber(9, 17), 2.2),
-						CFrame = CFrame.new(ex - side * k * 1.6, ey, z + k * 3 - 6)
-							* CFrame.Angles(
-								rng:NextNumber(-0.5, 0.5),
-								k,
-								side * rng:NextNumber(0.2, 0.8)
-							),
-						Color = rgb(176, 232, 255),
-						Material = if k == 2 then M.Neon else M.Ice,
-					})
-				end
-			else
-				for k = 1, 2 do
-					piece(model, {
-						Name = "Lava",
-						Size = Vector3.new(1, big * 0.9, 1.6),
-						CFrame = CFrame.new(x - side * big * 0.52, y + k * 4 - 6, z + k * 7 - 10)
-							* CFrame.Angles(0.3 * k, 0.4, side * 0.35),
-						Color = rgb(255, 104, 24),
-						Material = M.Neon,
-					})
-				end
-			end
-		end
 	end
+	put(`dive_cliff_{id}_{if odd then "a" else "b"}`, CFrame.new(0, 3, -92), model, 1.5)
 	model.WorldPivot = CFrame.new()
 	return model
 end
@@ -209,11 +257,55 @@ local function putBack(band: Band)
 end
 
 local function placeBand(band: Band)
-	-- Разворот на 180° через ярус: один и тот же набор глыб не бросается в глаза.
 	band.model:PivotTo(CFrame.new(ORIGIN.X, band.y, ORIGIN.Z))
 end
 
--- Гнездо и живность --------------------------------------------------------------------------
+-- Достопримечательность: у последнего биома она стоит за гнездом (DiveScene.nest), мимо
+-- остальных крючок пролетает один раз.
+local function landmark(
+	zone: number,
+	parent: Instance,
+	frame: CFrame,
+	scale: number,
+	lights: { Light }?
+)
+	put("dive_land_" .. Config.Zones[zone].id, frame, parent, scale, lights)
+	if zone == 1 then
+		-- Терраса мелководья держит обломок корабля и клад.
+		put(
+			"tank_wreck",
+			frame * yaw(0.6 * scale, 0.1, 6.6 * scale, math.pi + 0.35),
+			parent,
+			1.75 * scale
+		)
+	end
+end
+
+local goal = 1 -- биом, где крючок остановится
+local lands: { [number]: Model } = {}
+local passing: { model: Model, y: number }? = nil
+
+local function pass(zone: number, y: number)
+	if passing then
+		passing.model.Parent = nil
+		passing = nil
+	end
+	if zone >= goal then
+		return
+	end
+	local model = lands[zone]
+	if not model then
+		model = Instance.new("Model")
+		model.Name = "Land" .. zone
+		landmark(zone, model, CFrame.new(0, 0, -66), 1.15)
+		model.WorldPivot = CFrame.new()
+		lands[zone] = model
+	end
+	model.Parent = root
+	passing = { model = model, y = y }
+end
+
+-- Гнездо ------------------------------------------------------------------------------------
 
 export type Nest = {
 	place: (y: number) -> (), -- верх уступа на столько студов ниже поплавка (y < 0)
@@ -221,88 +313,65 @@ export type Nest = {
 	destroy: () -> (),
 }
 
--- Уступ на дне, где лежит яйцо: плита скалы, кольцо камней и живность биома.
+local glowing: { Light } = {}
+-- rest — где стоит модель относительно корня растения, пока оно не качается.
+type Sway = { model: Model, frame: CFrame, rest: CFrame, phase: number, power: number }
+local swaying: { Sway } = {}
+
+local DUST = {
+	rgb(250, 224, 168),
+	rgb(250, 224, 168),
+	rgb(214, 206, 150),
+	rgb(120, 112, 140),
+	rgb(255, 255, 255),
+	rgb(110, 96, 100),
+}
+
+-- Дно, где лежит яйцо: верх y = 0, яйцо в середине. За ним — достопримечательность биома.
 function DiveScene.nest(zone: number): Nest
 	local model = Instance.new("Model")
 	model.Name = "Nest"
-	local tone = ROCK_COLOR[zone]
-	boulder(model, zone, Vector3.new(34, 15, 26), CFrame.new(0, -6.6, -3), tone)
-	boulder(
-		model,
-		zone,
-		Vector3.new(20, 13, 18),
-		CFrame.new(-17, -10, -9) * CFrame.Angles(0.2, 1, 0.1),
-		tone:Lerp(Color3.new(), 0.2)
-	)
-	boulder(
-		model,
-		zone,
-		Vector3.new(22, 14, 18),
-		CFrame.new(18, -11, -8) * CFrame.Angles(0.1, 2, -0.2),
-		tone:Lerp(Color3.new(), 0.25)
-	)
-	for k = 0, 10 do
-		local a = k / 11 * math.pi * 2
-		local big = 1.7 + (k * 5 % 4) * 0.35
-		boulder(
-			model,
-			zone,
-			Vector3.new(big, big * 0.8, big) * 1.5,
-			CFrame.new(math.sin(a) * 3.5, 0.5, math.cos(a) * 3.1) * CFrame.Angles(k, k * 2, 0),
-			tone:Lerp(if k % 2 == 0 then Color3.new(1, 1, 1) else Color3.new(), 0.14)
-		)
-	end
-	-- Пара вещей слева и справа, чтобы читался биом; перед яйцом пусто.
-	for side = -1, 1, 2 do
-		local x = side * 7.5
-		if zone <= 2 then
-			Skins.place("coral_branch", CFrame.new(x, 0, -2), model, 2.4)
-			Skins.place("coral_tube", CFrame.new(x + side * 2.6, -0.6, 1), model, 1.9)
-			Skins.place("kelp", CFrame.new(x + side * 1.5, -0.6, -5), model, 1.6)
-		elseif zone == 3 then
-			for k = 0, 2 do
-				Skins.place(
-					"kelp",
-					CFrame.new(x + side * k * 2, -0.8, k * 2.4 - 5) * CFrame.Angles(0, k, 0),
-					model,
-					1.7 + k * 0.3
-				)
-			end
-		elseif zone == 4 then
-			for k = 0, 5 do
-				piece(model, {
-					Name = "Glow",
-					Shape = Enum.PartType.Ball,
-					Size = Vector3.one * (0.5 + k % 3 * 0.35),
-					Position = Vector3.new(x + side * (k % 3) * 1.4, 0.4 + k * 0.5, k * 1.3 - 4),
-					Color = Color3.fromHSV(0.48 + k * 0.05, 0.6, 1),
-					Material = M.Neon,
-				})
-			end
-		elseif zone == 5 then
-			for k = 0, 3 do
-				piece(model, {
-					Name = "Crystal",
-					Size = Vector3.new(1.3, 5 + k % 2 * 3, 1.3),
-					CFrame = CFrame.new(x + side * k * 1.1, 1.4, k * 1.7 - 4)
-						* CFrame.Angles(0.2 * k - 0.3, k, -side * (0.2 + 0.15 * k)),
-					Color = rgb(176, 232, 255),
-					Material = if k == 1 then M.Neon else M.Ice,
-				})
-			end
-		else
-			for k = 0, 3 do
-				piece(model, {
-					Name = "Lava",
-					Size = Vector3.new(0.7, 0.5, 4 + k % 2 * 2),
-					CFrame = CFrame.new(x + side * k * 0.9, -0.2 - k * 0.3, k * 2 - 3)
-						* CFrame.Angles(0.1, 0.6 * k, 0.1),
-					Color = rgb(255, 104, 24),
-					Material = M.Neon,
-				})
-			end
+	table.clear(glowing)
+	table.clear(swaying)
+	put("dive_nest_" .. Config.Zones[zone].id, CFrame.new(), model, 1, glowing)
+	for _, part in model:GetDescendants() do
+		if part:IsA("BasePart") and part.Name ~= "Glow" then
+			part.CastShadow = true
 		end
 	end
+	landmark(zone, model, CFrame.new(-13, -6, -60) * CFrame.Angles(0, 0.16, 0), 1.1, glowing)
+
+	-- Живое вокруг яйца качается в воде.
+	local function plant(name: string, x: number, z: number, scale: number, power: number)
+		local frame = yaw(x, -0.5, z, x * 0.7)
+		local made = put(name, frame, model, scale)
+		if made then
+			table.insert(swaying, {
+				model = made,
+				frame = frame,
+				rest = frame:Inverse() * made:GetPivot(),
+				phase = x,
+				power = power,
+			})
+		end
+	end
+	if zone == 1 then
+		put("tank_chest", yaw(7.6, -0.35, 2.2, -0.5), model, 1.05)
+		for _, at in
+			{ { -5.6, -7.2, 1.9 }, { 2.2, -7.8, 2.3 }, { 11.8, -3.4, 1.8 }, { -11.6, -2.6, 2 } }
+		do
+			plant("kelp", at[1], at[2], at[3], 0.07)
+		end
+	elseif zone == 2 then
+		put("tank_clam", yaw(8.4, -0.5, 1.4, -0.55), model, 1)
+		plant("anemone", -6.8, 3.4, 1.5, 0.06)
+		plant("sea_fan", 3.6, -6.4, 1.5, 0.05)
+	elseif zone == 3 then
+		for _, at in { { -7.4, -5.4, 3 }, { 4, -7.4, 3.4 }, { 9.8, -4.2, 2.8 } } do
+			plant("kelp", at[1], at[2], at[3], 0.09)
+		end
+	end
+
 	local fx = piece(model, {
 		Name = "Puff",
 		Size = Vector3.new(6, 0.4, 6),
@@ -312,7 +381,7 @@ function DiveScene.nest(zone: number): Nest
 	local sand = Ui.new("ParticleEmitter", {
 		Texture = "rbxasset://textures/particles/smoke_main.dds",
 		Enabled = false,
-		Color = ColorSequence.new(tone:Lerp(Color3.new(1, 1, 1), 0.35)),
+		Color = ColorSequence.new(DUST[zone]),
 		LightInfluence = 0.6,
 		Lifetime = NumberRange.new(0.7, 1.4),
 		Speed = NumberRange.new(6, 13),
@@ -344,10 +413,37 @@ function DiveScene.nest(zone: number): Nest
 		Shadows = false,
 		Parent = fx,
 	})
+	-- По бокам из-под камней цепочками идут пузыри, а в разломе — искры.
+	for side = -1, 1, 2 do
+		local vent = piece(model, {
+			Name = "Vent",
+			Size = Vector3.new(0.6, 0.2, 0.6),
+			Position = Vector3.new(side * 8.4, 0, -2.4),
+			Transparency = 1,
+		})
+		Ui.new("ParticleEmitter", {
+			Texture = "rbxasset://textures/particles/sparkles_main.dds",
+			Rate = 7,
+			Lifetime = NumberRange.new(2, 3.2),
+			Speed = NumberRange.new(4, 6.5),
+			SpreadAngle = Vector2.new(9, 9),
+			Color = ColorSequence.new(MOODS[zone].motes),
+			LightEmission = if zone >= 4 then 1 else 0.6,
+			Size = NumberSequence.new(0.35, 0.6),
+			Transparency = NumberSequence.new(0.2, 1),
+			Parent = vent,
+		})
+	end
 	model.WorldPivot = CFrame.new()
 	return {
 		place = function(y: number)
-			model:PivotTo(CFrame.new(ORIGIN + Vector3.new(0, y, 0)))
+			local base = CFrame.new(ORIGIN + Vector3.new(0, y, 0))
+			model:PivotTo(base)
+			for _, s in swaying do
+				local a = math.sin(clock * 1.5 + s.phase) * s.power
+				local b = math.cos(clock * 1.1 + s.phase * 2) * s.power * 0.7
+				s.model:PivotTo(base * s.frame * CFrame.Angles(b, 0, a) * s.rest)
+			end
 			if not model.Parent then
 				model.Parent = root
 			end
@@ -357,33 +453,92 @@ function DiveScene.nest(zone: number): Nest
 			foam:Emit(46)
 		end,
 		destroy = function()
+			table.clear(glowing)
+			table.clear(swaying)
 			model:Destroy()
 		end,
 	}
 end
 
+-- Рыбы, пузыри, лучи --------------------------------------------------------------------------
+
 type Swimmer = {
 	model: Model,
 	rig: FishModel.Rig,
 	dir: number,
-	z: number,
-	y: number,
 	x: number,
+	y: number,
+	z: number,
 	speed: number,
+	wide: number, -- на каком удалении от середины рыба разворачивается
 }
-local swimmers: { Swimmer } = {}
+local shoals: { [number]: { Swimmer } } = {}
+local shown = 0 -- чья стайка сейчас в воде
 
 local bubbles: ParticleEmitter
 local rush: ParticleEmitter
+local motes: ParticleEmitter
+local lamp: PointLight
 local rays: { Beam } = {}
 local holder: BasePart
-local built = false
+local ready = false
 
-local function build()
-	if built then
+local function buildShoal(zone: number)
+	if shoals[zone] then
 		return
 	end
-	built = true
+	local list: { Swimmer } = {}
+	shoals[zone] = list
+	local kind = FISH[zone]
+	local function add(id: string, size: number, z: number, y: number, speed: number, wide: number)
+		if not FishModel.has(id) then
+			return
+		end
+		local model = FishModel.create(id, size)
+		table.insert(list, {
+			model = model,
+			rig = FishModel.rig(model),
+			dir = if #list % 2 == 0 then 1 else -1,
+			x = rng:NextNumber(-wide, wide),
+			y = y,
+			z = z,
+			speed = speed,
+			wide = wide,
+		})
+	end
+	for i = 1, 9 do
+		local id = kind.shoal[(i - 1) // 3 % #kind.shoal + 1]
+		add(
+			id,
+			kind.size * rng:NextNumber(0.8, 1.3),
+			rng:NextNumber(-34, -9),
+			rng:NextNumber(-40, 40),
+			rng:NextNumber(5, 10),
+			34
+		)
+	end
+	add(kind.giant, kind.big, -46, 4, 6, 40)
+end
+
+local function school(zone: number)
+	if shown == zone then
+		return
+	end
+	for _, s in shoals[shown] or {} do
+		s.model.Parent = nil
+	end
+	buildShoal(zone)
+	shown = zone
+	for _, s in shoals[zone] do
+		s.model.Parent = root
+	end
+end
+
+local function build()
+	if ready then
+		return
+	end
+	ready = true
 	holder = piece(root, {
 		Name = "Fx",
 		Size = Vector3.new(60, 1, 44),
@@ -427,6 +582,41 @@ local function build()
 		}),
 		Parent = holder,
 	})
+	-- Взвесь в воде: планктон, снег или искры — по биому.
+	local cloud = piece(root, {
+		Name = "Motes",
+		Size = Vector3.new(70, 46, 50),
+		Position = ORIGIN + Vector3.new(0, -4, -8),
+		Transparency = 1,
+	})
+	motes = Ui.new("ParticleEmitter", {
+		Texture = "rbxasset://textures/particles/sparkles_main.dds",
+		Rate = 30,
+		Lifetime = NumberRange.new(3, 5),
+		Speed = NumberRange.new(0.2, 1),
+		SpreadAngle = Vector2.new(180, 180),
+		Shape = Enum.ParticleEmitterShape.Box,
+		ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume,
+		LightEmission = 0.9,
+		Size = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0),
+			NumberSequenceKeypoint.new(0.3, 0.34),
+			NumberSequenceKeypoint.new(1, 0),
+		}),
+		Transparency = NumberSequence.new(0.25),
+		Parent = cloud,
+	})
+	-- Фонарь чуть перед крючком: в тёмных биомах без него скалы сливаются.
+	lamp = Ui.new("PointLight", {
+		Range = 60,
+		Shadows = false,
+		Parent = piece(root, {
+			Name = "Lamp",
+			Size = Vector3.one * 0.2,
+			Position = ORIGIN + Vector3.new(3, 5, 12),
+			Transparency = 1,
+		}),
+	})
 	-- Короб вокруг сцены: он целиком в тумане, поэтому между скалами видна вода, а не небо.
 	for _, turn in
 		{
@@ -447,8 +637,8 @@ local function build()
 		})
 	end
 	-- Лучи солнца сверху: гаснут с глубиной.
-	for i = 1, 5 do
-		local x = (i - 3) * 17
+	for i = 1, 7 do
+		local x = (i - 4) * 14
 		local from = Ui.new("Attachment", { WorldPosition = Vector3.zero, Parent = holder })
 		local to = Ui.new("Attachment", { Parent = holder })
 		from.WorldPosition = ORIGIN + Vector3.new(x + 26, 74, -34 - i * 3)
@@ -466,20 +656,6 @@ local function build()
 			Parent = holder,
 		})
 	end
-	-- Стайка сардин, мимо которой проносится крючок.
-	for i = 1, 7 do
-		local model = FishModel.create("sardine", rng:NextNumber(1.6, 2.8))
-		model.Parent = root
-		table.insert(swimmers, {
-			model = model,
-			rig = FishModel.rig(model),
-			dir = if i % 2 == 0 then 1 else -1,
-			x = rng:NextNumber(-40, 40),
-			y = rng:NextNumber(-50, 50),
-			z = rng:NextNumber(-34, 0),
-			speed = rng:NextNumber(5, 11),
-		})
-	end
 end
 
 -- Показ -----------------------------------------------------------------------------------------
@@ -487,6 +663,7 @@ end
 type Saved = { [string]: any }
 local saved: Saved? = nil
 local atmosphere: Atmosphere? = nil
+-- Свет сцены не зависит от времени суток на берегу: всё это возвращается в hide.
 local LIGHT = {
 	"FogColor",
 	"FogStart",
@@ -496,6 +673,10 @@ local LIGHT = {
 	"Brightness",
 	"ExposureCompensation",
 	"ColorShift_Top",
+	"ClockTime",
+	"GeographicLatitude",
+	"EnvironmentDiffuseScale",
+	"EnvironmentSpecularScale",
 }
 
 function DiveScene.show()
@@ -513,49 +694,31 @@ function DiveScene.show()
 	if atmosphere then
 		atmosphere.Parent = nil
 	end
-	Lighting.FogStart = 14
-	Lighting.FogEnd = VIEW
 	Lighting.ExposureCompensation = 0
 	Lighting.ColorShift_Top = Color3.new()
+	Lighting.ClockTime = 12.6
+	Lighting.GeographicLatitude = -38 -- солнце из-за камеры: лица скал освещены
+	Lighting.EnvironmentDiffuseScale = 0.25
+	Lighting.EnvironmentSpecularScale = 0.5
 	for i = 1, BANDS do
 		local band = { model = take(1), zone = 1, y = TOP - (i - 1) * BAND }
 		band.model.Parent = root
 		placeBand(band)
 		bands[i] = band
 	end
+	pass(1, ORIGIN.Y - 34)
+	school(1)
 	root.Parent = workspace
 	DiveScene.mood(1, 1)
 end
 
--- Показ рыбы: даль сильнее тонет в воде, и рыба на ней выделяется.
-local focusing: Tween? = nil
-
-function DiveScene.focus(on: boolean)
-	-- Старый переход гасим всегда: иначе он допишет подводный туман уже поверх берега.
-	if focusing then
-		focusing:Cancel()
-		focusing = nil
-	end
-	if not saved then
-		return
-	end
-	if on then
-		local tween =
-			TweenService:Create(Lighting, TweenInfo.new(0.35), { FogStart = 25, FogEnd = 78 })
-		focusing = tween
-		tween:Play()
-	else
-		Lighting.FogStart, Lighting.FogEnd = 14, VIEW
-	end
-end
-
 function DiveScene.hide()
-	DiveScene.focus(false)
 	root.Parent = nil
 	for _, band in bands do
 		putBack(band)
 	end
 	table.clear(bands)
+	pass(math.huge, 0)
 	local keep = saved
 	if keep then
 		for name, value in keep do
@@ -571,11 +734,14 @@ end
 
 -- Заранее строит ярусы биомов, через которые пройдёт крючок: по одному за кадр, без рывков.
 function DiveScene.prepare(deepest: number)
+	goal = deepest
 	for zone = 1, deepest do
-		while #pool[zone] < (if zone == 1 then BANDS else 6) and not saved do
+		while #pool[zone] < (if zone == 1 then BANDS else 5) and not saved do
 			table.insert(pool[zone], buildBand(zone))
 			task.wait()
 		end
+		buildShoal(zone)
+		task.wait()
 	end
 end
 
@@ -590,15 +756,23 @@ function DiveScene.cross(zone: number)
 			placeBand(band)
 		end
 	end
+	pass(zone, ORIGIN.Y - 62)
+	school(zone)
 end
 
 -- Свет и туман биома; k — доля перехода за этот кадр.
 function DiveScene.mood(zone: number, k: number)
 	local mood = MOODS[math.clamp(zone, 1, #MOODS)]
 	Lighting.FogColor = Lighting.FogColor:Lerp(mood.fog, k)
+	Lighting.FogStart += (mood.near - Lighting.FogStart) * k
+	Lighting.FogEnd += (mood.far - Lighting.FogEnd) * k
 	Lighting.Ambient = Lighting.Ambient:Lerp(mood.ambient, k)
 	Lighting.OutdoorAmbient = Lighting.OutdoorAmbient:Lerp(mood.ambient, k)
 	Lighting.Brightness += (mood.sun - Lighting.Brightness) * k
+	lamp.Color = lamp.Color:Lerp(mood.lamp, k)
+	lamp.Brightness += (mood.power - lamp.Brightness) * k
+	motes.Color = ColorSequence.new(mood.motes)
+	motes.Acceleration = Vector3.new(0, mood.fall, 0)
 	for _, ray in rays do
 		local now = 1 - ray.Transparency.Keypoints[1].Value
 		local value = 1 - (now + (mood.rays * 0.5 - now) * k)
@@ -609,8 +783,13 @@ end
 
 -- Кадр: speed — студов в секунду вверх мимо крючка, zone — биом, из которого берутся новые ярусы.
 function DiveScene.step(dt: number, speed: number, zone: number, t: number)
+	clock = t
 	local span = BAND * BANDS
+	local moved = math.abs(speed) > 0.01
 	for _, band in bands do
+		if not moved then
+			break
+		end
 		band.y += speed * dt
 		if speed < 0 and band.y < TOP + BAND - span then
 			band.y += span -- тянем наверх: ярусы идут вниз и появляются сверху
@@ -625,23 +804,37 @@ function DiveScene.step(dt: number, speed: number, zone: number, t: number)
 		end
 		placeBand(band)
 	end
-	for _, s in swimmers do
+	if passing then
+		passing.y += speed * dt
+		if passing.y > ORIGIN.Y + 150 then
+			passing.model.Parent = nil
+			passing = nil
+		else
+			passing.model:PivotTo(CFrame.new(ORIGIN.X, passing.y, ORIGIN.Z))
+		end
+	end
+	for _, s in shoals[shown] or {} do
 		s.x += s.dir * s.speed * dt
 		s.y += speed * dt * 0.8
-		if math.abs(s.x) > 48 then
-			s.x = -s.dir * 48
+		if s.x * s.dir > s.wide then
+			s.dir = -s.dir
 		end
-		if s.y > 60 then
-			s.y -= 130
-			s.x = rng:NextNumber(-40, 40)
+		if s.y > 55 then
+			s.y -= 110
+		elseif s.y < -55 then
+			s.y += 110
 		end
-		local visible = zone <= 4
-		local at = ORIGIN + Vector3.new(s.x, if visible then s.y else 400, s.z)
-		s.model:PivotTo(CFrame.lookAt(at, at + Vector3.new(s.dir, 0.05, 0)))
+		local at = ORIGIN + Vector3.new(s.x, s.y + math.sin(t + s.z) * 0.8, s.z)
+		s.model:PivotTo(CFrame.lookAt(at, at + Vector3.new(s.dir, 0.05, 0.12)))
 		FishModel.animate(s.rig, t + s.speed)
 	end
+	-- Свечение «дышит»: медленно, без мигания.
+	for _, light in glowing do
+		local k = 0.86 + 0.14 * math.sin(t * 2 + light.phase)
+		light.part.Color = Color3.new(light.color.R * k, light.color.G * k, light.color.B * k)
+	end
 	local fast = math.clamp(math.abs(speed) / 200, 0, 1)
-	bubbles.Rate = 14 + 40 * fast
+	bubbles.Rate = 8 + 46 * fast
 	bubbles.Color =
 		ColorSequence.new(if zone == #Config.Zones then rgb(255, 150, 60) else rgb(225, 245, 255))
 	rush.Rate = if speed > 0 then 34 * fast else 0

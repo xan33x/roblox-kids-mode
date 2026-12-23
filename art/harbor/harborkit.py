@@ -795,9 +795,12 @@ class Model:
             filepath=path, export_format="GLB", use_selection=True, export_image_format="JPEG",
             export_image_quality=92, export_yup=True, export_apply=True, export_animations=False,
         )
-        obj.data.calc_loop_triangles()
-        tris = len(obj.data.loop_triangles)
-        co = np.array([v.co for v in obj.data.vertices])
+        # extras — сетки без текстуры в той же модели (свечение у dive.py): они тоже входят в габарит.
+        whole = [obj, *getattr(self, "extras", [])]
+        for o in whole:
+            o.data.calc_loop_triangles()
+        tris = sum(len(o.data.loop_triangles) for o in whole)
+        co = np.array([v.co for o in whole for v in o.data.vertices])
         lo, hi = co.min(0), co.max(0)
         lo, hi = np.array((lo[0], lo[2], -hi[1])), np.array((hi[0], hi[2], -lo[1]))  # обратно в Roblox
         info = {

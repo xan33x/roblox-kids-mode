@@ -1144,7 +1144,7 @@ function Cast.start()
 				enter(zoneNow)
 			end
 			settle = smooth((u - 0.82) / 0.18)
-			DiveScene.step(dt, 190 * smooth(t / 0.5) * (1 - settle), zoneNow, t)
+			DiveScene.step(dt, 150 * smooth(t / 0.5) * (1 - settle), zoneNow, t)
 			ground = -120 + (GROUND + 120) * smooth((u - 0.7) / 0.3)
 			eggTurn += dt * 0.5
 			putNest()
