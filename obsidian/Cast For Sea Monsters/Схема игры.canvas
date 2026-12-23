@@ -1,404 +1,1732 @@
 {
- "nodes": [
-  {
-   "id": "8592e4406db3954e",
-   "type": "group",
-   "x": -40,
-   "y": -40,
-   "width": 1880,
-   "height": 520,
-   "label": "Основной цикл (5–10 секунд)",
-   "color": "5"
-  },
-  {
-   "id": "b2b774e119814513",
-   "type": "group",
-   "x": -40,
-   "y": 560,
-   "width": 900,
-   "height": 600,
-   "label": "Прогрессия",
-   "color": "4"
-  },
-  {
-   "id": "0b9bae86989f76b3",
-   "type": "group",
-   "x": 940,
-   "y": 560,
-   "width": 900,
-   "height": 600,
-   "label": "Социальное и удержание",
-   "color": "6"
-  },
-  {
-   "id": "2d7df3c1f806d690",
-   "type": "group",
-   "x": -40,
-   "y": 1220,
-   "width": 1880,
-   "height": 420,
-   "label": "Экономика, техника и план",
-   "color": "2"
-  },
-  {
-   "id": "506797c5499619d0",
-   "type": "text",
-   "x": -40,
-   "y": -260,
-   "width": 1880,
-   "height": 160,
-   "text": "# Cast For Sea Monsters\n\nЗакинь крючок как можно глубже. Поймай морского монстра. Весь сервер вместе тянет Кракена.\n\n[[Главная]] · [[Открытые вопросы]]",
-   "color": "3"
-  },
-  {
-   "id": "e13c19955a8ac84a",
-   "type": "text",
-   "x": 0,
-   "y": 40,
-   "width": 260,
-   "height": 160,
-   "text": "### [[Тренировка силы]]\nсила → глубина"
-  },
-  {
-   "id": "16b96cbfb00d4cdc",
-   "type": "text",
-   "x": 320,
-   "y": 40,
-   "width": 260,
-   "height": 160,
-   "text": "### [[Заброс]]\nбелая линия → катсцена → один тап"
-  },
-  {
-   "id": "fdb9dfb490f7d908",
-   "type": "text",
-   "x": 640,
-   "y": 40,
-   "width": 260,
-   "height": 160,
-   "text": "### [[Погружение]]\nкамера ныряет сквозь биомы"
-  },
-  {
-   "id": "f6ddf6fd4bb3f1ea",
-   "type": "text",
-   "x": 960,
-   "y": 40,
-   "width": 260,
-   "height": 160,
-   "text": "### [[Вытягивание и reveal]]\nяйцо под биом, иксы считаются сами"
-  },
-  {
-   "id": "49f6eeca209114cd",
-   "type": "text",
-   "x": 1280,
-   "y": 40,
-   "width": 260,
-   "height": 160,
-   "text": "### Reveal\n«1 из N», размер, мутация"
-  },
-  {
-   "id": "a8375155e0cb0e94",
-   "type": "text",
-   "x": 1560,
-   "y": 260,
-   "width": 260,
-   "height": 160,
-   "text": "### [[Аквариум]]\n$/сек, офлайн-доход"
-  },
-  {
-   "id": "3c5aad42d148448a",
-   "type": "text",
-   "x": 640,
-   "y": 280,
-   "width": 260,
-   "height": 160,
-   "text": "### [[Снаряжение]]\nновая удочка: глубина, кубики удачи, деньги, рывок"
-  },
-  {
-   "id": "f643be8d8ed5da39",
-   "type": "text",
-   "x": 0,
-   "y": 600,
-   "width": 400,
-   "height": 240,
-   "text": "### [[Зоны]]\nМелководье → Риф → Водоросли → Синева → Лёд → Вулкан → …\nглубина выбирает биом, ×20 дохода за шаг"
-  },
-  {
-   "id": "0594499a8585e399",
-   "type": "text",
-   "x": 440,
-   "y": 600,
-   "width": 380,
-   "height": 240,
-   "text": "### [[Редкость и мутации]]\n8 редкостей, размеры, мутации\nудача сдвигает шансы"
-  },
-  {
-   "id": "a9322a0ca24be58d",
-   "type": "text",
-   "x": 0,
-   "y": 880,
-   "width": 400,
-   "height": 220,
-   "text": "### [[Рыбы]]\n102 вида, 10 мутаций\nвсе модели готовы"
-  },
-  {
-   "id": "06f0f8d47f414829",
-   "type": "text",
-   "x": 440,
-   "y": 880,
-   "width": 380,
-   "height": 220,
-   "text": "### [[Ребёрт]]\n×1,5 навсегда, титулы"
-  },
-  {
-   "id": "fa811861eaf3c1ed",
-   "type": "text",
-   "x": 980,
-   "y": 600,
-   "width": 400,
-   "height": 240,
-   "text": "### [[Кракен]]\nкаждые 15 мин весь сервер тянет вместе\n+10% за друга"
-  },
-  {
-   "id": "533531e05fc5f785",
-   "type": "text",
-   "x": 1420,
-   "y": 600,
-   "width": 380,
-   "height": 240,
-   "text": "### [[Карта гавани]]\n5 аквариумов полукругом, пирс, залив со скалами"
-  },
-  {
-   "id": "eabf2e773e8ab156",
-   "type": "text",
-   "x": 980,
-   "y": 880,
-   "width": 400,
-   "height": 220,
-   "text": "### [[Первая сессия]]\nпервый заброс PERFECT, первый Rare, праздник на 8–15 мин"
-  },
-  {
-   "id": "1acdda4d7db332b8",
-   "type": "text",
-   "x": 1420,
-   "y": 880,
-   "width": 380,
-   "height": 220,
-   "text": "### [[Удержание]]\nсерия входов, задания, суббота, коды"
-  },
-  {
-   "id": "63636753530a6a5c",
-   "type": "text",
-   "x": 0,
-   "y": 1260,
-   "width": 560,
-   "height": 320,
-   "text": "### [[Монетизация]]\nпассы и продукты\n\n> [!warning]\n> Платные случайные предметы закрывают детские каталоги Kids и Select — решили их не продавать.",
-   "color": "1"
-  },
-  {
-   "id": "b8ca4d6b40139ccf",
-   "type": "text",
-   "x": 600,
-   "y": 1260,
-   "width": 560,
-   "height": 320,
-   "text": "### [[Техника]]\nсервер решает всё, большие числа до 10⁵¹\nберём каркас из «Плюш-Похитителей»: сохранение, задания, интерфейс"
-  },
-  {
-   "id": "e57bdba831a72e1a",
-   "type": "text",
-   "x": 1200,
-   "y": 1260,
-   "width": 600,
-   "height": 320,
-   "text": "### [[План MVP]]\n4 недели: системы (A) и мир (B)\nзапуск в субботу до 13:00 UTC"
-  },
-  {
-   "id": "36f26d43f647dead",
-   "type": "text",
-   "x": 1880,
-   "y": 1260,
-   "width": 420,
-   "height": 320,
-   "text": "### [[Открытые вопросы]]\nвсе 11 решены 21.12.2026\nможно пересмотреть",
-   "color": "3"
-  }
- ],
- "edges": [
-  {
-   "id": "551ded7d0ea3b12c",
-   "fromNode": "e13c19955a8ac84a",
-   "toNode": "16b96cbfb00d4cdc",
-   "fromSide": "right",
-   "toSide": "left",
-   "toEnd": "arrow"
-  },
-  {
-   "id": "ac0a76c68c723755",
-   "fromNode": "16b96cbfb00d4cdc",
-   "toNode": "fdb9dfb490f7d908",
-   "fromSide": "right",
-   "toSide": "left",
-   "toEnd": "arrow"
-  },
-  {
-   "id": "68ad8a811369cedb",
-   "fromNode": "fdb9dfb490f7d908",
-   "toNode": "f6ddf6fd4bb3f1ea",
-   "fromSide": "right",
-   "toSide": "left",
-   "toEnd": "arrow"
-  },
-  {
-   "id": "652e0bd1b0be347a",
-   "fromNode": "f6ddf6fd4bb3f1ea",
-   "toNode": "49f6eeca209114cd",
-   "fromSide": "right",
-   "toSide": "left",
-   "toEnd": "arrow"
-  },
-  {
-   "id": "e803dcaa3cae91e3",
-   "fromNode": "49f6eeca209114cd",
-   "toNode": "a8375155e0cb0e94",
-   "fromSide": "bottom",
-   "toSide": "top",
-   "toEnd": "arrow"
-  },
-  {
-   "id": "762946143e8f0567",
-   "fromNode": "a8375155e0cb0e94",
-   "toNode": "3c5aad42d148448a",
-   "fromSide": "left",
-   "toSide": "right",
-   "toEnd": "arrow",
-   "label": "деньги"
-  },
-  {
-   "id": "cb45e2816a55fce7",
-   "fromNode": "3c5aad42d148448a",
-   "toNode": "e13c19955a8ac84a",
-   "fromSide": "left",
-   "toSide": "bottom",
-   "toEnd": "arrow",
-   "label": "сила и множители"
-  },
-  {
-   "id": "465e7022ce5684cd",
-   "fromNode": "3c5aad42d148448a",
-   "toNode": "fdb9dfb490f7d908",
-   "fromSide": "top",
-   "toSide": "bottom",
-   "toEnd": "arrow",
-   "label": "глубина, удача"
-  },
-  {
-   "id": "bc38df34a66607d2",
-   "fromNode": "f643be8d8ed5da39",
-   "toNode": "0594499a8585e399",
-   "fromSide": "right",
-   "toSide": "left",
-   "toEnd": "arrow"
-  },
-  {
-   "id": "23f13b309091fbb2",
-   "fromNode": "f643be8d8ed5da39",
-   "toNode": "a9322a0ca24be58d",
-   "fromSide": "bottom",
-   "toSide": "top",
-   "toEnd": "arrow"
-  },
-  {
-   "id": "0279c209ff2dff4e",
-   "fromNode": "0594499a8585e399",
-   "toNode": "a9322a0ca24be58d",
-   "fromSide": "bottom",
-   "toSide": "right",
-   "toEnd": "arrow"
-  },
-  {
-   "id": "c4fdf0582cf65f38",
-   "fromNode": "f643be8d8ed5da39",
-   "toNode": "06f0f8d47f414829",
-   "fromSide": "right",
-   "toSide": "top",
-   "toEnd": "arrow",
-   "label": "после зоны 6"
-  },
-  {
-   "id": "6b8dc1e7ebd7878d",
-   "fromNode": "16b96cbfb00d4cdc",
-   "toNode": "f643be8d8ed5da39",
-   "fromSide": "bottom",
-   "toSide": "top",
-   "toEnd": "arrow",
-   "label": "глубина"
-  },
-  {
-   "id": "97d232790bcfbc69",
-   "fromNode": "fdb9dfb490f7d908",
-   "toNode": "0594499a8585e399",
-   "fromSide": "bottom",
-   "toSide": "top",
-   "toEnd": "arrow",
-   "label": "биом"
-  },
-  {
-   "id": "fdb6173df64b013f",
-   "fromNode": "fa811861eaf3c1ed",
-   "toNode": "533531e05fc5f785",
-   "fromSide": "right",
-   "toSide": "left",
-   "toEnd": "arrow"
-  },
-  {
-   "id": "0b229432276f4e65",
-   "fromNode": "fa811861eaf3c1ed",
-   "toNode": "a8375155e0cb0e94",
-   "fromSide": "top",
-   "toSide": "bottom",
-   "toEnd": "arrow",
-   "label": "Kraken Spawn"
-  },
-  {
-   "id": "7a0e2c9fa27451ff",
-   "fromNode": "eabf2e773e8ab156",
-   "toNode": "1acdda4d7db332b8",
-   "fromSide": "right",
-   "toSide": "left",
-   "toEnd": "arrow"
-  },
-  {
-   "id": "be5205039b1225c7",
-   "fromNode": "533531e05fc5f785",
-   "toNode": "a8375155e0cb0e94",
-   "fromSide": "top",
-   "toSide": "bottom",
-   "toEnd": "arrow"
-  },
-  {
-   "id": "74f35ab392055b02",
-   "fromNode": "e57bdba831a72e1a",
-   "toNode": "36f26d43f647dead",
-   "fromSide": "right",
-   "toSide": "left",
-   "toEnd": "arrow"
-  },
-  {
-   "id": "19ee36fe0831fecc",
-   "fromNode": "63636753530a6a5c",
-   "toNode": "b8ca4d6b40139ccf",
-   "fromSide": "right",
-   "toSide": "left",
-   "toEnd": "arrow"
-  },
-  {
-   "id": "1763f0e9aea5633f",
-   "fromNode": "b8ca4d6b40139ccf",
-   "toNode": "e57bdba831a72e1a",
-   "fromSide": "right",
-   "toSide": "left",
-   "toEnd": "arrow"
-  }
- ]
+	"nodes": [
+		{
+			"id": "3f534191d0850662",
+			"type": "text",
+			"x": 1460,
+			"y": 0,
+			"width": 330,
+			"height": 90,
+			"text": "**Ведро**, 5 ступеней\nсила +1 … +6, до $45K",
+			"color": "4"
+		},
+		{
+			"id": "b23ffbe25d87aa98",
+			"type": "text",
+			"x": 1460,
+			"y": 112,
+			"width": 330,
+			"height": 90,
+			"text": "**Пруд**, 4 ступени\nсила +15 … +60, $300K – $170M",
+			"color": "4"
+		},
+		{
+			"id": "e81c1801d943f48a",
+			"type": "text",
+			"x": 1460,
+			"y": 224,
+			"width": 330,
+			"height": 110,
+			"text": "**Разлом**, 4 ступени\nсила +200 … +1000, $1,5B – $1,2T",
+			"color": "4"
+		},
+		{
+			"id": "4355dfb82ed14d2a",
+			"type": "text",
+			"x": 1010,
+			"y": 117,
+			"width": 340,
+			"height": 90,
+			"text": "**Место улучшают за деньги**\nдаёт больше силы за предмет",
+			"color": "4"
+		},
+		{
+			"id": "9368c3cd11782025",
+			"type": "text",
+			"x": 1460,
+			"y": 356,
+			"width": 330,
+			"height": 90,
+			"text": "Идут сами, пока стоишь в белом круге",
+			"color": "4"
+		},
+		{
+			"id": "05d9b13004ecbd7d",
+			"type": "text",
+			"x": 1460,
+			"y": 468,
+			"width": 330,
+			"height": 60,
+			"text": "Тап — лишний рывок",
+			"color": "4"
+		},
+		{
+			"id": "48e9a954393b88ce",
+			"type": "text",
+			"x": 1460,
+			"y": 550,
+			"width": 330,
+			"height": 60,
+			"text": "Иногда кнопка **×2** на 8 секунд",
+			"color": "4"
+		},
+		{
+			"id": "7f51715b5f98f90f",
+			"type": "text",
+			"x": 1460,
+			"y": 632,
+			"width": 330,
+			"height": 60,
+			"text": "1 из 40 — мешок с деньгами",
+			"color": "4"
+		},
+		{
+			"id": "840ca6be8bc13ba0",
+			"type": "text",
+			"x": 1010,
+			"y": 486,
+			"width": 340,
+			"height": 90,
+			"text": "**Рывки**\nшкала полная — вылетает предмет",
+			"color": "4"
+		},
+		{
+			"id": "6a5e653425df65e5",
+			"type": "text",
+			"x": 520,
+			"y": 282,
+			"width": 380,
+			"height": 130,
+			"text": "## 1. [[Тренировка силы]]\nСила решает, как глубоко уйдёт крючок",
+			"color": "4"
+		},
+		{
+			"id": "f3b9654ebeb0b7f2",
+			"type": "text",
+			"x": 1460,
+			"y": 782,
+			"width": 330,
+			"height": 90,
+			"text": "🟩 **GOOD**, 50 %\nтолько кубики удочки",
+			"color": "5"
+		},
+		{
+			"id": "07b2c40fbfb5efe1",
+			"type": "text",
+			"x": 1460,
+			"y": 894,
+			"width": 330,
+			"height": 90,
+			"text": "🟦 **GREAT**, 35 %\n+1 серый кубик",
+			"color": "5"
+		},
+		{
+			"id": "bdb44d76910de10d",
+			"type": "text",
+			"x": 1460,
+			"y": 1006,
+			"width": 330,
+			"height": 90,
+			"text": "🌈 **PERFECT**, 15 %\n+1 золотой кубик",
+			"color": "5"
+		},
+		{
+			"id": "208bae979768cc66",
+			"type": "text",
+			"x": 1010,
+			"y": 894,
+			"width": 340,
+			"height": 90,
+			"text": "**Шкала**\nкуда попал, такой и кубик",
+			"color": "5"
+		},
+		{
+			"id": "16aec24458399682",
+			"type": "text",
+			"x": 1460,
+			"y": 1118,
+			"width": 330,
+			"height": 60,
+			"text": "Серый: 1 – 6",
+			"color": "5"
+		},
+		{
+			"id": "e17cf514f48aefac",
+			"type": "text",
+			"x": 1460,
+			"y": 1200,
+			"width": 330,
+			"height": 60,
+			"text": "Золотой: 2 – 12",
+			"color": "5"
+		},
+		{
+			"id": "d207336bdbcae8a2",
+			"type": "text",
+			"x": 1460,
+			"y": 1282,
+			"width": 330,
+			"height": 60,
+			"text": "Радужный: 5 – 30",
+			"color": "5"
+		},
+		{
+			"id": "47304a7bfdd15010",
+			"type": "text",
+			"x": 1010,
+			"y": 1185,
+			"width": 340,
+			"height": 90,
+			"text": "**Кубики удачи**\nчисла перемножаются",
+			"color": "5"
+		},
+		{
+			"id": "e9af41077e9b1c14",
+			"type": "text",
+			"x": 1010,
+			"y": 1364,
+			"width": 340,
+			"height": 90,
+			"text": "**Глубина**\nсила × удочка",
+			"color": "5"
+		},
+		{
+			"id": "2aa9360739fecefe",
+			"type": "text",
+			"x": 520,
+			"y": 1124,
+			"width": 380,
+			"height": 100,
+			"text": "## 2. [[Заброс]]\nЗашёл за белую линию → один тап",
+			"color": "5"
+		},
+		{
+			"id": "581c5614f6aa773f",
+			"type": "text",
+			"x": 1460,
+			"y": 1544,
+			"width": 330,
+			"height": 90,
+			"text": "**1. Sunny Shallows**\n0 м, доход ×1",
+			"color": "#4f8cff"
+		},
+		{
+			"id": "c89e3b511ae11c16",
+			"type": "text",
+			"x": 1460,
+			"y": 1656,
+			"width": 330,
+			"height": 90,
+			"text": "**2. Coral Reef**\n1 км, доход ×20",
+			"color": "#4f8cff"
+		},
+		{
+			"id": "bc81943483dab454",
+			"type": "text",
+			"x": 1460,
+			"y": 1768,
+			"width": 330,
+			"height": 90,
+			"text": "**3. Kelp Jungle**\n25 км, доход ×400",
+			"color": "#4f8cff"
+		},
+		{
+			"id": "4867c6ad4a2dacbe",
+			"type": "text",
+			"x": 1460,
+			"y": 1880,
+			"width": 330,
+			"height": 90,
+			"text": "**4. Deep Blue**\n500 км, доход ×8 000",
+			"color": "#4f8cff"
+		},
+		{
+			"id": "1cba7daee979b77a",
+			"type": "text",
+			"x": 1460,
+			"y": 1992,
+			"width": 330,
+			"height": 90,
+			"text": "**5. Frozen Trench**\n10 000 км, доход ×160 000",
+			"color": "#4f8cff"
+		},
+		{
+			"id": "9d9abe9d00d235e7",
+			"type": "text",
+			"x": 1460,
+			"y": 2104,
+			"width": 330,
+			"height": 90,
+			"text": "**6. Volcanic Rift**\n250 000 км, доход ×3,2 млн",
+			"color": "#4f8cff"
+		},
+		{
+			"id": "994e9a4a4599a460",
+			"type": "text",
+			"x": 1460,
+			"y": 2216,
+			"width": 330,
+			"height": 90,
+			"text": "🔜 **7. The Underworld**\nдругое измерение"
+		},
+		{
+			"id": "e245aaaf1310182d",
+			"type": "text",
+			"x": 1010,
+			"y": 1880,
+			"width": 340,
+			"height": 90,
+			"text": "**[[Зоны]]**\nв каждой 17 видов рыб",
+			"color": "#4f8cff"
+		},
+		{
+			"id": "d69277e137b1d3e7",
+			"type": "text",
+			"x": 520,
+			"y": 1875,
+			"width": 380,
+			"height": 100,
+			"text": "## 3. [[Погружение]]\nГлубина выбирает зону",
+			"color": "#4f8cff"
+		},
+		{
+			"id": "db2afbf55e94242f",
+			"type": "text",
+			"x": 1900,
+			"y": 2396,
+			"width": 300,
+			"height": 60,
+			"text": "Common 55 %, ×1",
+			"color": "6"
+		},
+		{
+			"id": "2256e5c97bf748e4",
+			"type": "text",
+			"x": 1900,
+			"y": 2478,
+			"width": 300,
+			"height": 60,
+			"text": "Uncommon 25 %, ×2,5",
+			"color": "6"
+		},
+		{
+			"id": "f060c37dcfa620d7",
+			"type": "text",
+			"x": 1900,
+			"y": 2560,
+			"width": 300,
+			"height": 60,
+			"text": "Rare 12 %, ×6",
+			"color": "6"
+		},
+		{
+			"id": "af9f8579bdd0ed7f",
+			"type": "text",
+			"x": 1900,
+			"y": 2642,
+			"width": 300,
+			"height": 60,
+			"text": "Epic 5 %, ×15",
+			"color": "6"
+		},
+		{
+			"id": "081f8740908cad10",
+			"type": "text",
+			"x": 1900,
+			"y": 2724,
+			"width": 300,
+			"height": 60,
+			"text": "Legendary 2,4 %, ×40",
+			"color": "6"
+		},
+		{
+			"id": "7e6566d573961235",
+			"type": "text",
+			"x": 1900,
+			"y": 2806,
+			"width": 300,
+			"height": 60,
+			"text": "Mythic 0,5 %, ×120",
+			"color": "6"
+		},
+		{
+			"id": "5f830eea705084fd",
+			"type": "text",
+			"x": 1900,
+			"y": 2888,
+			"width": 300,
+			"height": 60,
+			"text": "Secret 0,09 %, ×500",
+			"color": "6"
+		},
+		{
+			"id": "41c5e71c619d8819",
+			"type": "text",
+			"x": 1900,
+			"y": 2970,
+			"width": 300,
+			"height": 60,
+			"text": "Monster 0,01 %, ×2 500",
+			"color": "6"
+		},
+		{
+			"id": "10c3c20da733ccf9",
+			"type": "text",
+			"x": 1460,
+			"y": 2668,
+			"width": 330,
+			"height": 90,
+			"text": "**[[Редкость и мутации|Редкость]]**\n8 ступеней, помогает удача",
+			"color": "6"
+		},
+		{
+			"id": "085116e42009ea31",
+			"type": "text",
+			"x": 1900,
+			"y": 3052,
+			"width": 300,
+			"height": 60,
+			"text": "Normal ×1 · Big ×2",
+			"color": "6"
+		},
+		{
+			"id": "19a01d531307103b",
+			"type": "text",
+			"x": 1900,
+			"y": 3134,
+			"width": 300,
+			"height": 60,
+			"text": "Huge ×5 · Giant ×10",
+			"color": "6"
+		},
+		{
+			"id": "cd893756fdf4cfe2",
+			"type": "text",
+			"x": 1900,
+			"y": 3216,
+			"width": 300,
+			"height": 60,
+			"text": "Colossal ×25 · Titanic ×60",
+			"color": "6"
+		},
+		{
+			"id": "34e0ec25ba6ce2d6",
+			"type": "text",
+			"x": 1460,
+			"y": 3119,
+			"width": 330,
+			"height": 90,
+			"text": "**Размер**\n6 ступеней",
+			"color": "6"
+		},
+		{
+			"id": "ecebe7ac379b87d8",
+			"type": "text",
+			"x": 1900,
+			"y": 3298,
+			"width": 300,
+			"height": 90,
+			"text": "Silver ×2 · Gold ×3 · Frost ×4",
+			"color": "6"
+		},
+		{
+			"id": "f6e77150c527c65b",
+			"type": "text",
+			"x": 1900,
+			"y": 3410,
+			"width": 300,
+			"height": 90,
+			"text": "Fiery ×5 · Toxic ×6 · Diamond ×8",
+			"color": "6"
+		},
+		{
+			"id": "5de85e2f3eaa56ed",
+			"type": "text",
+			"x": 1900,
+			"y": 3522,
+			"width": 300,
+			"height": 60,
+			"text": "Shadow ×12 · Rainbow ×20",
+			"color": "6"
+		},
+		{
+			"id": "a87af99289df7fae",
+			"type": "text",
+			"x": 1900,
+			"y": 3604,
+			"width": 300,
+			"height": 60,
+			"text": "Galaxy ×35 · Abyssal ×50",
+			"color": "6"
+		},
+		{
+			"id": "93c399206eee90e3",
+			"type": "text",
+			"x": 1460,
+			"y": 3444,
+			"width": 330,
+			"height": 90,
+			"text": "**Мутация**\n10 видов",
+			"color": "6"
+		},
+		{
+			"id": "fa82bd20826fe4bf",
+			"type": "text",
+			"x": 1010,
+			"y": 3071,
+			"width": 340,
+			"height": 60,
+			"text": "**Какая рыба внутри**",
+			"color": "6"
+		},
+		{
+			"id": "99c7e56460c04fb3",
+			"type": "text",
+			"x": 1010,
+			"y": 3686,
+			"width": 340,
+			"height": 110,
+			"text": "**Деньги сразу за улов**\nрастут от удочки и серии PERFECT",
+			"color": "6"
+		},
+		{
+			"id": "26acaf35356a5a21",
+			"type": "text",
+			"x": 1010,
+			"y": 3818,
+			"width": 340,
+			"height": 110,
+			"text": "**[[Рыбы|Индекс]]**, 102 вида\nкаждые 10 новых обликов: +2 % удачи навсегда",
+			"color": "6"
+		},
+		{
+			"id": "2583ef7d9e8a4659",
+			"type": "text",
+			"x": 520,
+			"y": 3422,
+			"width": 380,
+			"height": 130,
+			"text": "## 4. [[Вытягивание и reveal|Яйцо и иксы]]\nИксы считаются сами, яйцо растёт и лопается",
+			"color": "6"
+		},
+		{
+			"id": "177a09bbb558d896",
+			"type": "text",
+			"x": 1460,
+			"y": 4018,
+			"width": 330,
+			"height": 60,
+			"text": "🔜 до 24 мест за деньги"
+		},
+		{
+			"id": "0b10c5e913897b85",
+			"type": "text",
+			"x": 1010,
+			"y": 4018,
+			"width": 340,
+			"height": 60,
+			"text": "**12 мест** для лучших рыб",
+			"color": "3"
+		},
+		{
+			"id": "5275c92b8a74d49a",
+			"type": "text",
+			"x": 1010,
+			"y": 4100,
+			"width": 340,
+			"height": 110,
+			"text": "**Окно FISHES**\nположить, вынуть, продать, запас 60",
+			"color": "3"
+		},
+		{
+			"id": "aa2ca9b283d6413e",
+			"type": "text",
+			"x": 1010,
+			"y": 4232,
+			"width": 340,
+			"height": 90,
+			"text": "**Пока не играешь**\nполовина дохода, до 8 часов",
+			"color": "3"
+		},
+		{
+			"id": "e1d1ac6f7f4d8d9b",
+			"type": "text",
+			"x": 520,
+			"y": 4112,
+			"width": 380,
+			"height": 100,
+			"text": "## 5. [[Аквариум]]\nРыбы приносят деньги каждую секунду",
+			"color": "3"
+		},
+		{
+			"id": "39b616101ed0fa41",
+			"type": "text",
+			"x": 1460,
+			"y": 4412,
+			"width": 330,
+			"height": 60,
+			"text": "Глубже заброс: ×1,9 за ступень",
+			"color": "2"
+		},
+		{
+			"id": "5d00c0b5941c9253",
+			"type": "text",
+			"x": 1460,
+			"y": 4494,
+			"width": 330,
+			"height": 90,
+			"text": "Больше кубиков удачи: от 1 до 5",
+			"color": "2"
+		},
+		{
+			"id": "1b4cf68e57c721cb",
+			"type": "text",
+			"x": 1460,
+			"y": 4606,
+			"width": 330,
+			"height": 60,
+			"text": "Деньги за улов: до ×10",
+			"color": "2"
+		},
+		{
+			"id": "c9f70f325f5b922d",
+			"type": "text",
+			"x": 1460,
+			"y": 4688,
+			"width": 330,
+			"height": 60,
+			"text": "Сильнее рывок на тренировке",
+			"color": "2"
+		},
+		{
+			"id": "a9574e909e27e0fb",
+			"type": "text",
+			"x": 1010,
+			"y": 4535,
+			"width": 340,
+			"height": 90,
+			"text": "**[[Снаряжение|Удочки]]**, 12 штук\nот $150, каждая дальше ×11",
+			"color": "2"
+		},
+		{
+			"id": "669b2f1d82a0e015",
+			"type": "text",
+			"x": 1010,
+			"y": 4770,
+			"width": 340,
+			"height": 90,
+			"text": "**Место тренировки**\nведро → пруд → разлом",
+			"color": "2"
+		},
+		{
+			"id": "74407e70d7e1a5f1",
+			"type": "text",
+			"x": 520,
+			"y": 4648,
+			"width": 380,
+			"height": 100,
+			"text": "## 6. Деньги\nНа что их тратить",
+			"color": "2"
+		},
+		{
+			"id": "831b9ea987857743",
+			"type": "text",
+			"x": -1250,
+			"y": 60,
+			"width": 340,
+			"height": 60,
+			"text": "Пирс с воротами и белой линией",
+			"color": "5"
+		},
+		{
+			"id": "a5b1ec1c3588100b",
+			"type": "text",
+			"x": -1250,
+			"y": 142,
+			"width": 340,
+			"height": 90,
+			"text": "5 аквариумов полукругом\nсервер на 5 игроков",
+			"color": "5"
+		},
+		{
+			"id": "a24a71cbd2ca428d",
+			"type": "text",
+			"x": -1250,
+			"y": 254,
+			"width": 340,
+			"height": 60,
+			"text": "Залив: риф, корабли, скалы",
+			"color": "5"
+		},
+		{
+			"id": "5f83b5392958903c",
+			"type": "text",
+			"x": -1250,
+			"y": 336,
+			"width": 340,
+			"height": 60,
+			"text": "Лавка удочек на пляже",
+			"color": "5"
+		},
+		{
+			"id": "924ca7b88b4a1e31",
+			"type": "text",
+			"x": -800,
+			"y": 188,
+			"width": 380,
+			"height": 80,
+			"text": "## [[Карта гавани]]",
+			"color": "5"
+		},
+		{
+			"id": "e13164825ea283be",
+			"type": "text",
+			"x": -1250,
+			"y": 476,
+			"width": 340,
+			"height": 90,
+			"text": "Таймер и прорыв раз в 5 минут\nпока только сцена",
+			"color": "1"
+		},
+		{
+			"id": "57816916558fa9d9",
+			"type": "text",
+			"x": -1250,
+			"y": 588,
+			"width": 340,
+			"height": 90,
+			"text": "🔜 Бой всем сервером\nобщая полоса тяги"
+		},
+		{
+			"id": "ed392dd65e45bc0f",
+			"type": "text",
+			"x": -1250,
+			"y": 700,
+			"width": 340,
+			"height": 90,
+			"text": "🔜 Награда каждому\nпо вкладу, +10 % за друга"
+		},
+		{
+			"id": "29661436034fb987",
+			"type": "text",
+			"x": -800,
+			"y": 593,
+			"width": 380,
+			"height": 80,
+			"text": "## [[Кракен]]",
+			"color": "1"
+		},
+		{
+			"id": "6f82c01bbb794309",
+			"type": "text",
+			"x": -1250,
+			"y": 870,
+			"width": 340,
+			"height": 90,
+			"text": "🔜 Серия входов и 3 задания в день"
+		},
+		{
+			"id": "42b30e036bcb5a5b",
+			"type": "text",
+			"x": -1250,
+			"y": 982,
+			"width": 340,
+			"height": 60,
+			"text": "🔜 Суббота: новая зона или рыбы"
+		},
+		{
+			"id": "7292c5a83f939ea1",
+			"type": "text",
+			"x": -1250,
+			"y": 1064,
+			"width": 340,
+			"height": 60,
+			"text": "🔜 Таблицы лидеров"
+		},
+		{
+			"id": "f6a33114b475f260",
+			"type": "text",
+			"x": -800,
+			"y": 964,
+			"width": 380,
+			"height": 80,
+			"text": "## 🔜 [[Удержание]]"
+		},
+		{
+			"id": "8bd41c6549fec5b2",
+			"type": "text",
+			"x": -1250,
+			"y": 1204,
+			"width": 340,
+			"height": 90,
+			"text": "🔜 Сбросит деньги, силу, удочки, зоны"
+		},
+		{
+			"id": "e0dc07f647ff3994",
+			"type": "text",
+			"x": -1250,
+			"y": 1316,
+			"width": 340,
+			"height": 90,
+			"text": "🔜 Даст ×1,5 к силе и доходу навсегда"
+		},
+		{
+			"id": "b7ad53114aa573d8",
+			"type": "text",
+			"x": -1250,
+			"y": 1428,
+			"width": 340,
+			"height": 60,
+			"text": "🔜 Рыбы и индекс останутся"
+		},
+		{
+			"id": "1be6f7342f51b265",
+			"type": "text",
+			"x": -800,
+			"y": 1304,
+			"width": 380,
+			"height": 100,
+			"text": "## 🔜 [[Ребёрт]]\nпосле зоны 6"
+		},
+		{
+			"id": "d680495ccb7911d0",
+			"type": "text",
+			"x": -1250,
+			"y": 1568,
+			"width": 340,
+			"height": 90,
+			"text": "🔜 Пассы: ×2 деньги, ×2 сила, +12 мест, VIP"
+		},
+		{
+			"id": "894801c9c0782712",
+			"type": "text",
+			"x": -1250,
+			"y": 1680,
+			"width": 340,
+			"height": 90,
+			"text": "Решено: случайные вещи за Robux не продаём",
+			"color": "3"
+		},
+		{
+			"id": "79c769e1ffdf9436",
+			"type": "text",
+			"x": -800,
+			"y": 1629,
+			"width": 380,
+			"height": 80,
+			"text": "## 🔜 [[Монетизация]]"
+		},
+		{
+			"id": "bc49a28a9532d901",
+			"type": "text",
+			"x": -1250,
+			"y": 1850,
+			"width": 340,
+			"height": 60,
+			"text": "[[План MVP]]",
+			"color": "4"
+		},
+		{
+			"id": "d1cfc210151ce5c2",
+			"type": "text",
+			"x": -1250,
+			"y": 1932,
+			"width": 340,
+			"height": 60,
+			"text": "[[Первая сессия]]",
+			"color": "4"
+		},
+		{
+			"id": "7f975d6500ee2b47",
+			"type": "text",
+			"x": -1250,
+			"y": 2014,
+			"width": 340,
+			"height": 60,
+			"text": "[[Техника]]",
+			"color": "4"
+		},
+		{
+			"id": "06a4cfab41f6413c",
+			"type": "text",
+			"x": -1250,
+			"y": 2096,
+			"width": 340,
+			"height": 90,
+			"text": "[[Открытые вопросы]]\nвсе 11 решены",
+			"color": "4"
+		},
+		{
+			"id": "a3161b20c6e80fd0",
+			"type": "text",
+			"x": -1250,
+			"y": 2208,
+			"width": 340,
+			"height": 60,
+			"text": "[[Основной цикл]]",
+			"color": "4"
+		},
+		{
+			"id": "72a263d60ff5d1ad",
+			"type": "text",
+			"x": -800,
+			"y": 2019,
+			"width": 380,
+			"height": 80,
+			"text": "## Проект",
+			"color": "4"
+		},
+		{
+			"id": "63a9f0ea7bb98050",
+			"type": "text",
+			"x": -230,
+			"y": -160,
+			"width": 460,
+			"height": 190,
+			"color": "5",
+			"text": "# Cast For Sea Monsters\nЗакинь крючок глубже, поймай морского монстра\n\n[[Главная]] — все заметки"
+		},
+		{
+			"id": "5261539cab7de048",
+			"type": "text",
+			"x": -190,
+			"y": 1104,
+			"width": 380,
+			"height": 130,
+			"color": "6",
+			"text": "## Вокруг игры\nмир, события и планы"
+		},
+		{
+			"id": "4e1df3d256693afb",
+			"type": "text",
+			"x": -800,
+			"y": -190,
+			"width": 460,
+			"height": 190,
+			"text": "**Как читать**\n- Справа — путь игрока, шаги 1 – 6\n- Слева — всё, что вокруг\n- Серая карточка со значком 🔜 — ещё не в игре\n- Подчёркнутое слово открывает заметку"
+		},
+		{
+			"id": "469bba0a564235df",
+			"type": "text",
+			"x": 520,
+			"y": 4950,
+			"width": 380,
+			"height": 110,
+			"color": "4",
+			"text": "## ↩ Снова к шагу 1\nстал сильнее — ныряешь глубже"
+		}
+	],
+	"edges": [
+		{
+			"id": "ac526cf7491ee5ac",
+			"fromNode": "4355dfb82ed14d2a",
+			"fromSide": "right",
+			"toNode": "3f534191d0850662",
+			"toSide": "left",
+			"toEnd": "none",
+			"color": "4"
+		},
+		{
+			"id": "95c683fc4fab17e7",
+			"fromNode": "4355dfb82ed14d2a",
+			"fromSide": "right",
+			"toNode": "b23ffbe25d87aa98",
+			"toSide": "left",
+			"toEnd": "none",
+			"color": "4"
+		},
+		{
+			"id": "c266316e2ad611d8",
+			"fromNode": "4355dfb82ed14d2a",
+			"fromSide": "right",
+			"toNode": "e81c1801d943f48a",
+			"toSide": "left",
+			"toEnd": "none",
+			"color": "4"
+		},
+		{
+			"id": "0b6fa218f5215ed6",
+			"fromNode": "6a5e653425df65e5",
+			"fromSide": "right",
+			"toNode": "4355dfb82ed14d2a",
+			"toSide": "left",
+			"toEnd": "none",
+			"color": "4"
+		},
+		{
+			"id": "4b3d2136a0a98e80",
+			"fromNode": "840ca6be8bc13ba0",
+			"fromSide": "right",
+			"toNode": "9368c3cd11782025",
+			"toSide": "left",
+			"toEnd": "none",
+			"color": "4"
+		},
+		{
+			"id": "44374b452388e219",
+			"fromNode": "840ca6be8bc13ba0",
+			"fromSide": "right",
+			"toNode": "05d9b13004ecbd7d",
+			"toSide": "left",
+			"toEnd": "none",
+			"color": "4"
+		},
+		{
+			"id": "43e5286a58ed3a87",
+			"fromNode": "840ca6be8bc13ba0",
+			"fromSide": "right",
+			"toNode": "48e9a954393b88ce",
+			"toSide": "left",
+			"toEnd": "none",
+			"color": "4"
+		},
+		{
+			"id": "956baae8fd108706",
+			"fromNode": "840ca6be8bc13ba0",
+			"fromSide": "right",
+			"toNode": "7f51715b5f98f90f",
+			"toSide": "left",
+			"toEnd": "none",
+			"color": "4"
+		},
+		{
+			"id": "fc8a5d38a0a9f34e",
+			"fromNode": "6a5e653425df65e5",
+			"fromSide": "right",
+			"toNode": "840ca6be8bc13ba0",
+			"toSide": "left",
+			"toEnd": "none",
+			"color": "4"
+		},
+		{
+			"id": "87b8ec461766b138",
+			"fromNode": "208bae979768cc66",
+			"fromSide": "right",
+			"toNode": "f3b9654ebeb0b7f2",
+			"toSide": "left",
+			"toEnd": "none",
+			"color": "5"
+		},
+		{
+			"id": "3815c8a399826834",
+			"fromNode": "208bae979768cc66",
+			"fromSide": "right",
+			"toNode": "07b2c40fbfb5efe1",
+			"toSide": "left",
+			"toEnd": "none",
+			"color": "5"
+		},
+		{
+			"id": "f0968c3cf038477c",
+			"fromNode": "208bae979768cc66",
+			"fromSide": "right",
+			"toNode": "bdb44d76910de10d",
+			"toSide": "left",
+			"toEnd": "none",
+			"color": "5"
+		},
+		{
+			"id": "f7b718a9926f7a9f",
+			"fromNode": "2aa9360739fecefe",
+			"fromSide": "right",
+			"toNode": "208bae979768cc66",
+			"toSide": "left",
+			"toEnd": "none",
+			"color": "5"
+		},
+		{
+			"id": "84415271f4f1a54f",
+			"fromNode": "47304a7bfdd15010",
+			"fromSide": "right",
+			"toNode": "16aec24458399682",
+			"toSide": "left",
+			"toEnd": "none",
+			"color": "5"
+		},
+		{
+			"id": "4e33a946b7ce7823",
+			"fromNode": "47304a7bfdd15010",
+			"fromSide": "right",
+			"toNode": "e17cf514f48aefac",
+			"toSide": "left",
+			"toEnd": "none",
+			"color": "5"
+		},
+		{
+			"id": "947af2022643fe26",
+			"fromNode": "47304a7bfdd15010",
+			"fromSide": "right",
+			"toNode": "d207336bdbcae8a2",
+			"toSide": "left",
+			"toEnd": "none",
+			"color": "5"
+		},
+		{
+			"id": "6b8d42460e395e6b",
+			"fromNode": "2aa9360739fecefe",
+			"fromSide": "right",
+			"toNode": "47304a7bfdd15010",
+			"toSide": "left",
+			"toEnd": "none",
+			"color": "5"
+		},
+		{
+			"id": "b9ba19cb6862c41d",
+			"fromNode": "2aa9360739fecefe",
+			"fromSide": "right",
+			"toNode": "e9af41077e9b1c14",
+			"toSide": "left",
+			"toEnd": "none",
+			"color": "5"
+		},
+		{
+			"id": "68695850bc40b071",
+			"fromNode": "e245aaaf1310182d",
+			"fromSide": "right",
+			"toNode": "581c5614f6aa773f",
+			"toSide": "left",
+			"toEnd": "none",
+			"color": "#4f8cff"
+		},
+		{
+			"id": "cba74d34700cc479",
+			"fromNode": "e245aaaf1310182d",
+			"fromSide": "right",
+			"toNode": "c89e3b511ae11c16",
+			"toSide": "left",
+			"toEnd": "none",
+			"color": "#4f8cff"
+		},
+		{
+			"id": "7f2fe5ebfd0a963f",
+			"fromNode": "e245aaaf1310182d",
+			"fromSide": "right",
+			"toNode": "bc81943483dab454",
+			"toSide": "left",
+			"toEnd": "none",
+			"color": "#4f8cff"
+		},
+		{
+			"id": "552c9108e5251860",
+			"fromNode": "e245aaaf1310182d",
+			"fromSide": "right",
+			"toNode": "4867c6ad4a2dacbe",
+			"toSide": "left",
+			"toEnd": "none",
+			"color": "#4f8cff"
+		},
+		{
+			"id": "650897edad9be9e3",
+			"fromNode": "e245aaaf1310182d",
+			"fromSide": "right",
+			"toNode": "1cba7daee979b77a",
+			"toSide": "left",
+			"toEnd": "none",
+			"color": "#4f8cff"
+		},
+		{
+			"id": "f1ab133d3e5422b6",
+			"fromNode": "e245aaaf1310182d",
+			"fromSide": "right",
+			"toNode": "9d9abe9d00d235e7",
+			"toSide": "left",
+			"toEnd": "none",
+			"color": "#4f8cff"
+		},
+		{
+			"id": "1f965ae644b45afd",
+			"fromNode": "e245aaaf1310182d",
+			"fromSide": "right",
+			"toNode": "994e9a4a4599a460",
+			"toSide": "left",
+			"toEnd": "none",
+			"color": "#4f8cff"
+		},
+		{
+			"id": "e10d68072649421c",
+			"fromNode": "d69277e137b1d3e7",
+			"fromSide": "right",
+			"toNode": "e245aaaf1310182d",
+			"toSide": "left",
+			"toEnd": "none",
+			"color": "#4f8cff"
+		},
+		{
+			"id": "b2d7c469fe245530",
+			"fromNode": "10c3c20da733ccf9",
+			"fromSide": "right",
+			"toNode": "db2afbf55e94242f",
+			"toSide": "left",
+			"toEnd": "none",
+			"color": "6"
+		},
+		{
+			"id": "95be108304159edb",
+			"fromNode": "10c3c20da733ccf9",
+			"fromSide": "right",
+			"toNode": "2256e5c97bf748e4",
+			"toSide": "left",
+			"toEnd": "none",
+			"color": "6"
+		},
+		{
+			"id": "860608c5459b2035",
+			"fromNode": "10c3c20da733ccf9",
+			"fromSide": "right",
+			"toNode": "f060c37dcfa620d7",
+			"toSide": "left",
+			"toEnd": "none",
+			"color": "6"
+		},
+		{
+			"id": "9e0ac5a4bc5f35d9",
+			"fromNode": "10c3c20da733ccf9",
+			"fromSide": "right",
+			"toNode": "af9f8579bdd0ed7f",
+			"toSide": "left",
+			"toEnd": "none",
+			"color": "6"
+		},
+		{
+			"id": "1f1f8cb0e9f91f86",
+			"fromNode": "10c3c20da733ccf9",
+			"fromSide": "right",
+			"toNode": "081f8740908cad10",
+			"toSide": "left",
+			"toEnd": "none",
+			"color": "6"
+		},
+		{
+			"id": "141cf5fe8c1ffaf3",
+			"fromNode": "10c3c20da733ccf9",
+			"fromSide": "right",
+			"toNode": "7e6566d573961235",
+			"toSide": "left",
+			"toEnd": "none",
+			"color": "6"
+		},
+		{
+			"id": "94c9edef5dc8953a",
+			"fromNode": "10c3c20da733ccf9",
+			"fromSide": "right",
+			"toNode": "5f830eea705084fd",
+			"toSide": "left",
+			"toEnd": "none",
+			"color": "6"
+		},
+		{
+			"id": "8118a739b69f899b",
+			"fromNode": "10c3c20da733ccf9",
+			"fromSide": "right",
+			"toNode": "41c5e71c619d8819",
+			"toSide": "left",
+			"toEnd": "none",
+			"color": "6"
+		},
+		{
+			"id": "a5e0db09460da14c",
+			"fromNode": "fa82bd20826fe4bf",
+			"fromSide": "right",
+			"toNode": "10c3c20da733ccf9",
+			"toSide": "left",
+			"toEnd": "none",
+			"color": "6"
+		},
+		{
+			"id": "bd98c7defd1d22bb",
+			"fromNode": "34e0ec25ba6ce2d6",
+			"fromSide": "right",
+			"toNode": "085116e42009ea31",
+			"toSide": "left",
+			"toEnd": "none",
+			"color": "6"
+		},
+		{
+			"id": "4dca47c040aa3498",
+			"fromNode": "34e0ec25ba6ce2d6",
+			"fromSide": "right",
+			"toNode": "19a01d531307103b",
+			"toSide": "left",
+			"toEnd": "none",
+			"color": "6"
+		},
+		{
+			"id": "608e82a74ba9482b",
+			"fromNode": "34e0ec25ba6ce2d6",
+			"fromSide": "right",
+			"toNode": "cd893756fdf4cfe2",
+			"toSide": "left",
+			"toEnd": "none",
+			"color": "6"
+		},
+		{
+			"id": "e9830052bac3d834",
+			"fromNode": "fa82bd20826fe4bf",
+			"fromSide": "right",
+			"toNode": "34e0ec25ba6ce2d6",
+			"toSide": "left",
+			"toEnd": "none",
+			"color": "6"
+		},
+		{
+			"id": "b51eab811e50c9bf",
+			"fromNode": "93c399206eee90e3",
+			"fromSide": "right",
+			"toNode": "ecebe7ac379b87d8",
+			"toSide": "left",
+			"toEnd": "none",
+			"color": "6"
+		},
+		{
+			"id": "eaf34f05e147625e",
+			"fromNode": "93c399206eee90e3",
+			"fromSide": "right",
+			"toNode": "f6e77150c527c65b",
+			"toSide": "left",
+			"toEnd": "none",
+			"color": "6"
+		},
+		{
+			"id": "369ffcceca64fe1a",
+			"fromNode": "93c399206eee90e3",
+			"fromSide": "right",
+			"toNode": "5de85e2f3eaa56ed",
+			"toSide": "left",
+			"toEnd": "none",
+			"color": "6"
+		},
+		{
+			"id": "d116a99e47319022",
+			"fromNode": "93c399206eee90e3",
+			"fromSide": "right",
+			"toNode": "a87af99289df7fae",
+			"toSide": "left",
+			"toEnd": "none",
+			"color": "6"
+		},
+		{
+			"id": "f172f3488a1e636c",
+			"fromNode": "fa82bd20826fe4bf",
+			"fromSide": "right",
+			"toNode": "93c399206eee90e3",
+			"toSide": "left",
+			"toEnd": "none",
+			"color": "6"
+		},
+		{
+			"id": "aff8e12e11c468ab",
+			"fromNode": "2583ef7d9e8a4659",
+			"fromSide": "right",
+			"toNode": "fa82bd20826fe4bf",
+			"toSide": "left",
+			"toEnd": "none",
+			"color": "6"
+		},
+		{
+			"id": "ac604d799c33e140",
+			"fromNode": "2583ef7d9e8a4659",
+			"fromSide": "right",
+			"toNode": "99c7e56460c04fb3",
+			"toSide": "left",
+			"toEnd": "none",
+			"color": "6"
+		},
+		{
+			"id": "510aa02cc35b4d9e",
+			"fromNode": "2583ef7d9e8a4659",
+			"fromSide": "right",
+			"toNode": "26acaf35356a5a21",
+			"toSide": "left",
+			"toEnd": "none",
+			"color": "6"
+		},
+		{
+			"id": "a9e310a72275fe5a",
+			"fromNode": "0b10c5e913897b85",
+			"fromSide": "right",
+			"toNode": "177a09bbb558d896",
+			"toSide": "left",
+			"toEnd": "none",
+			"color": "3"
+		},
+		{
+			"id": "795b821f102389ef",
+			"fromNode": "e1d1ac6f7f4d8d9b",
+			"fromSide": "right",
+			"toNode": "0b10c5e913897b85",
+			"toSide": "left",
+			"toEnd": "none",
+			"color": "3"
+		},
+		{
+			"id": "090661a97d7a1440",
+			"fromNode": "e1d1ac6f7f4d8d9b",
+			"fromSide": "right",
+			"toNode": "5275c92b8a74d49a",
+			"toSide": "left",
+			"toEnd": "none",
+			"color": "3"
+		},
+		{
+			"id": "e6a3e363c1c425cc",
+			"fromNode": "e1d1ac6f7f4d8d9b",
+			"fromSide": "right",
+			"toNode": "aa2ca9b283d6413e",
+			"toSide": "left",
+			"toEnd": "none",
+			"color": "3"
+		},
+		{
+			"id": "65e86f657e58bbaf",
+			"fromNode": "a9574e909e27e0fb",
+			"fromSide": "right",
+			"toNode": "39b616101ed0fa41",
+			"toSide": "left",
+			"toEnd": "none",
+			"color": "2"
+		},
+		{
+			"id": "e93dd0d4e99804b7",
+			"fromNode": "a9574e909e27e0fb",
+			"fromSide": "right",
+			"toNode": "5d00c0b5941c9253",
+			"toSide": "left",
+			"toEnd": "none",
+			"color": "2"
+		},
+		{
+			"id": "6d37d6ddb63e40aa",
+			"fromNode": "a9574e909e27e0fb",
+			"fromSide": "right",
+			"toNode": "1b4cf68e57c721cb",
+			"toSide": "left",
+			"toEnd": "none",
+			"color": "2"
+		},
+		{
+			"id": "e47fada50aa51a0e",
+			"fromNode": "a9574e909e27e0fb",
+			"fromSide": "right",
+			"toNode": "c9f70f325f5b922d",
+			"toSide": "left",
+			"toEnd": "none",
+			"color": "2"
+		},
+		{
+			"id": "3e3cf137ff0d9bf1",
+			"fromNode": "74407e70d7e1a5f1",
+			"fromSide": "right",
+			"toNode": "a9574e909e27e0fb",
+			"toSide": "left",
+			"toEnd": "none",
+			"color": "2"
+		},
+		{
+			"id": "8a96d3013a64ed1c",
+			"fromNode": "74407e70d7e1a5f1",
+			"fromSide": "right",
+			"toNode": "669b2f1d82a0e015",
+			"toSide": "left",
+			"toEnd": "none",
+			"color": "2"
+		},
+		{
+			"id": "245edc2c77d29026",
+			"fromNode": "924ca7b88b4a1e31",
+			"fromSide": "left",
+			"toNode": "831b9ea987857743",
+			"toSide": "right",
+			"toEnd": "none",
+			"color": "5"
+		},
+		{
+			"id": "b46e1923195e3ffd",
+			"fromNode": "924ca7b88b4a1e31",
+			"fromSide": "left",
+			"toNode": "a5b1ec1c3588100b",
+			"toSide": "right",
+			"toEnd": "none",
+			"color": "5"
+		},
+		{
+			"id": "ba6e0dc68bc82221",
+			"fromNode": "924ca7b88b4a1e31",
+			"fromSide": "left",
+			"toNode": "a24a71cbd2ca428d",
+			"toSide": "right",
+			"toEnd": "none",
+			"color": "5"
+		},
+		{
+			"id": "a8b3f8f8cdbd5d0c",
+			"fromNode": "924ca7b88b4a1e31",
+			"fromSide": "left",
+			"toNode": "5f83b5392958903c",
+			"toSide": "right",
+			"toEnd": "none",
+			"color": "5"
+		},
+		{
+			"id": "d8d8f77bb4a7353b",
+			"fromNode": "29661436034fb987",
+			"fromSide": "left",
+			"toNode": "e13164825ea283be",
+			"toSide": "right",
+			"toEnd": "none",
+			"color": "1"
+		},
+		{
+			"id": "46acef612ce23a7b",
+			"fromNode": "29661436034fb987",
+			"fromSide": "left",
+			"toNode": "57816916558fa9d9",
+			"toSide": "right",
+			"toEnd": "none",
+			"color": "1"
+		},
+		{
+			"id": "f3b05b10fcdc20b9",
+			"fromNode": "29661436034fb987",
+			"fromSide": "left",
+			"toNode": "ed392dd65e45bc0f",
+			"toSide": "right",
+			"toEnd": "none",
+			"color": "1"
+		},
+		{
+			"id": "5f01824b53396d5e",
+			"fromNode": "f6a33114b475f260",
+			"fromSide": "left",
+			"toNode": "6f82c01bbb794309",
+			"toSide": "right",
+			"toEnd": "none",
+			"color": "6"
+		},
+		{
+			"id": "3fcbe3497da23963",
+			"fromNode": "f6a33114b475f260",
+			"fromSide": "left",
+			"toNode": "42b30e036bcb5a5b",
+			"toSide": "right",
+			"toEnd": "none",
+			"color": "6"
+		},
+		{
+			"id": "6ca083fc536cbb7e",
+			"fromNode": "f6a33114b475f260",
+			"fromSide": "left",
+			"toNode": "7292c5a83f939ea1",
+			"toSide": "right",
+			"toEnd": "none",
+			"color": "6"
+		},
+		{
+			"id": "b87f58bf6ddd5412",
+			"fromNode": "1be6f7342f51b265",
+			"fromSide": "left",
+			"toNode": "8bd41c6549fec5b2",
+			"toSide": "right",
+			"toEnd": "none",
+			"color": "2"
+		},
+		{
+			"id": "81287aef62d42dd7",
+			"fromNode": "1be6f7342f51b265",
+			"fromSide": "left",
+			"toNode": "e0dc07f647ff3994",
+			"toSide": "right",
+			"toEnd": "none",
+			"color": "2"
+		},
+		{
+			"id": "73dff9fd82e943a7",
+			"fromNode": "1be6f7342f51b265",
+			"fromSide": "left",
+			"toNode": "b7ad53114aa573d8",
+			"toSide": "right",
+			"toEnd": "none",
+			"color": "2"
+		},
+		{
+			"id": "eb125a2e1b824a6b",
+			"fromNode": "79c769e1ffdf9436",
+			"fromSide": "left",
+			"toNode": "d680495ccb7911d0",
+			"toSide": "right",
+			"toEnd": "none",
+			"color": "3"
+		},
+		{
+			"id": "143234322aa4df7f",
+			"fromNode": "79c769e1ffdf9436",
+			"fromSide": "left",
+			"toNode": "894801c9c0782712",
+			"toSide": "right",
+			"toEnd": "none",
+			"color": "3"
+		},
+		{
+			"id": "61172e2e0070e7a5",
+			"fromNode": "72a263d60ff5d1ad",
+			"fromSide": "left",
+			"toNode": "bc49a28a9532d901",
+			"toSide": "right",
+			"toEnd": "none",
+			"color": "4"
+		},
+		{
+			"id": "5b5dae9f39f272a6",
+			"fromNode": "72a263d60ff5d1ad",
+			"fromSide": "left",
+			"toNode": "d1cfc210151ce5c2",
+			"toSide": "right",
+			"toEnd": "none",
+			"color": "4"
+		},
+		{
+			"id": "7d55cc4e12b568e6",
+			"fromNode": "72a263d60ff5d1ad",
+			"fromSide": "left",
+			"toNode": "7f975d6500ee2b47",
+			"toSide": "right",
+			"toEnd": "none",
+			"color": "4"
+		},
+		{
+			"id": "effcdf6432beb38a",
+			"fromNode": "72a263d60ff5d1ad",
+			"fromSide": "left",
+			"toNode": "06a4cfab41f6413c",
+			"toSide": "right",
+			"toEnd": "none",
+			"color": "4"
+		},
+		{
+			"id": "f9badf89b83d6a37",
+			"fromNode": "72a263d60ff5d1ad",
+			"fromSide": "left",
+			"toNode": "a3161b20c6e80fd0",
+			"toSide": "right",
+			"toEnd": "none",
+			"color": "4"
+		},
+		{
+			"id": "7aaf6dd486093f02",
+			"fromNode": "63a9f0ea7bb98050",
+			"fromSide": "right",
+			"toNode": "6a5e653425df65e5",
+			"toSide": "top",
+			"color": "4",
+			"label": "путь игрока"
+		},
+		{
+			"id": "d79e0f5698f72490",
+			"fromNode": "63a9f0ea7bb98050",
+			"fromSide": "bottom",
+			"toNode": "5261539cab7de048",
+			"toSide": "top",
+			"color": "6"
+		},
+		{
+			"id": "cd08ab6a216a29bd",
+			"fromNode": "6a5e653425df65e5",
+			"fromSide": "bottom",
+			"toNode": "2aa9360739fecefe",
+			"toSide": "top",
+			"color": "5",
+			"label": "сила"
+		},
+		{
+			"id": "ca115244cd3335bc",
+			"fromNode": "2aa9360739fecefe",
+			"fromSide": "bottom",
+			"toNode": "d69277e137b1d3e7",
+			"toSide": "top",
+			"color": "#4f8cff",
+			"label": "глубина"
+		},
+		{
+			"id": "6ca3640765c57257",
+			"fromNode": "d69277e137b1d3e7",
+			"fromSide": "bottom",
+			"toNode": "2583ef7d9e8a4659",
+			"toSide": "top",
+			"color": "6",
+			"label": "рыба на крючке"
+		},
+		{
+			"id": "3d20f62f243d846a",
+			"fromNode": "2583ef7d9e8a4659",
+			"fromSide": "bottom",
+			"toNode": "e1d1ac6f7f4d8d9b",
+			"toSide": "top",
+			"color": "3",
+			"label": "рыба"
+		},
+		{
+			"id": "33a14ebb77688983",
+			"fromNode": "e1d1ac6f7f4d8d9b",
+			"fromSide": "bottom",
+			"toNode": "74407e70d7e1a5f1",
+			"toSide": "top",
+			"color": "2",
+			"label": "доход"
+		},
+		{
+			"id": "30be816ef4c81854",
+			"fromNode": "74407e70d7e1a5f1",
+			"fromSide": "bottom",
+			"toNode": "469bba0a564235df",
+			"toSide": "top",
+			"color": "4"
+		},
+		{
+			"id": "77baf113022c5cba",
+			"fromNode": "5261539cab7de048",
+			"fromSide": "left",
+			"toNode": "924ca7b88b4a1e31",
+			"toSide": "right",
+			"color": "5"
+		},
+		{
+			"id": "72aceff73d78724b",
+			"fromNode": "5261539cab7de048",
+			"fromSide": "left",
+			"toNode": "29661436034fb987",
+			"toSide": "right",
+			"color": "1"
+		},
+		{
+			"id": "c267b9c2d1dc7d61",
+			"fromNode": "5261539cab7de048",
+			"fromSide": "left",
+			"toNode": "f6a33114b475f260",
+			"toSide": "right",
+			"color": "6"
+		},
+		{
+			"id": "67d4318ddc4906e3",
+			"fromNode": "5261539cab7de048",
+			"fromSide": "left",
+			"toNode": "1be6f7342f51b265",
+			"toSide": "right",
+			"color": "2"
+		},
+		{
+			"id": "4ad21b68f03efb4c",
+			"fromNode": "5261539cab7de048",
+			"fromSide": "left",
+			"toNode": "79c769e1ffdf9436",
+			"toSide": "right",
+			"color": "3"
+		},
+		{
+			"id": "1a91290bced5e2fa",
+			"fromNode": "5261539cab7de048",
+			"fromSide": "left",
+			"toNode": "72a263d60ff5d1ad",
+			"toSide": "right",
+			"color": "4"
+		}
+	]
 }
