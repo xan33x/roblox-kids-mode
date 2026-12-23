@@ -34,8 +34,37 @@ function Fishing.rod(tier: number): typeof(Config.Rods[1])
 end
 
 -- Глубина погружения в метрах.
-function Fishing.depth(strength: number, rodTier: number, timing: string): number
-	return strength * Fishing.rod(rodTier).depth * Config.Cast.Bonus[timing]
+function Fishing.depth(strength: number, rodTier: number): number
+	return strength * Fishing.rod(rodTier).depth
+end
+
+-- Кубики на этот бросок: свои у удочки и ещё один за точный тап (последним).
+function Fishing.diceFor(rodTier: number, timing: string): { string }
+	local kinds = table.clone(Fishing.rod(rodTier).dice)
+	local bonus = Config.Cast.BonusDie[timing]
+	if bonus then
+		table.insert(kinds, bonus)
+	end
+	return kinds
+end
+
+-- Бросок кубиков: что выпало и общая удача — все числа, перемноженные.
+function Fishing.rollDice(rng: Random, kinds: { string }): ({ Types.Die }, number)
+	local dice: { Types.Die } = {}
+	local luck = 1
+	for i, kind in kinds do
+		local faces = Config.Dice.Kinds[kind].faces
+		local face = rng:NextInteger(1, #faces)
+		dice[i] = { kind = kind, face = face, value = faces[face] }
+		luck *= faces[face]
+	end
+	return dice, luck
+end
+
+-- Сколько секунд кубики крутятся, останавливаются и складываются в удачу.
+function Fishing.rollTime(count: number): number
+	local D = Config.Dice
+	return D.Toss + D.Step * (count - 1) + D.Sum
 end
 
 -- Номер биома по глубине: самый глубокий, до которого дошёл.
@@ -73,11 +102,12 @@ function Fishing.depthAt(total: number, t: number): number
 	return (total + 1) ^ t - 1
 end
 
--- Веса редкостей с учётом удачи: удача умножает всё от Rare и выше.
-function Fishing.rarityWeights(luck: number): { number }
+-- Веса редкостей. luck — удача кубиков: чем реже рыба, тем сильнее она растёт (Rarities.lift).
+-- bonus — удача за коллекцию: прямо умножает всё от Rare и выше.
+function Fishing.rarityWeights(luck: number, bonus: number): { number }
 	local weights = {}
 	for i, rarity in Config.Rarities do
-		weights[i] = rarity.weight * (if i >= 3 then luck else 1)
+		weights[i] = rarity.weight * luck ^ rarity.lift * (if i >= 3 then bonus else 1)
 	end
 	return weights
 end
@@ -100,15 +130,16 @@ local function pick(weights: { number }, roll: number): (number, number)
 end
 
 -- Индекс редкости и её вероятность (для «1 из N»).
-function Fishing.rollRarity(rng: Random, luck: number): (number, number)
-	return pick(Fishing.rarityWeights(luck), rng:NextNumber())
+function Fishing.rollRarity(rng: Random, luck: number, bonus: number): (number, number)
+	return pick(Fishing.rarityWeights(luck, bonus), rng:NextNumber())
 end
 
--- luck — общая удача заброса: крупные размеры от неё чаще, но мягче, чем редкости.
-function Fishing.rollSize(rng: Random, luck: number): number
+-- Крупные размеры от удачи тоже чаще, но мягче, чем редкости.
+function Fishing.rollSize(rng: Random, luck: number, bonus: number): number
+	local gain = luck ^ Config.Dice.SizeLift * math.sqrt(bonus)
 	local weights = {}
 	for i, size in Config.Sizes do
-		weights[i] = size.weight * (if i >= 3 then math.sqrt(luck) else 1)
+		weights[i] = size.weight * (if i >= 3 then gain else 1)
 	end
 	return (pick(weights, rng:NextNumber()))
 end

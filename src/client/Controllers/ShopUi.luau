@@ -14,9 +14,10 @@ local Ui = require(script.Parent.Parent.Ui)
 
 local ShopUi = {}
 
+local HIGH = 184 -- высота карточки
 local STATS: { { key: string, icon: string } } = {
 	{ key = "depth", icon = "anchor" },
-	{ key = "luck", icon = "clover" },
+	{ key = "cash", icon = "cash" },
 	{ key = "pull", icon = "dumbbell" },
 }
 
@@ -48,7 +49,7 @@ local function picture(parent: Instance, tier: number)
 	model:PivotTo(CFrame.Angles(0.78, 0, 0))
 	model.Parent = view
 	local aim = CFrame.Angles(0.78, 0, 0) * Vector3.new(0, -0.1, -1.75)
-	camera.CFrame = CFrame.lookAt(aim + Vector3.new(11.6, 1.4, 0), aim)
+	camera.CFrame = CFrame.lookAt(aim + Vector3.new(11.6, 1.4, 0) * 1.32, aim)
 end
 
 function ShopUi.start()
@@ -77,13 +78,13 @@ function ShopUi.start()
 		for tier, rod in Config.Rods do
 			local tint = RodModel.color(tier)
 			local card = Ui.card({
-				Size = UDim2.new(1, -8, 0, 136),
+				Size = UDim2.new(1, -8, 0, HIGH),
 				LayoutOrder = tier,
 				Parent = list,
 			})
 			local plate = Ui.panel({
 				Position = UDim2.fromOffset(10, 10),
-				Size = UDim2.fromOffset(116, 116),
+				Size = UDim2.fromOffset(116, HIGH - 20),
 				ZIndex = 2,
 				Parent = card,
 			}, Ui.theme(tint).face)
@@ -109,12 +110,21 @@ function ShopUi.start()
 			})
 			for i, stat in STATS do
 				local _, value = Ui.pill(stat.icon, {
-					Position = UDim2.fromOffset(146 + (i - 1) * 112, 86),
+					Position = UDim2.fromOffset(146 + (i - 1) * 112, HIGH - 46),
 					Size = UDim2.fromOffset(104, 32),
 					ZIndex = 3,
 					Parent = card,
 				})
 				value.Text = times((rod :: any)[stat.key])
+			end
+			-- Кубики удачи, которые удочка бросает перед забросом.
+			for i, kind in rod.dice do
+				Ui.icon("die_" .. kind, {
+					Position = UDim2.fromOffset(140 + (i - 1) * 60, 74),
+					Size = UDim2.fromOffset(58, 58),
+					ZIndex = 3,
+					Parent = card,
+				})
 			end
 			local button = Ui.button({
 				AnchorPoint = Vector2.new(1, 0.5),
@@ -182,7 +192,7 @@ function ShopUi.start()
 		if visible then
 			-- Сразу на своей лучшей удочке: следующие — под ней.
 			local mine = attr(player, "Rod", 1)
-			list.CanvasPosition = Vector2.new(0, (mine - 1) * 148 * window.scale())
+			list.CanvasPosition = Vector2.new(0, (mine - 1) * (HIGH + 12) * window.scale())
 		end
 	end
 	open.Activated:Connect(function()

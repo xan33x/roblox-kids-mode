@@ -279,6 +279,45 @@
   ],
   "triangles": 1124
  },
+ "die_gold": {
+  "category": "dice",
+  "size": [
+   2.0,
+   2.0,
+   2.0
+  ],
+  "center": [
+   0,
+   0,
+   0
+  ]
+ },
+ "die_gray": {
+  "category": "dice",
+  "size": [
+   2.0,
+   2.0,
+   2.0
+  ],
+  "center": [
+   0,
+   0,
+   0
+  ]
+ },
+ "die_rainbow": {
+  "category": "dice",
+  "size": [
+   2.0,
+   2.0,
+   2.0
+  ],
+  "center": [
+   0,
+   0,
+   0
+  ]
+ },
  "dog_kayak": {
   "category": "beach",
   "size": [

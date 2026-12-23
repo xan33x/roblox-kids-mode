@@ -9,16 +9,59 @@ local function rgb(r: number, g: number, b: number): Color3
 	return Color3.fromRGB(r, g, b)
 end
 
--- Редкости внутри зоны (раздел 4.2). Вес = шанс в процентах.
+-- Редкости внутри зоны (раздел 4.2). Вес = шанс в процентах при удаче 1. lift — как сильно удача
+-- поднимает редкость: вес × удача ^ lift. Удача от кубиков доходит до миллионов, а шансы растут плавно.
 local Rarities: { Types.Rarity } = {
-	{ id = "common", name = "Common", weight = 55, income = 1, color = rgb(200, 205, 215) },
-	{ id = "uncommon", name = "Uncommon", weight = 25, income = 2.5, color = rgb(110, 220, 120) },
-	{ id = "rare", name = "Rare", weight = 12, income = 6, color = rgb(80, 160, 255) },
-	{ id = "epic", name = "Epic", weight = 5, income = 15, color = rgb(170, 90, 255) },
-	{ id = "legendary", name = "Legendary", weight = 2.4, income = 40, color = rgb(255, 180, 40) },
-	{ id = "mythic", name = "Mythic", weight = 0.5, income = 120, color = rgb(255, 70, 120) },
-	{ id = "secret", name = "Secret", weight = 0.09, income = 500, color = rgb(40, 40, 40) },
-	{ id = "monster", name = "Monster", weight = 0.01, income = 2500, color = rgb(255, 40, 40) },
+	{
+		id = "common",
+		name = "Common",
+		weight = 55,
+		income = 1,
+		lift = 0,
+		color = rgb(200, 205, 215),
+	},
+	{
+		id = "uncommon",
+		name = "Uncommon",
+		weight = 25,
+		income = 2.5,
+		lift = 0.04,
+		color = rgb(110, 220, 120),
+	},
+	{ id = "rare", name = "Rare", weight = 12, income = 6, lift = 0.14, color = rgb(80, 160, 255) },
+	{ id = "epic", name = "Epic", weight = 5, income = 15, lift = 0.17, color = rgb(170, 90, 255) },
+	{
+		id = "legendary",
+		name = "Legendary",
+		weight = 2.4,
+		income = 40,
+		lift = 0.2,
+		color = rgb(255, 180, 40),
+	},
+	{
+		id = "mythic",
+		name = "Mythic",
+		weight = 0.5,
+		income = 120,
+		lift = 0.23,
+		color = rgb(255, 70, 120),
+	},
+	{
+		id = "secret",
+		name = "Secret",
+		weight = 0.09,
+		income = 500,
+		lift = 0.26,
+		color = rgb(40, 40, 40),
+	},
+	{
+		id = "monster",
+		name = "Monster",
+		weight = 0.01,
+		income = 2500,
+		lift = 0.29,
+		color = rgb(255, 40, 40),
+	},
 }
 
 -- Биомы глубины (раздел 4.1). Заброс всегда в одну точку, а биом выбирает глубина погружения.
@@ -286,8 +329,8 @@ local Cast = {
 	-- PERFECT. Great и Perfect — с какой высоты начинается зона.
 	Great = 0.5,
 	Perfect = 0.85,
-	Bonus = { good = 1, great = 1.15, perfect = 1.35 } :: { [string]: number }, -- к глубине
-	Luck = { good = 1, great = 1.5, perfect = 2.5 } :: { [string]: number },
+	-- Глубину, деньги и удачу даёт удочка, а точный тап добавляет кубик удачи на этот бросок.
+	BonusDie = { great = "gray", perfect = "gold" } :: { [string]: string },
 	TapTolerance = 0.35, -- насколько время тапа у клиента может отличаться от сервера
 	MaxPing = 0.6, -- сверх этого прощаем задержку сети, но не больше стольких секунд
 	Cooldown = 0.6,
@@ -300,23 +343,22 @@ local Dive = {
 	HatchTime = 12, -- яйцо, подъём с иксами и вылупление (client/HaulScene), не дольше
 }
 
--- Вытаскивание рыбы (раздел 3.4): тапы тянут её к пирсу. Три икса — точность, серия и рывок —
--- перемножаются, и рыба сразу приносит деньги: доход × CashSeconds × общий икс.
+-- Вытаскивание рыбы (раздел 3.4): тапы тянут её к пирсу. Рыба сразу приносит
+-- деньги: доход × CashSeconds × деньги удочки × серия.
 local Haul = {
 	-- Удочка сама тянет яйцо наверх, и иксы считаются по одному (client/HaulScene).
 	PullStart = 0.9, -- секунд до первого икса
 	RarityStep = 0.36, -- на каждую ступень редкости: чаще трёх раз в секунду яйцо цвет не меняет
 	ChipStep = 0.55, -- на каждый следующий икс
-	Timing = { good = 1, great = 1.5, perfect = 2.5 } :: { [string]: number },
 	-- Серия: PERFECT подряд. Каждый следующий добавляет StreakStep.
 	StreakStep = 0.25,
 	StreakMax = 3,
-	CashSeconds = 15, -- за сколько секунд дохода рыбы платим сразу, до иксов броска
+	CashSeconds = 25, -- за сколько секунд дохода рыбы платим сразу, до иксов броска
 }
 
 -- Удочки (раздел 4.5): 12 тиров, цена первой 0, дальше ×11 за тир. Деталей и прокачки нет:
--- все статы даёт новая удочка. depth — множитель глубины, luck — удачи, pull — во сколько раз
--- быстрее тянешь предметы на тренировке.
+-- все статы даёт новая удочка. dice — кубики удачи, cash — множитель денег за улов, depth —
+-- глубины, pull — во сколько раз быстрее тянешь предметы на тренировке.
 local ROD_NAMES = {
 	"Bamboo Rod",
 	"Driftwood Rod",
@@ -331,6 +373,39 @@ local ROD_NAMES = {
 	"Kraken Rod",
 	"Poseidon Rod",
 }
+-- Кубики удачи (23.12.2026): удочка бросает их перед забросом, выпавшие числа перемножаются.
+-- Грани честные, у каждой шанс 1 из 6. Числа вырезаны на моделях (art/harbor/dice.py), порядок
+-- граней тот же: меняешь числа — пересобери модели.
+local Dice = {
+	Kinds = {
+		gray = { name = "Gray", faces = { 1, 2, 3, 4, 5, 6 }, color = rgb(196, 204, 218) },
+		gold = { name = "Gold", faces = { 2, 4, 6, 8, 10, 12 }, color = rgb(255, 200, 48) },
+		rainbow = {
+			name = "Rainbow",
+			faces = { 5, 10, 15, 20, 25, 30 },
+			color = rgb(255, 110, 220),
+		},
+	} :: { [string]: { name: string, faces: { number }, color: Color3 } },
+	Toss = 0.9, -- секунд вылетают и крутятся
+	Step = 0.34, -- на каждый следующий кубик: останавливаются по одному, не чаще трёх в секунду
+	Sum = 1.05, -- сложились в общую удачу
+	SizeLift = 0.1, -- крупный размер: вес × удача ^ SizeLift
+}
+local ROD_DICE = {
+	{ "gray" },
+	{ "gray", "gray" },
+	{ "gray", "gray", "gray" },
+	{ "gray", "gray", "gold" },
+	{ "gray", "gold", "gold" },
+	{ "gold", "gold", "gold" },
+	{ "gold", "gold", "rainbow" },
+	{ "gold", "rainbow", "rainbow" },
+	{ "rainbow", "rainbow", "rainbow" },
+	{ "gold", "rainbow", "rainbow", "rainbow" },
+	{ "rainbow", "rainbow", "rainbow", "rainbow" },
+	{ "rainbow", "rainbow", "rainbow", "rainbow", "rainbow" },
+}
+local ROD_CASH = { 1, 1.25, 1.5, 2, 2.5, 3, 3.5, 4, 5, 6, 8, 10 }
 local Rods = {}
 for tier, name in ROD_NAMES do
 	table.insert(Rods, {
@@ -338,7 +413,8 @@ for tier, name in ROD_NAMES do
 		name = name,
 		price = if tier == 1 then 0 else 150 * 11 ^ (tier - 2),
 		depth = 1.9 ^ (tier - 1),
-		luck = 1 + 0.35 * (tier - 1),
+		cash = ROD_CASH[tier],
+		dice = ROD_DICE[tier],
 		pull = 1 + 0.15 * (tier - 1),
 	})
 end
@@ -522,6 +598,7 @@ return table.freeze({
 	Cast = Cast,
 	Haul = Haul,
 	Dive = Dive,
+	Dice = Dice,
 	Rods = Rods,
 	Training = Training,
 	Economy = Economy,

@@ -10,6 +10,7 @@ export type Rarity = {
 	name: string,
 	weight: number, -- базовый вес; шансы считаются нормализацией весов
 	income: number, -- множитель дохода к Common своей зоны
+	lift: number, -- как сильно удача поднимает шанс
 	color: Color3,
 }
 
@@ -77,11 +78,14 @@ export type HaulResult = {
 	rarity: number,
 	size: number,
 	mutation: number,
-	timing: number,
+	rod: number, -- деньги удочки
 	streak: number,
 	total: number, -- все пять, перемноженные
 	cash: number,
 }
+
+-- Выпавший кубик удачи: value — число на грани face.
+export type Die = { kind: string, face: number, value: number }
 
 -- Результат одного заброса.
 export type CatchResult = {

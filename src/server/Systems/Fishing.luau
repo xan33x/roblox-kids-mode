@@ -33,6 +33,7 @@ type CastState = {
 	from: Vector3,
 	timing: string,
 	streak: number, -- PERFECT подряд вместе с этим забросом
+	cash: number, -- множитель денег удочки, которой забросил
 	fish: Types.CaughtFish?, -- кого поймал
 	haul: Types.HaulResult?, -- уже начисленный бонус
 	shout: string?, -- объявление на весь сервер, показать после вылупления
@@ -94,7 +95,7 @@ local function pay(player: Player, state: CastState): Types.HaulResult?
 		return nil
 	end
 	local H = Config.Haul
-	local timing = H.Timing[state.timing] or 1
+	local rod = state.cash
 	local streak = Fishing.streakMultiplier(state.streak)
 	local mutation = Fishing.mutationById(fish.mutation)
 	local rarity = Config.RarityById[Config.FishById[fish.id].rarity].income
@@ -104,11 +105,11 @@ local function pay(player: Player, state: CastState): Types.HaulResult?
 		rarity = rarity,
 		size = size,
 		mutation = look,
-		timing = timing,
+		rod = rod,
 		streak = streak,
-		total = rarity * size * look * timing * streak,
+		total = rarity * size * look * rod * streak,
 		-- Редкость, размер и мутация уже внутри дохода рыбы.
-		cash = math.max(1, math.floor(fish.income * H.CashSeconds * timing * streak + 0.5)),
+		cash = math.max(1, math.floor(fish.income * H.CashSeconds * rod * streak + 0.5)),
 	}
 	state.haul = haul
 	profile.money += haul.cash
@@ -176,21 +177,22 @@ local function resolve(player: Player, state: CastState, t: number)
 	local streak = if timing == "perfect" then (streaks[player] or 0) + 1 else 0
 	streaks[player] = streak
 	player:SetAttribute("Streak", streak)
-	state.timing, state.streak = timing, streak
+	local rod = Fishing.rod(profile.equipped)
+	state.timing, state.streak, state.cash = timing, streak, rod.cash
 	local depth, zone =
-		Fishing.dive(Fishing.depth(profile.strength, profile.equipped, timing), chosen[player] or 0)
-	local luck = Fishing.rod(profile.equipped).luck
-		* C.Luck[timing]
-		* Fishing.dexLuck(Fishing.dexCount(profile.dex))
+		Fishing.dive(Fishing.depth(profile.strength, profile.equipped), chosen[player] or 0)
+	-- Удачу решают кубики: свои у удочки и ещё один за точный тап.
+	local dice, luck = Fishing.rollDice(rng, Fishing.diceFor(profile.equipped, timing))
+	local bonus = Fishing.dexLuck(Fishing.dexCount(profile.dex))
 
 	local rarityIndex, probability
 	if first then
 		rarityIndex, probability = 3, Config.Rarities[3].weight / 100
 	else
-		rarityIndex, probability = Fishing.rollRarity(rng, luck)
+		rarityIndex, probability = Fishing.rollRarity(rng, luck, bonus)
 	end
 	local fishInfo = Fishing.fishFor(zone, rarityIndex, rng, FishModel.has)
-	local sizeId = Config.Sizes[Fishing.rollSize(rng, luck)].id
+	local sizeId = Config.Sizes[Fishing.rollSize(rng, luck, bonus)].id
 	local mutationId = Fishing.rollMutation(rng, zone)
 	local caught: Types.CaughtFish = {
 		uid = HttpService:GenerateGUID(false),
@@ -215,10 +217,7 @@ local function resolve(player: Player, state: CastState, t: number)
 	profile.carry = caught
 	-- И деньги за него: заплатит pay() или следующий вход (PlayerData).
 	profile.due = math.floor(
-		caught.income
-			* Config.Haul.CashSeconds
-			* (Config.Haul.Timing[timing] or 1)
-			* Fishing.streakMultiplier(streak)
+		caught.income * Config.Haul.CashSeconds * rod.cash * Fishing.streakMultiplier(streak)
 	)
 	PlayerData.changed(player)
 
@@ -233,7 +232,8 @@ local function resolve(player: Player, state: CastState, t: number)
 	end
 
 	local diveTime = Fishing.diveTime(zone)
-	state.doneAt = os.clock() + C.WindUp + C.Flight + diveTime
+	local whole = Fishing.rollTime(#dice) + C.WindUp + C.Flight + diveTime
+	state.doneAt = os.clock() + whole
 	local result: Types.CatchResult = {
 		fish = caught,
 		zone = zone,
@@ -244,17 +244,12 @@ local function resolve(player: Player, state: CastState, t: number)
 	Remotes.CastResult:FireClient(player, state.id, result, {
 		isNew = isNew,
 		newZone = newZone,
+		dice = dice,
 		luck = luck,
 		streak = streak,
 		diveTime = diveTime,
 	})
-	task.delay(
-		C.WindUp + C.Flight + diveTime + Config.Dive.HatchTime + FINISH_GRACE,
-		release,
-		player,
-		state,
-		false
-	)
+	task.delay(whole + Config.Dive.HatchTime + FINISH_GRACE, release, player, state, false)
 end
 
 local function onStart(player: Player)
@@ -288,6 +283,7 @@ local function onStart(player: Player)
 		from = root.Position,
 		timing = "good",
 		streak = 0,
+		cash = 1,
 		fish = nil,
 		haul = nil,
 		shout = nil,

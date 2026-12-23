@@ -1,6 +1,7 @@
 --!strict
 -- Катсцена заброса. Игрок зашёл за белую линию на пирсе в любом месте — и дальше всё само:
---   полоса со скилл-тестом, удочка ждёт тапа сколько угодно, в углу CANCEL → замах и бросок,
+--   полоса со скилл-тестом, удочка ждёт тапа сколько угодно, в углу CANCEL → кубики удачи
+--   перемножаются (DiceScene) → замах и бросок,
 --   камера летит за крючком → нырок → погружение сквозь биомы со счётчиком
 --   глубины → яйцо из кубиков на крючке → подъём, иксы считаются сами, яйцо вылетает из воды
 --   в руки и лопается, рыба и деньги (HaulScene) → к своему аквариуму.
@@ -19,6 +20,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local AquariumSwim = require(script.Parent.AquariumSwim)
 local Config = require(ReplicatedStorage.Shared.Config)
+local DiceScene = require(script.Parent.Parent.DiceScene)
 local DiveScene = require(script.Parent.Parent.DiveScene)
 local Egg = require(script.Parent.Parent.Egg)
 local Fishing = require(ReplicatedStorage.Shared.Fishing)
@@ -43,26 +45,21 @@ local LAND = Vector3.new(Config.Harbor.Cast.X, 0, Config.Harbor.Cast.LandZ)
 local HOVER = LAND + Vector3.new(0, 7, 0) -- тут крючок «застывает» над водой
 local CAMERA_STEP = "CastCamera"
 
-local HIDEABLE = { "cancel", "strength", "streak", "meter", "tapText", "title", "big", "catcher" }
+local HIDEABLE =
+	{ "cancel", "strength", "streak", "meter", "tapText", "title", "big", "sum", "catcher" }
 
-local RAINBOW = ColorSequence.new({
-	ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 80, 90)),
-	ColorSequenceKeypoint.new(0.2, Color3.fromRGB(255, 190, 60)),
-	ColorSequenceKeypoint.new(0.4, Color3.fromRGB(120, 240, 90)),
-	ColorSequenceKeypoint.new(0.6, Color3.fromRGB(70, 220, 255)),
-	ColorSequenceKeypoint.new(0.8, Color3.fromRGB(120, 110, 255)),
-	ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 90, 220)),
-})
--- Полоса снизу вверх: { до какой высоты, цвет }. Границы зон — из Config.Cast.
-local BANDS: { { any } } = {
-	{ C.Great, Color3.fromRGB(96, 214, 74) },
-	{ C.Perfect, Color3.fromRGB(44, 190, 255) },
-	{ 1, Color3.new(1, 1, 1) }, -- радужный верх
+local BLACK = Color3.fromRGB(10, 12, 16)
+-- Полоса снизу вверх: до какой высоты зона, её рисунок (art/ui/meter.py) и ширина плитки на
+-- экране. Границы зон — из Config.Cast.
+local BANDS: { { to: number, image: string, tile: number } } = {
+	{ to = C.Great, image = "rbxassetid://77047642893974", tile = 84 },
+	{ to = C.Perfect, image = "rbxassetid://111878413874608", tile = 92 },
+	{ to = 1, image = "rbxassetid://119313225132058", tile = 78 },
 }
 local TIMING: { [string]: { text: string, color: Color3 } } = {
 	good = { text = "GOOD!", color = Color3.fromRGB(130, 240, 110) },
-	great = { text = "GREAT!", color = Color3.fromRGB(90, 210, 255) },
-	perfect = { text = "PERFECT!!", color = Color3.fromRGB(255, 120, 220) },
+	great = { text = "GREAT! +1 DIE", color = Color3.fromRGB(90, 210, 255) },
+	perfect = { text = "PERFECT! GOLD DIE", color = Color3.fromRGB(255, 120, 220) },
 }
 
 local function smooth(t: number): number
@@ -169,12 +166,11 @@ local function buildUi(gui: ScreenGui)
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.new(1, -232, 0.5, 0),
 		Size = UDim2.fromOffset(74, 366),
-		BackgroundColor3 = Ui.INK,
+		BackgroundColor3 = BLACK, -- чёрная обводка вокруг зон
 		ZIndex = 4,
 		Parent = meter,
 	})
 	Ui.corner(track, 30)
-	Ui.border(track, Ui.WHITE, 5)
 	-- Цветные зоны внутри скруглённого «градусника».
 	local tube = Ui.new("CanvasGroup", {
 		AnchorPoint = Vector2.new(0.5, 0.5),
@@ -186,59 +182,81 @@ local function buildUi(gui: ScreenGui)
 	})
 	Ui.corner(tube, 24)
 	local from = 0
+	local flows: { { image: ImageLabel, tile: number } } = {}
 	for i, band in BANDS do
-		local to = band[1] :: number
 		local strip = Ui.new("Frame", {
-			Position = UDim2.fromScale(0, 1 - to),
-			Size = UDim2.fromScale(1, to - from),
-			BackgroundColor3 = band[2],
-			BorderSizePixel = 0,
+			Position = UDim2.fromScale(0, 1 - band.to),
+			Size = UDim2.fromScale(1, band.to - from),
+			BackgroundTransparency = 1,
+			ClipsDescendants = true,
 			ZIndex = 1,
 			Parent = tube,
 		})
-		if i == #BANDS then
-			Ui.new("UIGradient", { Color = RAINBOW, Parent = strip })
-		else
-			-- Тонкая тёмная черта между зонами.
-			Ui.new("Frame", {
+		-- Рисунок выше зоны на одну плитку: он ползёт вверх и повторяется без шва.
+		local image = Ui.new("ImageLabel", {
+			Size = UDim2.new(1, 0, 1, band.tile),
+			BackgroundTransparency = 1,
+			Image = band.image,
+			ScaleType = Enum.ScaleType.Tile,
+			TileSize = UDim2.fromOffset(band.tile, band.tile),
+			ZIndex = 1,
+			Parent = strip,
+		})
+		table.insert(flows, { image = image, tile = band.tile })
+		if i < #BANDS then
+			Ui.new("Frame", { -- черта между зонами
 				Size = UDim2.new(1, 0, 0, 4),
-				BackgroundColor3 = Ui.INK,
-				BackgroundTransparency = 0.45,
+				BackgroundColor3 = BLACK,
 				BorderSizePixel = 0,
+				ZIndex = 2,
 				Parent = strip,
 			})
 		end
-		from = to
+		from = band.to
 	end
-	-- Стекло: светлая полоса слева, тень справа.
-	local glass = Ui.new("Frame", {
-		Position = UDim2.fromScale(0.14, 0.03),
-		Size = UDim2.fromScale(0.2, 0.94),
-		BackgroundColor3 = Ui.WHITE,
-		BackgroundTransparency = 0.62,
+	-- Объём трубки: края темнее, слева блик.
+	local shade = Ui.new("Frame", {
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = Color3.new(),
+		BorderSizePixel = 0,
 		ZIndex = 3,
 		Parent = tube,
 	})
+	Ui.new("UIGradient", {
+		Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.6),
+			NumberSequenceKeypoint.new(0.28, 1),
+			NumberSequenceKeypoint.new(0.62, 1),
+			NumberSequenceKeypoint.new(1, 0.5),
+		}),
+		Parent = shade,
+	})
+	local glass = Ui.new("Frame", {
+		Position = UDim2.new(0.13, 0, 0, 12),
+		Size = UDim2.new(0.13, 0, 1, -24),
+		BackgroundColor3 = Ui.WHITE,
+		ZIndex = 4,
+		Parent = tube,
+	})
 	Ui.round(glass, UDim.new(0.5, 0))
-	-- Что даёт каждая зона: множитель удачи.
-	for _, row in
-		{
-			{ "good", C.Great / 2 },
-			{ "great", (C.Great + C.Perfect) / 2 },
-			{ "perfect", (C.Perfect + 1) / 2 },
-		}
-	do
-		local timing, at = row[1] :: string, row[2] :: number
-		local tag, text = Ui.pill("clover", {
+	Ui.new("UIGradient", {
+		Rotation = 90,
+		Transparency = NumberSequence.new(0.3, 0.82),
+		Parent = glass,
+	})
+	-- За точный тап — лишний кубик удачи на этот бросок.
+	for timing, kind in C.BonusDie do
+		local low = if timing == "perfect" then C.Perfect else C.Great
+		local high = if timing == "perfect" then 1 else C.Perfect
+		local _, text = Ui.pill("die_" .. kind, {
 			Name = timing,
 			AnchorPoint = Vector2.new(0, 0.5),
-			Position = UDim2.new(1, 46, 1 - at, 0),
-			Size = UDim2.fromOffset(98, 32),
+			Position = UDim2.new(1, 46, 1 - (low + high) / 2, 0),
+			Size = UDim2.fromOffset(98, 40),
 			ZIndex = 5,
 			Parent = track,
 		})
-		tag.Name = timing
-		text.Text = "×" .. tostring(C.Luck[timing])
+		text.Text = "+1"
 		text.TextColor3 = TIMING[timing].color
 	end
 	local marker = Ui.new("Frame", {
@@ -251,7 +269,7 @@ local function buildUi(gui: ScreenGui)
 		Parent = track,
 	})
 	Ui.corner(marker, 3)
-	Ui.border(marker, Ui.INK, 2.5)
+	Ui.border(marker, BLACK, 2.5)
 	Ui.icon("fish", {
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.new(0, -18, 0.5, 0),
@@ -335,6 +353,16 @@ local function buildUi(gui: ScreenGui)
 		Parent = holder(Vector2.new(720, 90), Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, 0.43), 7),
 	})
 	local bigPop = Ui.new("UIScale", { Parent = big })
+	-- Под кубиками: выпавшие числа и что между ними перемножается.
+	local sum = Ui.label({
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromScale(1, 1),
+		Outline = 4.5,
+		Visible = false,
+		Parent = holder(Vector2.new(860, 78), Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, 0.6), 7),
+	})
+	local sumPop = Ui.new("UIScale", { Parent = sum })
 	-- Всегда поверх: белая вспышка воды и чёрное затемнение.
 	local cover = Ui.new("Frame", {
 		Size = UDim2.fromScale(1, 1),
@@ -366,6 +394,9 @@ local function buildUi(gui: ScreenGui)
 		extra = extra,
 		big = big,
 		bigPop = bigPop,
+		sum = sum,
+		sumPop = sumPop,
+		flows = flows,
 		cover = cover,
 	}
 end
@@ -478,6 +509,7 @@ function Cast.start()
 	local double: Model? = nil
 	local lure: Model? = nil
 	local line: Beam? = nil
+	local roll: DiceScene.Scene? = nil
 	local sky: Attachment? = nil
 	local hidden: { LayerCollector } = {}
 	local savedFov = 70
@@ -615,6 +647,10 @@ function Cast.start()
 		if line then
 			line:Destroy()
 			line = nil
+		end
+		if roll then
+			roll.destroy()
+			roll = nil
 		end
 		if sky then
 			sky:Destroy()
@@ -797,6 +833,9 @@ function Cast.start()
 				markAt = Fishing.barPhase(phase + (tapAt or t))
 			end
 			ui.marker.Position = UDim2.fromScale(0.5, 1 - markAt)
+			for _, flow in ui.flows do
+				flow.image.Position = UDim2.fromOffset(0, -(t * 16 % flow.tile))
+			end
 			ui.tapScale.Scale = 1 + 0.06 * math.sin(t * 7)
 			ui.tapHand.Rotation = -10 + 12 * math.sin(t * 7)
 			hook:PivotTo(CFrame.new(rodTip() - Vector3.new(0, 1.1 + math.sin(t * 2) * 0.12, 0)))
@@ -828,7 +867,7 @@ function Cast.start()
 				return
 			end
 		end
-		shout(mark.text, mark.color, 0.9)
+		shout(mark.text, mark.color, 0.75)
 		if caught.timing ~= "good" then
 			local best = caught.timing == "perfect"
 			boom.PlaybackSpeed = 1.1
@@ -837,8 +876,85 @@ function Cast.start()
 			ScreenFx.shake(if best then 1.1 else 0.4)
 		end
 
-		-- 2. Замах: удочка уходит за спину.
+		-- 2. Кубики удачи удочки вылетают, останавливаются и перемножаются; за точный тап к ним
+		-- прилетает ещё один от шкалы.
 		Poses.actors[copy] = "charge"
+		if rod then
+			rod.kick(12)
+		end
+		ui.meter.Visible = false
+		ui.strength.Visible = false
+		ui.streak.Visible = false
+		whoosh:Play()
+		local dice: { Types.Die } = more.dice
+		local parts: { string } = {}
+		local lucky = Ui.WHITE
+		local rolled =
+			DiceScene.new(
+				workspace,
+				dice,
+				C.BonusDie[caught.timing] ~= nil,
+				rodTip,
+				chest + Vector3.new(0, 2.95, 4.5),
+				{
+					landed = function(i: number)
+						parts[i] = Format.big(dice[i].value)
+						ui.big.Visible = false
+						ui.sum.Text = table.concat(parts, " × ")
+						ui.sum.TextColor3 = if dice[i].kind == "gray"
+							then Ui.WHITE
+							else Config.Dice.Kinds[dice[i].kind].color
+						ui.sum.Visible = true
+						ui.sumPop.Scale = 1.35
+						TweenService:Create(
+							ui.sumPop,
+							TweenInfo.new(0.22, Enum.EasingStyle.Back),
+							{ Scale = 1 }
+						):Play()
+						ping.PlaybackSpeed = DiceScene.Pitch[dice[i].kind] + i * 0.07
+						ping:Play()
+					end,
+					summed = function()
+						ui.sum.Visible = false
+						boom.PlaybackSpeed = 1
+						boom:Play()
+						shout("LUCK " .. Format.big(tonumber(more.luck) or 1), lucky, 1.1)
+					end,
+				}
+			)
+		roll = rolled
+		lucky = rolled.color:Lerp(Ui.WHITE, 0.15)
+		view = function(dt: number)
+			hook:PivotTo(CFrame.new(rodTip() - Vector3.new(0, 1.7, 0)))
+			rolled.step(camera)
+			camTo(
+				CFrame.lookAt(chest + Vector3.new(0, 1.3, 11.5), chest + Vector3.new(0, 2, 0)),
+				dt,
+				9
+			)
+		end
+		task.wait(Fishing.rollTime(#dice))
+		if not alive() then
+			return
+		end
+		rolled.finish()
+		rolled.destroy()
+		roll = nil
+		-- Удача уходит в крючок: он летит в воду с её искрами.
+		local charm = Ui.new("ParticleEmitter", {
+			Texture = "rbxasset://textures/particles/sparkles_main.dds",
+			Color = ColorSequence.new(rolled.color:Lerp(Ui.WHITE, 0.3), rolled.color),
+			LightEmission = 0.6,
+			LightInfluence = 0,
+			Rate = 45,
+			Lifetime = NumberRange.new(0.3, 0.6),
+			Speed = NumberRange.new(1, 3),
+			SpreadAngle = Vector2.new(180, 180),
+			Size = NumberSequence.new(0.32, 0),
+			Parent = core,
+		})
+
+		-- 3. Замах: удочка уходит за спину.
 		if rod then
 			rod.kick(9)
 		end
@@ -852,11 +968,8 @@ function Cast.start()
 		if not alive() then
 			return
 		end
-		ui.meter.Visible = false
-		ui.strength.Visible = false
-		ui.streak.Visible = false
 
-		-- 3. Бросок: камера обходит персонажа и летит за крючком до самой воды.
+		-- 4. Бросок: камера обходит персонажа и летит за крючком до самой воды.
 		Poses.actors[copy] = "throw"
 		if rod then
 			rod.kick(-22) -- хлыст: удочка отгибается назад и распрямляется
@@ -880,7 +993,7 @@ function Cast.start()
 			return
 		end
 
-		-- 4. Нырок.
+		-- 5. Нырок.
 		hook:ScaleTo(lureSize)
 		local dropAt = os.clock()
 		local dropped = hung
@@ -903,7 +1016,8 @@ function Cast.start()
 			return
 		end
 
-		-- 5. Погружение.
+		-- 6. Погружение.
+		charm:Destroy()
 		DiveScene.show()
 		local anchor = Ui.new("Attachment", { Parent = workspace.Terrain })
 		anchor.WorldPosition = DiveScene.Origin + Vector3.new(0, 90, 6)
@@ -977,7 +1091,7 @@ function Cast.start()
 			ScreenFx.flash(Ui.ACCENT, 0.4, 0.5)
 		end
 
-		-- 6. Из темноты всплывает яйцо из кубиков и садится на крючок. Что в нём, пока не видно.
+		-- 7. Из темноты всплывает яйцо из кубиков и садится на крючок. Что в нём, пока не видно.
 		local egg = Egg.build(hook, caught.zone)
 		local eggAt = os.clock()
 		local swim = view
@@ -995,7 +1109,7 @@ function Cast.start()
 		if not alive() then
 			return
 		end
-		ui.extra.Text = "LUCK ×" .. string.format("%.4g", tonumber(more.luck) or 1)
+		ui.extra.Text = "LUCK " .. Format.big(tonumber(more.luck) or 1)
 		shout("AN EGG!", Ui.ACCENT, 0.8)
 		pulse:Play()
 		task.wait(0.75)
@@ -1003,7 +1117,7 @@ function Cast.start()
 			return
 		end
 
-		-- 7. Наверх: тянем его из воды, иксы считаются сами (HaulScene).
+		-- 8. Наверх: тянем его из воды, иксы считаются сами (HaulScene).
 		ui.title.Visible = false
 		ui.big.Visible = false
 		plunge.PlaybackSpeed = 1.3

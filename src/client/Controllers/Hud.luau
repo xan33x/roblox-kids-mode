@@ -144,13 +144,13 @@ function Hud.start()
 		strength.Text = Format.big(attr(player, "Strength", 0))
 		best.Text = Format.meters(attr(player, "BestDepth", 0))
 
-		-- До какой глубины крючок дойдёт с PERFECT сейчас и сколько нужно до следующего биома.
+		-- До какой глубины крючок дойдёт сейчас и сколько нужно до следующего биома.
 		local reach = Fishing.depth(
 			attr(player, "Strength", Config.Economy.StartStrength),
-			attr(player, "RodEquipped", 1),
-			"perfect"
+			attr(player, "RodEquipped", 1)
 		)
-		local bestZone = attr(player, "BestZone", 1)
+		-- Биом мог открыться другой удочкой: цель — первый, до которого сейчас не достать.
+		local bestZone = math.min(attr(player, "BestZone", 1), Fishing.zoneFor(reach))
 		local nextZone = Config.Zones[bestZone + 1]
 		-- Выбрал биом помельче в индексе: полоса напоминает, где он сейчас ловит.
 		local here = Config.Zones[attr(player, "FishZone", 0)]

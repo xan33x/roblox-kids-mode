@@ -474,10 +474,10 @@ function HaulScene.play(stage: Stage, caught: Types.CatchResult, extra: any)
 			color = mutation.color,
 		})
 	end
-	if haul.timing > 1 then
+	if haul.rod > 1 then
 		table.insert(others, {
-			title = if caught.timing == "perfect" then "PERFECT" else "GREAT",
-			value = haul.timing,
+			title = "ROD",
+			value = haul.rod,
 			color = Color3.fromRGB(40, 214, 200),
 		})
 	end

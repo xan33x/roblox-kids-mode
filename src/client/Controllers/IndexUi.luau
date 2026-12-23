@@ -192,8 +192,15 @@ function IndexUi.start()
 		return if typeof(value) == "number" then value else default
 	end
 	local function refreshHere()
-		local best, picked = number("BestZone", 1), number("FishZone", 0)
-		local here = if picked > 0 then picked else best
+		-- С удочкой послабее биом, где уже бывал, может снова оказаться слишком глубоко.
+		local reach = Fishing.zoneFor(
+			Fishing.depth(
+				number("Strength", Config.Economy.StartStrength),
+				number("RodEquipped", 1)
+			)
+		)
+		local best, picked = math.min(number("BestZone", 1), reach), number("FishZone", 0)
+		local here = if picked > 0 then math.min(picked, best) else best
 		if zoneShown > best then
 			fishHere.Text = "NOT REACHED"
 			Ui.paint(fishHere, "gray")
@@ -210,7 +217,7 @@ function IndexUi.start()
 			ChooseZone:FireServer(zoneShown)
 		end
 	end)
-	for _, key in { "BestZone", "FishZone" } do
+	for _, key in { "BestZone", "FishZone", "Strength", "RodEquipped" } do
 		player:GetAttributeChangedSignal(key):Connect(refreshHere)
 	end
 

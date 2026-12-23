@@ -509,6 +509,10 @@ local STICKER_AT: { [string]: Vector2 } = {
 	dumbbell = Vector2.new(256, 256),
 }
 
+-- Кубики удачи (art/harbor/dice.py -- icons): die_gray, die_gold, die_rainbow.
+local DICE = "rbxassetid://93592060793155"
+local DICE_AT: { [string]: number } = { die_gray = 0, die_gold = 256, die_rainbow = 512 }
+
 function Ui.icon(name: string, props: { [string]: any }): ImageLabel
 	-- Flip — отразить: рыба нарисована лицом влево.
 	local flip = props.Flip
@@ -520,6 +524,10 @@ function Ui.icon(name: string, props: { [string]: any }): ImageLabel
 		props.Image = STICKERS
 		props.ImageRectOffset = at + Vector2.new(if flip then 256 else 0, 0)
 		props.ImageRectSize = Vector2.new(if flip then -256 else 256, 256)
+	elseif DICE_AT[name] then
+		props.Image = DICE
+		props.ImageRectOffset = Vector2.new(DICE_AT[name], 0)
+		props.ImageRectSize = Vector2.new(256, 256)
 	elseif name == "hand" then
 		-- Палец понятнее стрелки мыши: играют чаще с телефона (art/ui/icons.py).
 		props.Image = "rbxassetid://119303969434934"

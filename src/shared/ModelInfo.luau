@@ -105,6 +105,21 @@ local ModelInfo: { [string]: Info } = {
 		size = Vector3.new(3.663, 3.782, 3.397),
 		center = Vector3.new(0.11, 1.891, -0.027),
 	},
+	die_gold = {
+		category = "dice",
+		size = Vector3.new(2, 2, 2),
+		center = Vector3.new(0, 0, 0),
+	},
+	die_gray = {
+		category = "dice",
+		size = Vector3.new(2, 2, 2),
+		center = Vector3.new(0, 0, 0),
+	},
+	die_rainbow = {
+		category = "dice",
+		size = Vector3.new(2, 2, 2),
+		center = Vector3.new(0, 0, 0),
+	},
 	dog_kayak = {
 		category = "beach",
 		size = Vector3.new(5.758, 3.38, 7.2),
