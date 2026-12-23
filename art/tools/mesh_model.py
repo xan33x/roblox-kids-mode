@@ -15,6 +15,14 @@ REPO = pathlib.Path(__file__).resolve().parents[2]
 FALSE = "".join(f'<bool name="{n}">false</bool>' for n in ("CanCollide", "CanQuery", "CanTouch", "CastShadow"))
 
 
+# Без своей опоры Studio равняет модель по первой детали, а детали повёрнуты на пол-оборота: Skins
+# поставил бы её задом наперёд.
+PIVOT = (
+    '<OptionalCoordinateFrame name="WorldPivotData"><CFrame><X>0</X><Y>0</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02>'
+    "<R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CFrame></OptionalCoordinateFrame>"
+)
+
+
 def vector(name, text):
     x, y, z = text.split(",")
     return f'<Vector3 name="{name}"><X>{x}</X><Y>{y}</Y><Z>{z}</Z></Vector3>'
@@ -30,7 +38,7 @@ def main(source):
             assert plain == "true", f"{name}: сетка повёрнута"
             models.setdefault(model, []).append((name, mesh, whole, size, at))
     for model, parts in models.items():
-        out = ['<roblox version="4">', '<Item class="Model" referent="M"><Properties>', f'<string name="Name">{model}</string></Properties>']
+        out = ['<roblox version="4">', '<Item class="Model" referent="M"><Properties>', f'<string name="Name">{model}</string>{PIVOT}</Properties>']
         for i, (name, mesh, whole, size, at) in enumerate(sorted(parts)):
             x, y, z = map(float, at.split(","))
             frame = {"X": -x, "Y": y, "Z": -z, "R00": -1, "R01": 0, "R02": 0, "R10": 0, "R11": 1, "R12": 0, "R20": 0, "R21": 0, "R22": -1}

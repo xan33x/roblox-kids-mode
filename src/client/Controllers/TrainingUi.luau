@@ -20,7 +20,7 @@ local Ui = require(script.Parent.Parent.Ui)
 local TrainingUi = {}
 
 local T = Config.Training
-local BOARD = Vector2.new(336, 172)
+local BOARD = Vector2.new(300, 152)
 local SHOW = 34 -- ближе этого к ведру табло видно
 local TICKS = 32 -- чёрточек в кольце вокруг ×2
 
@@ -74,6 +74,38 @@ local function ring(parent: Instance, radius: number): (share: number, color: Co
 			tick.BackgroundTransparency = if on then 0 else 0.35
 		end
 	end
+end
+
+-- Встал в круг — камера один раз плавно заходит за спину: видно удочку, ведро и табло. Дальше
+-- игрок крутит её как хочет.
+local function lookAhead(player: Player)
+	local character = player.Character
+	local root = if character then character:FindFirstChild("HumanoidRootPart") else nil
+	local _, anchor = stageOf(player:GetAttribute("Aquarium"))
+	local camera = workspace.CurrentCamera
+	if not (root and root:IsA("BasePart") and anchor) then
+		return
+	end
+	local flat = (anchor.Position - root.Position) * Vector3.new(1, 0, 1)
+	if flat.Magnitude < 0.1 then
+		return
+	end
+	local head = root.Position + Vector3.new(0, 1.5, 0)
+	local away = math.clamp((camera.CFrame.Position - head).Magnitude, 12, 18)
+	local side = flat.Unit:Cross(Vector3.yAxis)
+	local back = (-flat.Unit * 0.93 + side * 0.34 + Vector3.new(0, 0.34, 0)).Unit
+	local from, t0 = camera.CFrame, os.clock()
+	local goal = CFrame.lookAt(head + back * away, head)
+	local link: RBXScriptConnection
+	link = RunService.RenderStepped:Connect(function()
+		local u = math.min(1, (os.clock() - t0) / 0.5)
+		if camera.CameraType == Enum.CameraType.Custom then
+			camera.CFrame = from:Lerp(goal, 1 - (1 - u) ^ 3)
+		end
+		if u >= 1 then
+			link:Disconnect()
+		end
+	end)
 end
 
 function TrainingUi.start()
@@ -133,8 +165,8 @@ function TrainingUi.start()
 	})
 	Ui.corner(tail, 3)
 	local title = Ui.label({
-		Position = UDim2.fromOffset(14, 8),
-		Size = UDim2.fromOffset(196, 28),
+		Position = UDim2.fromOffset(13, 8),
+		Size = UDim2.fromOffset(172, 25),
 		TextXAlignment = Enum.TextXAlignment.Left,
 		Outline = 3,
 		ZIndex = 3,
@@ -143,22 +175,22 @@ function TrainingUi.start()
 	Ui.extrude(title, Ui.INK, 3)
 	local _, power = Ui.pill("power", {
 		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -12, 0, 7),
-		Size = UDim2.fromOffset(104, 30),
+		Position = UDim2.new(1, -10, 0, 7),
+		Size = UDim2.fromOffset(94, 27),
 		ZIndex = 3,
 		Parent = panel,
 	})
 	power.TextColor3 = Ui.ACCENT
 	local bar = Ui.bar({
-		Position = UDim2.fromOffset(12, 44),
-		Size = UDim2.fromOffset(BOARD.X - 24, 24),
+		Position = UDim2.fromOffset(11, 40),
+		Size = UDim2.fromOffset(BOARD.X - 22, 20),
 		ZIndex = 2,
 		Parent = panel,
 	}, Color3.fromRGB(255, 176, 30))
 	local upgradeButton = Ui.button({
 		AnchorPoint = Vector2.new(0.5, 1),
 		Position = UDim2.new(0.5, 0, 1, -10),
-		Size = UDim2.fromOffset(BOARD.X - 24, 66),
+		Size = UDim2.fromOffset(BOARD.X - 22, 60),
 		Theme = "cash",
 		Glossy = true,
 		Icon = "upgrade",
@@ -258,6 +290,9 @@ function TrainingUi.start()
 	local since, released = 0, false
 	player:GetAttributeChangedSignal("Training"):Connect(function()
 		since, released = os.clock(), false
+		if player:GetAttribute("Training") == true then
+			lookAhead(player)
+		end
 	end)
 	local function watchLeave()
 		if player:GetAttribute("Training") ~= true then
@@ -325,7 +360,7 @@ function TrainingUi.start()
 			end
 			local bucket = stage:FindFirstChild("Bucket")
 			local height = if bucket then num(bucket:GetAttribute("Height")) else 0
-			board.StudsOffsetWorldSpace = Vector3.new(0, math.max(height, 1.6) + 1.6, 0)
+			board.StudsOffsetWorldSpace = Vector3.new(0, math.max(height, 1.6) + 1.2, 0)
 			local tier = TrainingStages.tier(num(player:GetAttribute("TrainTier")))
 			title.Text = string.upper(tier.name)
 			title.TextColor3 = tier.color:Lerp(Ui.WHITE, 0.45)

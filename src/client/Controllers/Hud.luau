@@ -98,7 +98,7 @@ function Hud.start()
 		Parent = goal.frame,
 	})
 	Ui.extrude(goalText, Ui.INK, 3)
-	-- Под ней — числа силы, а если новый биом уже открыт — зовём забросить.
+	-- Под ней — числа силы.
 	local need, needText = Ui.pill("power", {
 		AnchorPoint = Vector2.new(0.5, 0),
 		Position = UDim2.new(0.5, 0, 1, 6),
@@ -107,30 +107,6 @@ function Hud.start()
 	})
 	needText.TextXAlignment = Enum.TextXAlignment.Center
 	local needPop = Ui.new("UIScale", { Parent = need })
-	local ready = Ui.label({
-		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 1, 42),
-		Size = UDim2.fromOffset(430, 28),
-		TextColor3 = Ui.GOOD,
-		Outline = 3,
-		Visible = false,
-		Parent = goal.frame,
-	})
-	local readyPulse = Ui.new("UIScale", { Parent = ready })
-	Ui.loop(
-		readyPulse,
-		TweenInfo.new(0.7, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true),
-		{ Scale = 1.08 }
-	)
-	Ui.icon("anchor", {
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.new(1, -6, 0.5, 0),
-		Size = UDim2.fromOffset(62, 62),
-		Rotation = 8,
-		ZIndex = 5,
-		Parent = goal.frame,
-	})
-
 	-- По центру; на узком экране — сразу за деньгами.
 	local function placeGoal()
 		local k, width = Ui.scale(), gui.AbsoluteSize.X
@@ -191,11 +167,12 @@ function Hud.start()
 			goal.set(1, GOAL)
 			goalText.Text = "ALL BIOMES REACHED!"
 		end
+		-- Крючок уже достаёт до нового биома, но там ещё не был: зовём забросить.
 		local fresh = here == nil and open > attr(player, "BestZone", 1)
-		ready.Visible = fresh
 		if fresh then
-			ready.Text = string.upper(Config.Zones[open].name) .. " IS OPEN! GO CAST!"
+			goalText.Text = string.upper(Config.Zones[open].name) .. " OPEN! CAST!"
 		end
+		goalText.TextColor3 = if fresh then Ui.GOOD else Ui.WHITE
 		if power > lastPower and need.Visible then
 			needPop.Scale = 1.2
 			TweenService:Create(needPop, TweenInfo.new(0.3, Enum.EasingStyle.Back), { Scale = 1 })

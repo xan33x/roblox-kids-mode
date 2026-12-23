@@ -198,7 +198,7 @@ local STAGE_BUILDERS: { [string]: Builder } = {
 				disc(model, base, 0.2, 10, { Color = dark, Material = M.Slate })
 			end
 			-- Отсюда уходит леска: колодец посередине.
-			local hole = disc(model, base * CFrame.new(0, -0.1, 0), 0.12, 2.6, {
+			local hole = disc(model, base * CFrame.new(0, 0.1, 0), 0.12, 1.7, {
 				Name = "Water",
 				Color = tier.color,
 				Material = M.Neon,
@@ -240,7 +240,8 @@ local function buildRing(info: Types.AquariumInfo)
 	plate.CastShadow = false
 	plate.Transparency = 1
 	plate.Size = Vector3.new(side, 0.1, side)
-	plate.CFrame = ringOf(info) * CFrame.new(0, 0.12, 0)
+	-- Четверть оборота: слово читается, когда смотришь на ведро.
+	plate.CFrame = ringOf(info) * CFrame.new(0, 0.12, 0) * CFrame.Angles(0, -math.pi / 2, 0)
 	local gui = Instance.new("SurfaceGui")
 	gui.Face = Enum.NormalId.Top
 	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud

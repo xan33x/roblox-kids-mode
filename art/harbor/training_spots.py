@@ -145,7 +145,7 @@ def ground(r, height, cracks, seed):
 
     def lift(x, z):
         q = math.hypot(x, z) / r
-        base = height * (1 - q ** 2.6) + 0.22 * noise.noise(Vector((x * 0.8, z * 0.8, seed))) + 0.1 * noise.noise(Vector((x * 2.6, z * 2.6, seed)))
+        base = height * (1 - q ** 3) + 0.14 * noise.noise(Vector((x * 0.8, z * 0.8, seed))) + 0.1 * noise.noise(Vector((x * 2.6, z * 2.6, seed)))
         d = near(x, z)
         edge = max(0, 1 - abs(d - 0.62) / 0.5)
         sink = max(0, 1 - d / 0.46)
@@ -247,8 +247,8 @@ def rift(grade):
         start = main[1 + (k * 2) % (len(main) - 2)]
         side = 1 if k % 2 else -1
         cracks.append(zigzag(start, (start[0] * 0.8 + rng.uniform(-1, 1), side * rng.uniform(2.8, 3.9)), 4, 0.4))
-    parts = {"Ground": [ground(r, 0.5, cracks, 3.0 + grade)], "Rock": [], "Glow": [], "Accent": []}
-    parts["Glow"].append(lathe([(4.2, -0.4), (4.2, -0.22), (0.02, -0.1)], 40))  # лава под трещинами
+    parts = {"Ground": [ground(r, 0.8, cracks, 3.0 + grade)], "Rock": [], "Glow": [], "Accent": []}
+    parts["Glow"].append(lathe([(4.15, -0.1), (4.15, 0.09), (0.02, 0.17)], 40))  # лава под трещинами, выше травы
     parts["Rock"] += ringed(17, 4.75, lambda x, z, a, k: [rock(rng.uniform(0.32, 0.6), (x, 0.05, z), 0.75)], 0.15)
     back = lambda meshes_r, tall, thick, count: [m for k in range(count) for m in one_spike(meshes_r, tall, thick, k, count)]
 
