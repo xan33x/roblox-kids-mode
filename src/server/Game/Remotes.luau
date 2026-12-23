@@ -28,6 +28,8 @@ local Remotes = {
 	Buy = make("Buy"), -- клиент → сервер: ("rod", tier) купить удочку, можно через одну
 	Sell = make("Sell"), -- клиент → сервер: (uid) продать рыбу из аквариума или из запаса
 	FishMove = make("FishMove"), -- клиент → сервер: (uid) из запаса в аквариум или обратно
+	FishSwap = make("FishSwap"), -- клиент → сервер: (uid из рюкзака, uid из аквариума) поменять местами
+	FishStow = make("FishStow"), -- клиент → сервер: убрать рыбу из рук в рюкзак
 	FishBest = make("FishBest"), -- клиент → сервер: самые доходные рыбы — в аквариум
 	TrainStop = make("TrainStop"), -- клиент → сервер: кнопка STOP. Начинается тренировка сама, в круге
 	TrainUpgrade = make("TrainUpgrade"), -- клиент → сервер: купить следующее ведро
@@ -35,6 +37,9 @@ local Remotes = {
 	TrainBoost = make("TrainBoost"), -- клиент → сервер: нажал появившуюся кнопку ×2
 	TrainTug = make("TrainTug"), -- сервер → все: (player, stage, tap) рывок на тренировке, шкала растёт
 	EquipRod = make("EquipRod"), -- клиент → сервер: (tier) взять купленную удочку
+	OrderGive = make("OrderGive"), -- клиент → сервер: (номер заказа, uid рыбы) отдать рыбу торговцу
+	OrderSkip = make("OrderSkip"), -- клиент → сервер: (номер заказа) заменить заказ
+	LikeFx = make("LikeFx"), -- сервер → все: (номер аквариума) ему поставили лайк, летят сердечки
 	TrainItem = make("TrainItem"), -- сервер → все: (player, item, stage, tap) из места вылетел предмет; tap — рывок тапом
 }
 

@@ -1,11 +1,13 @@
 --!strict
--- FISHES: все рыбы игрока в одном окне — те, что плавают в аквариуме и приносят деньги, и те,
--- что лежат в запасе. Выбрал рыбу слева — справа она крупно и кнопки: в аквариум, вынуть,
--- продать. Идти к аквариуму не нужно. Проверяет всё сервер (Systems/Shop).
--- Пока игрок несёт улов, над его аквариумом висит стрелка «сюда».
+-- FISHES: рыбы игрока на двух вкладках — аквариум (плавают и приносят деньги) и рюкзак. Выбрал
+-- рыбу слева — справа она крупно и кнопки: в аквариум, в рюкзак, поменять, продать. Открывается
+-- кнопкой меню и у входа в свой аквариум. Проверяет всё сервер (Systems/Shop).
+-- Пока игрок несёт улов, над его аквариумом висит стрелка «сюда», а внизу экрана — кнопка
+-- «в рюкзак»: рыбу можно убрать и ловить дальше (Systems/Carry).
 
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
+local ProximityPromptService = game:GetService("ProximityPromptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
@@ -82,35 +84,65 @@ local function buildMarker(player: Player)
 	end)
 end
 
+-- «В рюкзак»: видна, пока рыба в руках и ничто её не закрывает.
+local function buildStow(player: Player, stow: RemoteEvent)
+	local gui = Ui.screen("Stow", 4)
+	local button = Ui.button({
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 0, 1, -26),
+		Size = UDim2.fromOffset(290, 68),
+		Theme = "green",
+		Glossy = true,
+		Icon = "backpack",
+		Text = "BACKPACK",
+		Visible = false,
+		Parent = gui,
+	})
+	Ui.scaled(button)
+	button.Activated:Connect(function()
+		Ui.sound("buy")
+		stow:FireServer()
+	end)
+	RunService.Heartbeat:Connect(function()
+		button.Visible = player:GetAttribute("Carrying") ~= nil
+			and player:GetAttribute("Casting") == nil
+			and not Ui.hasWindow()
+	end)
+end
+
 function FishesUi.start()
 	local player = Players.LocalPlayer
 	local remotes = ReplicatedStorage:WaitForChild("Remotes")
 	local Sell = remotes:WaitForChild("Sell") :: RemoteEvent
 	local FishMove = remotes:WaitForChild("FishMove") :: RemoteEvent
 	local FishBest = remotes:WaitForChild("FishBest") :: RemoteEvent
+	local FishSwap = remotes:WaitForChild("FishSwap") :: RemoteEvent
 	buildMarker(player)
+	buildStow(player, remotes:WaitForChild("FishStow") :: RemoteEvent)
 
 	local gui = Ui.screen("Fishes", 6)
 	local open = Ui.tile("fish", "FISHES", "blue", {
 		Position = UDim2.fromOffset(118, 0),
-		Size = UDim2.fromOffset(106, 108),
+		Size = UDim2.fromOffset(106, 88),
 		Parent = Ui.dock(),
 	})
 	local window = Ui.window(gui, "FISHES", "fish", 830, 530, "aqua")
 	local board = window.board
 
-	-- Верхняя строка: места, доход и кнопка «лучших в аквариум».
-	local _, places = Ui.pill("fish", {
-		Position = UDim2.fromOffset(12, 4),
-		Size = UDim2.fromOffset(150, 38),
-		Parent = board,
-	})
-	local _, income = Ui.pill("cash", {
-		Position = UDim2.fromOffset(178, 4),
-		Size = UDim2.fromOffset(178, 38),
-		Parent = board,
-	})
-	Ui.tone(income, Ui.MONEY)
+	-- Верхняя строка: вкладки «аквариум» и «рюкзак» со счётом мест и кнопка «лучших в аквариум».
+	local bagOpen = false -- какая вкладка открыта
+	local swapping: string? = nil -- uid рыбы из рюкзака, которой ищем место в аквариуме
+	local function tab(x: number, icon: string): TextButton
+		return Ui.button({
+			Position = UDim2.fromOffset(x, 0),
+			Size = UDim2.fromOffset(178, 46),
+			Theme = "gray",
+			Icon = icon,
+			Text = "",
+			Parent = board,
+		})
+	end
+	local tankTab, bagTab = tab(0, "fish"), tab(186, "backpack")
 	local best = Ui.button({
 		Position = UDim2.fromOffset(372, 0),
 		Size = UDim2.fromOffset(128, 46),
@@ -119,6 +151,7 @@ function FishesUi.start()
 		Parent = board,
 	})
 	best.Activated:Connect(function()
+		swapping = nil
 		FishBest:FireServer()
 	end)
 
@@ -127,11 +160,28 @@ function FishesUi.start()
 		Size = UDim2.fromOffset(502, 368),
 		Parent = board,
 	}, 12, Vector2.new(150, 142))
+	-- Подсказка обмена: поверх нижнего края списка.
+	local banner = Ui.panel({
+		Position = UDim2.fromOffset(20, 372),
+		Size = UDim2.fromOffset(456, 48),
+		Visible = false,
+		ZIndex = 8,
+		Parent = board,
+	}, Ui.theme(Color3.fromRGB(255, 190, 40)).face)
+	Ui.label({
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.new(1, -24, 0, 30),
+		Text = "TAP A FISH TO SWAP",
+		Outline = 3,
+		ZIndex = 9,
+		Parent = banner,
+	})
 	local empty = Ui.label({
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromOffset(250, 220),
 		Size = UDim2.fromOffset(380, 70),
-		Text = "No fish yet!\nCast from the pier",
+		Text = "",
 		TextColor3 = Ui.SOFT,
 		Parent = board,
 	})
@@ -234,8 +284,10 @@ function FishesUi.start()
 			.. (if mutation then "  +  " .. string.upper(mutation.name) else "")
 		traits.TextColor3 = if mutation then mutation.color:Lerp(Ui.WHITE, 0.4) else Ui.SOFT
 		earns.Text = "+$" .. Format.big(fish.income) .. "/s"
-		move.Text = if cell.inside then "TAKE OUT" else "PUT IN"
-		Ui.paint(move, if cell.inside then "blue" else "green")
+		-- Аквариум полон — рыбу из рюкзака можно только поменять на другую.
+		local full = #read(player, "Fish") >= Config.Economy.Slots
+		move.Text = if cell.inside then "TO BACKPACK" elseif full then "SWAP" else "TO AQUARIUM"
+		Ui.paint(move, if cell.inside then "blue" elseif full then "yellow" else "green")
 		sureUntil = 0
 		sell.Text = sellText(fish)
 		Ui.paint(sell, "red")
@@ -290,18 +342,18 @@ function FishesUi.start()
 				Parent = slot,
 			})
 		end
-		if inside then
-			Ui.icon("check", {
-				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.new(1, -18, 0, 18),
-				Size = UDim2.fromOffset(36, 36),
-				ZIndex = 5,
-				Parent = slot,
-			})
-		end
 		local cell: Cell = { slot = slot, choose = choose, fish = fish, inside = inside }
 		table.insert(cells, cell)
 		slot.Activated:Connect(function()
+			local coming = swapping
+			if coming and inside then
+				swapping = nil
+				banner.Visible = false
+				chosen = coming -- она и останется выбранной, уже в аквариуме
+				Ui.sound("buy")
+				FishSwap:FireServer(coming, fish.uid)
+				return
+			end
 			show(cell)
 		end)
 	end
@@ -317,16 +369,28 @@ function FishesUi.start()
 			cell.slot:Destroy()
 		end
 		table.clear(cells)
-		for i, fish in inside do
-			add(fish, true, i)
-		end
-		for i, fish in bag do
-			add(fish, false, 100 + i)
+		for i, fish in if bagOpen then bag else inside do
+			add(fish, not bagOpen, i)
 		end
 		empty.Visible = #cells == 0
-		places.Text = string.format("%d / %d", #inside, Config.Economy.Slots)
-		local earning = player:GetAttribute("Income")
-		income.Text = "+$" .. Format.big(if typeof(earning) == "number" then earning else 0) .. "/s"
+		empty.Text = if bagOpen
+			then "Your backpack is empty"
+			else "No fish yet!\nCast from the pier"
+		-- Рыбы, которую меняли, больше нет в рюкзаке, или место появилось само: обмен не нужен.
+		if swapping then
+			local still = false
+			for _, fish in bag do
+				still = still or fish.uid == swapping
+			end
+			if not still or #inside < Config.Economy.Slots then
+				swapping = nil
+			end
+		end
+		banner.Visible = swapping ~= nil
+		tankTab.Text = string.format("%d/%d", #inside, Config.Economy.Slots)
+		bagTab.Text = string.format("%d/%d", #bag, Config.Economy.Bag)
+		Ui.paint(tankTab, if bagOpen then "gray" else "blue")
+		Ui.paint(bagTab, if bagOpen then "blue" else "gray")
 		-- «Лучших в аквариум» светится, только если есть кого поменять.
 		local worst = inside[#inside]
 		local better = bag[1] ~= nil
@@ -335,10 +399,32 @@ function FishesUi.start()
 		show(find(chosen) or cells[math.min(at, #cells)])
 	end
 
+	local function turn(toBag: boolean)
+		bagOpen = toBag
+		list.CanvasPosition = Vector2.zero
+		refresh()
+	end
+	tankTab.Activated:Connect(function()
+		swapping = nil
+		turn(false)
+	end)
+	bagTab.Activated:Connect(function()
+		swapping = nil
+		turn(true)
+	end)
 	move.Activated:Connect(function()
-		if chosen then
-			FishMove:FireServer(chosen)
+		local cell = find(chosen)
+		if not cell then
+			return
 		end
+		if not cell.inside and #read(player, "Fish") >= Config.Economy.Slots then
+			-- Мест нет: выбираем в аквариуме, кого заменить.
+			swapping = cell.fish.uid
+			turn(false)
+			return
+		end
+		swapping = nil
+		FishMove:FireServer(cell.fish.uid)
 	end)
 	sell.Activated:Connect(function()
 		local cell, t = find(chosen), os.clock()
@@ -364,16 +450,40 @@ function FishesUi.start()
 			return
 		end
 		lockedUntil = t + 0.6
+		swapping = nil
 		Ui.sound("buy")
 		Sell:FireServer(cell.fish.uid)
 	end)
+	local function openAt(toBag: boolean)
+		swapping = nil
+		FishArt.preload()
+		turn(toBag)
+		window.show(true)
+	end
 	open.Activated:Connect(function()
-		local visible = not window.frame.Visible
-		if visible then
-			FishArt.preload()
-			refresh()
+		if window.frame.Visible then
+			window.show(false)
+		else
+			-- Есть кого положить в аквариум — сразу рюкзак.
+			openAt(#read(player, "Bag") > 0 and #read(player, "Fish") < Config.Economy.Slots)
 		end
-		window.show(visible)
+	end)
+	ProximityPromptService.PromptTriggered:Connect(function(prompt: ProximityPrompt)
+		if prompt.Name == "FishesPrompt" then
+			openAt(#read(player, "Bag") > 0)
+		end
+	end)
+	-- Подсказка «мои рыбы» горит только у своего аквариума.
+	task.spawn(function()
+		local tanks = workspace:WaitForChild("Harbor"):WaitForChild("Aquariums")
+		while player:GetAttribute("Aquarium") == nil do
+			player:GetAttributeChangedSignal("Aquarium"):Wait()
+		end
+		local mine = tanks:WaitForChild("Aquarium" .. tostring(player:GetAttribute("Aquarium")))
+		local prompt = mine:WaitForChild("DoorField"):WaitForChild("FishesPrompt")
+		if prompt:IsA("ProximityPrompt") then
+			prompt.Enabled = true
+		end
 	end)
 	-- Обе половины меняются вместе: перерисовываем один раз за кадр.
 	local queued = false

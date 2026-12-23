@@ -279,6 +279,19 @@
   ],
   "triangles": 1124
  },
+ "crown": {
+  "category": "social",
+  "size": [
+   4.687,
+   2.682,
+   4.58
+  ],
+  "center": [
+   0.0,
+   1.349,
+   0.16
+  ]
+ },
  "die_gold": {
   "category": "dice",
   "size": [
@@ -905,6 +918,19 @@
   ],
   "triangles": 2300
  },
+ "like_stand": {
+  "category": "social",
+  "size": [
+   3.1,
+   6.015,
+   3.1
+  ],
+  "center": [
+   0.0,
+   3.007,
+   -0.0
+  ]
+ },
  "lounger": {
   "category": "beach",
   "size": [
@@ -918,6 +944,19 @@
    0.018
   ],
   "triangles": 1108
+ },
+ "lures": {
+  "category": "social",
+  "size": [
+   0.76,
+   2.16,
+   1.524
+  ],
+  "center": [
+   0,
+   0,
+   0
+  ]
  },
  "merchant": {
   "category": "harbor",
@@ -946,6 +985,19 @@
    1.916
   ],
   "triangles": 1988
+ },
+ "order_board": {
+  "category": "social",
+  "size": [
+   8.657,
+   9.272,
+   2.9
+  ],
+  "center": [
+   0.0,
+   4.636,
+   0.06
+  ]
  },
  "palm": {
   "category": "harbor",
@@ -1198,6 +1250,19 @@
    0.049
   ],
   "triangles": 3210
+ },
+ "rod_parts": {
+  "category": "social",
+  "size": [
+   0.4343,
+   0.441,
+   0.5556
+  ],
+  "center": [
+   0,
+   0,
+   0
+  ]
  },
  "rod_phantom": {
   "category": "rods",

@@ -493,6 +493,7 @@ local LIBRARY: { [string]: string } = {
 	lock = "99673707827333",
 	bolt = "127328968787687",
 	bag = "81391800986893",
+	backpack = "128512969418141",
 	gem = "75464478896141",
 	crown = "99075977473111",
 	check = "75340450258025",
@@ -500,6 +501,9 @@ local LIBRARY: { [string]: string } = {
 	egg = "95204264322969",
 	star = "105103627769338",
 	pin = "125727545883099",
+	heart = "123551223225225",
+	scroll = "75827005467818",
+	alert = "113143163773771",
 }
 local STICKERS = "rbxassetid://90496710740794"
 local STICKER_AT: { [string]: Vector2 } = {
@@ -746,11 +750,12 @@ function Ui.tile(icon: string, text: string, theme: any, props: { [string]: any 
 	props.Text = text
 	local button = Ui.button(props)
 	local side = button.Size.X.Offset
+	local large = math.min(side * 0.8, button.Size.Y.Offset * 0.78)
 	Ui.icon(icon, {
 		Name = "Icon",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.new(0.5, 0, 0, button.Size.Y.Offset * 0.36),
-		Size = UDim2.fromOffset(side * 0.8, side * 0.8),
+		Size = UDim2.fromOffset(large, large),
 		ZIndex = 4,
 		Parent = button,
 	})
@@ -1040,6 +1045,10 @@ local function soften(on: boolean, instant: boolean?)
 		zoom:Play()
 		table.insert(softening, zoom)
 	end
+end
+
+function Ui.hasWindow(): boolean
+	return opened ~= nil
 end
 
 -- Закрыть открытое окно, если есть: началась катсцена или открывается другое.

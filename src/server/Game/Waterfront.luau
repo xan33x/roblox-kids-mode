@@ -578,6 +578,58 @@ local function kiosk(folder: Instance, at: CFrame)
 	prompt.Parent = counter
 end
 
+-- Доска заказов рядом с киоском. Листки рисует клиент (Controllers/OrdersUi).
+-- at: середина низа, −Z смотрит на покупателя.
+local function orderBoard(folder: Instance, at: CFrame)
+	local m = Instance.new("Model")
+	m.Name = "OrderBoard"
+	m.Parent = folder
+	local panel = box(
+		m,
+		at * CFrame.new(0, 3.8, 0.1),
+		Vector3.new(7.7, 7.6, 0.6),
+		OAK,
+		Enum.Material.WoodPlanks,
+		"Panel"
+	)
+	local skin = Skins.place("order_board", at, m)
+	if skin then
+		Skins.hide(panel)
+		local paper = Color3.fromRGB(255, 244, 214)
+		local looks: { [string]: { any } } = {
+			Planks = { Color3.fromRGB(202, 148, 92), Enum.Material.Wood },
+			Wood = { Color3.fromRGB(128, 84, 50), Enum.Material.Wood },
+			Roof = { Color3.fromRGB(214, 58, 52), Enum.Material.SmoothPlastic },
+			Rope = { Color3.fromRGB(226, 200, 150), Enum.Material.Fabric },
+			Pins = { Color3.fromRGB(235, 40, 60), Enum.Material.SmoothPlastic },
+			Sign = { paper, Enum.Material.SmoothPlastic },
+			Paper1 = { paper, Enum.Material.SmoothPlastic },
+			Paper2 = { paper, Enum.Material.SmoothPlastic },
+			Paper3 = { paper, Enum.Material.SmoothPlastic },
+		}
+		for _, inst in skin:GetDescendants() do
+			local look = looks[inst.Name]
+			if look and inst:IsA("BasePart") then
+				inst.Color, inst.Material = look[1], look[2]
+				if inst.Name == "Sign" then
+					-- Модель повёрнута при импорте на пол-оборота: лицо — задняя грань.
+					sign(inst, Enum.NormalId.Back, "ORDERS", nil)
+				end
+			end
+		end
+	else
+		sign(panel, Enum.NormalId.Front, "ORDERS", nil)
+	end
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.Name = "OrdersPrompt"
+	prompt.ActionText = "Orders"
+	prompt.ObjectText = "Fish Orders"
+	prompt.HoldDuration = 0
+	prompt.MaxActivationDistance = 11
+	prompt.RequiresLineOfSight = false
+	prompt.Parent = panel
+end
+
 -- Ворота во всю ширину пирса: две огромные арки, между ними полосатый навес, гирлянды и толстые
 -- тумбы, сверху флаги с рыбой. Издалека видно, куда идти.
 local function gateway(folder: Instance, landY: number, deckStartZ: number, deckWidth: number)
@@ -728,6 +780,9 @@ function Waterfront.build(folder: Instance, landY: number, deckStartZ: number, d
 	-- Киоск справа от входа, прилавком к аквариумам (на сушу, −Z).
 	local kioskAt = Vector3.new(deckWidth / 2 + 13, landY, deckStartZ - 11)
 	kiosk(m, CFrame.lookAt(kioskAt, kioskAt - Vector3.new(0, 0, 1)))
+	-- Доска заказов справа от киоска, чуть повёрнута к середине гавани.
+	local boardAt = kioskAt + Vector3.new(11.5, 0, -3.5)
+	orderBoard(m, CFrame.lookAt(boardAt, boardAt + Vector3.new(-0.3, 0, -1)))
 end
 
 return Waterfront

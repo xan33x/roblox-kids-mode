@@ -120,6 +120,125 @@ local LOOKS: { Look } = {
 	},
 }
 
+-- Краски подробных накладок (art/harbor/rod_parts.py) и поплавка (client/Lure): корпус, отделка,
+-- свечение, камни; spin — вращающаяся часть поплавка, без него она светится.
+export type Palette = {
+	body: Color3,
+	trim: Color3,
+	glow: Color3,
+	gem: Color3,
+	material: Enum.Material,
+	shine: number,
+	spin: Color3?,
+}
+local PALETTES: { Palette } = {
+	{
+		body = rgb(206, 178, 96),
+		trim = rgb(150, 96, 52),
+		glow = rgb(190, 255, 90),
+		gem = rgb(96, 200, 70),
+		material = M.Wood,
+		shine = 0,
+		spin = rgb(96, 200, 70),
+	},
+	{
+		body = rgb(150, 122, 92),
+		trim = rgb(232, 208, 160),
+		glow = rgb(90, 240, 200),
+		gem = rgb(80, 220, 190),
+		material = M.Wood,
+		shine = 0,
+	},
+	{
+		body = rgb(224, 116, 62),
+		trim = rgb(255, 206, 120),
+		glow = rgb(120, 236, 255),
+		gem = rgb(255, 255, 255),
+		material = M.SmoothPlastic,
+		shine = 0.16,
+		spin = rgb(255, 196, 110),
+	},
+	{
+		body = rgb(250, 92, 114),
+		trim = rgb(255, 236, 214),
+		glow = rgb(255, 214, 110),
+		gem = rgb(255, 255, 255),
+		material = M.SmoothPlastic,
+		shine = 0.03,
+	},
+	{
+		body = rgb(22, 142, 196),
+		trim = rgb(150, 240, 232),
+		glow = rgb(120, 255, 250),
+		gem = rgb(200, 250, 255),
+		material = M.SmoothPlastic,
+		shine = 0.14,
+		spin = rgb(70, 210, 240),
+	},
+	{
+		body = rgb(92, 104, 136),
+		trim = rgb(52, 58, 76),
+		glow = rgb(255, 226, 50),
+		gem = rgb(255, 255, 255),
+		material = M.SmoothPlastic,
+		shine = 0.2,
+	},
+	{
+		body = rgb(172, 224, 252),
+		trim = rgb(240, 250, 255),
+		glow = rgb(130, 220, 255),
+		gem = rgb(220, 246, 255),
+		material = M.SmoothPlastic,
+		shine = 0.18,
+		spin = rgb(225, 248, 255),
+	},
+	{
+		body = rgb(50, 40, 46),
+		trim = rgb(150, 112, 96),
+		glow = rgb(255, 96, 10),
+		gem = rgb(255, 190, 40),
+		material = M.Basalt,
+		shine = 0,
+	},
+	{
+		body = rgb(104, 74, 214),
+		trim = rgb(220, 190, 255),
+		glow = rgb(200, 110, 255),
+		gem = rgb(230, 170, 255),
+		material = M.SmoothPlastic,
+		shine = 0.08,
+	},
+	{
+		body = rgb(28, 50, 122),
+		trim = rgb(40, 160, 180),
+		glow = rgb(60, 255, 214),
+		gem = rgb(120, 160, 255),
+		material = M.SmoothPlastic,
+		shine = 0.12,
+	},
+	{
+		body = rgb(156, 54, 192),
+		trim = rgb(255, 176, 96),
+		glow = rgb(255, 100, 205),
+		gem = rgb(255, 220, 90),
+		material = M.SmoothPlastic,
+		shine = 0.06,
+	},
+	{
+		body = rgb(255, 190, 36),
+		trim = rgb(255, 238, 206),
+		glow = rgb(50, 190, 255),
+		gem = rgb(30, 120, 255),
+		material = M.SmoothPlastic,
+		shine = 0.2,
+		spin = rgb(255, 206, 70),
+	},
+}
+
+function RodModel.palette(tier: number): Palette
+	return PALETTES[math.clamp(tier, 1, #PALETTES)]
+end
+
 -- Толщина колена удилища: у рукояти 0,29, у кончика 0,14.
 local function thick(i: number): number
 	return 0.34 - i * 0.05
@@ -251,6 +370,45 @@ local function decorate(tier: number, add: Add, rod: Tube, accent: Color3)
 	end
 end
 
+-- Подробные накладки. bendable — короткие звенья, каждое гнётся вместе с удилищем
+-- (client/RodBend): десятки сеток, только для двойника в катсцене. Иначе — цельные, по одной
+-- сетке на материал: такая удочка в руках у всех и в магазине.
+-- false — модель не загружена, остаются простые накладки decorate.
+local function ornament(tier: number, model: Model, bendable: boolean): boolean
+	local models = ReplicatedStorage.Shared:FindFirstChild("Models")
+	local folder = if models then models:FindFirstChild("social") else nil
+	local source = if folder then folder:FindFirstChild("rod_parts") else nil
+	if not source then
+		return false
+	end
+	local look = RodModel.palette(tier)
+	local prefix = (if bendable then "R" else "W") .. tier .. "_"
+	local found = false
+	for _, inst in source:GetChildren() do
+		if not inst:IsA("BasePart") or string.sub(inst.Name, 1, #prefix) ~= prefix then
+			continue
+		end
+		local role = string.match(inst.Name, "%a+$")
+		local part = inst:Clone()
+		part.Name = "Deco"
+		part.Anchored = false
+		part.Massless = true
+		part.CastShadow = false
+		if role == "Glow" then
+			part.Color, part.Material = look.glow, M.Neon
+		elseif role == "Gem" then
+			part.Color, part.Material, part.Reflectance = look.gem, M.SmoothPlastic, 0.22
+		elseif role == "Trim" then
+			part.Color, part.Material, part.Reflectance = look.trim, M.SmoothPlastic, 0.12
+		else
+			part.Color, part.Material, part.Reflectance = look.body, look.material, look.shine
+		end
+		part.Parent = model
+		found = true
+	end
+	return found -- нет накладок этой удочки — соберём простую
+end
+
 -- Живой эффект: частицы вдоль удилища и у кончика. rate — штук в секунду.
 type Fx = {
 	texture: string,
@@ -299,24 +457,29 @@ local FX: { Fx } = {
 	fx(SPARK, rgb(255, 226, 120), 24, 0.42, 1.4, 1.1, 1),
 }
 
-local function particles(tier: number, model: Model, tipPart: BasePart, accent: Color3)
+-- Искры, снежинки, огонь или пузыри этой удочки; их же носит её поплавок. share — доля частоты.
+function RodModel.emit(tier: number, parent: Instance, share: number)
 	local info = FX[math.clamp(tier, 1, #FX)]
+	local e = Instance.new("ParticleEmitter")
+	e.Texture = info.texture
+	e.Color = ColorSequence.new(info.color:Lerp(Color3.new(1, 1, 1), 0.35), info.color)
+	e.LightEmission = info.light
+	e.LightInfluence = 0
+	e.Rate = info.rate * share
+	e.Lifetime = NumberRange.new(info.life * 0.6, info.life)
+	e.Speed = NumberRange.new(0.2, 0.7)
+	e.SpreadAngle = Vector2.new(180, 180)
+	e.RotSpeed = NumberRange.new(-120, 120)
+	e.Rotation = NumberRange.new(0, 360)
+	e.Acceleration = Vector3.new(0, info.up, 0)
+	e.Size = NumberSequence.new(info.size, 0)
+	e.Transparency = NumberSequence.new(0.1, 1)
+	e.Parent = parent
+end
+
+local function particles(tier: number, model: Model, tipPart: BasePart, accent: Color3)
 	local function emit(parent: Instance, share: number)
-		local e = Instance.new("ParticleEmitter")
-		e.Texture = info.texture
-		e.Color = ColorSequence.new(info.color:Lerp(Color3.new(1, 1, 1), 0.35), info.color)
-		e.LightEmission = info.light
-		e.LightInfluence = 0
-		e.Rate = info.rate * share
-		e.Lifetime = NumberRange.new(info.life * 0.6, info.life)
-		e.Speed = NumberRange.new(0.2, 0.7)
-		e.SpreadAngle = Vector2.new(180, 180)
-		e.RotSpeed = NumberRange.new(-120, 120)
-		e.Rotation = NumberRange.new(0, 360)
-		e.Acceleration = Vector3.new(0, info.up, 0)
-		e.Size = NumberSequence.new(info.size, 0)
-		e.Transparency = NumberSequence.new(0.1, 1)
-		e.Parent = parent
+		RodModel.emit(tier, parent, share)
 	end
 	emit(tipPart, 0.4)
 	local blanks = {}
@@ -350,7 +513,7 @@ function RodModel.color(tier: number): Color3
 	return look.glow or look.blank
 end
 
-function RodModel.build(tier: number): Model
+function RodModel.build(tier: number, bendable: boolean?): Model
 	local look = LOOKS[math.clamp(tier, 1, #LOOKS)]
 	local model = Instance.new("Model")
 	model.Name = "Rod"
@@ -499,19 +662,57 @@ function RodModel.build(tier: number): Model
 	local tip = Instance.new("Attachment")
 	tip.Name = "RodTip"
 	tip.Parent = tipPart
-	if look.glow then
+	do
 		local light = Instance.new("PointLight")
-		light.Color = look.glow
-		light.Range = 7
-		light.Brightness = 1.2
+		light.Color = RodModel.palette(tier).glow
+		light.Range = 6 -- только сама удочка: персонажа не красит
+		light.Brightness = 0.5
 		light.Shadows = false
 		light.Parent = tipPart
 	end
-	decorate(tier, add, rod, accent)
+	if ornament(tier, model, bendable == true) then
+		-- Накладки закрывают обмотку и держат леску сами.
+		for _, part in model:GetChildren() do
+			if part.Name == "Wrap" or part.Name == "Guide" then
+				part:Destroy()
+			end
+		end
+	else
+		decorate(tier, add, rod, accent)
+	end
 	particles(tier, model, tipPart, accent)
 	-- Точка хвата — ноль модели, а не повёрнутый цилиндр рукояти: иначе удочка ложится поперёк.
 	grip.PivotOffset = grip.CFrame:Inverse()
 	return model
+end
+
+-- Вложить удочку в правую руку персонажа или его двойника вместо прежней. nil — руки нет.
+function RodModel.hold(character: Model, tier: number, bendable: boolean?): Model?
+	local old = character:FindFirstChild("HeldRod")
+	if old then
+		old:Destroy()
+	end
+	local hand = character:FindFirstChild("RightHand") or character:FindFirstChild("Right Arm")
+	if not (hand and hand:IsA("BasePart")) then
+		return nil
+	end
+	local rod = RodModel.build(tier, bendable)
+	rod.Name = "HeldRod"
+	-- Рукоять в кулаке. Рука поднята вперёд (client/Poses, поза rod), удилище смотрит от игрока
+	-- вперёд и вверх.
+	rod:PivotTo(
+		hand.CFrame * CFrame.new(0, -hand.Size.Y / 2, 0) * CFrame.Angles(math.rad(-14), 0, 0)
+	)
+	for _, part in rod:GetChildren() do
+		if part:IsA("BasePart") then
+			local weld = Instance.new("WeldConstraint")
+			weld.Part0 = hand
+			weld.Part1 = part
+			weld.Parent = part
+		end
+	end
+	rod.Parent = character
+	return rod
 end
 
 return RodModel

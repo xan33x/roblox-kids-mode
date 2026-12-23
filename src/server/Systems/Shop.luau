@@ -101,6 +101,25 @@ local function move(player: Player, uid: any)
 	PlayerData.changed(player)
 end
 
+-- Рыба из рюкзака встаёт в аквариум на место другой, а та уходит в рюкзак.
+local function swap(player: Player, bagUid: any, tankUid: any)
+	local profile = PlayerData.get(player)
+	if
+		not profile
+		or typeof(bagUid) ~= "string"
+		or typeof(tankUid) ~= "string"
+		or tooSoon(player)
+	then
+		return
+	end
+	local i, k = indexOf(profile.bag, bagUid), indexOf(profile.fish, tankUid)
+	if i and k then
+		profile.bag[i], profile.fish[k] = profile.fish[k], profile.bag[i]
+		PlayerData.changed(player)
+		PlayerData.toast(player, "Swapped!", "good")
+	end
+end
+
 local function best(player: Player)
 	local profile = PlayerData.get(player)
 	if not profile or tooSoon(player) then
@@ -147,34 +166,19 @@ end
 -- Удочка в правой руке персонажа; на кончике — Attachment «RodTip» для лески (Controllers/Cast).
 local function giveRod(player: Player)
 	local character = player.Character
-	local hand = if character
-		then character:FindFirstChild("RightHand") or character:FindFirstChild("Right Arm")
-		else nil
-	if not (character and hand and hand:IsA("BasePart")) then
+	if not character then
 		return
 	end
-	local old = character:FindFirstChild("HeldRod")
-	if old then
-		old:Destroy()
+	-- Обе руки держат рыбу над головой: удочки в них нет, пока рыбу не положат.
+	if player:GetAttribute("Carrying") ~= nil then
+		local old = character:FindFirstChild("HeldRod")
+		if old then
+			old:Destroy()
+		end
+		return
 	end
 	local tier = player:GetAttribute("RodEquipped")
-	tier = if typeof(tier) == "number" then tier else 1
-	local rod = RodModel.build(tier)
-	rod.Name = "HeldRod"
-	-- Рукоять в кулаке. Рука поднята вперёд (client/Poses, поза rod), удилище смотрит от игрока
-	-- вперёд и вверх.
-	rod:PivotTo(
-		hand.CFrame * CFrame.new(0, -hand.Size.Y / 2, 0) * CFrame.Angles(math.rad(-14), 0, 0)
-	)
-	for _, part in rod:GetChildren() do
-		if part:IsA("BasePart") then
-			local weld = Instance.new("WeldConstraint")
-			weld.Part0 = hand
-			weld.Part1 = part
-			weld.Parent = part
-		end
-	end
-	rod.Parent = character
+	RodModel.hold(character, if typeof(tier) == "number" then tier else 1)
 end
 
 function Shop.start()
@@ -184,9 +188,11 @@ function Shop.start()
 			character:WaitForChild("RightHand", 5)
 			giveRod(player)
 		end)
-		player:GetAttributeChangedSignal("RodEquipped"):Connect(function()
-			giveRod(player)
-		end)
+		for _, key in { "RodEquipped", "Carrying" } do
+			player:GetAttributeChangedSignal(key):Connect(function()
+				giveRod(player)
+			end)
+		end
 		if player.Character then
 			giveRod(player)
 		end
@@ -206,6 +212,7 @@ function Shop.start()
 	end)
 	Remotes.FishMove.OnServerEvent:Connect(move)
 	Remotes.FishBest.OnServerEvent:Connect(best)
+	Remotes.FishSwap.OnServerEvent:Connect(swap)
 	Remotes.Sell.OnServerEvent:Connect(sell)
 end
 

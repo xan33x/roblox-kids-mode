@@ -177,13 +177,13 @@ function Hud.start()
 	end
 	refresh()
 
-	-- Крупные надписи от сервера.
+	-- Крупные надписи от сервера: поверх окон, а если окно открыто — у нижнего края.
 	local holder = Ui.new("Frame", {
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.38),
 		Size = UDim2.fromOffset(760, 96),
 		BackgroundTransparency = 1,
-		Parent = gui,
+		Parent = Ui.screen("Toasts", 8),
 	})
 	Ui.scaled(holder)
 	local toast = Ui.label({
@@ -208,6 +208,7 @@ function Hud.start()
 		token += 1
 		local mine = token
 		toast.Text = tostring(text)
+		holder.Position = UDim2.fromScale(0.5, if Ui.hasWindow() then 0.92 else 0.38)
 		toast.TextColor3 = style.color
 		toast.Size = UDim2.fromOffset(760, style.height)
 		toast.Visible = true

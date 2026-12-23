@@ -6,6 +6,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local Fishing = require(ReplicatedStorage.Shared.Fishing)
 local ModelInfo = require(ReplicatedStorage.Shared.ModelInfo)
 local ScreenFx = require(script.Parent.ScreenFx)
 local Types = require(ReplicatedStorage.Shared.Types)
@@ -16,6 +17,7 @@ local DiceScene = {}
 local D = Config.Dice
 local MERGE = 0.42 -- сколько из D.Sum секунд кубики стоят на месте, прежде чем слететься
 local FLY = 0.26 -- и сколько летят друг к другу
+local COMBO_WAIT = 0.5 -- пауза после последнего кубика: его число ещё вливается в общее
 local SPARK = "rbxasset://textures/particles/sparkles_main.dds"
 local SMOKE = "rbxasset://textures/particles/smoke_main.dds"
 
@@ -273,8 +275,10 @@ export type Scene = {
 }
 
 type Hooks = {
-	-- Остановился кубик i: running — сколько уже перемножено.
-	landed: (i: number, running: number) -> (),
+	-- Остановился кубик i: running — сколько уже перемножено, at — где он висит.
+	landed: (i: number, running: number, at: Vector3) -> (),
+	-- Одинаковые числа: count штук, удача выросла до total.
+	matched: (count: number, total: number) -> (),
 	-- Все сложились в общую удачу.
 	summed: () -> (),
 }
@@ -305,7 +309,10 @@ function DiceScene.new(
 	local origin = from()
 	local landed, summed, gone = 0, false, false
 	local running = 1
-	local sumAt = D.Toss + D.Step * (n - 1)
+	local allAt = D.Toss + D.Step * (n - 1) -- остановился последний
+	local count, value, times = Fishing.combo(dice)
+	local sumAt = allAt + (if times > 1 then D.ComboShow else 0)
+	local matched = false
 	local scene: Scene
 	-- Кубики слились: искры живут сами по себе, сцену уже можно убирать.
 	local function add()
@@ -368,6 +375,22 @@ function DiceScene.new(
 					grow = 1 + 0.42 * math.exp(-9 * since) * math.cos(since * 16)
 					at += Vector3.new(0, math.sin(since * 3) * 0.05, 0)
 				end
+				-- Комбо: одинаковые выступают вперёд, растут и подпрыгивают, остальные отходят.
+				if times > 1 and t > allAt + COMBO_WAIT then
+					local since = t - allAt - COMBO_WAIT
+					local out = math.min(1, since / 0.18)
+					if dice[i].value == value then
+						grow *= 1 + 0.24 * out + 0.05 * math.sin(since * 11 - i)
+						at += (eye - at).Unit * 0.7 * out + Vector3.new(
+							0,
+							math.abs(math.sin(since * 6 - i * 0.7)) * 0.28 * out,
+							0
+						)
+					else
+						grow *= 1 - 0.3 * out
+						at -= (eye - at).Unit * 0.8 * out
+					end
+				end
 				-- Слетаются в середину и закручиваются.
 				local join = math.clamp((t - sumAt - MERGE) / FLY, 0, 1)
 				if join > 0 then
@@ -401,8 +424,24 @@ function DiceScene.new(
 					local loud = LOUD[body.kind]
 					burst(folder, slot, body.trail.Color, loud)
 					ScreenFx.shake(0.12 + 0.4 * loud)
-					hooks.landed(i, running)
+					hooks.landed(i, running, slot)
 				end
+			end
+			if times > 1 and not matched and t > allAt + COMBO_WAIT then
+				matched = true
+				local power = math.min(1.6, 0.35 + count * 0.2)
+				for i, body in bodies do
+					if dice[i].value == value then
+						body.sparks.Rate *= 4
+						burst(folder, body.core.Position, body.trail.Color, power)
+					end
+				end
+				ScreenFx.shake(0.3 * count)
+				if count >= 3 then
+					ScreenFx.flash(scene.color, math.min(0.55, 0.12 * count), 0.5)
+					ScreenFx.confetti(20 * count)
+				end
+				hooks.matched(count, running * times)
 			end
 			if t >= sumAt + MERGE + FLY then
 				add()

@@ -58,10 +58,10 @@ function RodBend.new(rod: Instance?): Rod?
 		local s = (-at.Z - FROM) / LENGTH
 		-- s < 0 — жёсткая часть: рукоять и катушка. У гибкой запоминаем место поперёк удочки,
 		-- без её собственного Z: его даст дуга.
-		local soft = s > 0.001
+		local soft = s > 0.001 -- навершие чуть дальше кончика: до 1,3
 		table.insert(pieces, {
 			weld = weld,
-			s = if soft then math.min(s, 1.02) else -1,
+			s = if soft then math.min(s, 1.3) else -1,
 			at = if soft then CFrame.new(0, 0, -at.Z) * at else at,
 		})
 	end

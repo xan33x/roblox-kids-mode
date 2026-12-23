@@ -2,9 +2,11 @@
 -- Пойманную рыбу игрок держит над головой и несёт к своему аквариуму.
 -- У двери аквариума сервер сам кладёт рыбу внутрь, а если мест нет — в запас (FISHES).
 -- Рыба в руках хранится в профиле (profile.carry), поэтому не пропадает при выходе.
--- Пока игрок несёт рыбу, забрасывать нельзя (Systems/Fishing).
+-- Кнопкой или шагом за линию заброса рыба убирается в рюкзак (profile.bag). Удочки в руках
+-- в это время нет (Systems/Shop): руки заняты.
 
 local CollectionService = game:GetService("CollectionService")
+local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -12,6 +14,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local FishModel = require(ReplicatedStorage.Shared.FishModel)
 local Fishing = require(ReplicatedStorage.Shared.Fishing)
 local Types = require(ReplicatedStorage.Shared.Types)
+local Remotes = require(script.Parent.Parent.Game.Remotes)
 local Harbor = require(script.Parent.Harbor)
 local PlayerData = require(script.Parent.PlayerData)
 
@@ -40,12 +43,14 @@ local function drop(player: Player)
 		models[player] = nil
 	end
 	player:SetAttribute("Carrying", nil)
+	player:SetAttribute("CarryFish", nil)
 end
 
 -- Прикрепить рыбу над головой персонажа.
 local function attach(player: Player, fish: Types.CaughtFish)
 	drop(player)
 	player:SetAttribute("Carrying", fish.id)
+	player:SetAttribute("CarryFish", HttpService:JSONEncode(fish)) -- для заказов торговца
 	local character = player.Character
 	local head = if character then character:FindFirstChild("Head") else nil
 	if not (character and head and head:IsA("BasePart")) then
@@ -101,7 +106,30 @@ local function finish(player: Player, profile: Types.Profile)
 	PlayerData.changed(player)
 end
 
--- Донёс: в аквариум, а если он полон — в запас (кнопка FISHES), там можно поменять.
+-- Рыбу из рук забрали: отдал торговцу.
+Carry.clear = finish
+
+-- Убрать рыбу в рюкзак, чтобы ловить дальше. false — рюкзак полон.
+function Carry.stow(player: Player): boolean
+	local profile = PlayerData.get(player)
+	local fish = if profile then profile.carry else nil
+	if not profile or not fish then
+		return true
+	end
+	if player:GetAttribute("Casting") then
+		return false
+	end
+	if #profile.bag >= Config.Economy.Bag then
+		PlayerData.toast(player, "Backpack is full! Sell some fish", "bad")
+		return false
+	end
+	table.insert(profile.bag, fish)
+	finish(player, profile)
+	PlayerData.toast(player, "In your backpack!", "good")
+	return true
+end
+
+-- Донёс: в аквариум, а если он полон — в рюкзак (кнопка FISHES), там можно поменять.
 local function deposit(player: Player, profile: Types.Profile, fish: Types.CaughtFish)
 	if #profile.fish < Config.Economy.Slots then
 		table.insert(profile.fish, fish)
@@ -110,7 +138,7 @@ local function deposit(player: Player, profile: Types.Profile, fish: Types.Caugh
 	elseif #profile.bag < Config.Economy.Bag then
 		table.insert(profile.bag, fish)
 		finish(player, profile)
-		PlayerData.toast(player, "Aquarium is full! Look in FISHES", "good")
+		PlayerData.toast(player, "Aquarium is full: it's in your backpack", "good")
 	elseif os.clock() >= (askedAt[player] or 0) then
 		askedAt[player] = os.clock() + ASK_AGAIN
 		PlayerData.toast(player, "No room! Sell some fish in FISHES", "bad")
@@ -118,6 +146,9 @@ local function deposit(player: Player, profile: Types.Profile, fish: Types.Caugh
 end
 
 function Carry.start()
+	Remotes.FishStow.OnServerEvent:Connect(function(player: Player)
+		Carry.stow(player)
+	end)
 	Players.PlayerRemoving:Connect(function(player: Player)
 		models[player] = nil
 		askedAt[player] = nil

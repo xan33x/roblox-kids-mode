@@ -48,7 +48,23 @@ function Fishing.diceFor(rodTier: number, timing: string): { string }
 	return kinds
 end
 
--- Бросок кубиков: что выпало и общая удача — все числа, перемноженные.
+-- Самая большая группа одинаковых чисел: сколько их, какое число и икс к удаче (1 — комбо нет).
+function Fishing.combo(dice: { Types.Die }): (number, number, number)
+	local seen: { [number]: number } = {}
+	local count, value = 1, 0
+	for _, die in dice do
+		local now = (seen[die.value] or 0) + 1
+		seen[die.value] = now
+		-- При равных группах показываем ту, где числа больше.
+		if now > count or (now == count and now > 1 and die.value > value) then
+			count, value = now, die.value
+		end
+	end
+	local info = Config.Dice.Combo[math.min(count, 6)]
+	return count, value, if info then info.times else 1
+end
+
+-- Бросок кубиков: что выпало и общая удача — все числа, перемноженные, и комбо.
 function Fishing.rollDice(rng: Random, kinds: { string }): ({ Types.Die }, number)
 	local dice: { Types.Die } = {}
 	local luck = 1
@@ -58,13 +74,15 @@ function Fishing.rollDice(rng: Random, kinds: { string }): ({ Types.Die }, numbe
 		dice[i] = { kind = kind, face = face, value = faces[face] }
 		luck *= faces[face]
 	end
-	return dice, luck
+	local _, _, times = Fishing.combo(dice)
+	return dice, luck * times
 end
 
--- Сколько секунд кубики крутятся, останавливаются и складываются в удачу.
-function Fishing.rollTime(count: number): number
+-- Сколько секунд кубики крутятся, останавливаются, показывают комбо и складываются в удачу.
+function Fishing.rollTime(dice: { Types.Die }): number
 	local D = Config.Dice
-	return D.Toss + D.Step * (count - 1) + D.Sum
+	local _, _, times = Fishing.combo(dice)
+	return D.Toss + D.Step * (#dice - 1) + (if times > 1 then D.ComboShow else 0) + D.Sum
 end
 
 -- Номер биома по глубине: самый глубокий, до которого дошёл.

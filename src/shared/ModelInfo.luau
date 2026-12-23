@@ -105,6 +105,11 @@ local ModelInfo: { [string]: Info } = {
 		size = Vector3.new(3.663, 3.782, 3.397),
 		center = Vector3.new(0.11, 1.891, -0.027),
 	},
+	crown = {
+		category = "social",
+		size = Vector3.new(4.687, 2.682, 4.58),
+		center = Vector3.new(0, 1.349, 0.16),
+	},
 	die_gold = {
 		category = "dice",
 		size = Vector3.new(2, 2, 2),
@@ -330,10 +335,20 @@ local ModelInfo: { [string]: Info } = {
 		size = Vector3.new(7.537, 5.885, 7.537),
 		center = Vector3.new(0, 2.458, 0),
 	},
+	like_stand = {
+		category = "social",
+		size = Vector3.new(3.1, 6.015, 3.1),
+		center = Vector3.new(0, 3.007, -0),
+	},
 	lounger = {
 		category = "beach",
 		size = Vector3.new(2.38, 3.196, 6.076),
 		center = Vector3.new(0, 1.498, 0.018),
+	},
+	lures = {
+		category = "social",
+		size = Vector3.new(0.76, 2.16, 1.524),
+		center = Vector3.new(0, 0, 0),
 	},
 	merchant = {
 		category = "harbor",
@@ -344,6 +359,11 @@ local ModelInfo: { [string]: Info } = {
 		category = "sea",
 		size = Vector3.new(60.654, 67, 48.908),
 		center = Vector3.new(0.005, 23.5, 1.916),
+	},
+	order_board = {
+		category = "social",
+		size = Vector3.new(8.657, 9.272, 2.9),
+		center = Vector3.new(0, 4.636, 0.06),
 	},
 	palm = {
 		category = "harbor",
@@ -434,6 +454,11 @@ local ModelInfo: { [string]: Info } = {
 		category = "rods",
 		size = Vector3.new(0.849, 1.175, 2.538),
 		center = Vector3.new(0.106, -0.253, 0.049),
+	},
+	rod_parts = {
+		category = "social",
+		size = Vector3.new(0.4343, 0.441, 0.5556),
+		center = Vector3.new(0, 0, 0),
 	},
 	rod_phantom = {
 		category = "rods",

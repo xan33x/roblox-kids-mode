@@ -10,6 +10,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Fishing = require(ReplicatedStorage.Shared.Fishing)
 local Format = require(ReplicatedStorage.Shared.Format)
+local Orders = require(ReplicatedStorage.Shared.Orders)
 local TrainingStages = require(ReplicatedStorage.Shared.TrainingStages)
 local Types = require(ReplicatedStorage.Shared.Types)
 local GameFolder = script.Parent.Parent.Game
@@ -48,6 +49,11 @@ function PlayerData.totalIncome(profile: Profile): number
 	return total
 end
 
+-- Номер дня: лайки аквариумам обновляются в полночь по UTC.
+function PlayerData.today(): number
+	return math.floor(os.time() / 86400)
+end
+
 local function fresh(): Profile
 	return {
 		version = VERSION,
@@ -64,6 +70,10 @@ local function fresh(): Profile
 		index = {},
 		dex = {},
 		lastOnline = os.time(),
+		orders = {},
+		charms = {},
+		likes = 0,
+		liked = {},
 	}
 end
 
@@ -161,6 +171,27 @@ local function sanitize(raw: { [string]: any }?): Profile
 		end
 	end
 	profile.lastOnline = num(raw.lastOnline, os.time())
+	profile.orders = Orders.read(raw.orders)
+	if typeof(raw.charms) == "table" then
+		for _, kind in raw.charms do
+			if
+				typeof(kind) == "string"
+				and Config.Dice.Kinds[kind]
+				and #profile.charms < Config.Orders.CharmsMost
+			then
+				table.insert(profile.charms, kind)
+			end
+		end
+	end
+	profile.likes = math.max(0, math.floor(num(raw.likes, 0)))
+	if typeof(raw.liked) == "table" then
+		-- Чужие номера не храним дольше дня.
+		for id, day in raw.liked do
+			if typeof(id) == "string" and day == PlayerData.today() then
+				profile.liked[id] = day
+			end
+		end
+	end
 	return profile
 end
 
@@ -178,6 +209,10 @@ local function publish(player: Player, profile: Profile)
 	player:SetAttribute("Fish", HttpService:JSONEncode(profile.fish))
 	player:SetAttribute("Bag", HttpService:JSONEncode(profile.bag))
 	player:SetAttribute("Dex", HttpService:JSONEncode(profile.dex))
+	player:SetAttribute("Orders", HttpService:JSONEncode(profile.orders))
+	player:SetAttribute("Charms", HttpService:JSONEncode(profile.charms))
+	player:SetAttribute("Likes", profile.likes)
+	player:SetAttribute("Liked", HttpService:JSONEncode(profile.liked))
 end
 
 function PlayerData.changed(player: Player)

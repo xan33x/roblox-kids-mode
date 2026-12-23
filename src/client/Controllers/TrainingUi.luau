@@ -289,7 +289,10 @@ function TrainingUi.start()
 		local training = player:GetAttribute("Training") == true
 		pullButton.Visible = training
 		stopButton.Visible = training
-		panel.Visible = (near or training) and not player:GetAttribute("Casting")
+		-- С рыбой в руках тренировки нет, а на месте панели кнопка «в рюкзак» (FishesUi).
+		panel.Visible = (near or training)
+			and not player:GetAttribute("Casting")
+			and player:GetAttribute("Carrying") == nil
 		if panel.Visible then
 			local tier = TrainingStages.tier(num(player:GetAttribute("TrainTier")))
 			title.Text = tier.name .. "  +" .. Format.big(tier.gain) .. " POWER"

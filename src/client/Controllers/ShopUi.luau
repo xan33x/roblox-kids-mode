@@ -15,6 +15,7 @@ local Ui = require(script.Parent.Parent.Ui)
 local ShopUi = {}
 
 local HIGH = 184 -- высота карточки
+local TILT = 1.08 -- наклон удочки на картинке, радиан
 local STATS: { { key: string, icon: string } } = {
 	{ key = "depth", icon = "anchor" },
 	{ key = "cash", icon = "cash" },
@@ -30,7 +31,7 @@ local function times(value: number): string
 	return "×" .. (if value >= 100 then Format.big(value) else string.format("%.4g", value))
 end
 
--- Удочка наискосок: рукоять с катушкой крупно, кончик чуть уходит за край.
+-- Удочка наискосок целиком: от катушки до навершия, по нему удочки и различают.
 local function picture(parent: Instance, tier: number)
 	local view = Ui.new("ViewportFrame", {
 		AnchorPoint = Vector2.new(0.5, 0.5),
@@ -46,10 +47,10 @@ local function picture(parent: Instance, tier: number)
 	local camera = Ui.new("Camera", { FieldOfView = 20, Parent = view })
 	view.CurrentCamera = camera
 	local model = RodModel.build(tier)
-	model:PivotTo(CFrame.Angles(0.78, 0, 0))
+	model:PivotTo(CFrame.Angles(TILT, 0, 0))
 	model.Parent = view
-	local aim = CFrame.Angles(0.78, 0, 0) * Vector3.new(0, -0.1, -1.75)
-	camera.CFrame = CFrame.lookAt(aim + Vector3.new(11.6, 1.4, 0) * 1.32, aim)
+	local aim = CFrame.Angles(TILT, 0, 0) * Vector3.new(0, -0.05, -2.9)
+	camera.CFrame = CFrame.lookAt(aim + Vector3.new(20.6, 1.4, 0), aim)
 end
 
 function ShopUi.start()
@@ -60,7 +61,7 @@ function ShopUi.start()
 	local gui = Ui.screen("Shop", 5)
 
 	local open = Ui.tile("rod", "RODS", "red", {
-		Size = UDim2.fromOffset(106, 108),
+		Size = UDim2.fromOffset(106, 88),
 		Parent = Ui.dock(),
 	})
 	-- «!» на кнопке: хватает денег на удочку лучше своей.

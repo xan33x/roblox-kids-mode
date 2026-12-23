@@ -213,75 +213,153 @@ local function placeBand(band: Band)
 	band.model:PivotTo(CFrame.new(ORIGIN.X, band.y, ORIGIN.Z))
 end
 
--- Крючок и живность --------------------------------------------------------------------------
+-- Гнездо и живность --------------------------------------------------------------------------
 
--- Поплавок с крючком: летит над водой, а потом висит в середине сцены.
-function DiveScene.lure(): Model
+export type Nest = {
+	place: (y: number) -> (), -- верх уступа на столько студов ниже поплавка (y < 0)
+	puff: () -> (), -- яйцо сорвали: облако песка и пузыри
+	destroy: () -> (),
+}
+
+-- Уступ на дне, где лежит яйцо: плита скалы, кольцо камней и живность биома.
+function DiveScene.nest(zone: number): Nest
 	local model = Instance.new("Model")
-	model.Name = "Lure"
-	local core = piece(model, {
-		Name = "Core",
-		Shape = Enum.PartType.Ball,
-		Size = Vector3.one * 1.5,
-		Color = rgb(196, 30, 28),
-		Material = M.SmoothPlastic,
-	})
-	piece(model, {
-		Name = "Cap",
-		Shape = Enum.PartType.Cylinder,
-		Size = Vector3.new(0.5, 1.53, 1.53),
-		CFrame = CFrame.Angles(0, 0, math.pi / 2),
-		Color = rgb(206, 202, 190),
-		Material = M.SmoothPlastic,
-	})
-	piece(model, {
-		Name = "Stem",
-		Shape = Enum.PartType.Cylinder,
-		Size = Vector3.new(1, 0.26, 0.26),
-		CFrame = CFrame.new(0, 1.1, 0) * CFrame.Angles(0, 0, math.pi / 2),
-		Color = rgb(60, 60, 70),
-		Material = M.Metal,
-	})
-	-- Крючок дугой из коротких звеньев.
-	local prev = Vector3.new(0, -0.7, 0)
-	for i = 0, 8 do
-		local a = i / 8 * math.pi * 1.25
-		local at = if i == 0
-			then Vector3.new(0, -1.7, 0)
-			else Vector3.new(0.55 - math.cos(a) * 0.55, -1.7 - math.sin(a) * 0.6, 0)
-		if (at - prev).Magnitude > 0.05 then
-			piece(model, {
-				Name = "Hook",
-				Size = Vector3.new(0.17, 0.17, (at - prev).Magnitude + 0.08),
-				CFrame = CFrame.lookAt((at + prev) / 2, at),
-				Color = rgb(120, 126, 136),
-				Material = M.Metal,
-			})
-		end
-		prev = at
+	model.Name = "Nest"
+	local tone = ROCK_COLOR[zone]
+	boulder(model, zone, Vector3.new(34, 15, 26), CFrame.new(0, -6.6, -3), tone)
+	boulder(
+		model,
+		zone,
+		Vector3.new(20, 13, 18),
+		CFrame.new(-17, -10, -9) * CFrame.Angles(0.2, 1, 0.1),
+		tone:Lerp(Color3.new(), 0.2)
+	)
+	boulder(
+		model,
+		zone,
+		Vector3.new(22, 14, 18),
+		CFrame.new(18, -11, -8) * CFrame.Angles(0.1, 2, -0.2),
+		tone:Lerp(Color3.new(), 0.25)
+	)
+	for k = 0, 10 do
+		local a = k / 11 * math.pi * 2
+		local big = 1.7 + (k * 5 % 4) * 0.35
+		boulder(
+			model,
+			zone,
+			Vector3.new(big, big * 0.8, big) * 1.5,
+			CFrame.new(math.sin(a) * 3.5, 0.5, math.cos(a) * 3.1) * CFrame.Angles(k, k * 2, 0),
+			tone:Lerp(if k % 2 == 0 then Color3.new(1, 1, 1) else Color3.new(), 0.14)
+		)
 	end
-	local tip =
-		Ui.new("Attachment", { Name = "LineEnd", Position = Vector3.new(0, 1.6, 0), Parent = core })
-	Ui.new("PointLight", {
-		Color = rgb(255, 240, 200),
-		Range = 26,
-		Brightness = 1.6,
-		Name = "Glow",
+	-- Пара вещей слева и справа, чтобы читался биом; перед яйцом пусто.
+	for side = -1, 1, 2 do
+		local x = side * 7.5
+		if zone <= 2 then
+			Skins.place("coral_branch", CFrame.new(x, 0, -2), model, 2.4)
+			Skins.place("coral_tube", CFrame.new(x + side * 2.6, -0.6, 1), model, 1.9)
+			Skins.place("kelp", CFrame.new(x + side * 1.5, -0.6, -5), model, 1.6)
+		elseif zone == 3 then
+			for k = 0, 2 do
+				Skins.place(
+					"kelp",
+					CFrame.new(x + side * k * 2, -0.8, k * 2.4 - 5) * CFrame.Angles(0, k, 0),
+					model,
+					1.7 + k * 0.3
+				)
+			end
+		elseif zone == 4 then
+			for k = 0, 5 do
+				piece(model, {
+					Name = "Glow",
+					Shape = Enum.PartType.Ball,
+					Size = Vector3.one * (0.5 + k % 3 * 0.35),
+					Position = Vector3.new(x + side * (k % 3) * 1.4, 0.4 + k * 0.5, k * 1.3 - 4),
+					Color = Color3.fromHSV(0.48 + k * 0.05, 0.6, 1),
+					Material = M.Neon,
+				})
+			end
+		elseif zone == 5 then
+			for k = 0, 3 do
+				piece(model, {
+					Name = "Crystal",
+					Size = Vector3.new(1.3, 5 + k % 2 * 3, 1.3),
+					CFrame = CFrame.new(x + side * k * 1.1, 1.4, k * 1.7 - 4)
+						* CFrame.Angles(0.2 * k - 0.3, k, -side * (0.2 + 0.15 * k)),
+					Color = rgb(176, 232, 255),
+					Material = if k == 1 then M.Neon else M.Ice,
+				})
+			end
+		else
+			for k = 0, 3 do
+				piece(model, {
+					Name = "Lava",
+					Size = Vector3.new(0.7, 0.5, 4 + k % 2 * 2),
+					CFrame = CFrame.new(x + side * k * 0.9, -0.2 - k * 0.3, k * 2 - 3)
+						* CFrame.Angles(0.1, 0.6 * k, 0.1),
+					Color = rgb(255, 104, 24),
+					Material = M.Neon,
+				})
+			end
+		end
+	end
+	local fx = piece(model, {
+		Name = "Puff",
+		Size = Vector3.new(6, 0.4, 6),
+		Position = Vector3.new(0, 0.4, 0),
+		Transparency = 1,
+	})
+	local sand = Ui.new("ParticleEmitter", {
+		Texture = "rbxasset://textures/particles/smoke_main.dds",
 		Enabled = false,
-		Parent = core,
+		Color = ColorSequence.new(tone:Lerp(Color3.new(1, 1, 1), 0.35)),
+		LightInfluence = 0.6,
+		Lifetime = NumberRange.new(0.7, 1.4),
+		Speed = NumberRange.new(6, 13),
+		SpreadAngle = Vector2.new(75, 75),
+		Drag = 3,
+		RotSpeed = NumberRange.new(-60, 60),
+		Rotation = NumberRange.new(0, 360),
+		Size = NumberSequence.new(1.6, 5),
+		Transparency = NumberSequence.new(0.35, 1),
+		Parent = fx,
 	})
-	Ui.new("Trail", {
-		Attachment0 = tip,
-		Attachment1 = Ui.new("Attachment", { Position = Vector3.new(0, -0.8, 0), Parent = core }),
-		Lifetime = 0.35,
+	local foam = Ui.new("ParticleEmitter", {
+		Texture = "rbxasset://textures/particles/sparkles_main.dds",
+		Enabled = false,
+		Color = ColorSequence.new(rgb(230, 248, 255)),
 		LightEmission = 0.6,
-		Color = ColorSequence.new(rgb(255, 255, 255), rgb(120, 210, 255)),
-		Transparency = NumberSequence.new(0.45, 1),
-		WidthScale = NumberSequence.new(1, 0),
-		Parent = core,
+		Lifetime = NumberRange.new(0.8, 1.6),
+		Speed = NumberRange.new(10, 26),
+		SpreadAngle = Vector2.new(28, 28),
+		Size = NumberSequence.new(0.7, 0.2),
+		Transparency = NumberSequence.new(0.1, 1),
+		Parent = fx,
 	})
-	model.PrimaryPart = core
-	return model
+	-- Яйцо в гнезде видно издалека: снизу поднимается свет.
+	Ui.new("PointLight", {
+		Color = rgb(255, 232, 170),
+		Range = 20,
+		Brightness = 1.8,
+		Shadows = false,
+		Parent = fx,
+	})
+	model.WorldPivot = CFrame.new()
+	return {
+		place = function(y: number)
+			model:PivotTo(CFrame.new(ORIGIN + Vector3.new(0, y, 0)))
+			if not model.Parent then
+				model.Parent = root
+			end
+		end,
+		puff = function()
+			sand:Emit(34)
+			foam:Emit(46)
+		end,
+		destroy = function()
+			model:Destroy()
+		end,
+	}
 end
 
 type Swimmer = {
@@ -534,7 +612,9 @@ function DiveScene.step(dt: number, speed: number, zone: number, t: number)
 	local span = BAND * BANDS
 	for _, band in bands do
 		band.y += speed * dt
-		if band.y > TOP + BAND then
+		if speed < 0 and band.y < TOP + BAND - span then
+			band.y += span -- тянем наверх: ярусы идут вниз и появляются сверху
+		elseif speed >= 0 and band.y > TOP + BAND then
 			band.y -= span
 			if band.zone ~= zone then
 				putBack(band)
@@ -560,11 +640,11 @@ function DiveScene.step(dt: number, speed: number, zone: number, t: number)
 		s.model:PivotTo(CFrame.lookAt(at, at + Vector3.new(s.dir, 0.05, 0)))
 		FishModel.animate(s.rig, t + s.speed)
 	end
-	local fast = math.clamp(speed / 200, 0, 1)
+	local fast = math.clamp(math.abs(speed) / 200, 0, 1)
 	bubbles.Rate = 14 + 40 * fast
 	bubbles.Color =
 		ColorSequence.new(if zone == #Config.Zones then rgb(255, 150, 60) else rgb(225, 245, 255))
-	rush.Rate = 34 * fast
+	rush.Rate = if speed > 0 then 34 * fast else 0
 end
 
 return DiveScene

@@ -466,6 +466,16 @@ local function dressAquarium(model: Model, at: (number, number, number) -> CFram
 	end
 end
 
+-- Красит детали модели без текстур: имя детали → цвет и материал.
+function World.paint(model: Instance, looks: { [string]: { any } })
+	for _, inst in model:GetDescendants() do
+		local look = looks[inst.Name]
+		if look and inst:IsA("BasePart") then
+			inst.Color, inst.Material = look[1], look[2]
+		end
+	end
+end
+
 local function buildAquarium(folder: Instance, index: number, center: Vector3): Types.AquariumInfo
 	local A = H.Aquarium
 	local S = A.Size
@@ -594,6 +604,17 @@ local function buildAquarium(folder: Instance, index: number, center: Vector3): 
 		Parent = model,
 	})
 	field:AddTag("AquariumDoorField")
+	-- Рюкзак и аквариум рядом: включает у себя хозяин (Controllers/FishesUi).
+	World.create("ProximityPrompt", {
+		Name = "FishesPrompt",
+		ActionText = "My Fish",
+		ObjectText = "Aquarium",
+		HoldDuration = 0,
+		MaxActivationDistance = 13,
+		RequiresLineOfSight = false,
+		Enabled = false,
+		Parent = field,
+	})
 
 	-- Вода внутри: снаружи аквариум выглядит наполненным, изнутри стенки воды не видны.
 	part({
@@ -714,6 +735,28 @@ local function buildAquarium(folder: Instance, index: number, center: Vector3): 
 		coin.Visible = sign.Text ~= "FREE"
 	end)
 	World.create("UICorner", { CornerRadius = UDim.new(0.3, 0), Parent = sign.Parent })
+
+	-- Стойка для лайков слева от входа: гость ставит сердце (Systems/Likes, Controllers/LikesFx).
+	local likeAt = at(-A.LikeSide, 0, -S.Z / 2 - A.LikeAhead)
+	part({
+		Name = "LikeSpot",
+		Size = Vector3.new(2.4, 4, 2.4),
+		CFrame = likeAt * CFrame.new(0, 2, 0),
+		Transparency = 1,
+		CastShadow = false,
+		Parent = model,
+	})
+	local stand = Skins.place("like_stand", likeAt, model)
+	if stand then
+		World.paint(stand, {
+			Stone = { rgb(214, 206, 192), Enum.Material.Limestone },
+			Post = { rgb(168, 112, 66), Enum.Material.Wood },
+			Rope = { rgb(226, 200, 150), Enum.Material.Fabric },
+			Frame = { rgb(128, 84, 50), Enum.Material.Wood },
+			Plate = { rgb(255, 244, 214), Enum.Material.SmoothPlastic },
+			Heart = { rgb(150, 156, 168), Enum.Material.SmoothPlastic },
+		})
+	end
 
 	-- Место тренировки «Вытащи со дна»: сервер (Systems/Training) ставит на землю ведро
 	-- и рисует вокруг белый круг. Зашёл в круг — тренировка началась.

@@ -18,6 +18,8 @@ local FishFx = require(script.Parent.FishFx)
 local FishModel = require(ReplicatedStorage.Shared.FishModel)
 local Fishing = require(ReplicatedStorage.Shared.Fishing)
 local Format = require(ReplicatedStorage.Shared.Format)
+local LuckCount = require(script.Parent.LuckCount)
+local Lure = require(script.Parent.Lure)
 local RodBend = require(script.Parent.RodBend)
 local ScreenFx = require(script.Parent.ScreenFx)
 local SeaFx = require(script.Parent.SeaFx)
@@ -38,7 +40,7 @@ export type Stage = {
 	gui: ScreenGui,
 	stand: Vector3, -- точка на пирсе, где стоит двойник
 	land: Vector3, -- куда упал крючок
-	hook: Model,
+	hook: Lure.Lure, -- держит яйцо когтями, пока оно не окажется в руках
 	rod: RodBend.Rod?,
 	alive: () -> boolean,
 	view: (frame: ((dt: number) -> ())?) -> (), -- кадр сцены
@@ -63,66 +65,21 @@ local function smooth(t: number): number
 	return t * t * (3 - 2 * t)
 end
 
-local function times(value: number): string
-	return "×" .. (if value >= 1000 then Format.big(value) else string.format("%.4g", value))
-end
-
 local BACK = TweenInfo.new(0.28, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
-local function pop(scale: UIScale, from: number)
-	scale.Scale = from
-	TweenService:Create(scale, BACK, { Scale = 1 }):Play()
-end
-
 -- Интерфейс --------------------------------------------------------------------------------------
 
-type Chip = { title: string, value: number, color: Color3 }
-
 local function buildUi(gui: ScreenGui)
-	-- Счёт: крупный общий икс, под ним ряд плашек, из которых он сложился.
+	-- Счёт: одно число. Иксы вылетают из яйца и вливаются в него, без подписей.
 	local score = Ui.new("Frame", {
 		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 0.91, -10),
-		Size = UDim2.fromOffset(900, 190),
+		Position = UDim2.new(0.5, 0, 0.91, -6),
+		Size = UDim2.fromOffset(760, 150),
 		BackgroundTransparency = 1,
-		Visible = false,
 		ZIndex = 6,
 		Parent = gui,
 	})
 	Ui.scaled(score)
-	local center = Ui.new("Frame", {
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromOffset(450, 56),
-		Size = UDim2.fromOffset(500, 104),
-		BackgroundTransparency = 1,
-		Parent = score,
-	})
-	local total = Ui.label({
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromScale(1, 1),
-		FontFace = Ui.GOTHAM,
-		Text = "×1",
-		Tone = Ui.GOLD,
-		Edge = Color3.fromRGB(70, 34, 0),
-		Outline = 6,
-		Parent = center,
-	})
-	Ui.extrude(total, Color3.fromRGB(70, 34, 0), 5)
-	local totalScale = Ui.new("UIScale", { Parent = center })
-	local row = Ui.new("Frame", {
-		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.fromOffset(450, 116),
-		Size = UDim2.fromOffset(900, 66),
-		BackgroundTransparency = 1,
-		Parent = score,
-	})
-	Ui.new("UIListLayout", {
-		FillDirection = Enum.FillDirection.Horizontal,
-		HorizontalAlignment = Enum.HorizontalAlignment.Center,
-		Padding = UDim.new(0, 10),
-		SortOrder = Enum.SortOrder.LayoutOrder,
-		Parent = row,
-	})
+	local count = LuckCount.new(gui, score)
 
 	-- Кого поймал: редкость, имя, шанс, доход и деньги.
 	local card = Ui.new("Frame", {
@@ -154,10 +111,7 @@ local function buildUi(gui: ScreenGui)
 		Ui.extrude(label, Ui.INK, 3)
 	end
 	return {
-		score = score,
-		total = total,
-		totalScale = totalScale,
-		row = row,
+		count = count,
 		card = card,
 		cardScale = card:FindFirstChildOfClass("UIScale"),
 		rarity = rarity,
@@ -165,51 +119,6 @@ local function buildUi(gui: ScreenGui)
 		info = info,
 		cash = cash,
 	}
-end
-
--- Плашка икса: цветной кубик с подписью и числом.
-local function chip(parent: Instance, order: number)
-	local frame = Ui.new("Frame", {
-		Size = UDim2.fromOffset(150, 62),
-		BackgroundTransparency = 1,
-		LayoutOrder = order,
-		Parent = parent,
-	})
-	local scale = Ui.new("UIScale", { Parent = frame })
-	local body: Frame? = nil
-	return function(info: Chip)
-		if body then
-			body:Destroy()
-		end
-		local panel = Ui.panel({
-			Size = UDim2.fromScale(1, 1),
-			Parent = frame,
-		}, Ui.theme(info.color).face)
-		body = panel
-		local edge = Ui.deep(info.color, 0.84)
-		Ui.label({
-			AnchorPoint = Vector2.new(0.5, 0),
-			Position = UDim2.new(0.5, 0, 0, 6),
-			Size = UDim2.new(1, -16, 0, 20),
-			Text = info.title,
-			Edge = edge,
-			Outline = 2.4,
-			ZIndex = 3,
-			Parent = panel,
-		})
-		Ui.label({
-			AnchorPoint = Vector2.new(0.5, 1),
-			Position = UDim2.new(0.5, 0, 1, -5),
-			Size = UDim2.new(1, -16, 0, 32),
-			FontFace = Ui.GOTHAM,
-			Text = times(info.value),
-			Edge = edge,
-			Outline = 3,
-			ZIndex = 3,
-			Parent = panel,
-		})
-		pop(scale, 1.5)
-	end
 end
 
 -- Монеты -----------------------------------------------------------------------------------------
@@ -286,7 +195,7 @@ local churn: SeaFx.Churn? = nil
 -- Убрать всё, что сцена поставила в мир. Зовётся и при обычном конце, и при обрыве.
 function HaulScene.clear()
 	if ui then
-		ui.score.Visible = false
+		ui.count.hide()
 		ui.card.Visible = false
 	end
 	if churn then
@@ -364,8 +273,9 @@ function HaulScene.play(stage: Stage, caught: Types.CatchResult, extra: any)
 		Shadows = false,
 		Parent = glowPart,
 	})
-	local function putHook(at: Vector3)
-		stage.hook:PivotTo(CFrame.new(at + Vector3.new(0, 1.6, 0)))
+	-- Поплавок сидит на макушке яйца и держит его когтями.
+	local function putHook(at: CFrame, high: number)
+		stage.hook.grip(at, egg.height, high)
 	end
 
 	-- 1. Подъём. Камера за плечом: видно залив, удочку и яйцо под водой.
@@ -384,15 +294,6 @@ function HaulScene.play(stage: Stage, caught: Types.CatchResult, extra: any)
 		rod.goal = 0.9
 		rod.kick(6)
 	end
-	for _, old in ui.row:GetChildren() do
-		if old:IsA("Frame") then
-			old:Destroy()
-		end
-	end
-	ui.total.Text = "×1"
-	ui.totalScale.Scale = 0.01
-	ui.score.Visible = true
-
 	local eyeA = stand + Vector3.new(6.2, 6.4, -8.5)
 	camera.CFrame = CFrame.lookAt(eyeA, stand + Vector3.new(-1.5, 0.5, 16))
 	camera.FieldOfView = 64
@@ -410,11 +311,12 @@ function HaulScene.play(stage: Stage, caught: Types.CatchResult, extra: any)
 		local depth = 0.9 + 2.4 * (1 - pulled) - 0.9 * shake
 		local at = Vector3.new(spot.X, WATER - depth, spot.Z)
 		local wobble = CFrame.Angles(math.sin(t * 5) * 0.16, t * 1.5, math.sin(t * 6.1) * 0.2)
-		egg.place(CFrame.new(at) * wobble, eggSize * (1 + 0.16 * shake))
+		local now = eggSize * (1 + 0.16 * shake)
+		egg.place(CFrame.new(at) * wobble, now)
 		glowPart.CFrame = CFrame.new(at)
 		wet.part.Position = Vector3.new(spot.X, WATER + 0.7, spot.Z)
 		wet.power(0.2 + 0.6 * pulled + shake * 0.4)
-		putHook(at + Vector3.new(0, egg.height * eggSize * 0.45, 0))
+		putHook(CFrame.new(at) * wobble, now)
 		if t > rippleAt then
 			rippleAt = t + 0.5 - 0.2 * pulled
 			SeaFx.splash(spot, 0.7 + 0.6 * pulled)
@@ -452,50 +354,38 @@ function HaulScene.play(stage: Stage, caught: Types.CatchResult, extra: any)
 			rod.kick(7 + 5 * power)
 		end
 		SeaFx.splash(spot, 1 + power)
-		ui.total.Text = times(total)
-		pop(ui.totalScale, 1.35 + 0.35 * power)
 		if power > 0.35 then
 			ScreenFx.shake(0.5 * power)
 		end
 	end
+	-- Икс вылетает из яйца и вливается в общий.
+	local function gain(value: number, color: Color3)
+		total *= value
+		local seen = camera:WorldToViewportPoint(Vector3.new(spot.X, WATER + 1, spot.Z))
+		ui.count.add(value, total, color, seen)
+	end
 
 	-- Редкость поднимается по ступеням до настоящей: чем реже, тем дольше надежда.
-	local others: { Chip } = {}
+	local others: { { value: number, color: Color3 } } = {}
 	if haul.size > 1 then
-		table.insert(
-			others,
-			{ title = string.upper(size.name), value = haul.size, color = Ui.PINK }
-		)
+		table.insert(others, { value = haul.size, color = Ui.PINK })
 	end
 	if mutation and haul.mutation > 1 then
-		table.insert(others, {
-			title = string.upper(mutation.name),
-			value = haul.mutation,
-			color = mutation.color,
-		})
+		table.insert(others, { value = haul.mutation, color = mutation.color:Lerp(WHITE, 0.2) })
 	end
 	if haul.rod > 1 then
-		table.insert(others, {
-			title = "ROD",
-			value = haul.rod,
-			color = Color3.fromRGB(40, 214, 200),
-		})
+		table.insert(others, { value = haul.rod, color = Color3.fromRGB(80, 236, 222) })
 	end
 	if haul.streak > 1 then
-		table.insert(others, {
-			title = "STREAK " .. tostring(extra.streak or 2),
-			value = haul.streak,
-			color = Color3.fromRGB(255, 140, 50),
-		})
+		table.insert(others, { value = haul.streak, color = Color3.fromRGB(255, 160, 70) })
 	end
 	local steps = rank + #others
-	local first = chip(ui.row, 0)
 	for i = 1, rank do
 		local r = Config.Rarities[i]
 		local color = FishFx.color(r.id)
 		local share = (i - 1) / (#Config.Rarities - 1)
-		first({ title = string.upper(r.name), value = r.income, color = color })
-		total = r.income
+		-- Ступень редкости — тоже икс: во сколько раз она дороже прошлой.
+		gain(r.income / total, color:Lerp(WHITE, 0.15))
 		egg.gems(color, share > 0.25)
 		glow.Color = color
 		glow.Brightness = 1.4 + 2.4 * share
@@ -513,8 +403,7 @@ function HaulScene.play(stage: Stage, caught: Types.CatchResult, extra: any)
 		end
 	end
 	for k, one in others do
-		chip(ui.row, k)(one)
-		total *= one.value
+		gain(one.value, one.color)
 		goal = (rank + k) / steps
 		tug(math.clamp(math.log(one.value, 2) / 5, 0.15, 1))
 		play("step", 1 + (rank + k) * 0.08)
@@ -524,8 +413,7 @@ function HaulScene.play(stage: Stage, caught: Types.CatchResult, extra: any)
 		end
 	end
 	total = haul.total
-	ui.total.Text = times(total)
-	task.wait(0.3)
+	task.wait(0.45)
 	if not alive() then
 		return
 	end
@@ -615,10 +503,11 @@ function HaulScene.play(stage: Stage, caught: Types.CatchResult, extra: any)
 		local u = 0.42 * t + 0.58 * (0.5 + 4 * (t - 0.5) ^ 3)
 		local at = start:Lerp(eggTop, u) + Vector3.new(0, math.sin(u * math.pi) * 9, 0)
 		local roll = (1 - smooth(t * 1.15)) * math.pi * 3
-		egg.place(CFrame.new(at) * CFrame.Angles(roll, t * 5, roll * 0.5), grown)
+		local turned = CFrame.new(at) * CFrame.Angles(roll, t * 5, roll * 0.5)
+		egg.place(turned, grown)
 		wake.CFrame = CFrame.new(at)
 		glowPart.CFrame = CFrame.new(at)
-		putHook(at + Vector3.new(0, tall * 0.45, 0))
+		putHook(turned, grown)
 		if t > 0.62 and pose == "haul" then
 			pose = "carry"
 			stage.pose("carry")
@@ -642,6 +531,7 @@ function HaulScene.play(stage: Stage, caught: Types.CatchResult, extra: any)
 	-- 3. Скорлупа трескается: свет изнутри, яйцо дрожит всё сильнее.
 	drip.Rate = 0
 	stage.cut()
+	stage.hook.hide()
 	play("slam", 0.8)
 	ScreenFx.shake(0.4)
 	SeaFx.splash(stand + Vector3.new(0, 0, 6), 1)
@@ -690,7 +580,7 @@ function HaulScene.play(stage: Stage, caught: Types.CatchResult, extra: any)
 	-- 4. Раскрылось: рыба, имя, деньги.
 	egg.burst(0.9 + 0.5 * hype)
 	glow:Destroy() -- вблизи он выжигает руки и пирс; дальше светит только FishFx
-	ui.score.Visible = false
+	ui.count.hide()
 	ScreenFx.flash(tint:Lerp(WHITE, 0.3), 0.4 + 0.45 * hype, 0.45 + 0.4 * hype)
 	ScreenFx.shake(0.5 + 1.5 * hype)
 	ScreenFx.darken(if hype > 0.5 then 0.3 else 0, tint, 0.5)

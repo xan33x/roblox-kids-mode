@@ -17,6 +17,15 @@ function Harbor.aquariumOf(player: Player): Types.AquariumInfo?
 	return byPlayer[player]
 end
 
+-- Чей аквариум под номером index; nil — свободен.
+function Harbor.ownerOf(index: number): Player?
+	return owners[index]
+end
+
+function Harbor.all(): { Types.AquariumInfo }
+	return aquariums
+end
+
 local function assign(player: Player)
 	for i, info in aquariums do
 		if not owners[i] then

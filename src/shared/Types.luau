@@ -71,7 +71,23 @@ export type Profile = {
 	index: { [string]: boolean }, -- какие виды уже ловил
 	dex: { [string]: number }, -- облики вида битами: 1 — обычный, дальше мутации по порядку
 	lastOnline: number, -- os.time() при последнем сохранении
+	orders: { OrderSlot }, -- заказы торговца, Config.Orders.Slots мест
+	charms: { string }, -- кубики за заказы: каждый заброс тратит один
+	likes: number, -- сколько лайков собрал аквариум за всё время
+	liked: { [string]: number }, -- кому поставил лайк сегодня: UserId → номер дня; старое стирается
 }
+
+-- Заказ торговца: какую рыбу принести и что он за неё даст.
+export type Order = {
+	id: string,
+	fish: string,
+	size: string?, -- не меньше этого размера
+	mutant: boolean?, -- нужна любая мутация
+	cash: number?, -- награда деньгами…
+	die: string?, -- …или кубиком на один заброс
+}
+-- Место под заказ: сам заказ или когда (os.time) торговец придумает новый.
+export type OrderSlot = { order: Order?, readyAt: number? }
 
 -- Итог вытаскивания: из каких иксов сложился бонус.
 export type HaulResult = {

@@ -465,7 +465,9 @@ local function tick()
 		if not state.on then
 			if not inside then
 				state.armed = true
-			elseif state.armed and not player:GetAttribute("Casting") and not profile.carry then
+			elseif profile.carry then
+				state.armed = false -- пришёл с рыбой: убрал её в рюкзак — ещё не значит, что хочет тренироваться
+			elseif state.armed and not player:GetAttribute("Casting") then
 				begin(player, state)
 			end
 			continue

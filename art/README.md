@@ -79,7 +79,9 @@ return `FILE {model.Name} {buffer.len(bytes)} {text}`
 | `aquarium_rim` | 119434744749491 | `pier_pile` | 107860087243774 |
 | `aquarium_rim_long` | 126959080692199 | `egg` | 115549845987009 |
 | `die_gray` | 122457146305379 | `die_gold` | 80455037876944 |
-| `die_rainbow` | 80405107515792 | | |
+| `die_rainbow` | 80405107515792 | `order_board` | 103035774106378 |
+| `like_stand` | 136833926284003 | `crown` | 132044145098835 |
+| `lures` | 90996479017762 | `rod_parts` | 92205482680957 |
 | `bollard` | 105902059355742 | `pier_rail` | 139653175419559 |
 | `buoy` | 115204850466533 | `rock` | 83912789108518 |
 | `coral_brain` | 130147727513472 | `coral_branch` | 92316011605042 |

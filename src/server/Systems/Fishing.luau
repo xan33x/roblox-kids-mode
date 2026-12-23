@@ -14,6 +14,7 @@ local FishModel = require(ReplicatedStorage.Shared.FishModel)
 local Fishing = require(ReplicatedStorage.Shared.Fishing)
 local Types = require(ReplicatedStorage.Shared.Types)
 local Remotes = require(script.Parent.Parent.Game.Remotes)
+local Carry = require(script.Parent.Carry)
 local Harbor = require(script.Parent.Harbor)
 local PlayerData = require(script.Parent.PlayerData)
 
@@ -182,7 +183,13 @@ local function resolve(player: Player, state: CastState, t: number)
 	local depth, zone =
 		Fishing.dive(Fishing.depth(profile.strength, profile.equipped), chosen[player] or 0)
 	-- Удачу решают кубики: свои у удочки и ещё один за точный тап.
-	local dice, luck = Fishing.rollDice(rng, Fishing.diceFor(profile.equipped, timing))
+	local kinds = Fishing.diceFor(profile.equipped, timing)
+	-- Кубик за заказ торговца: встаёт первым, последним остаётся кубик за тап.
+	local charm = table.remove(profile.charms, 1)
+	if charm then
+		table.insert(kinds, 1, charm)
+	end
+	local dice, luck = Fishing.rollDice(rng, kinds)
 	local bonus = Fishing.dexLuck(Fishing.dexCount(profile.dex))
 
 	local rarityIndex, probability
@@ -232,7 +239,7 @@ local function resolve(player: Player, state: CastState, t: number)
 	end
 
 	local diveTime = Fishing.diveTime(zone)
-	local whole = Fishing.rollTime(#dice) + C.WindUp + C.Flight + diveTime
+	local whole = Fishing.rollTime(dice) + C.WindUp + C.Flight + diveTime
 	state.doneAt = os.clock() + whole
 	local result: Types.CatchResult = {
 		fish = caught,
@@ -252,7 +259,8 @@ local function resolve(player: Player, state: CastState, t: number)
 	task.delay(whole + Config.Dive.HatchTime + FINISH_GRACE, release, player, state, false)
 end
 
-local function onStart(player: Player)
+local onStart: (player: Player) -> ()
+function onStart(player: Player)
 	local now = os.clock()
 	local root = rootOf(player)
 	local character = player.Character
@@ -265,7 +273,12 @@ local function onStart(player: Player)
 		return
 	end
 	if profile.carry then
-		Remotes.CastCancel:FireClient(player, "carry")
+		-- Пришёл ловить дальше с рыбой в руках: она уходит в рюкзак, удочка возвращается в руку.
+		if Carry.stow(player) then
+			task.delay(0.25, onStart, player)
+		else
+			Remotes.CastCancel:FireClient(player, "carry")
+		end
 		return
 	end
 	if not pastLine(root.Position) then
