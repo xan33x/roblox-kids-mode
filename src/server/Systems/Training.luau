@@ -16,7 +16,7 @@ local TrainingStages = require(ReplicatedStorage.Shared.TrainingStages)
 local Types = require(ReplicatedStorage.Shared.Types)
 local Buckets = require(script.Parent.Parent.Game.Buckets)
 local Remotes = require(script.Parent.Parent.Game.Remotes)
-local World = require(script.Parent.Parent.Game.World)
+local Kit = require(script.Parent.Parent.Game.Kit)
 local Harbor = require(script.Parent.Harbor)
 local PlayerData = require(script.Parent.PlayerData)
 
@@ -253,7 +253,7 @@ local function swap(info: Types.AquariumInfo, tier: TrainingStages.Tier, animate
 	label.TextColor3 = tier.color:Lerp(Color3.new(1, 1, 1), 0.5) -- медь и дерево темны для надписи
 	label.Text = tier.name
 	label.Parent = gui
-	World.inked(label, 3)
+	Kit.inked(label, 3)
 	-- Под именем — цена следующего улучшения.
 	local cost = label:Clone()
 	cost:ClearAllChildren()
@@ -264,7 +264,7 @@ local function swap(info: Types.AquariumInfo, tier: TrainingStages.Tier, animate
 		then "UPGRADE $" .. Format.big(TrainingStages.tier(tier.index + 1).price)
 		else "MAX!"
 	cost.Parent = gui
-	World.inked(cost, 3)
+	Kit.inked(cost, 3)
 
 	if animate then
 		local delayTime = if old then 0.5 else 0

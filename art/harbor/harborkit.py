@@ -30,10 +30,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 TO_BLENDER = Matrix(((1, 0, 0), (0, 0, -1), (0, 1, 0)))  # Roblox (x, y, z) -> Blender (x, -z, y)
 
 
-try:
-    import fcntl
-except ImportError:  # Windows
-    fcntl = None
+import listing  # лежит рядом, путь уже добавил тот, кто подключил harborkit
 
 
 def lin(c):
@@ -809,15 +806,7 @@ class Model:
             "center": [round(float(v), 3) for v in (hi + lo) / 2],
             "triangles": tris,
         }
-        manifest = os.path.join(HERE, "models", "manifest.json")
-        with open(os.path.join(tempfile.gettempdir(), "harbor-manifest.lock"), "w") as lock:
-            if fcntl:  # модели собирают параллельно: без замка записи затирают друг друга
-                fcntl.flock(lock, fcntl.LOCK_EX)
-            data = json.load(open(manifest)) if os.path.exists(manifest) else {}
-            data[self.name] = info
-            with open(manifest, "w") as f:
-                json.dump(dict(sorted(data.items())), f, indent=1)
-                f.write("\n")
+        listing.register(self.name, info)
         print("ГОТОВО", self.name, info, os.path.getsize(path) // 1024, "КБ", flush=True)
         if os.environ.get("SKIP_RENDER") != "1":
             render(self.name, lo, hi, view)
