@@ -644,28 +644,6 @@ local function gateway(folder: Instance, landY: number, deckStartZ: number, deck
 				"Brace"
 			)
 		end
-		-- Большой фонарь на тумбе.
-		local lamp = ball(
-			m,
-			Vector3.new(s * (side - 2.6), landY + 6.4, deckStartZ - 6.6),
-			2.4,
-			Color3.fromRGB(255, 226, 160),
-			"GateLamp"
-		)
-		lamp.Material = Enum.Material.Neon
-		cyl(
-			m,
-			CFrame.new(s * (side - 2.6), landY + 5.1, deckStartZ - 6.6),
-			0.6,
-			2,
-			Color3.fromRGB(40, 44, 60),
-			Enum.Material.Metal,
-			"LampFoot"
-		)
-		local light = Instance.new("PointLight")
-		light.Color = Color3.fromRGB(255, 214, 150)
-		light.Range, light.Brightness, light.Shadows = 26, 1.4, false
-		light.Parent = lamp
 		-- Флаг на верхушке: рыба видна с обеих сторон.
 		local pole = CFrame.new(s * side, landY + 13.4 * scale, deckStartZ - 1.5)
 		cyl(m, pole, 9, 0.5, OAK, Enum.Material.Wood, "FlagPole")

@@ -273,6 +273,61 @@ local function buildCastLine(model: Model)
 	}, Vector3.new(H.Cast.X, P.DeckHeight + 0.03, P.StemLength + P.BarWidth - 1.4), 0.08, 2.4)
 end
 
+-- Пологий деревянный заход с песка на настил во всю ширину пирса. Нижний край утоплен в песок:
+-- ни ступеньки, ни щели. Секции те же, что у пирса, только наклонены.
+local function buildRamp(model: Model)
+	local P = H.Pier
+	local LONG = 10 -- длина секции настила
+	local drop = P.DeckHeight - (H.LandHeight - 0.06)
+	local slope = math.asin(drop / LONG)
+	-- Верхний край ровно у начала настила, поверхность уходит вниз к суше (−Z).
+	local top = CFrame.new(0, P.DeckHeight, P.StemStart) * CFrame.Angles(-slope, 0, 0)
+	local wood = rgb(170, 120, 80)
+	local body = part({
+		Name = "Ramp",
+		Size = Vector3.new(P.StemWidth, 1, LONG),
+		CFrame = top * CFrame.new(0, -0.5, -LONG / 2),
+		Color = wood,
+		Material = Enum.Material.WoodPlanks,
+		Parent = model,
+	})
+	if Skins.has("pier_deck") then
+		Skins.hide(body)
+		for i = 0, P.StemWidth / 12 - 1 do
+			local at = top * CFrame.new(-P.StemWidth / 2 + 6 + 12 * i, 0, -LONG / 2)
+			Skins.place("pier_deck", at * CFrame.Angles(0, math.pi * (i % 2), 0), model)
+		end
+	end
+	for _, side in { -1, 1 } do
+		-- Бортик с круглым столбиком у песка, рядом фонарь.
+		local x = side * (P.StemWidth / 2 + 0.1)
+		part({
+			Name = "RampCurb",
+			Size = Vector3.new(0.7, 1.9, LONG + 0.2),
+			CFrame = top * CFrame.new(x, -0.45, -LONG / 2),
+			Color = rgb(146, 100, 64),
+			Material = Enum.Material.Wood,
+			Parent = model,
+		})
+		pillar({
+			Name = "RampPost",
+			Color = rgb(128, 86, 54),
+			Material = Enum.Material.Wood,
+			Parent = model,
+		}, Vector3.new(x, H.LandHeight + 0.5, P.StemStart - LONG - 0.1), 3.4, 1.3)
+		ball({
+			Name = "RampKnob",
+			Color = rgb(255, 205, 70),
+			Material = Enum.Material.SmoothPlastic,
+			Parent = model,
+		}, Vector3.new(x, H.LandHeight + 2.4, P.StemStart - LONG - 0.1), 1.2)
+		buildLamp(
+			model,
+			Vector3.new(side * (P.StemWidth / 2 + 2.4), H.LandHeight, P.StemStart - LONG + 1.2)
+		)
+	end
+end
+
 local function buildPier(folder: Instance)
 	local P = H.Pier
 	local model: Model = World.create("Model", { Name = "Pier", Parent = folder })
@@ -337,6 +392,7 @@ local function buildPier(folder: Instance)
 	for k, x in { -12, -4, 4, 12 } do
 		pile(x, front + 0.45, k * 2.3)
 	end
+	buildRamp(model)
 	buildCastLine(model)
 end
 

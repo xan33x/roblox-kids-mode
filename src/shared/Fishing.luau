@@ -23,14 +23,10 @@ end
 -- Оценка скилл-теста по высоте маркера.
 function Fishing.timing(phase: number): string
 	local cast = Config.Cast
-	if phase >= cast.FramePerfect then
-		return "frame"
-	elseif phase >= cast.Perfect then
-		return "perfect"
-	elseif phase >= cast.Good then
-		return "good"
-	end
-	return "normal"
+	return if phase >= cast.Perfect
+		then "perfect"
+		elseif phase >= cast.Great then "great"
+		else "good"
 end
 
 function Fishing.rod(tier: number): typeof(Config.Rods[1])

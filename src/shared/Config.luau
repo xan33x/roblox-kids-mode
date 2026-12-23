@@ -282,11 +282,12 @@ local Cast = {
 	WindUp = 0.5, -- замах после тапа
 	Flight = 1.35, -- полёт крючка до воды
 	BarPeriod = 2.8, -- секунд на полный ход маркера вверх и вниз
-	Good = 0.62, -- от этой высоты — Good
-	Perfect = 0.84, -- PERFECT
-	FramePerfect = 0.955, -- FRAME PERFECT, радужный верх полосы
-	Bonus = { normal = 1, good = 1.1, perfect = 1.25, frame = 1.5 } :: { [string]: number }, -- к глубине
-	Luck = { normal = 1, good = 1.25, perfect = 1.75, frame = 3 } :: { [string]: number },
+	-- Три зоны (23.12.2026): зелёная 50 % полосы — GOOD, голубая 35 % — GREAT, радужная 15 % —
+	-- PERFECT. Great и Perfect — с какой высоты начинается зона.
+	Great = 0.5,
+	Perfect = 0.85,
+	Bonus = { good = 1, great = 1.15, perfect = 1.35 } :: { [string]: number }, -- к глубине
+	Luck = { good = 1, great = 1.5, perfect = 2.5 } :: { [string]: number },
 	TapTolerance = 0.35, -- насколько время тапа у клиента может отличаться от сервера
 	MaxPing = 0.6, -- сверх этого прощаем задержку сети, но не больше стольких секунд
 	Cooldown = 0.6,
@@ -306,8 +307,8 @@ local Haul = {
 	PullStart = 0.9, -- секунд до первого икса
 	RarityStep = 0.36, -- на каждую ступень редкости: чаще трёх раз в секунду яйцо цвет не меняет
 	ChipStep = 0.55, -- на каждый следующий икс
-	Timing = { normal = 1, good = 1.5, perfect = 2, frame = 3 } :: { [string]: number },
-	-- Серия: PERFECT и FRAME PERFECT подряд. Каждый следующий добавляет StreakStep.
+	Timing = { good = 1, great = 1.5, perfect = 2.5 } :: { [string]: number },
+	-- Серия: PERFECT подряд. Каждый следующий добавляет StreakStep.
 	StreakStep = 0.25,
 	StreakMax = 3,
 	CashSeconds = 15, -- за сколько секунд дохода рыбы платим сразу, до иксов броска

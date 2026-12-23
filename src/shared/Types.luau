@@ -87,7 +87,7 @@ export type HaulResult = {
 export type CatchResult = {
 	fish: CaughtFish,
 	zone: number,
-	timing: string, -- normal / good / perfect / frame
+	timing: string, -- good / great / perfect
 	depth: number,
 	oneIn: number, -- «1 из N» для показа
 }

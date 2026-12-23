@@ -476,10 +476,7 @@ function HaulScene.play(stage: Stage, caught: Types.CatchResult, extra: any)
 	end
 	if haul.timing > 1 then
 		table.insert(others, {
-			title = if caught.timing == "frame"
-				then "FRAME PERFECT"
-				elseif caught.timing == "perfect" then "PERFECT"
-				else "GOOD",
+			title = if caught.timing == "perfect" then "PERFECT" else "GREAT",
 			value = haul.timing,
 			color = Color3.fromRGB(40, 214, 200),
 		})

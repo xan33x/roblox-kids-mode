@@ -170,12 +170,10 @@ local function resolve(player: Player, state: CastState, t: number)
 
 	local first = isFirstCatch(profile)
 	local timing = Fishing.timing(Fishing.barPhase(state.phase + t))
-	if first and (timing == "normal" or timing == "good") then
+	if first then
 		timing = "perfect"
 	end
-	local streak = if timing == "perfect" or timing == "frame"
-		then (streaks[player] or 0) + 1
-		else 0
+	local streak = if timing == "perfect" then (streaks[player] or 0) + 1 else 0
 	streaks[player] = streak
 	player:SetAttribute("Streak", streak)
 	state.timing, state.streak = timing, streak
@@ -288,7 +286,7 @@ local function onStart(player: Player)
 		doneAt = 0,
 		character = character,
 		from = root.Position,
-		timing = "normal",
+		timing = "good",
 		streak = 0,
 		fish = nil,
 		haul = nil,

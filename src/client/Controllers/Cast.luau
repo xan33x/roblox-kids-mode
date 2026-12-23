@@ -53,20 +53,16 @@ local RAINBOW = ColorSequence.new({
 	ColorSequenceKeypoint.new(0.8, Color3.fromRGB(120, 110, 255)),
 	ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 90, 220)),
 })
--- Полоса снизу вверх: { до какой высоты, цвет }. Границы Good и PERFECT — из Config.Cast.
+-- Полоса снизу вверх: { до какой высоты, цвет }. Границы зон — из Config.Cast.
 local BANDS: { { any } } = {
-	{ 0.24, Color3.fromRGB(226, 48, 52) },
-	{ 0.44, Color3.fromRGB(246, 128, 40) },
-	{ C.Good, Color3.fromRGB(250, 208, 56) },
-	{ C.Perfect, Color3.fromRGB(96, 208, 74) },
-	{ C.FramePerfect, Color3.fromRGB(38, 208, 196) },
+	{ C.Great, Color3.fromRGB(96, 214, 74) },
+	{ C.Perfect, Color3.fromRGB(44, 190, 255) },
 	{ 1, Color3.new(1, 1, 1) }, -- радужный верх
 }
 local TIMING: { [string]: { text: string, color: Color3 } } = {
-	normal = { text = "OK", color = Color3.fromRGB(230, 235, 245) },
 	good = { text = "GOOD!", color = Color3.fromRGB(130, 240, 110) },
-	perfect = { text = "PERFECT!", color = Color3.fromRGB(70, 240, 225) },
-	frame = { text = "FRAME PERFECT!!", color = Color3.fromRGB(255, 120, 220) },
+	great = { text = "GREAT!", color = Color3.fromRGB(90, 210, 255) },
+	perfect = { text = "PERFECT!!", color = Color3.fromRGB(255, 120, 220) },
 }
 
 local function smooth(t: number): number
@@ -227,9 +223,9 @@ local function buildUi(gui: ScreenGui)
 	-- Что даёт каждая зона: множитель удачи.
 	for _, row in
 		{
-			{ "good", (C.Good + C.Perfect) / 2 },
-			{ "perfect", (C.Perfect + C.FramePerfect) / 2 - 0.01 },
-			{ "frame", (C.FramePerfect + 1) / 2 + 0.06 },
+			{ "good", C.Great / 2 },
+			{ "great", (C.Great + C.Perfect) / 2 },
+			{ "perfect", (C.Perfect + 1) / 2 },
 		}
 	do
 		local timing, at = row[1] :: string, row[2] :: number
@@ -248,17 +244,18 @@ local function buildUi(gui: ScreenGui)
 	local marker = Ui.new("Frame", {
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 1),
-		Size = UDim2.new(1, 34, 0, 22),
+		-- Тонкая: сразу видно, в какой она зоне.
+		Size = UDim2.new(1, 34, 0, 6),
 		BackgroundColor3 = Ui.WHITE,
 		ZIndex = 6,
 		Parent = track,
 	})
-	Ui.corner(marker, 11)
-	Ui.border(marker, Ui.INK, 5)
+	Ui.corner(marker, 3)
+	Ui.border(marker, Ui.INK, 2.5)
 	Ui.icon("fish", {
 		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.new(0, -14, 0.5, 0),
-		Size = UDim2.fromOffset(66, 66),
+		Position = UDim2.new(0, -18, 0.5, 0),
+		Size = UDim2.fromOffset(56, 56),
 		Flip = true,
 		ZIndex = 7,
 		Parent = marker,
@@ -822,21 +819,22 @@ function Cast.start()
 		ui.cancel.Visible = false
 		ui.tapText.Visible = false
 		ui.catcher.Visible = false
-		local mark = TIMING[caught.timing] or TIMING.normal
+		local mark = TIMING[caught.timing] or TIMING.good
 		if caught.timing == "perfect" and Fishing.timing(markAt) ~= "perfect" then
 			-- Первый заброс в жизни сервер всегда считает PERFECT: маркер доезжает туда же.
-			markGoal = (C.Perfect + C.FramePerfect) / 2
+			markGoal = (C.Perfect + 1) / 2
 			task.wait(0.35)
 			if not alive() then
 				return
 			end
 		end
 		shout(mark.text, mark.color, 0.9)
-		if caught.timing == "perfect" or caught.timing == "frame" then
+		if caught.timing ~= "good" then
+			local best = caught.timing == "perfect"
 			boom.PlaybackSpeed = 1.1
 			boom:Play()
-			ScreenFx.flash(mark.color, if caught.timing == "frame" then 0.55 else 0.35, 0.45)
-			ScreenFx.shake(if caught.timing == "frame" then 1.1 else 0.6)
+			ScreenFx.flash(mark.color, if best then 0.55 else 0.25, 0.45)
+			ScreenFx.shake(if best then 1.1 else 0.4)
 		end
 
 		-- 2. Замах: удочка уходит за спину.
