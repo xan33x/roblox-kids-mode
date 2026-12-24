@@ -282,7 +282,7 @@ local SKY_CARDS, SKY_RADIUS, SKY_BOTTOM, SKY_TOP = 16, 1500, -60, 1500
 
 local function buildSky(parent: Instance): { Card }
 	local cards: { Card } = {}
-	local wide = 2 * SKY_RADIUS * math.tan(math.pi / SKY_CARDS) + 4
+	local wide = 2 * SKY_RADIUS * math.tan(math.pi / SKY_CARDS) + 0.3 -- шире нельзя: нахлёст виден полосой
 	for i = 1, SKY_CARDS do
 		local a = i / SKY_CARDS * 2 * math.pi
 		local at = Vector3.new(math.cos(a), 0, math.sin(a)) * SKY_RADIUS
@@ -367,12 +367,12 @@ type Floater = {
 local LOTUS_GLOW, SKY_GLOW = rgb(255, 196, 108), rgb(255, 146, 58)
 -- Лотосы по бокам от места, куда падает крючок.
 local LOTUS: { Vector3 } = {
-	Vector3.new(-23, 0, 20),
+	Vector3.new(-37, 0, 15),
 	Vector3.new(-31, 0, 36),
 	Vector3.new(-20, 0, 47),
-	Vector3.new(-42, 0, 26),
+	Vector3.new(-52, 0, 42),
 	Vector3.new(-37, 0, 56),
-	Vector3.new(24, 0, 18),
+	Vector3.new(40, 0, 13),
 	Vector3.new(33, 0, 33),
 	Vector3.new(22, 0, 45),
 	Vector3.new(44, 0, 24),
@@ -385,7 +385,13 @@ local floaters: { Floater } = {}
 local folder = Instance.new("Folder")
 folder.Name = "NightLights"
 
-local function floater(name: string, scale: number, glow: Color3, lamp: boolean): Floater?
+local function floater(
+	name: string,
+	scale: number,
+	glow: Color3,
+	at: Vector3,
+	lamp: boolean
+): Floater?
 	local model = Skins.place(name, CFrame.identity, folder, scale)
 	if not model then
 		return nil
@@ -403,21 +409,36 @@ local function floater(name: string, scale: number, glow: Color3, lamp: boolean)
 		end
 	end
 	model.WorldPivot = CFrame.identity
+	-- Лампа лотоса стоит на месте, качается только сам лотос: свет, который двигается, Roblox
+	-- пересчитывает заново.
 	local light: PointLight? = nil
-	if lamp and parts[1] then
+	if lamp then
+		local post = Ui.new("Part", {
+			Name = "LotusLamp",
+			Size = Vector3.one * 0.2,
+			Position = at + Vector3.new(0, 1.4, 0),
+			Transparency = 1,
+			Anchored = true,
+			CanCollide = false,
+			CanQuery = false,
+			CanTouch = false,
+			CastShadow = false,
+			Parent = folder,
+		})
 		light = Ui.new("PointLight", {
 			Color = glow,
 			Range = 13,
 			Brightness = 0,
+			Enabled = false,
 			Shadows = false,
-			Parent = parts[1],
+			Parent = post,
 		})
 	end
 	return {
 		model = model,
 		parts = parts,
 		light = light,
-		at = Vector3.zero,
+		at = at,
 		phase = math.random() * 6.28,
 		speed = 0,
 		shown = 0,
@@ -425,23 +446,23 @@ local function floater(name: string, scale: number, glow: Color3, lamp: boolean)
 end
 
 local function skyPlace(): (number, number)
-	-- Над заливом за местом заброса: с пирса и от аквариумов их видно, крючку не мешают.
-	return math.random(-150, 170), math.random(105, 250)
+	-- Над открытой водой за местом заброса: по бокам скалы, справа арка и каменная игла.
+	return math.random(-80, 15), math.random(105, 215)
 end
 
 local function buildFloaters()
 	for _, at in LOTUS do
-		local made = floater("night_lotus", 1 + math.random() * 0.35, LOTUS_GLOW, true)
+		local home = Vector3.new(at.X, WATER + 0.02, at.Z)
+		local made = floater("night_lotus", 1 + math.random() * 0.35, LOTUS_GLOW, home, true)
 		if made then
-			made.at = Vector3.new(at.X, WATER + 0.02, at.Z)
 			table.insert(floaters, made)
 		end
 	end
 	for i = 1, SKY_COUNT do
-		local made = floater("night_sky", 1.2 + math.random() * 0.7, SKY_GLOW, false)
+		local x, z = skyPlace()
+		local at = Vector3.new(x, SKY_LOW + (SKY_HIGH - SKY_LOW) * i / SKY_COUNT, z)
+		local made = floater("night_sky", 1.2 + math.random() * 0.7, SKY_GLOW, at, false)
 		if made then
-			local x, z = skyPlace()
-			made.at = Vector3.new(x, SKY_LOW + (SKY_HIGH - SKY_LOW) * i / SKY_COUNT, z)
 			made.speed = 2.2 + math.random() * 1.4
 			table.insert(floaters, made)
 		end
@@ -467,7 +488,7 @@ end
 local function cloud(name: string, color: Color3, size: number, props: { [string]: any })
 	local part = Ui.new("Part", {
 		Name = name,
-		Size = Vector3.new(90, props.Tall, 70),
+		Size = Vector3.new(70, props.Tall, 46),
 		Transparency = 1,
 		Anchored = true,
 		CanCollide = false,
@@ -503,6 +524,19 @@ local function cloud(name: string, color: Color3, size: number, props: { [string
 end
 
 -- Ход -------------------------------------------------------------------------------------------
+
+-- Камера в воде аквариума: там светлячкам не место.
+local function inTank(eye: Vector3): boolean
+	for _, inst in CollectionService:GetTagged("AquariumInside") do
+		if inst:IsA("BasePart") then
+			local p, half = inst.CFrame:PointToObjectSpace(eye), inst.Size / 2
+			if math.abs(p.X) < half.X and math.abs(p.Y) < half.Y and math.abs(p.Z) < half.Z then
+				return true
+			end
+		end
+	end
+	return false
+end
 
 -- Доля круга сейчас. Проверка: workspace.DayPhase (0..1) останавливает время.
 local function phase(): number
@@ -602,7 +636,11 @@ function DayNight.start()
 			local eye = workspace.CurrentCamera.CFrame.Position
 			local lit = look.night > 0.6
 			-- Светлячки — над травой, где стоит камера; у воды и под водой их нет.
-			bugs.Enabled = lit and eye.Z < H.ShoreZ + 4 and eye.Y > WATER
+			local wet = inTank(eye)
+			if wet and bugs.Enabled then
+				bugs:Clear()
+			end
+			bugs.Enabled = lit and not wet and eye.Z < H.ShoreZ + 4 and eye.Y > WATER
 			sea.Enabled = lit and eye.Z > -45 and eye.Y > WATER
 			bugsAt.Position = Vector3.new(eye.X, H.LandHeight + 5, math.min(eye.Z, H.ShoreZ - 40))
 			seaAt.Position = Vector3.new(eye.X, WATER + 0.5, math.max(eye.Z + 30, 38))

@@ -44,8 +44,8 @@ type Mood = {
 local MOODS: { Mood } = {
 	{
 		fog = rgb(40, 150, 200),
-		near = 16,
-		far = 128,
+		near = 34,
+		far = 150,
 		ambient = rgb(108, 136, 148),
 		sun = 1.7,
 		rays = 0.6,
@@ -56,7 +56,7 @@ local MOODS: { Mood } = {
 	},
 	{
 		fog = rgb(14, 112, 146),
-		near = 15,
+		near = 26,
 		far = 118,
 		ambient = rgb(104, 126, 138),
 		sun = 1.6,
@@ -68,7 +68,7 @@ local MOODS: { Mood } = {
 	},
 	{
 		fog = rgb(18, 72, 54),
-		near = 16,
+		near = 22,
 		far = 122,
 		ambient = rgb(92, 116, 92),
 		sun = 1.4,
@@ -80,7 +80,7 @@ local MOODS: { Mood } = {
 	},
 	{
 		fog = rgb(6, 20, 60),
-		near = 18,
+		near = 24,
 		far = 130,
 		ambient = rgb(74, 88, 142),
 		sun = 0.7,
@@ -92,7 +92,7 @@ local MOODS: { Mood } = {
 	},
 	{
 		fog = rgb(40, 104, 168),
-		near = 18,
+		near = 26,
 		far = 130,
 		ambient = rgb(100, 128, 166),
 		sun = 1.2,
@@ -104,7 +104,7 @@ local MOODS: { Mood } = {
 	},
 	{
 		fog = rgb(44, 10, 8),
-		near = 18,
+		near = 24,
 		far = 140,
 		ambient = rgb(128, 88, 82),
 		sun = 0.9,
@@ -118,11 +118,11 @@ local MOODS: { Mood } = {
 
 -- Свечение моделей (сетка Glow): лава, грибы, жилы. Нет в списке — светить нечему.
 local GLOW: { [string]: Color3 } = {
-	dive_cliff_mangrove_a = rgb(160, 226, 64),
+	dive_cliff_mangrove_a = rgb(120, 190, 48),
 	dive_cliff_mangrove_b = rgb(110, 255, 160),
-	dive_shelf_mangrove_a = rgb(160, 226, 64),
+	dive_shelf_mangrove_a = rgb(120, 190, 48),
 	dive_shelf_mangrove_b = rgb(255, 206, 84),
-	dive_nest_mangrove = rgb(150, 224, 60),
+	dive_nest_mangrove = rgb(92, 158, 38),
 	dive_land_mangrove = rgb(110, 255, 140),
 	dive_cliff_ocean_a = rgb(50, 214, 255),
 	dive_cliff_ocean_b = rgb(176, 92, 255),
@@ -239,7 +239,10 @@ local function buildBand(zone: number): Model
 			if close then 1.1 else 1.3
 		)
 	end
-	put(`dive_cliff_{id}_{if odd then "a" else "b"}`, CFrame.new(0, 3, -92), model, 1.5)
+	-- Дальняя стена почти вся в тумане: через ярус, а на рифе, где туман ближе, её не видно совсем.
+	if odd and zone ~= 2 then
+		put(`dive_cliff_{id}_a`, CFrame.new(0, 3, -92), model, 1.5)
+	end
 	model.WorldPivot = CFrame.new()
 	return model
 end
@@ -281,6 +284,7 @@ local function landmark(
 	end
 end
 
+local preparing = false -- идёт заброс: заготовленные модели не убирать
 local goal = 1 -- биом, где крючок остановится
 local lands: { [number]: Model } = {}
 local passing: { model: Model, y: number }? = nil
@@ -471,6 +475,7 @@ type Swimmer = {
 	z: number,
 	speed: number,
 	wide: number, -- на каком удалении от середины рыба разворачивается
+	rest: number?, -- на какую высоту возвращается, когда крючок завис: крупную рыбу видно у гнезда
 }
 local shoals: { [number]: { Swimmer } } = {}
 local shown = 0 -- чья стайка сейчас в воде
@@ -490,7 +495,15 @@ local function buildShoal(zone: number)
 	local list: { Swimmer } = {}
 	shoals[zone] = list
 	local kind = FISH[zone]
-	local function add(id: string, size: number, z: number, y: number, speed: number, wide: number)
+	local function add(
+		id: string,
+		size: number,
+		z: number,
+		y: number,
+		speed: number,
+		wide: number,
+		rest: number?
+	)
 		if not FishModel.has(id) then
 			return
 		end
@@ -504,6 +517,7 @@ local function buildShoal(zone: number)
 			z = z,
 			speed = speed,
 			wide = wide,
+			rest = rest,
 		})
 	end
 	for i = 1, 9 do
@@ -517,7 +531,7 @@ local function buildShoal(zone: number)
 			34
 		)
 	end
-	add(kind.giant, kind.big, -46, 4, 6, 40)
+	add(kind.giant, kind.big, -46, 4, 6, 40, 5)
 end
 
 local function school(zone: number)
@@ -663,6 +677,7 @@ end
 type Saved = { [string]: any }
 local saved: Saved? = nil
 local atmosphere: Atmosphere? = nil
+local grade: { effect: ColorCorrectionEffect, tint: Color3, warm: number }? = nil
 -- Свет сцены не зависит от времени суток на берегу: всё это возвращается в hide.
 local LIGHT = {
 	"FogColor",
@@ -679,6 +694,47 @@ local LIGHT = {
 	"EnvironmentSpecularScale",
 }
 
+-- Файлы моделей и картинок Roblox готовит к показу, только когда деталь стоит в мире: в запасе
+-- вне мира они не грузятся, и на первом погружении скалы проявлялись бы на глазах. Поэтому по
+-- одной копии каждой модели биома заранее ставим глубоко под гавань, откуда их не видно.
+local STASH = Vector3.new(0, -420, -60)
+local PIECES = { "cliff_%s_a", "cliff_%s_b", "shelf_%s_a", "shelf_%s_b", "nest_%s", "land_%s" }
+local stash: { [number]: Model } = {}
+
+local function warmUp(zone: number)
+	if stash[zone] then
+		return
+	end
+	local model = Instance.new("Model")
+	model.Name = "DiveStash" .. zone
+	stash[zone] = model
+	for i, piece_ in PIECES do
+		local name = "dive_" .. string.format(piece_, Config.Zones[zone].id)
+		put(name, CFrame.new(STASH + Vector3.new(i * 45 - 160, 0, zone * 45 - 160)), model)
+	end
+	model.Parent = workspace
+end
+
+local function coolDown()
+	for zone, model in stash do
+		model:Destroy()
+		stash[zone] = nil
+	end
+end
+
+-- Готовит биомы, до которых игрок уже достаёт: при входе и когда открылся новый. Копии стоят
+-- несколько секунд и убираются.
+function DiveScene.warm(deepest: number)
+	for zone = 1, math.min(deepest, #MOODS) do
+		warmUp(zone)
+		task.wait(1)
+	end
+	task.wait(12)
+	if not saved and not preparing then
+		coolDown()
+	end
+end
+
 function DiveScene.show()
 	build()
 	if saved then
@@ -694,6 +750,13 @@ function DiveScene.show()
 	atmosphere = Lighting:FindFirstChildOfClass("Atmosphere")
 	if atmosphere then
 		atmosphere.Parent = nil
+	end
+	-- Ночной или закатный тон гавани под водой не нужен: ставим дневной.
+	for _, inst in Lighting:GetChildren() do
+		if inst:IsA("ColorCorrectionEffect") and inst:GetAttribute("Harbor") then
+			grade = { effect = inst, tint = inst.TintColor, warm = inst.Saturation }
+			inst.TintColor, inst.Saturation = rgb(255, 249, 240), 0.2
+		end
 	end
 	Lighting.ExposureCompensation = 0
 	Lighting.ColorShift_Top = Color3.new()
@@ -720,6 +783,8 @@ function DiveScene.hide()
 	end
 	table.clear(bands)
 	pass(math.huge, 0)
+	preparing = false
+	coolDown()
 	local keep = saved
 	if keep then
 		for name, value in keep do
@@ -727,6 +792,10 @@ function DiveScene.hide()
 		end
 		saved = nil
 		Lighting:SetAttribute("Dive", nil)
+	end
+	if grade then
+		grade.effect.TintColor, grade.effect.Saturation = grade.tint, grade.warm
+		grade = nil
 	end
 	if atmosphere then
 		atmosphere.Parent = Lighting
@@ -737,8 +806,12 @@ end
 -- Заранее строит ярусы биомов, через которые пройдёт крючок: по одному за кадр, без рывков.
 function DiveScene.prepare(deepest: number)
 	goal = deepest
+	preparing = true
+	for zone = deepest, 1, -1 do
+		warmUp(zone)
+	end
 	for zone = 1, deepest do
-		while #pool[zone] < (if zone == 1 then BANDS else 5) and not saved do
+		while #pool[zone] < (if zone == 1 or zone == deepest then BANDS else 5) and not saved do
 			table.insert(pool[zone], buildBand(zone))
 			task.wait()
 		end
@@ -749,8 +822,10 @@ end
 
 -- Граница биома: всё, что ниже крючка, сразу становится новым биомом (вспышка это прячет).
 function DiveScene.cross(zone: number)
+	-- На последней границе крючок уже почти стоит: новые ярусы сами не подъедут, меняем все.
+	local limit = if zone >= goal then math.huge else ORIGIN.Y - BAND * 0.4
 	for _, band in bands do
-		if band.zone ~= zone and band.y < ORIGIN.Y - BAND * 0.4 then
+		if band.zone ~= zone and band.y < limit then
 			putBack(band)
 			band.zone = zone
 			band.model = take(zone)
@@ -818,6 +893,9 @@ function DiveScene.step(dt: number, speed: number, zone: number, t: number)
 	for _, s in shoals[shown] or {} do
 		s.x += s.dir * s.speed * dt
 		s.y += speed * dt * 0.8
+		if s.rest and math.abs(speed) < 40 then
+			s.y += (s.rest - s.y) * (1 - math.exp(-1.6 * dt))
+		end
 		if s.x * s.dir > s.wide then
 			s.dir = -s.dir
 		end
