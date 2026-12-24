@@ -7,6 +7,8 @@
 | `pier.py` | `pier_deck` (настил 12×10), `pier_pile` (свая), `pier_rail` (перила 10), `pier_lamp` (фонарь), `bollard` (кнехт с канатом) |
 | `aquarium.py` | `aquarium_base`, `aquarium_column`, `aquarium_rim`, `aquarium_door`, `coral_branch`, `coral_brain`, `coral_tube`, `rock`, `kelp` |
 | `scenery.py` | `palm`, `buoy`, `fence` (секция 8) |
+| `dive.py` | подводный мир погружения: `dive_*`, категория `dive`; ставит `client/DiveScene.luau`. Вид без игры — `dive_preview.py` |
+| `night.py` | фонарики ночи: `night_*`, категория `night`; ставит `client/Controllers/DayNight.luau` |
 | `nature.py` | растения, камни, водопад, облака, дорожки, обод люка Кракена, бортик пирса: `nature_*`, категория `nature`; расставляет `Game/Nature.luau` |
 | `creatures.py` | чайка и пеликан: тело, крыло из двух частей, сидящая птица; вертолёт, гидроплан с флажками, дирижабль-рыба |
 | `boats.py` | яхта, пиратский корабль, гидроцикл, плот |

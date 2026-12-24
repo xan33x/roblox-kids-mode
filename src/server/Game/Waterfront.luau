@@ -9,6 +9,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Skins = require(ReplicatedStorage.Shared.Skins)
 
+local Kit = require(script.Parent.Kit)
+
 local Waterfront = {}
 
 type Props = { [string]: any }
@@ -168,6 +170,7 @@ local function glow(m: Model, at: CFrame, shine: boolean?, range: number?)
 		light.Range = range or 11
 		light.Brightness = 1.1
 		light.Shadows = false
+		Kit.nightLight(light, 1.6)
 		light.Parent = lamp
 	end
 	lamp.Parent = m

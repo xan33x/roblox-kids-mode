@@ -346,6 +346,13 @@ local Cast = {
 	Cooldown = 0.6,
 }
 
+-- День и ночь (client/Controllers/DayNight): полный круг в секундах и с какой его доли начинает
+-- новый сервер. Ночь — примерно треть круга.
+local Day = {
+	Length = 1200,
+	Start = 0.12,
+}
+
 -- Погружение: счётчик глубины крутится DiveMin секунд и ещё DivePerZone за каждый биом.
 local Dive = {
 	DiveMin = 2.2,
@@ -643,6 +650,7 @@ return table.freeze({
 	Harbor = Harbor,
 	Cast = Cast,
 	Haul = Haul,
+	Day = Day,
 	Dive = Dive,
 	Dice = Dice,
 	Rods = Rods,

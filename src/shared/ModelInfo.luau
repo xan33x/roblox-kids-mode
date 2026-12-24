@@ -165,6 +165,186 @@ local ModelInfo: { [string]: Info } = {
 		size = Vector3.new(2, 2, 2),
 		center = Vector3.new(0, 0, 0),
 	},
+	dive_cliff_frozen_a = {
+		category = "dive",
+		size = Vector3.new(48.086, 48.998, 24.918),
+		center = Vector3.new(0.545, 0.351, -0.648),
+	},
+	dive_cliff_frozen_b = {
+		category = "dive",
+		size = Vector3.new(45.97, 48.608, 24.971),
+		center = Vector3.new(1.187, -0.027, -1.23),
+	},
+	dive_cliff_mangrove_a = {
+		category = "dive",
+		size = Vector3.new(46.785, 59.947, 21.596),
+		center = Vector3.new(0.492, 4.4, -1.907),
+	},
+	dive_cliff_mangrove_b = {
+		category = "dive",
+		size = Vector3.new(45.469, 50.409, 21.223),
+		center = Vector3.new(-0.203, 4.923, -2.71),
+	},
+	dive_cliff_ocean_a = {
+		category = "dive",
+		size = Vector3.new(45.422, 43.599, 14.65),
+		center = Vector3.new(-0.589, 1.113, -3.337),
+	},
+	dive_cliff_ocean_b = {
+		category = "dive",
+		size = Vector3.new(45.432, 46.574, 15.502),
+		center = Vector3.new(-0.577, 2.463, -2.898),
+	},
+	dive_cliff_pier_a = {
+		category = "dive",
+		size = Vector3.new(48.365, 51.017, 21.461),
+		center = Vector3.new(0.673, 5.516, -2.35),
+	},
+	dive_cliff_pier_b = {
+		category = "dive",
+		size = Vector3.new(51.509, 53.848, 22.077),
+		center = Vector3.new(2.633, 6.376, -2.123),
+	},
+	dive_cliff_reef_a = {
+		category = "dive",
+		size = Vector3.new(47.793, 46.164, 20.588),
+		center = Vector3.new(0.081, 2.416, -2.938),
+	},
+	dive_cliff_reef_b = {
+		category = "dive",
+		size = Vector3.new(48.112, 46.308, 23.104),
+		center = Vector3.new(1.309, 2.314, -2.136),
+	},
+	dive_cliff_volcanic_a = {
+		category = "dive",
+		size = Vector3.new(46, 39, 19.549),
+		center = Vector3.new(0, 0, 1.003),
+	},
+	dive_cliff_volcanic_b = {
+		category = "dive",
+		size = Vector3.new(46, 39, 18.504),
+		center = Vector3.new(0, 0, 0.524),
+	},
+	dive_land_frozen = {
+		category = "dive",
+		size = Vector3.new(36.335, 46.299, 18.205),
+		center = Vector3.new(-0.408, 7.851, 4.809),
+	},
+	dive_land_mangrove = {
+		category = "dive",
+		size = Vector3.new(34.951, 36.788, 18.259),
+		center = Vector3.new(0.107, 3.237, 5.387),
+	},
+	dive_land_ocean = {
+		category = "dive",
+		size = Vector3.new(44.705, 30.041, 19.952),
+		center = Vector3.new(-2.959, -0.401, 5.2),
+	},
+	dive_land_pier = {
+		category = "dive",
+		size = Vector3.new(35.267, 23.465, 20.722),
+		center = Vector3.new(-0.141, -3.592, 5.773),
+	},
+	dive_land_reef = {
+		category = "dive",
+		size = Vector3.new(37.432, 42.129, 16.232),
+		center = Vector3.new(-0.699, -4.345, 2.901),
+	},
+	dive_land_volcanic = {
+		category = "dive",
+		size = Vector3.new(38.556, 38.913, 22.415),
+		center = Vector3.new(0.035, 4.215, 7.077),
+	},
+	dive_nest_frozen = {
+		category = "dive",
+		size = Vector3.new(31.567, 28.713, 25.029),
+		center = Vector3.new(-0.172, -4.136, 0.112),
+	},
+	dive_nest_mangrove = {
+		category = "dive",
+		size = Vector3.new(32.302, 32.922, 25.031),
+		center = Vector3.new(-0.692, -2.388, 0.009),
+	},
+	dive_nest_ocean = {
+		category = "dive",
+		size = Vector3.new(32.863, 29.029, 27.011),
+		center = Vector3.new(-0.296, -3.787, -0.543),
+	},
+	dive_nest_pier = {
+		category = "dive",
+		size = Vector3.new(32.071, 23.535, 24.823),
+		center = Vector3.new(0.006, -6.96, 0.081),
+	},
+	dive_nest_reef = {
+		category = "dive",
+		size = Vector3.new(30.846, 25.847, 24.672),
+		center = Vector3.new(-0.279, -5.627, 0.23),
+	},
+	dive_nest_volcanic = {
+		category = "dive",
+		size = Vector3.new(32.391, 29.566, 25.486),
+		center = Vector3.new(0.151, -3.583, -0.087),
+	},
+	dive_shelf_frozen_a = {
+		category = "dive",
+		size = Vector3.new(21.633, 24.457, 13.092),
+		center = Vector3.new(0.498, 1.064, 3.685),
+	},
+	dive_shelf_frozen_b = {
+		category = "dive",
+		size = Vector3.new(21.667, 19.306, 13.54),
+		center = Vector3.new(0.03, -1.333, 3.747),
+	},
+	dive_shelf_mangrove_a = {
+		category = "dive",
+		size = Vector3.new(20.494, 13.704, 13.571),
+		center = Vector3.new(0.11, -4.401, 3.946),
+	},
+	dive_shelf_mangrove_b = {
+		category = "dive",
+		size = Vector3.new(21.879, 22.6, 16.649),
+		center = Vector3.new(0.286, 0.27, 3.537),
+	},
+	dive_shelf_ocean_a = {
+		category = "dive",
+		size = Vector3.new(20.839, 26.144, 12.582),
+		center = Vector3.new(-0.012, 1.903, 3.605),
+	},
+	dive_shelf_ocean_b = {
+		category = "dive",
+		size = Vector3.new(22.26, 23.644, 13.678),
+		center = Vector3.new(-0.116, 0.602, 3.475),
+	},
+	dive_shelf_pier_a = {
+		category = "dive",
+		size = Vector3.new(20.551, 18.231, 13.134),
+		center = Vector3.new(-0.212, -1.941, 4.164),
+	},
+	dive_shelf_pier_b = {
+		category = "dive",
+		size = Vector3.new(23.398, 20.252, 14.511),
+		center = Vector3.new(0.091, -0.837, 4.29),
+	},
+	dive_shelf_reef_a = {
+		category = "dive",
+		size = Vector3.new(20.522, 18.441, 14.517),
+		center = Vector3.new(-0.16, -2.056, 4.441),
+	},
+	dive_shelf_reef_b = {
+		category = "dive",
+		size = Vector3.new(22.09, 18.224, 14.867),
+		center = Vector3.new(0.18, -2.024, 4.572),
+	},
+	dive_shelf_volcanic_a = {
+		category = "dive",
+		size = Vector3.new(21.212, 23.251, 13.471),
+		center = Vector3.new(-0.111, 0.575, 4.034),
+	},
+	dive_shelf_volcanic_b = {
+		category = "dive",
+		size = Vector3.new(22.596, 20.19, 14.488),
+		center = Vector3.new(-0.242, -1.92, 4.124),
+	},
 	dog_kayak = {
 		category = "beach",
 		size = Vector3.new(5.758, 3.38, 7.2),
@@ -594,6 +774,16 @@ local ModelInfo: { [string]: Info } = {
 		category = "nature",
 		size = Vector3.new(16.524, 54.747, 16.728),
 		center = Vector3.new(0.112, -25.749, 0.637),
+	},
+	night_lotus = {
+		category = "night",
+		size = Vector3.new(4.494, 1.66, 4.522),
+		center = Vector3.new(-0.015, 0.85, -0),
+	},
+	night_sky = {
+		category = "night",
+		size = Vector3.new(3.053, 4.111, 3.007),
+		center = Vector3.new(0, -0.011, 0),
 	},
 	oil_rig = {
 		category = "sea",

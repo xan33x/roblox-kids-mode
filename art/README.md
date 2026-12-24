@@ -1,6 +1,6 @@
 # Модели: из Blender в игру
 
-Путь одной модели от скрипта до игры. Проверен на 102 рыбах и 175 моделях гавани.
+Путь одной модели от скрипта до игры. Проверен на 102 рыбах и 213 моделях гавани.
 
 | Папка | Что внутри |
 | --- | --- |
@@ -30,6 +30,8 @@ blender --background --python-exit-code 1 --python art/fish/sardine/build.py
 
 1. `POST /assets/v1/assets` с `files: [{ name: "fileContent", path: "<полный путь>.glb" }]`, тип `Model`;
 2. `GET /assets/v1/operations/{id}`, пока не появится `assetId`. Обычно это несколько секунд. Если вернулось `Unknown Error` без `assetId`, ассет не создан: повторить загрузку.
+
+Обновить уже загруженную модель: `PATCH /assets/v1/assets/{id}` с `{"request":{"assetId":"…"}}` и файлом. ID остаётся прежним, новой копии на аккаунте не появляется.
 
 ## 3. Привести в порядок в Studio
 
@@ -209,6 +211,25 @@ return `FILE {model.Name} {buffer.len(bytes)} {text}`
 | `item_tin_can` | 101597405438809 | `item_torn_suitcase` | 73178991602002 |
 | `item_toy_sailboat` | 105103161946999 | `item_traffic_cone` | 92141103767683 |
 | `item_treasure_chest` | 97063659870654 | `item_worn_sneaker` | 87402470704239 |
+| `night_lotus` | 124612572837871 | `night_sky` | 131757525204774 |
+| `dive_nest_reef` | 111695287306625 | `dive_nest_pier` | 103555774283131 |
+| `dive_nest_ocean` | 129514346472110 | `dive_nest_mangrove` | 112479193259814 |
+| `dive_nest_frozen` | 86619283724279 | `dive_nest_volcanic` | 116332910719163 |
+| `dive_cliff_reef_a` | 116732321153443 | `dive_cliff_reef_b` | 71122380060369 |
+| `dive_cliff_pier_a` | 90234915879856 | `dive_cliff_pier_b` | 97020220737375 |
+| `dive_cliff_mangrove_a` | 103812351165670 | `dive_cliff_mangrove_b` | 117923923995877 |
+| `dive_cliff_ocean_a` | 135966540993372 | `dive_cliff_ocean_b` | 107665218245852 |
+| `dive_cliff_frozen_a` | 94719653314147 | `dive_cliff_frozen_b` | 91006366056995 |
+| `dive_cliff_volcanic_a` | 112543241528320 | `dive_cliff_volcanic_b` | 131748692475888 |
+| `dive_shelf_reef_a` | 127998473239041 | `dive_shelf_reef_b` | 88114466337817 |
+| `dive_shelf_pier_a` | 118933735933942 | `dive_shelf_pier_b` | 121599167869198 |
+| `dive_shelf_mangrove_a` | 119857342828947 | `dive_shelf_mangrove_b` | 102148789938613 |
+| `dive_shelf_ocean_a` | 118388505486517 | `dive_shelf_ocean_b` | 104556064576577 |
+| `dive_shelf_frozen_a` | 124139536774542 | `dive_shelf_frozen_b` | 139091860378015 |
+| `dive_shelf_volcanic_a` | 87888243354369 | `dive_shelf_volcanic_b` | 102580957057242 |
+| `dive_land_reef` | 82144124891981 | `dive_land_pier` | 109245497166894 |
+| `dive_land_mangrove` | 83390851464940 | `dive_land_ocean` | 103241045385980 |
+| `dive_land_frozen` | 84076771658679 | `dive_land_volcanic` | 90886527073937 |
 
 Картинки интерфейса (тип `Image`), исходники — `art/ui`, скрипты лежат рядом:
 

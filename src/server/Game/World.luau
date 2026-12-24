@@ -35,6 +35,8 @@ end
 -- Свет и небо ----------------------------------------------------------------------
 
 local function setupLighting()
+	-- С этого мига клиенты отсчитывают время суток (client/Controllers/DayNight).
+	workspace:SetAttribute("DayStart", workspace:GetServerTimeNow())
 	-- Тёплое солнце после полудня: длинные мягкие тени и блики на воде. Реалистичный стиль света
 	-- задан в default.project.json (Technology = Future): из скрипта Roblox его менять не даёт,
 	-- а LightingStyle из файла Rojo Studio 0.751 читает как Soft.
@@ -126,13 +128,16 @@ local function buildLamp(model: Model, at: Vector3)
 		Material = Enum.Material.Neon,
 		Parent = model,
 	}, at + Vector3.new(0, 7.3, 0), 1.4)
-	Kit.create("PointLight", {
-		Color = rgb(255, 225, 170),
-		Range = 16,
-		Brightness = 1.2,
-		Shadows = false,
-		Parent = bulb,
-	})
+	Kit.nightLight(
+		Kit.create("PointLight", {
+			Color = rgb(255, 225, 170),
+			Range = 16,
+			Brightness = 1.2,
+			Shadows = false,
+			Parent = bulb,
+		}),
+		1.6
+	)
 	local post = pillar({
 		Name = "LampPost",
 		Color = rgb(60, 60, 80),

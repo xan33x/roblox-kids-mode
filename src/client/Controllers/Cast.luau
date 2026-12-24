@@ -496,6 +496,20 @@ function Cast.start()
 
 	local token = 0 -- номер катсцены: новый номер останавливает старую
 	local running = false
+	-- Подводный мир готовится заранее, пока игрок ещё идёт к пирсу; открылся новый биом — и он тоже.
+	task.spawn(function()
+		task.wait(6)
+		local ready = 0
+		while true do
+			local best = tonumber(player:GetAttribute("BestZone")) or 1
+			local reach = math.min(best + 1, #Config.Zones)
+			if reach > ready and not running then
+				ready = reach
+				DiveScene.warm(reach)
+			end
+			task.wait(5)
+		end
+	end)
 	local armed = true
 	local askedAt = -10
 	local tapped: (() -> ())? = nil -- что делает тап прямо сейчас
@@ -1144,7 +1158,7 @@ function Cast.start()
 				enter(zoneNow)
 			end
 			settle = smooth((u - 0.82) / 0.18)
-			DiveScene.step(dt, 190 * smooth(t / 0.5) * (1 - settle), zoneNow, t)
+			DiveScene.step(dt, 150 * smooth(t / 0.5) * (1 - settle), zoneNow, t)
 			ground = -120 + (GROUND + 120) * smooth((u - 0.7) / 0.3)
 			eggTurn += dt * 0.5
 			putNest()

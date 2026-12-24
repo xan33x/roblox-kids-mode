@@ -666,6 +666,8 @@ class Model:
         me.uv_layers.new(name="UVMap") if not me.uv_layers else None
         bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=0.004, margin_method="FRACTION")
         bpy.ops.object.mode_set(mode="OBJECT")
+        if getattr(self, "spread", 0):
+            self._spread(me)
 
         scene.render.engine = "CYCLES"
         scene.cycles.device = "CPU"
@@ -725,11 +727,66 @@ class Model:
         if scene.world is None:
             scene.world = bpy.data.worlds.new("World")
         scene.world.light_settings.distance = 2.5
-        bpy.ops.object.bake(type=bake, margin=8, use_clear=True)
+        # Граням мельче пикселя не достаётся ни одной точки: они остались бы чёрными. Пустые
+        # точки помечены минусом и берут цвет соседей.
+        img.pixels.foreach_set(np.full(self.tex * self.tex * 4, -1, dtype=np.float32))
+        bpy.ops.object.bake(type=bake, margin=8, use_clear=False)
         a = np.empty(self.tex * self.tex * 4, dtype=np.float32)
         img.pixels.foreach_get(a)
         bpy.data.images.remove(img)
-        return a.reshape(self.tex, self.tex, 4)
+        a = a.reshape(self.tex, self.tex, 4)
+        return self._fill(a, (0.5, 0.5, 1, 1) if kind == "normal" else None)
+
+    def _spread(self, me):
+        """Делит текстуру честнее: крупные глыбы ужимает, мелочь растягивает хотя бы до 4 точек.
+        Иначе тонкие веточки мельче пикселя, а полкартинки занимает камень."""
+        from bpy_extras.mesh_utils import mesh_linked_uv_islands
+
+        uv = me.uv_layers.active.data
+        co = np.empty(len(me.loops) * 2, dtype=np.float32)
+        uv.foreach_get("uv", co)
+        co = co.reshape(-1, 2)
+        loops = [np.concatenate([np.arange(me.polygons[f].loop_start, me.polygons[f].loop_start + me.polygons[f].loop_total) for f in island])
+                 for island in mesh_linked_uv_islands(me)]
+        for turn in range(2):
+            for ids in loops:
+                q = co[ids]
+                lo, hi = q.min(0), q.max(0)
+                size = np.maximum(hi - lo, 1e-7)
+                k = np.ones(2)
+                if turn == 0:
+                    k *= (0.03 / math.sqrt(size[0] * size[1])) ** self.spread
+                k = np.maximum(k, 4.0 / self.tex / size)
+                co[ids] = (q - (lo + hi) / 2) * np.minimum(k, 4000) + (lo + hi) / 2
+            uv.foreach_set("uv", co.ravel())
+            bpy.ops.object.mode_set(mode="EDIT")
+            bpy.ops.mesh.select_all(action="SELECT")
+            bpy.ops.uv.select_all(action="SELECT")
+            bpy.ops.uv.pack_islands(margin=0.002, margin_method="FRACTION", rotate=False)
+            bpy.ops.object.mode_set(mode="OBJECT")
+            uv = me.uv_layers.active.data
+            uv.foreach_get("uv", flat := np.empty(len(me.loops) * 2, dtype=np.float32))
+            co = flat.reshape(-1, 2)
+
+    def _fill(self, a, flat_=None):
+        """Закрашивает пустые точки (−1) цветом ближайших занятых."""
+        empty = a[..., 0] < -0.5
+        if flat_ is not None:
+            a[empty] = flat_
+            return a
+        for _ in range(64):
+            if not empty.any() or empty.all():
+                break
+            total, count = np.zeros_like(a), np.zeros(empty.shape, dtype=np.float32)
+            for axis, step in ((0, 1), (0, -1), (1, 1), (1, -1)):
+                near, blank = np.roll(a, step, axis), np.roll(empty, step, axis)
+                total += near * ~blank[..., None]
+                count += ~blank
+            now = empty & (count > 0)
+            a[now] = total[now] / count[now][:, None]
+            empty = empty & ~now
+        a[empty] = 0
+        return a
 
     def _final(self, obj, maps):
         srgb = np.clip(maps["color"], 0, 1)
@@ -795,9 +852,12 @@ class Model:
             filepath=path, export_format="GLB", use_selection=True, export_image_format="JPEG",
             export_image_quality=92, export_yup=True, export_apply=True, export_animations=False,
         )
-        obj.data.calc_loop_triangles()
-        tris = len(obj.data.loop_triangles)
-        co = np.array([v.co for v in obj.data.vertices])
+        # extras — сетки без текстуры в той же модели (свечение у dive.py): они тоже входят в габарит.
+        whole = [obj, *getattr(self, "extras", [])]
+        for o in whole:
+            o.data.calc_loop_triangles()
+        tris = sum(len(o.data.loop_triangles) for o in whole)
+        co = np.array([v.co for o in whole for v in o.data.vertices])
         lo, hi = co.min(0), co.max(0)
         lo, hi = np.array((lo[0], lo[2], -hi[1])), np.array((hi[0], hi[2], -lo[1]))  # обратно в Roblox
         info = {

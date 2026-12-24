@@ -14,6 +14,7 @@
 - `obsidian/Cast For Sea Monsters/` — схема игры для Obsidian. Источник правды — дизайн-документ; при изменении решений обновляй и схему.
 - `research/progression_simulators_analysis.md` — исследование рынка, на котором держится дизайн.
 - Код — в `src/`, на Luau, проект Rojo (`default.project.json`). Все файлы начинаются с `--!strict`. Серверные системы — модули в `src/server/Systems` (загрузчик вызывает `init()`, затем `start()`), их модули — в `src/server/Game`; клиентские контроллеры — в `src/client/Controllers`; настройки, типы и общие модули — в `src/shared`.
+- День и ночь — `src/client/Controllers/DayNight.luau`, подводный мир погружения — `src/client/DiveScene.luau`.
 - Числа баланса, зоны, редкости, рыбы и раскладка гавани — `src/shared/Config.luau`. Мир строит `src/server/Game/World.luau`, гавань и аквариумы игроков — `src/server/Systems/Harbor.luau`.
 - `art/` — модели и рендеры. Рыбы: `art/fish/<вид>/` (скрипт Blender `build.py`, модель, рендеры), 102 вида. Гавань, вёдра, предметы и удочки — `art/harbor/`. Картинки интерфейса и портреты рыб — `art/ui/`.
 - `docs/zadachi.md` — задачи между участниками и сессиями.
