@@ -5,13 +5,16 @@
 --   rod — просто стоит или идёт с удочкой: правая рука держит её перед собой;
 --   CastPose (Systems/Fishing): charge — замах, throw — бросок, hold — держит удочку, reel — тянет;
 --   haul — вытаскивает рыбу (client/HaulScene);
---   Training — держит удочку двумя руками; на рывок (TrainTug) откидывается и поднимает её
---   (саму удочку гнёт Controllers/TrainRod).
+--   Training — стойка всем телом (client/TrainPose): ноги врозь, обе руки на удочке, рывок назад.
+--   Саму удочку гнёт Controllers/TrainRod. У старого R6 — только руки и наклон (поза train).
 -- Набросок: потом заменить настоящими анимациями.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+
+local TrainMotion = require(script.Parent.Parent.TrainMotion)
+local TrainPose = require(script.Parent.Parent.TrainPose)
 
 local Poses = {}
 
@@ -54,6 +57,9 @@ local jerkAt: { [Player]: number } = {}
 local written: { [Instance]: CFrame } = setmetatable({}, { __mode = "k" }) :: any
 local source: { [Instance]: CFrame } = setmetatable({}, { __mode = "k" }) :: any
 
+local turned: { [Instance]: number } = setmetatable({}, { __mode = "k" }) :: any -- кадр поворота
+local frameCount = 0
+
 local function joint(character: Model, names: { string }): Instance?
 	for _, name in names do
 		local j = character:FindFirstChild(name, true)
@@ -77,6 +83,59 @@ local function rigOf(character: Model): Rig
 		right = joint(character, { "Right Shoulder" }),
 		left = joint(character, { "Left Shoulder" }),
 	}
+end
+
+-- Что поставил аниматор: если он сустав не трогал, там наш прошлый кадр, и берём запомненное.
+local function animated(j: any): CFrame
+	local now: CFrame = j.Transform
+	local anim = if written[j] and now:FuzzyEq(written[j], 1e-3) then source[j] or now else now
+	source[j] = anim
+	return anim
+end
+
+-- Вес стойки у ведра для каждого игрока: плавно встаёт в неё и выходит.
+local stance: { [Player]: number } = {}
+
+local function trainStance(
+	player: Player,
+	character: Model,
+	root: BasePart,
+	on: boolean,
+	dt: number
+)
+	local w = stance[player] or 0
+	if not on and w == 0 then
+		return
+	end
+	w = math.clamp(w + (if on then dt / 0.4 else -dt / 0.25), 0, 1)
+	stance[player] = if w > 0 then w else nil
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	if not humanoid then
+		return
+	end
+	local pull = TrainMotion.pull(player)
+	local world = TrainMotion.aim(player)
+	local aim = if world
+		then root.CFrame:VectorToObjectSpace(world)
+		else Vector3.new(0, 0.5, -1).Unit
+	local pose = TrainPose.solve(
+		character,
+		pull,
+		TrainMotion.strain(player),
+		aim,
+		-humanoid.HipHeight - root.Size.Y / 2
+	)
+	if not pose then
+		return
+	end
+	local k = w * w * (3 - 2 * w)
+	for j, goal in pose do
+		-- Сустав, который в этом кадре уже повернула обычная поза, берём вместе с её поворотом.
+		local base: CFrame = if turned[j] == frameCount then j.Transform else animated(j)
+		local result = base:Lerp(goal, k)
+		j.Transform = result
+		written[j] = result
+	end
 end
 
 -- Поворот на angle вокруг оси X туловища (а не сустава), поверх анимации.
@@ -104,6 +163,7 @@ local function apply(j: Instance?, angle: number, still: boolean)
 	local result = r:Inverse() * CFrame.Angles(angle, 0, 0) * r * anim
 	motor.Transform = result
 	written[j] = result
+	turned[j] = frameCount
 end
 
 local function poseOf(player: Player): string
@@ -133,6 +193,7 @@ function Poses.start()
 	Players.PlayerRemoving:Connect(function(player: Player)
 		current[player] = nil
 		jerkAt[player] = nil
+		stance[player] = nil
 	end)
 
 	local function step(key: Instance, character: Model, name: string, dt: number, jerkTime: number)
@@ -180,6 +241,7 @@ function Poses.start()
 
 	-- После аниматора и до физики: здесь Transform уже посчитан на этот кадр.
 	RunService.PreSimulation:Connect(function(dt: number)
+		frameCount += 1
 		for _, player in Players:GetPlayers() do
 			local character = player.Character
 			local root = if character then character:FindFirstChild("HumanoidRootPart") else nil
@@ -189,7 +251,12 @@ function Poses.start()
 			if camera and (root.Position - camera.CFrame.Position).Magnitude > RANGE then
 				continue
 			end
-			step(player, character, poseOf(player), dt, jerkAt[player] or -10)
+			local name = poseOf(player)
+			-- R15 тренируется всем телом: обычная поза под стойкой нужна только на вход и выход.
+			local whole = name == "train" and character:FindFirstChild("LeftFoot") ~= nil
+			local under = if whole then "idle" else name
+			step(player, character, under, dt, jerkAt[player] or -10)
+			trainStance(player, character, root, whole, dt)
 		end
 		for actor, name in Poses.actors do
 			if actor.Parent then

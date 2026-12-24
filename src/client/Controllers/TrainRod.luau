@@ -15,6 +15,7 @@ local RodModel = require(ReplicatedStorage.Shared.RodModel)
 local ItemModels = require(script.Parent.Parent.ItemModels)
 local Lure = require(script.Parent.Parent.Lure)
 local RodBend = require(script.Parent.Parent.RodBend)
+local TrainMotion = require(script.Parent.Parent.TrainMotion)
 local Ui = require(script.Parent.Parent.Ui)
 
 local TrainRod = {}
@@ -23,7 +24,8 @@ local RANGE = 110 -- дальше камеры не рисуем
 local ITEM_SCALE = { 1.1, 1.5, 1.9 }
 local LURE_SIZE = 0.62
 local FLY, FLY_MONEY = 0.62, 1.05 -- секунд летит предмет на крючке
-local LOW, HIGH = math.rad(24), math.rad(62) -- наклон удочки: ждёт и на рывке
+local SMOKE = "rbxasset://textures/particles/smoke_main.dds"
+local LOW, HIGH = math.rad(20), math.rad(66) -- наклон удочки: ждёт и на рывке
 
 type Angler = {
 	character: Model,
@@ -33,7 +35,9 @@ type Angler = {
 	lure: Lure.Lure,
 	hidden: { BasePart }, -- удочка от сервера
 	glows: { Instance },
-	tugAt: number,
+	sweat: ParticleEmitter?,
+	dust: ParticleEmitter,
+	tugs: number, -- последний отыгранный рывок
 	lureAt: Vector3,
 	item: Model?, -- что сейчас на крючке
 	itemTop: number,
@@ -75,12 +79,22 @@ local function waterOf(player: Player): Vector3?
 		else nil
 end
 
+local function groundOf(player: Player, root: BasePart): number
+	local character = player.Character
+	local humanoid = if character then character:FindFirstChildOfClass("Humanoid") else nil
+	return root.Position.Y - root.Size.Y / 2 - (if humanoid then humanoid.HipHeight else 2)
+end
+
 local function drop(player: Player)
 	local a = anglers[player]
 	if not a then
 		return
 	end
 	anglers[player] = nil
+	TrainMotion.setAim(player, nil)
+	if a.sweat and a.sweat.Parent then
+		a.sweat.Parent:Destroy()
+	end
 	for _, part in a.hidden do
 		part.LocalTransparencyModifier = 0
 	end
@@ -89,6 +103,58 @@ local function drop(player: Player)
 	end
 	a.folder:Destroy()
 	a.rod:Destroy()
+end
+
+-- Капли пота со лба и пыль из-под задней ноги.
+local function effort(character: Model, folder: Folder): (ParticleEmitter?, ParticleEmitter)
+	local head = character:FindFirstChild("Head")
+	local sweat: ParticleEmitter? = nil
+	if head and head:IsA("BasePart") then
+		local spot = Ui.new("Attachment", {
+			Name = "Sweat",
+			Position = Vector3.new(0, head.Size.Y * 0.35, 0),
+			Parent = head,
+		})
+		sweat = Ui.new("ParticleEmitter", {
+			Enabled = false,
+			Texture = SMOKE,
+			Color = ColorSequence.new(Color3.fromRGB(150, 220, 255)),
+			LightEmission = 0.5,
+			Size = NumberSequence.new(0.34, 0.12),
+			Squash = NumberSequence.new(0.8),
+			Transparency = NumberSequence.new(0, 0.5),
+			Lifetime = NumberRange.new(0.4, 0.6),
+			Speed = NumberRange.new(7, 11),
+			SpreadAngle = Vector2.new(75, 75),
+			Acceleration = Vector3.new(0, -34, 0),
+			Orientation = Enum.ParticleOrientation.VelocityParallel,
+			Parent = spot,
+		})
+	end
+	local ground = Ui.new("Part", {
+		Name = "Dust",
+		Anchored = true,
+		CanCollide = false,
+		CanQuery = false,
+		CanTouch = false,
+		Transparency = 1,
+		Size = Vector3.new(1, 0.2, 1),
+		Parent = folder,
+	})
+	local dust = Ui.new("ParticleEmitter", {
+		Enabled = false,
+		Texture = SMOKE,
+		Color = ColorSequence.new(Color3.fromRGB(226, 214, 186)),
+		Size = NumberSequence.new(0.5, 1.7),
+		Transparency = NumberSequence.new(0.45, 1),
+		Lifetime = NumberRange.new(0.35, 0.6),
+		Speed = NumberRange.new(3, 6),
+		Drag = 4,
+		SpreadAngle = Vector2.new(70, 70),
+		Rotation = NumberRange.new(0, 360),
+		Parent = ground,
+	})
+	return sweat, dust
 end
 
 local function take(player: Player, character: Model): Angler?
@@ -140,6 +206,8 @@ local function take(player: Player, character: Model): Angler?
 			table.insert(glows, inst)
 		end
 	end
+	bend.follow = 26 -- за рывком тела удочка идёт сразу
+	local sweat, dust = effort(character, folder)
 	local a: Angler = {
 		character = character,
 		folder = folder,
@@ -148,7 +216,9 @@ local function take(player: Player, character: Model): Angler?
 		lure = lure,
 		hidden = hidden,
 		glows = glows,
-		tugAt = -10,
+		sweat = sweat,
+		dust = dust,
+		tugs = TrainMotion.count(player),
 		lureAt = (tip :: Attachment).WorldPosition,
 		item = nil,
 		itemTop = 0,
@@ -192,7 +262,6 @@ local function pull(owner: Player, name: string, stage: number, gain: number, bo
 	end
 	-- Прошлый предмет ещё летит: он долетит сам, крючок уже у нового.
 	a.item, a.itemTop = item, size.Y / 2
-	a.tugAt = os.clock()
 	a.bend.kick(-9)
 	local start = water
 	local base = item:GetScale()
@@ -212,11 +281,11 @@ local function pull(owner: Player, name: string, stage: number, gain: number, bo
 			item:Destroy()
 			return
 		end
-		-- Перед лицом игрока, чуть сбоку: иначе закрывал бы его камере.
-		local finish = root.CFrame * Vector3.new(1.6, 1.4, -2.2)
+		-- К груди игрока. Дуга невысокая: камера сбоку, и предмет не должен уйти за верх экрана.
+		local finish = root.CFrame * Vector3.new(0.7, 1, -1.7)
 		local k = 1 - (1 - u) ^ 1.6
 		local at = start:Lerp(finish, k)
-			+ Vector3.new(0, math.sin(k * math.pi) * (3.4 + size.Y * 0.5), 0)
+			+ Vector3.new(0, math.sin(k * math.pi) * (0.8 + size.Y * 0.2), 0)
 		-- В конце втягивается в игрока.
 		local shrink = math.clamp((u - 0.8) / 0.2, 0, 1)
 		item:ScaleTo(base * (1 - 0.9 * shrink * shrink))
@@ -231,7 +300,6 @@ function TrainRod.start()
 	TrainTug.OnClientEvent:Connect(function(owner: Instance?)
 		local a = if owner and owner:IsA("Player") then anglers[owner :: Player] else nil
 		if a then
-			a.tugAt = os.clock()
 			a.bend.kick(9)
 		end
 	end)
@@ -280,17 +348,28 @@ function TrainRod.start()
 			for _, part in angler.hidden do
 				part.LocalTransparencyModifier = 1
 			end
-			-- Рывок: удочка быстро идёт вверх и плавно возвращается к воде.
-			local since = t - angler.tugAt
-			local lift = if since < 0.16 then since / 0.16 else math.exp(-(since - 0.16) * 3.2)
+			-- Удочка идёт вместе с телом: рывок вверх, потом плавно обратно к воде.
+			local lift = math.max(0, TrainMotion.pull(player))
+			local count, big = TrainMotion.count(player)
+			if count ~= angler.tugs then
+				angler.tugs = count
+				if angler.sweat then
+					angler.sweat:Emit(if big then 7 else 3)
+				end
+				local foot = root.CFrame * Vector3.new(0.62, 0, 0.9)
+				local puff = angler.dust.Parent :: BasePart
+				puff.Position = Vector3.new(foot.X, groundOf(player, root) + 0.2, foot.Z)
+				angler.dust:Emit(if big then 8 else 3)
+			end
 			local flat = (water - root.Position) * Vector3.new(1, 0, 1)
 			if flat.Magnitude < 0.1 then
 				continue
 			end
 			local pitch = LOW + (HIGH - LOW) * lift
 			angler.bend.aim = flat.Unit * math.cos(pitch) + Vector3.new(0, math.sin(pitch), 0)
-			angler.bend.goal = 0.55 + 0.75 * lift
+			angler.bend.goal = 0.5 + 0.95 * lift
 			angler.bend.step(dt)
+			TrainMotion.setAim(player, angler.bend.direction)
 
 			local item = angler.item
 			local goal: Vector3

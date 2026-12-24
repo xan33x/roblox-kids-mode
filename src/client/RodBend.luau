@@ -11,6 +11,8 @@ local STIFF, DAMP = 190, 15 -- пружина: жёсткость и трени�
 type Piece = { weld: Weld, s: number, at: CFrame }
 export type Rod = {
 	aim: Vector3?, -- куда смотрит удочка в мире; nil — как лежит в руке
+	follow: number, -- как быстро поворачивается к aim, в секунду
+	direction: Vector3?, -- куда повернулась на самом деле
 	goal: number, -- к какому изгибу тянется, радиан на кончике; + вниз, к воде
 	kick: (power: number) -> (),
 	step: (dt: number) -> (),
@@ -68,6 +70,8 @@ function RodBend.new(rod: Instance?): Rod?
 
 	local self: Rod = {
 		aim = nil :: Vector3?,
+		follow = 9,
+		direction = nil :: Vector3?,
 		goal = 0,
 		kick = function(_: number) end,
 		step = function(_: number) end,
@@ -121,7 +125,8 @@ function RodBend.new(rod: Instance?): Rod?
 		local aim = self.aim
 		if aim then
 			local now = pointing or (palm.CFrame * base).LookVector
-			pointing = now:Lerp(aim.Unit, 1 - math.exp(-9 * dt)).Unit
+			pointing = now:Lerp(aim.Unit, 1 - math.exp(-self.follow * dt)).Unit
+			self.direction = pointing
 		end
 		place()
 	end

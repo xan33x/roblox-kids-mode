@@ -76,38 +76,6 @@ local function ring(parent: Instance, radius: number): (share: number, color: Co
 	end
 end
 
--- Встал в круг — камера один раз плавно заходит за спину: видно удочку, ведро и табло. Дальше
--- игрок крутит её как хочет.
-local function lookAhead(player: Player)
-	local character = player.Character
-	local root = if character then character:FindFirstChild("HumanoidRootPart") else nil
-	local _, anchor = stageOf(player:GetAttribute("Aquarium"))
-	local camera = workspace.CurrentCamera
-	if not (root and root:IsA("BasePart") and anchor) then
-		return
-	end
-	local flat = (anchor.Position - root.Position) * Vector3.new(1, 0, 1)
-	if flat.Magnitude < 0.1 then
-		return
-	end
-	local head = root.Position + Vector3.new(0, 1.5, 0)
-	local away = math.clamp((camera.CFrame.Position - head).Magnitude, 12, 18)
-	local side = flat.Unit:Cross(Vector3.yAxis)
-	local back = (-flat.Unit * 0.93 + side * 0.34 + Vector3.new(0, 0.46, 0)).Unit
-	local from, t0 = camera.CFrame, os.clock()
-	local goal = CFrame.lookAt(head + back * away, head)
-	local link: RBXScriptConnection
-	link = RunService.RenderStepped:Connect(function()
-		local u = math.min(1, (os.clock() - t0) / 0.5)
-		if camera.CameraType == Enum.CameraType.Custom then
-			camera.CFrame = from:Lerp(goal, 1 - (1 - u) ^ 3)
-		end
-		if u >= 1 then
-			link:Disconnect()
-		end
-	end)
-end
-
 function TrainingUi.start()
 	local player = Players.LocalPlayer
 	local remotes = ReplicatedStorage:WaitForChild("Remotes")
@@ -290,9 +258,6 @@ function TrainingUi.start()
 	local since, released = 0, false
 	player:GetAttributeChangedSignal("Training"):Connect(function()
 		since, released = os.clock(), false
-		if player:GetAttribute("Training") == true then
-			lookAhead(player)
-		end
 	end)
 	local function watchLeave()
 		if player:GetAttribute("Training") ~= true then
