@@ -352,25 +352,24 @@ function Kraken.start()
 	local splash = spray(impact, 2.6, 0.9, 26)
 	splash.SpreadAngle = Vector2.new(60, 60)
 
-	local thud = Ui.new("Sound", {
-		SoundId = "rbxasset://sounds/collide.wav",
-		Volume = 0.15,
-		PlaybackSpeed = 0.38,
-		RollOffMode = Enum.RollOffMode.Linear,
-		RollOffMinDistance = 12,
-		RollOffMaxDistance = 60,
-		Parent = glass,
-	})
-	local roar = Ui.new("Sound", {
-		SoundId = "rbxasset://sounds/bass.wav",
-		Volume = 0.6,
-		PlaybackSpeed = 0.42,
-		RollOffMode = Enum.RollOffMode.Linear,
-		RollOffMinDistance = 20,
-		RollOffMaxDistance = 140,
-		Parent = glass,
-	})
-	-- Удар слышно только у люка. В катсцене заброса Кракен молчит: её звуки важнее.
+	-- Удар — мягкий короткий звук (полсекунды при такой скорости): удары идут чаще, чем раз
+	-- в 1,4 с, и длинный звук обрывал бы сам себя со щелчком. Эквалайзер убирает верх: глухо, без треска.
+	local function muffled(id: string, volume: number, speed: number, reach: number): Sound
+		local s = Ui.new("Sound", {
+			SoundId = "rbxasset://sounds/" .. id,
+			Volume = volume,
+			PlaybackSpeed = speed,
+			RollOffMode = Enum.RollOffMode.Linear,
+			RollOffMinDistance = 12,
+			RollOffMaxDistance = reach,
+			Parent = glass,
+		})
+		Ui.new("EqualizerSoundEffect", { HighGain = -30, MidGain = -6, LowGain = 0, Parent = s })
+		return s
+	end
+	local thud = muffled("action_jump_land.mp3", 0.5, 0.55, 60)
+	local burstSound = muffled("impact_water.mp3", 0.2, 0.7, 120)
+	-- В катсцене заброса Кракен молчит: её звуки важнее.
 	local player = Players.LocalPlayer
 	local function knock(speed: number, volume: number)
 		if player:GetAttribute("Casting") then
@@ -454,7 +453,7 @@ function Kraken.start()
 			wasOpen = open
 			if open then
 				if not player:GetAttribute("Casting") then
-					roar:Play()
+					burstSound:Play()
 				end
 				if now - openAt < 1.5 then
 					fountain:Emit(70)
@@ -566,7 +565,7 @@ function Kraken.start()
 				impact.CFrame = CFrame.new((points[9] + move) * Vector3.new(1, 0, 1))
 					+ Vector3.new(0, TOP + 0.4, 0)
 				splash:Emit(26)
-				knock(0.3 + index * 0.02, 0.35)
+				knock(0.52 + index * 0.02, 0.7)
 			elseif landed < 0 then
 				arm.slam = -1
 			end
@@ -580,7 +579,7 @@ function Kraken.start()
 
 		if hitIndex ~= lastHit and since >= 0.5 and not open then
 			lastHit = hitIndex
-			knock(rng:NextNumber(0.32, 0.44), if left < 60 then 0.25 else 0.15)
+			knock(rng:NextNumber(0.5, 0.6), if left < 60 then 0.6 else 0.45)
 			local flat = (hitAt - CENTER) * Vector3.new(1, 0, 1)
 			if flat.Magnitude > K.Radius - 5 then
 				flat = flat.Unit * (K.Radius - 5)
