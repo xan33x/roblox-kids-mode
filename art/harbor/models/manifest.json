@@ -2148,6 +2148,34 @@
   ],
   "triangles": 2456
  },
+ "night_lotus": {
+  "category": "night",
+  "size": [
+   4.494,
+   1.66,
+   4.522
+  ],
+  "center": [
+   -0.015,
+   0.85,
+   -0.0
+  ],
+  "triangles": 1600
+ },
+ "night_sky": {
+  "category": "night",
+  "size": [
+   3.053,
+   4.111,
+   3.007
+  ],
+  "center": [
+   0.0,
+   -0.011,
+   0.0
+  ],
+  "triangles": 1092
+ },
  "oil_rig": {
   "category": "sea",
   "size": [

@@ -44,73 +44,73 @@ type Mood = {
 local MOODS: { Mood } = {
 	{
 		fog = rgb(40, 150, 200),
-		near = 34,
-		far = 170,
-		ambient = rgb(128, 158, 170),
-		sun = 3,
+		near = 16,
+		far = 128,
+		ambient = rgb(108, 136, 148),
+		sun = 1.7,
 		rays = 0.6,
 		lamp = rgb(255, 244, 214),
-		power = 0.5,
+		power = 0.2,
 		motes = rgb(236, 250, 255),
 		fall = 1.5,
 	},
 	{
 		fog = rgb(14, 112, 146),
-		near = 32,
-		far = 160,
-		ambient = rgb(128, 156, 166),
-		sun = 2.6,
+		near = 15,
+		far = 118,
+		ambient = rgb(104, 126, 138),
+		sun = 1.6,
 		rays = 0.45,
 		lamp = rgb(255, 236, 214),
-		power = 0.8,
+		power = 0.25,
 		motes = rgb(255, 224, 236),
 		fall = 1.2,
 	},
 	{
 		fog = rgb(18, 72, 54),
-		near = 26,
-		far = 150,
-		ambient = rgb(104, 132, 104),
-		sun = 1.9,
+		near = 16,
+		far = 122,
+		ambient = rgb(92, 116, 92),
+		sun = 1.4,
 		rays = 0.32,
 		lamp = rgb(236, 255, 190),
-		power = 1.2,
+		power = 0.4,
 		motes = rgb(214, 255, 120),
 		fall = 0.8,
 	},
 	{
 		fog = rgb(6, 20, 60),
-		near = 22,
-		far = 150,
+		near = 18,
+		far = 130,
 		ambient = rgb(74, 88, 142),
-		sun = 0.8,
+		sun = 0.7,
 		rays = 0.05,
 		lamp = rgb(170, 214, 255),
-		power = 2,
+		power = 0.7,
 		motes = rgb(110, 236, 255),
 		fall = 0.6,
 	},
 	{
 		fog = rgb(40, 104, 168),
-		near = 28,
-		far = 165,
-		ambient = rgb(124, 152, 190),
-		sun = 1.9,
+		near = 18,
+		far = 130,
+		ambient = rgb(100, 128, 166),
+		sun = 1.2,
 		rays = 0.16,
 		lamp = rgb(222, 244, 255),
-		power = 1.2,
+		power = 0.25,
 		motes = rgb(255, 255, 255),
 		fall = -2.4,
 	},
 	{
 		fog = rgb(44, 10, 8),
-		near = 24,
-		far = 150,
-		ambient = rgb(126, 82, 74),
+		near = 18,
+		far = 140,
+		ambient = rgb(128, 88, 82),
 		sun = 0.9,
 		rays = 0,
 		lamp = rgb(255, 190, 140),
-		power = 2,
+		power = 0.8,
 		motes = rgb(255, 146, 44),
 		fall = 4,
 	},
@@ -118,11 +118,11 @@ local MOODS: { Mood } = {
 
 -- Свечение моделей (сетка Glow): лава, грибы, жилы. Нет в списке — светить нечему.
 local GLOW: { [string]: Color3 } = {
-	dive_cliff_mangrove_a = rgb(196, 255, 96),
+	dive_cliff_mangrove_a = rgb(160, 226, 64),
 	dive_cliff_mangrove_b = rgb(110, 255, 160),
-	dive_shelf_mangrove_a = rgb(196, 255, 96),
+	dive_shelf_mangrove_a = rgb(160, 226, 64),
 	dive_shelf_mangrove_b = rgb(255, 206, 84),
-	dive_nest_mangrove = rgb(190, 255, 100),
+	dive_nest_mangrove = rgb(150, 224, 60),
 	dive_land_mangrove = rgb(110, 255, 140),
 	dive_cliff_ocean_a = rgb(50, 214, 255),
 	dive_cliff_ocean_b = rgb(176, 92, 255),
@@ -339,7 +339,7 @@ function DiveScene.nest(zone: number): Nest
 			part.CastShadow = true
 		end
 	end
-	landmark(zone, model, CFrame.new(-13, -6, -60) * CFrame.Angles(0, 0.16, 0), 1.1, glowing)
+	landmark(zone, model, CFrame.new(15, -7, -58) * CFrame.Angles(0, -0.22, 0), 1.1, glowing)
 
 	-- Живое вокруг яйца качается в воде.
 	local function plant(name: string, x: number, z: number, scale: number, power: number)
@@ -356,18 +356,18 @@ function DiveScene.nest(zone: number): Nest
 		end
 	end
 	if zone == 1 then
-		put("tank_chest", yaw(7.6, -0.35, 2.2, -0.5), model, 1.05)
+		put("tank_chest", yaw(7.8, -0.35, 2, math.pi + 0.45), model, 1.05)
 		for _, at in
-			{ { -5.6, -7.2, 1.9 }, { 2.2, -7.8, 2.3 }, { 11.8, -3.4, 1.8 }, { -11.6, -2.6, 2 } }
+			{ { -5.8, -7.2, 1.15 }, { -9.4, -5.2, 1.5 }, { 12.4, -3, 1.05 }, { -12.4, -1.6, 1.2 } }
 		do
 			plant("kelp", at[1], at[2], at[3], 0.07)
 		end
 	elseif zone == 2 then
-		put("tank_clam", yaw(8.4, -0.5, 1.4, -0.55), model, 1)
+		put("tank_clam", yaw(8.4, -0.5, 1.4, math.pi + 0.5), model, 1)
 		plant("anemone", -6.8, 3.4, 1.5, 0.06)
 		plant("sea_fan", 3.6, -6.4, 1.5, 0.05)
 	elseif zone == 3 then
-		for _, at in { { -7.4, -5.4, 3 }, { 4, -7.4, 3.4 }, { 9.8, -4.2, 2.8 } } do
+		for _, at in { { -8.4, -5.4, 1.7 }, { -12, -2.4, 1.5 }, { 12.6, -3, 1.3 } } do
 			plant("kelp", at[1], at[2], at[3], 0.09)
 		end
 	end
@@ -409,7 +409,7 @@ function DiveScene.nest(zone: number): Nest
 	Ui.new("PointLight", {
 		Color = rgb(255, 232, 170),
 		Range = 20,
-		Brightness = 1.8,
+		Brightness = 0.7,
 		Shadows = false,
 		Parent = fx,
 	})
@@ -689,6 +689,7 @@ function DiveScene.show()
 		keep[name] = (Lighting :: any)[name]
 	end
 	saved = keep
+	Lighting:SetAttribute("Dive", true) -- Controllers/DayNight пока не трогает свет
 	-- Atmosphere отключает обычный туман, поэтому на время сцены её убираем.
 	atmosphere = Lighting:FindFirstChildOfClass("Atmosphere")
 	if atmosphere then
@@ -697,7 +698,7 @@ function DiveScene.show()
 	Lighting.ExposureCompensation = 0
 	Lighting.ColorShift_Top = Color3.new()
 	Lighting.ClockTime = 12.6
-	Lighting.GeographicLatitude = -38 -- солнце из-за камеры: лица скал освещены
+	Lighting.GeographicLatitude = 38 -- солнце из-за камеры: лица скал освещены
 	Lighting.EnvironmentDiffuseScale = 0.25
 	Lighting.EnvironmentSpecularScale = 0.5
 	for i = 1, BANDS do
@@ -725,6 +726,7 @@ function DiveScene.hide()
 			(Lighting :: any)[name] = value
 		end
 		saved = nil
+		Lighting:SetAttribute("Dive", nil)
 	end
 	if atmosphere then
 		atmosphere.Parent = Lighting

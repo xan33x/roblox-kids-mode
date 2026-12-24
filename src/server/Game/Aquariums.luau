@@ -787,17 +787,20 @@ function Aquariums.build(folder: Instance, index: number, center: Vector3): Type
 			Parent = model,
 		})
 	end
-	Kit.create("PointLight", {
-		Color = rgb(120, 206, 255),
-		Range = 34,
-		Brightness = 0.9,
-		Shadows = false,
-		Parent = Kit.create("Attachment", {
-			Name = "Glow",
-			Position = Vector3.new(0, S.Y / 2, 0),
-			Parent = model:FindFirstChild("Base"),
+	Kit.nightLight(
+		Kit.create("PointLight", {
+			Color = rgb(120, 206, 255),
+			Range = 34,
+			Brightness = 0.9,
+			Shadows = false,
+			Parent = Kit.create("Attachment", {
+				Name = "Glow",
+				Position = Vector3.new(0, S.Y / 2, 0),
+				Parent = model:FindFirstChild("Base"),
+			}),
 		}),
-	})
+		3
+	)
 
 	-- Зона «внутри» — ровно объём воды: по ней работают эффекты под водой и рассадка рыб.
 	local inside = part({

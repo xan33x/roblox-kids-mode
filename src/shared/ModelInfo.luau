@@ -775,6 +775,16 @@ local ModelInfo: { [string]: Info } = {
 		size = Vector3.new(16.524, 54.747, 16.728),
 		center = Vector3.new(0.112, -25.749, 0.637),
 	},
+	night_lotus = {
+		category = "night",
+		size = Vector3.new(4.494, 1.66, 4.522),
+		center = Vector3.new(-0.015, 0.85, -0),
+	},
+	night_sky = {
+		category = "night",
+		size = Vector3.new(3.053, 4.111, 3.007),
+		center = Vector3.new(0, -0.011, 0),
+	},
 	oil_rig = {
 		category = "sea",
 		size = Vector3.new(60.654, 67, 48.908),

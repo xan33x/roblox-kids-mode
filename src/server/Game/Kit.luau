@@ -2,6 +2,8 @@
 -- Общие детали мира: создать предмет, блок, столбик, шар, надпись. Ими пользуются World, Aquariums,
 -- Nature и другие строители в Game.
 
+local CollectionService = game:GetService("CollectionService")
+
 local Kit = {}
 
 function Kit.create(className: string, props: { [string]: any }): any
@@ -15,6 +17,12 @@ function Kit.create(className: string, props: { [string]: any }): any
 		inst.Parent = props.Parent
 	end
 	return inst
+end
+
+-- Лампа, которая ночью светит в more раз ярче (client/Controllers/DayNight).
+function Kit.nightLight(light: Light, more: number)
+	light:SetAttribute("Night", more)
+	CollectionService:AddTag(light, "NightLight")
 end
 
 function Kit.part(props: { [string]: any }): Part

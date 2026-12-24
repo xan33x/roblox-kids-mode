@@ -180,6 +180,7 @@ class Dive(Deco, Plant):
         Model.__init__(self, "dive", name, tex, seed, bevel)
         self.puff = self.bm.verts.layers.float_vector.new("puff")
         self.light, self.extras = None, []
+        self.spread = 0.45
 
     @contextmanager
     def glow(self):
@@ -1374,7 +1375,7 @@ def dive_land_frozen():
         a = math.pi * k / 8
         m.crag((math.cos(a) * 3.6, 2.2 + math.sin(a) * 4.6, 6.6), (1.9, 2.1, 2.2), "c_frozen", 0, (0, a), 0.18, 0.0, 0.07, 2)
     with m.glow():
-        m.blob((0, 3.0, 5.2), (2.9, 4.0, 0.6), "glow", 3)
+        m.blob((0, 3.0, 6.9), (2.9, 4.0, 0.5), "glow", 3)
         for x in (-7.0, 7.0):
             m.shard((x, 0, 8.6), (0, 1, 0.1), 0.6, 4.6, "glow", 6)
     for x in range(-14, 15, 2):
