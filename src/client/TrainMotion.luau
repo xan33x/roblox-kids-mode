@@ -62,6 +62,11 @@ function TrainMotion.pull(player: Player): number
 	return READY * ease((t - down) / (s.period * 0.14))
 end
 
+-- Секунд между рывками сейчас.
+function TrainMotion.period(player: Player): number
+	return stateOf(player).period
+end
+
 -- Напряжение 0..1 сразу после рывка: дрожь рук и тела.
 function TrainMotion.strain(player: Player): number
 	local s = stateOf(player)

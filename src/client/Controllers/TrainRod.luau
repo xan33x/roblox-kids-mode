@@ -1,11 +1,13 @@
 --!strict
 -- Тренировка удочкой: игрок стоит в круге и тянет из ведра (пруда, разлома) настоящей удочкой.
 --   * удочка гнётся на каждый рывок, леска натянута, на конце свой поплавок у воды;
---   * шкала полная — поплавок выдёргивает предмет, тот летит на крючке к игроку и превращается
---     в силу или деньги; поплавок падает обратно в воду.
+--   * шкала полная — поплавок выдёргивает предмет, оба раскачиваются на леске, потом предмет
+--     летит к игроку и превращается в силу или деньги, а поплавок падает обратно в воду
+--     (движение — client/LurePhysics).
 -- Видно у всех, кто тренируется рядом с камерой. Рывки и предметы решает сервер (Systems/Training).
 -- Удочка в руке от сервера (HeldRod) на это время спрятана: гнутая живёт только здесь.
 
+local ContentProvider = game:GetService("ContentProvider")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -14,6 +16,7 @@ local Format = require(ReplicatedStorage.Shared.Format)
 local RodModel = require(ReplicatedStorage.Shared.RodModel)
 local ItemModels = require(script.Parent.Parent.ItemModels)
 local Lure = require(script.Parent.Parent.Lure)
+local LurePhysics = require(script.Parent.Parent.LurePhysics)
 local RodBend = require(script.Parent.Parent.RodBend)
 local TrainMotion = require(script.Parent.Parent.TrainMotion)
 local Ui = require(script.Parent.Parent.Ui)
@@ -23,7 +26,9 @@ local TrainRod = {}
 local RANGE = 110 -- дальше камеры не рисуем
 local ITEM_SCALE = { 1.1, 1.5, 1.9 }
 local LURE_SIZE = 0.62
-local FLY, FLY_MONEY = 0.62, 1.05 -- секунд летит предмет на крючке
+local HANG, HANG_MONEY = 0.58, 0.85 -- секунд предмет качается на леске
+local TAKE = 0.24 -- и столько летит с крючка к игроку
+local BACK = 0.42 -- за столько поплавок падает обратно в воду
 local SMOKE = "rbxasset://textures/particles/smoke_main.dds"
 local LOW, HIGH = math.rad(20), math.rad(66) -- наклон удочки: ждёт и на рывке
 
@@ -38,9 +43,17 @@ type Angler = {
 	sweat: ParticleEmitter?,
 	dust: ParticleEmitter,
 	tugs: number, -- последний отыгранный рывок
-	lureAt: Vector3,
+	tip: Attachment,
+	body: LurePhysics.Body,
+	line: Beam,
+	from: Attachment, -- концы лески: смотрят вниз, чтобы она провисала
+	to: Attachment,
+	splash: ParticleEmitter,
 	item: Model?, -- что сейчас на крючке
 	itemTop: number,
+	itemSway: LurePhysics.Sway, -- предмет качается под поплавком сам по себе
+	itemTurn: number,
+	letGo: number, -- когда предмет сорвётся с крючка (os.clock)
 }
 
 local anglers: { [Player]: Angler } = {}
@@ -180,19 +193,46 @@ local function take(player: Player, character: Model): Angler?
 	end
 	local lure = Lure.build(tier, folder)
 	lure.claws(0.25, 1)
-	local eye = lure.core:FindFirstChild("LineEnd")
-	Ui.new("Beam", {
-		Attachment0 = tip,
-		Attachment1 = eye,
+	local anchor = Ui.new("Part", {
+		Name = "Line",
+		Anchored = true,
+		CanCollide = false,
+		CanQuery = false,
+		CanTouch = false,
+		Transparency = 1,
+		Size = Vector3.one * 0.2,
+		CFrame = CFrame.new((tip :: Attachment).WorldPosition),
+		Parent = folder,
+	})
+	local from = Ui.new("Attachment", { Parent = anchor })
+	local to = Ui.new("Attachment", { Parent = anchor })
+	local line = Ui.new("Beam", {
+		Attachment0 = from,
+		Attachment1 = to,
 		Width0 = 0.07,
 		Width1 = 0.07,
 		FaceCamera = true,
-		Segments = 1,
+		Segments = 12,
 		LightInfluence = 0.3,
 		LightEmission = 0.4,
 		Color = ColorSequence.new(Color3.fromRGB(236, 246, 255)),
 		Transparency = NumberSequence.new(0.15),
 		Parent = folder,
+	})
+	local pool = Ui.new("Attachment", { Name = "Splash", Parent = anchor })
+	local splash = Ui.new("ParticleEmitter", {
+		Enabled = false,
+		Texture = SMOKE,
+		Color = ColorSequence.new(Color3.fromRGB(190, 235, 255)),
+		LightEmission = 0.4,
+		Size = NumberSequence.new(0.42, 0.14),
+		Transparency = NumberSequence.new(0.1, 0.7),
+		Lifetime = NumberRange.new(0.35, 0.6),
+		Speed = NumberRange.new(9, 15),
+		SpreadAngle = Vector2.new(38, 38),
+		Acceleration = Vector3.new(0, -46, 0),
+		EmissionDirection = Enum.NormalId.Top,
+		Parent = pool,
 	})
 	local hidden: { BasePart }, glows: { Instance } = {}, {}
 	for _, inst in held:GetDescendants() do
@@ -219,10 +259,22 @@ local function take(player: Player, character: Model): Angler?
 		sweat = sweat,
 		dust = dust,
 		tugs = TrainMotion.count(player),
-		lureAt = (tip :: Attachment).WorldPosition,
+		tip = tip :: Attachment,
+		body = LurePhysics.new((tip :: Attachment).WorldPosition - Vector3.new(0, 1.5, 0)),
+		line = line,
+		from = from,
+		to = to,
+		splash = splash,
 		item = nil,
 		itemTop = 0,
+		itemSway = LurePhysics.sway(),
+		itemTurn = 0,
+		letGo = 0,
 	}
+	local water = waterOf(player)
+	if water then
+		a.body.cast(water, 0.5)
+	end
 	anglers[player] = a
 	return a
 end
@@ -245,11 +297,46 @@ local function tagOf(item: Model, text: string, color: Color3)
 	Ui.scaled(label)
 end
 
--- Предмет выдернут из воды: висит на крючке и дугой летит к игроку.
+-- Предмет сорвался с крючка: летит к груди игрока и втягивается в него. Поплавок — назад в воду.
+local function letGo(a: Angler, root: BasePart, water: Vector3, period: number)
+	local item = a.item
+	if not item then
+		return
+	end
+	a.item = nil
+	a.body.cast(water, math.min(BACK, period * 0.36))
+	local start, base = item:GetPivot(), item:GetScale()
+	local spin =
+		Vector3.new(math.random() * 5 - 2.5, math.random() * 6 - 3, math.random() * 5 - 2.5)
+	local lasts = math.min(TAKE, period * 0.3)
+	local t0 = os.clock()
+	local link: RBXScriptConnection
+	link = RunService.RenderStepped:Connect(function()
+		local u = math.min(1, (os.clock() - t0) / lasts)
+		if u >= 1 or not item.Parent or not root.Parent then
+			link:Disconnect()
+			item:Destroy()
+			return
+		end
+		local goal = root.CFrame * Vector3.new(0.7, 1, -1.7)
+		local at = start.Position:Lerp(goal, u * u) + Vector3.new(0, math.sin(u * math.pi) * 0.5, 0)
+		item:ScaleTo(base * (1 - 0.88 * u ^ 3))
+		item:PivotTo(
+			CFrame.new(at) * start.Rotation * CFrame.Angles(spin.X * u, spin.Y * u, spin.Z * u)
+		)
+	end)
+end
+
+-- Предмет выдернут из воды: повис на крючке и раскачивается вместе с поплавком.
 local function pull(owner: Player, name: string, stage: number, gain: number, bonus: number)
 	local a, water, root = anglers[owner], waterOf(owner), rootOf(owner)
 	if not (a and water and root) then
 		return
+	end
+	local period = TrainMotion.period(owner)
+	letGo(a, root, water, period) -- прошлый ещё висел
+	if a.body.mode ~= "water" then
+		a.body.pos = water -- не успел вернуться: новый предмет он хватает уже в воде
 	end
 	local item = ItemModels.build(name)
 	item:ScaleTo(ITEM_SCALE[math.clamp(stage, 1, #ITEM_SCALE)])
@@ -260,40 +347,31 @@ local function pull(owner: Player, name: string, stage: number, gain: number, bo
 	elseif mine then
 		tagOf(item, "+" .. Format.big(gain) .. " POWER", Ui.ACCENT)
 	end
-	-- Прошлый предмет ещё летит: он долетит сам, крючок уже у нового.
 	a.item, a.itemTop = item, size.Y / 2
+	a.itemSway = LurePhysics.sway()
+	a.itemTurn = math.random() * math.pi * 2
+	a.letGo = os.clock() + math.min(if bonus > 0 then HANG_MONEY else HANG, period * 0.6)
 	a.bend.kick(-9)
-	local start = water
-	local base = item:GetScale()
-	local spin = Vector3.new(math.random() * 2 - 1, math.random() * 6 - 3, math.random() * 2 - 1)
-	local t0 = os.clock()
-	local lasts = if bonus > 0 then FLY_MONEY else FLY
-	item:PivotTo(CFrame.new(start))
+	a.body.launch(a.tip.WorldPosition)
+	a.splash:Emit(14)
+	item:PivotTo(CFrame.new(water))
 	item.Parent = a.folder
-	local link: RBXScriptConnection
-	link = RunService.RenderStepped:Connect(function()
-		local u = math.min(1, (os.clock() - t0) / lasts)
-		if u >= 1 or not item.Parent or not root.Parent then
-			link:Disconnect()
-			if a.item == item then
-				a.item = nil
-			end
-			item:Destroy()
-			return
-		end
-		-- К груди игрока. Дуга невысокая: камера сбоку, и предмет не должен уйти за верх экрана.
-		local finish = root.CFrame * Vector3.new(0.7, 1, -1.7)
-		local k = 1 - (1 - u) ^ 1.6
-		local at = start:Lerp(finish, k)
-			+ Vector3.new(0, math.sin(k * math.pi) * (0.8 + size.Y * 0.2), 0)
-		-- В конце втягивается в игрока.
-		local shrink = math.clamp((u - 0.8) / 0.2, 0, 1)
-		item:ScaleTo(base * (1 - 0.9 * shrink * shrink))
-		item:PivotTo(CFrame.new(at) * CFrame.Angles(spin.X * u, spin.Y * u, spin.Z * u))
-	end)
 end
 
 function TrainRod.start()
+	-- Модели предметов грузим заранее: иначе первый раз предмет появляется уже в полёте.
+	task.spawn(function()
+		local models = ReplicatedStorage.Shared:FindFirstChild("Models")
+		local list = {}
+		for _, inst in if models then models:GetDescendants() else {} do
+			if inst:IsA("Model") or inst:IsA("BasePart") or inst:IsA("Folder") then
+				if string.sub(inst.Name, 1, 5) == "item_" then
+					table.insert(list, inst)
+				end
+			end
+		end
+		ContentProvider:PreloadAsync(list)
+	end)
 	local remotes = ReplicatedStorage:WaitForChild("Remotes")
 	local TrainTug = remotes:WaitForChild("TrainTug") :: RemoteEvent
 	local TrainItem = remotes:WaitForChild("TrainItem") :: RemoteEvent
@@ -301,6 +379,7 @@ function TrainRod.start()
 		local a = if owner and owner:IsA("Player") then anglers[owner :: Player] else nil
 		if a then
 			a.bend.kick(9)
+			a.body.tug(a.tip.WorldPosition)
 		end
 	end)
 	TrainItem.OnClientEvent:Connect(
@@ -371,28 +450,49 @@ function TrainRod.start()
 			angler.bend.step(dt)
 			TrainMotion.setAim(player, angler.bend.direction)
 
-			local item = angler.item
-			local goal: Vector3
-			if item and item.Parent then
-				goal = item:GetPivot().Position
-					+ Vector3.new(0, angler.itemTop + 0.75 * LURE_SIZE, 0)
-				angler.lureAt = goal
-			else
-				-- Качается на воде; на рывке ныряет.
-				goal = water
-					+ Vector3.new(
-						math.sin(t * 1.3) * 0.25,
-						math.sin(t * 3.1) * 0.1 - 0.5 * lift,
-						math.cos(t * 1.1) * 0.25
-					)
-				angler.lureAt = angler.lureAt:Lerp(goal, 1 - math.exp(-9 * dt))
+			local item, body = angler.item, angler.body
+			if item and t >= angler.letGo then
+				letGo(angler, root, water, TrainMotion.period(player))
+				item = nil
 			end
-			-- Лицом к игроку.
-			angler.lure.place(
-				CFrame.lookAlong(angler.lureAt, -flat.Unit)
-					* CFrame.Angles(math.sin(t * 2.3) * 0.12, 0, math.sin(t * 1.9) * 0.14),
-				LURE_SIZE
-			)
+			local tip = angler.tip.WorldPosition
+			local pool = angler.splash.Parent :: Attachment
+			pool.WorldPosition = water
+			if body.step(dt, tip, water, lift, TrainMotion.strain(player)) then
+				angler.splash:Emit(10)
+				angler.bend.kick(2)
+			end
+			-- Когти: держит — сжаты, летит обратно — раскрыты.
+			angler.lure.claws(if item then 0.32 elseif body.mode == "fly" then 0.75 else 0.25, 1)
+			local at = body.frame(-flat.Unit)
+			angler.lure.place(at, LURE_SIZE)
+			if item and item.Parent then
+				local sway = angler.itemSway
+				local left = math.min(dt, 0.1)
+				while left > 1e-4 do
+					local h = math.min(left, 1 / 120)
+					sway.step(at.UpVector, 95, 4, h)
+					left -= h
+				end
+				local hook = at * Vector3.new(0, -0.75 * LURE_SIZE, 0)
+				angler.itemTurn += body.whirl * 0.7 * dt
+				local side = sway.up:Cross(Vector3.zAxis)
+				side = if side.Magnitude > 0.05 then side.Unit else Vector3.xAxis
+				item:PivotTo(
+					CFrame.fromMatrix(hook - sway.up * angler.itemTop, side, sway.up)
+						* CFrame.Angles(0, angler.itemTurn, 0)
+				)
+			end
+			-- Леска: натянута на рывке, провисает, пока поплавок летит.
+			local down = CFrame.fromMatrix(Vector3.zero, -Vector3.yAxis, Vector3.xAxis)
+			angler.from.WorldCFrame = down + tip
+			angler.to.WorldCFrame = down + at * Vector3.new(0, 1.6 * LURE_SIZE, 0)
+			local sag = body.slack()
+			if body.mode == "water" then
+				sag = 0.9 * (1 - math.clamp(lift * 2, 0, 1))
+			end
+			angler.line.CurveSize0 = sag
+			angler.line.CurveSize1 = -sag
 		end
 	end)
 end
