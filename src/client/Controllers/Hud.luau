@@ -3,6 +3,7 @@
 -- биома (решение 5), крупные надписи от сервера (Toast).
 -- Всё показанное — только отражение атрибутов игрока; считает сервер.
 
+local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -101,8 +102,9 @@ function Hud.start()
 		Parent = goal.frame,
 	})
 	Ui.extrude(goalText, Ui.INK, 3)
-	-- На тренировке всё в одной полосе: слева уровень, справа опыт (владелец, 25.12.2026).
-	local xpText = Ui.label({
+	-- Всё в одной полосе (владелец, 25.12.2026). Слева — следующий биом, справа — сила и сколько её
+	-- нужно; на тренировке слева уровень, справа опыт.
+	local rightText = Ui.label({
 		AnchorPoint = Vector2.new(1, 0.5),
 		Position = UDim2.new(1, -46, 0.5, -1),
 		Size = UDim2.new(0.5, -10, 0.52, 0),
@@ -111,8 +113,8 @@ function Hud.start()
 		ZIndex = 4,
 		Parent = goal.frame,
 	})
-	Ui.extrude(xpText, Ui.INK, 3)
-	local levelText = Ui.label({
+	Ui.extrude(rightText, Ui.INK, 3)
+	local leftText = Ui.label({
 		AnchorPoint = Vector2.new(0, 0.5),
 		Position = UDim2.new(0, 16, 0.5, -1),
 		Size = UDim2.new(0.5, -30, 0.62, 0),
@@ -121,16 +123,7 @@ function Hud.start()
 		ZIndex = 4,
 		Parent = goal.frame,
 	})
-	Ui.extrude(levelText, Ui.INK, 3)
-	-- Под ней — числа силы; на тренировке их нет.
-	local need, needText = Ui.pill("power", {
-		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 1, 6),
-		Size = UDim2.fromOffset(236, 32),
-		Parent = goal.frame,
-	})
-	needText.TextXAlignment = Enum.TextXAlignment.Center
-	local needPop = Ui.new("UIScale", { Parent = need })
+	Ui.extrude(leftText, Ui.INK, 3)
 	local function badge(icon: string): any
 		return Ui.icon(icon, {
 			AnchorPoint = Vector2.new(0.5, 0.5),
@@ -142,35 +135,45 @@ function Hud.start()
 		})
 	end
 	local anchorBadge, powerBadge = badge("anchor"), badge("power")
-	-- Одна надпись по центру или пара «уровень — опыт» по краям.
-	local function split(on: boolean)
-		xpText.Visible, levelText.Visible = on, on
-		goalText.Visible = not on
+	-- Одна надпись по центру или пара по краям; left — какая доля полосы у левой.
+	local function split(left: number?)
+		rightText.Visible, leftText.Visible = left ~= nil, left ~= nil
+		goalText.Visible = left == nil
+		if left then
+			leftText.Size = UDim2.new(left, -16, 0.62, 0)
+			rightText.Size = UDim2.new(1 - left, -54, 0.52, 0)
+		end
 	end
-	-- По центру; на узком экране — сразу за деньгами. На тренировке — внизу: наверху висит табло
-	-- ведра, а сила, которая растёт, должна быть перед глазами.
+	-- У самого верхнего края, вровень с кнопками Roblox; не помещается по центру — правее них.
+	-- На тренировке — внизу: наверху висит табло ведра.
 	local function placeGoal()
 		local k, width = Ui.scale(), gui.AbsoluteSize.X
 		if width <= 0 then
 			return
 		end
 		local frame = goal.frame
-		local from = 14 + 290 * k
 		if player:GetAttribute("Training") == true then
 			frame.AnchorPoint = Vector2.new(0.5, 1)
 			frame.Position = UDim2.new(0.5, 0, 1, -20)
 			frame.Size = UDim2.fromOffset(430, 44)
-		elseif width / 2 - 215 * k > from then
+			return
+		end
+		-- Координаты экрана начинаются под полосой Roblox, поэтому поднимаемся на её высоту.
+		local bar = GuiService:GetGuiInset().Y
+		local y = math.max((bar - 44 * k) / 2, 10 * k) - bar
+		local from = GuiService.TopbarInset.Min.X + 12
+		if width / 2 - 215 * k > from then
 			frame.AnchorPoint = Vector2.new(0.5, 0)
-			frame.Position = UDim2.new(0.5, 0, 0, 14)
+			frame.Position = UDim2.new(0.5, 0, 0, y)
 			frame.Size = UDim2.fromOffset(430, 44)
 		else
 			frame.AnchorPoint = Vector2.zero
-			frame.Position = UDim2.fromOffset(from, 14)
+			frame.Position = UDim2.fromOffset(from, y)
 			frame.Size = UDim2.fromOffset(math.clamp((width - from - 30) / k, 180, 430), 44)
 		end
 	end
 	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(placeGoal)
+	GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(placeGoal)
 	player:GetAttributeChangedSignal("Training"):Connect(placeGoal)
 	Ui.placed(placeGoal)
 
@@ -181,7 +184,6 @@ function Hud.start()
 	local shownMode, shownAt = "", 0
 
 	local lastMoney = attr(player, "Money", 0)
-	local lastPower = attr(player, "Strength", 0)
 	local calling = false -- открылся биом, где ещё не был
 	local function refresh()
 		local now = attr(player, "Money", 0)
@@ -207,8 +209,6 @@ function Hud.start()
 		-- Выбрал биом помельче в индексе: полоса напоминает, где он сейчас ловит.
 		local here = Config.Zones[attr(player, "FishZone", 0)]
 		local training = player:GetAttribute("Training") == true
-		need.Visible = not training and nextZone ~= nil and here == nil
-		anchorBadge.Visible, powerBadge.Visible = not training, training
 		if training then
 			mode, tint = "train", XP -- надписи и долю ведёт кадр ниже
 		elseif here then
@@ -217,8 +217,8 @@ function Hud.start()
 		elseif nextZone then
 			local goalPower = nextZone.power
 			mode, share, tint = nextZone.name, math.min(power / goalPower, 1), GOAL
-			goalText.Text = "NEXT: " .. string.upper(nextZone.name)
-			needText.Text = Format.big(power) .. " / " .. Format.big(goalPower) .. " POWER"
+			leftText.Text = "NEXT: " .. string.upper(nextZone.name)
+			rightText.Text = Format.big(power) .. " / " .. Format.big(goalPower)
 		else
 			mode, share, tint = "all", 1, GOAL
 			goalText.Text = "ALL BIOMES REACHED!"
@@ -231,15 +231,12 @@ function Hud.start()
 		calling = fresh
 		-- На тренировке заливка зелёная, зелёные буквы на ней терялись бы.
 		goalText.TextColor3 = if not fresh then Ui.WHITE elseif training then Ui.ACCENT else Ui.GOOD
+		-- Рука на конце — там, где числа силы или опыта; якорь — где только надпись.
+		local numbers = training or (here == nil and nextZone ~= nil and not fresh)
+		anchorBadge.Visible, powerBadge.Visible = not numbers, numbers
 		if not training then
-			split(false)
+			split(if numbers then 0.64 else nil)
 		end
-		if power > lastPower and need.Visible then
-			needPop.Scale = 1.2
-			TweenService:Create(needPop, TweenInfo.new(0.3, Enum.EasingStyle.Back), { Scale = 1 })
-				:Play()
-		end
-		lastPower = power
 	end
 	for _, name in
 		{
@@ -284,10 +281,10 @@ function Hud.start()
 		goal.set(part, tint)
 		-- Открылся новый биом: полоса по очереди то зовёт забросить, то показывает уровень.
 		local call = calling and os.clock() % 6 < 2.5
-		split(not call)
-		levelText.Text = "LEVEL " .. shown
+		split(if call then nil else 0.42)
+		leftText.Text = "LEVEL " .. shown
 		local full = Fishing.xpFor(shown)
-		xpText.Text = Format.big(math.floor(part * full)) .. " / " .. Format.big(full) .. " XP"
+		rightText.Text = Format.big(math.floor(part * full)) .. " / " .. Format.big(full) .. " XP"
 	end)
 
 	-- Крупные надписи от сервера: поверх окон, а если окно открыто — у нижнего края.
