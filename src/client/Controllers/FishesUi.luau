@@ -121,7 +121,7 @@ function FishesUi.start()
 	buildStow(player, remotes:WaitForChild("FishStow") :: RemoteEvent)
 
 	local gui = Ui.screen("Fishes", 6)
-	local open = Ui.dockTile(2, "fish", "FISHES", "blue")
+	local open = Ui.dockTile("right", 1, "fish", "FISHES", "blue")
 	local window = Ui.window(gui, "FISHES", "fish", 830, 530, "aqua")
 	local board = window.board
 

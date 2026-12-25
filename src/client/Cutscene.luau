@@ -4,7 +4,6 @@
 
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
-local StarterGui = game:GetService("StarterGui")
 
 local Ui = require(script.Parent.Ui)
 
@@ -42,8 +41,6 @@ function Cutscene.enter(keep: { ScreenGui })
 		end
 	end
 	GuiService.TouchControlsEnabled = false
-	-- Список игроков Roblox рисуется поверх всего и закрыл бы кнопку в углу.
-	StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList, false)
 end
 
 -- Камера после катсцены встаёт за спину персонажа.
@@ -57,7 +54,6 @@ function Cutscene.leave()
 	end
 	table.clear(hidden)
 	GuiService.TouchControlsEnabled = true
-	StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList, true)
 	local camera = workspace.CurrentCamera
 	camera.FieldOfView = savedFov
 	local character = Players.LocalPlayer.Character

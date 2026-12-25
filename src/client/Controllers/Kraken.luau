@@ -31,6 +31,7 @@ local ARMS, LINKS = KrakenBody.Arms, KrakenBody.Links
 local LENGTH = KrakenBody.Length
 local SLOT, TENSE, LAST = 14, 6.25, 2 -- длина события: спокойно, последняя минута, последние 10 с
 local HIDDEN = 15 -- на такой глубине сквозь муть уже ничего не видно
+local WATCH = 48 -- ближе к люку этого глаз под стеклом не отрывает взгляд от игрока
 local CYCLE = 3.4 -- один круг руки снаружи: замах, удар, взмах
 -- Где стоят руки снаружи, градусы от лица: перед лицом свободно, его видно.
 local FAN = { 58, -58, 106, -106, 156, -156 }
@@ -224,7 +225,7 @@ local counterAt, counterArm = -10, 1
 -- Гарпун попал: power 0…1.
 function Kraken.strike(power: number, color: Color3)
 	local clock = os.clock()
-	painSpeed = math.min(painSpeed + 7 + 13 * power, 24)
+	painSpeed = math.min(painSpeed + 8 + 22 * power, 32)
 	hurtAt = clock
 	-- Бойцов много, а мигать чаще трёх раз в секунду нельзя.
 	if clock - flashAt > 0.45 then
@@ -300,6 +301,7 @@ function Kraken.start()
 	local wasOut, wasGone, gulped = false, true, false
 	local heading: number? = nil
 	local gazeNow = Vector3.new(0, 1, 0)
+	local pupilAt = CENTER -- где глаз был в прошлом кадре: от него считаем взгляд
 
 	local function shake(power: number)
 		shakeAt, shakePower = os.clock(), power
@@ -410,10 +412,11 @@ function Kraken.start()
 			if t < e.hit + 0.5 then
 				play(thud, rng:NextNumber(0.5, 0.6), if e.long < SLOT then 0.6 else 0.45)
 				water.slap(at, if e.long < SLOT then 1.2 else 1)
+				-- В последнюю минуту трещины остаются и копятся до самого прорыва.
 				water.crack(
 					at,
-					if e.long == LAST then 9 elseif e.long == TENSE then 7 else 5,
-					if e.long == LAST then 14 elseif e.long == TENSE then 5 else 2.6
+					if e.long == LAST then 1 elseif e.long == TENSE then 0.8 else 0.55,
+					if e.long == SLOT then 9 else 70
 				)
 				water.bubble(at, 7)
 				shake(if e.long < SLOT then 0.42 else 0.3)
@@ -498,14 +501,21 @@ function Kraken.start()
 				goal = step.look
 			end
 		end
-		if goal == Vector3.zero then
+		-- Игрок рядом: зрачки ведут его, куда бы он ни шёл. У каждого на экране — его самого.
+		local character = player.Character
+		local face = if character then character:FindFirstChild("Head") else nil
+		local close = face and face:IsA("BasePart") and (face.Position - CENTER).Magnitude < WATCH
+		if close then
+			goal = ((face :: BasePart).Position - pupilAt).Unit
+		elseif goal == Vector3.zero then
 			goal = (eyeAt - spot).Unit
 		end
-		gazeNow = gazeNow:Lerp(goal, 1 - math.exp(-16 * dt))
+		gazeNow = gazeNow:Lerp(goal, 1 - math.exp(-(if close then 11 else 16) * dt))
 		local open = near ^ 2 * (if anger > 0.3 then 1.05 else 0.92)
 		-- Щурится, когда разглядывает игрока.
 		local gape = math.max(0.02, open * (1 - blinkAt(t, e.arm)))
 		local at = body.eye(e.side, head, gazeNow, gape, 0.7)
+		pupilAt = at
 		body.eye(-e.side, head, gazeNow, gape * 0.7, 0)
 		body.light(at + Vector3.new(0, 2.6, 0), 1.6 * open)
 		-- Стекло запотевает от дыхания.

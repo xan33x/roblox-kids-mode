@@ -5,8 +5,9 @@
 
 local SeaColors = {}
 
--- Залив у пирса: светлая бирюза над песком.
-SeaColors.HARBOR = Color3.fromRGB(10, 165, 186)
+-- Залив у пирса: бирюза на отмели, синяя глубина посередине. Светлее нельзя: на солнце вода
+-- превращается в ровное светящееся пятно и дна не видно.
+SeaColors.HARBOR = Color3.fromRGB(8, 104, 128)
 
 function SeaColors.water(zoneColor: Color3): Color3
 	local h, s, v = zoneColor:ToHSV()

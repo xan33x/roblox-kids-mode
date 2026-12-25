@@ -64,7 +64,7 @@ local function makeRays(part: BasePart): { Ray }
 		beam.Width1 = 4 + (i % 2) * 2
 		beam.FaceCamera = true
 		beam.Segments = 1
-		beam.LightEmission = 1
+		beam.LightEmission = 0.4
 		beam.LightInfluence = 0
 		beam.Color = ColorSequence.new(LIGHT)
 		beam.Transparency = NumberSequence.new(1)
@@ -332,7 +332,7 @@ function AquariumFx.start()
 				ray.top.Position = Vector3.new(ray.x + drift * 0.4, half.Y, ray.z)
 				ray.bottom.Position = Vector3.new(ray.x * 0.8 + drift, -half.Y, ray.z)
 				-- Каждый луч медленно разгорается и гаснет, к дну сходит на нет.
-				local glow = 0.82 + 0.08 * math.sin(t * 0.6 + ray.phase * 2)
+				local glow = 0.9 + 0.05 * math.sin(t * 0.6 + ray.phase * 2)
 				ray.beam.Transparency = NumberSequence.new({
 					NumberSequenceKeypoint.new(0, glow),
 					NumberSequenceKeypoint.new(0.6, glow + (1 - glow) * 0.4),

@@ -81,7 +81,7 @@ local function setupLighting()
 	-- Чистая бирюзовая вода: с пирса видно песок, кораллы и рыб. Отражение слабее обычного,
 	-- иначе скалы и небо закрывают дно.
 	terrain.WaterColor = SeaColors.HARBOR
-	terrain.WaterTransparency = 0.66
+	terrain.WaterTransparency = 0.45
 	terrain.WaterReflectance = 0.3
 	terrain.WaterWaveSize = 0.05 -- на крупной волне дно рассыпается в рябь
 	terrain.WaterWaveSpeed = 9
@@ -420,14 +420,27 @@ end
 -- Границы площадки --------------------------------------------------------------
 
 local function buildBounds(folder: Instance)
+	-- «Голубая дыра» закрыта невидимым полом. До него пловца обычно не пускает течение
+	-- (client/Controllers/Depths), пол — на случай, если оно не справилось.
+	local B = H.BlueHole
+	part({
+		Name = "HoleFloor",
+		Size = Vector3.new(B.Radius * 2 + 12, 2, B.Radius * 2 + 12),
+		Position = Vector3.new(B.X, -28, B.Z),
+		Transparency = 1,
+		CastShadow = false,
+		CanQuery = false,
+		Parent = folder,
+	})
 	local A = H.PlayArea
 	local width, depth = A.maxX - A.minX, A.maxZ - A.minZ
 	local cx, cz = (A.minX + A.maxX) / 2, (A.minZ + A.maxZ) / 2
 	local walls = {
-		{ Vector3.new(width, 80, 2), Vector3.new(cx, 40, A.minZ) },
-		{ Vector3.new(width, 80, 2), Vector3.new(cx, 40, A.maxZ) },
-		{ Vector3.new(2, 80, depth), Vector3.new(A.minX, 40, cz) },
-		{ Vector3.new(2, 80, depth), Vector3.new(A.maxX, 40, cz) },
+		-- До самого дна: иначе под ними можно проплыть в пустую часть залива.
+		{ Vector3.new(width, 120, 2), Vector3.new(cx, 20, A.minZ) },
+		{ Vector3.new(width, 120, 2), Vector3.new(cx, 20, A.maxZ) },
+		{ Vector3.new(2, 120, depth), Vector3.new(A.minX, 20, cz) },
+		{ Vector3.new(2, 120, depth), Vector3.new(A.maxX, 20, cz) },
 	}
 	for _, wall in walls do
 		part({
@@ -531,7 +544,7 @@ function World.build(): { Types.AquariumInfo }
 	end
 	SeaProps.build(folder, Bay.shore, Bay.point)
 	Nature.build(folder, palms)
-	Reef.build(folder, Bay.shore)
+	Reef.build(folder, Bay.shore, Bay.hole)
 	buildBounds(folder)
 
 	buildSpawn(folder)

@@ -149,7 +149,8 @@ local function reward(player: Player, fighter: Fighter, won: boolean)
 		release(player, fighter)
 		return
 	end
-	local prize: Types.KrakenPrize = { won = won, xp = 0, levels = 0, fish = nil, isNew = false }
+	local prize: Types.KrakenPrize =
+		{ won = won, xp = 0, levels = 0, fish = nil, isNew = false, haul = nil }
 	-- Ни разу не попал — награды нет.
 	if fighter.dealt > 0 then
 		local level = profile.level
@@ -165,6 +166,22 @@ local function reward(player: Player, fighter: Fighter, won: boolean)
 			}
 			local bits, look = profile.dex[id] or 0, Fishing.lookOf(mutation)
 			prize.fish = fish
+			-- Монстр вылупляется из яйца Кракена: иксы и деньги те же, что у обычного улова.
+			local mutant = Fishing.mutationById(mutation)
+			local rare = Config.RarityById[Config.FishById[id].rarity].income
+			local big = Fishing.sizeById(size).income
+			local dyed = if mutant then mutant.income else 1
+			local cash = math.max(1, math.floor(income * Config.Haul.CashSeconds + 0.5))
+			prize.haul = {
+				rarity = rare,
+				size = big,
+				mutation = dyed,
+				rod = 1,
+				streak = 1,
+				total = rare * big * dyed,
+				cash = cash,
+			}
+			profile.money += cash
 			prize.isNew = bit32.extract(bits, look) == 0
 			profile.dex[id] = bit32.replace(bits, 1, look)
 			profile.index[id] = true

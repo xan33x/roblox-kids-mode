@@ -1,6 +1,8 @@
 --!strict
 -- Вид моря на клиенте:
 --   под водой и внутри аквариума — синий тон, мягкая даль и взвесь в воде;
+--   в море вода ещё и густая: дальше пары десятков студов всё тонет в синеве, а чем глубже, тем
+--     темнее;
 --   у берега накатывает пена прибоя.
 
 local Lighting = game:GetService("Lighting")
@@ -20,6 +22,11 @@ local SURF_Y = 0.7
 local BEHIND_GLASS = -34 -- отсюда вглубь суши море уже видно сквозь стёкла аквариумов
 -- Насколько сильно красит вода: в океане полностью, в аквариуме слабее — цвета рыб важнее.
 local OCEAN, TANK = 1, 0.4
+
+-- Дымку под водой Roblox считает по самой воде Terrain: чем она прозрачнее, тем дальше видно. С
+-- пирса вода прозрачная, а нырнул — густая. Над «Голубой дырой» чуть чище, чтобы видеть её дно.
+local MURK = { reef = 0.06, hole = 0.17 }
+local SHALLOW, ABYSS = Color3.fromRGB(12, 104, 136), Color3.fromRGB(8, 78, 118)
 
 local function inside(part: BasePart, point: Vector3): boolean
 	local p = part.CFrame:PointToObjectSpace(point)
@@ -145,6 +152,29 @@ function SeaView.start()
 	local depth = 0
 	local water = SeaColors.water(Config.Zones[1].water)
 
+	local terrain = workspace.Terrain
+	local clear: number? = nil -- прозрачность воды над поверхностью: вернуть, когда вынырнул
+	local function murky(on: boolean, eye: Vector3)
+		if not on then
+			if clear then
+				terrain.WaterTransparency = clear
+				terrain.WaterColor = backing.Color -- её красит DayNight по времени суток
+				clear = nil
+			end
+			return
+		end
+		clear = clear or terrain.WaterTransparency
+		local B = H.BlueHole
+		local out = Vector2.new(eye.X - B.X, eye.Z - B.Z).Magnitude - B.Radius
+		local over = 1 - math.clamp(out / 8, 0, 1)
+		local deep = math.clamp((H.WaterLevel - eye.Y) / 24, 0, 1)
+		-- Ночью вода темнеет вместе с небом: яркость берём у общего света.
+		local day = math.clamp(Lighting.OutdoorAmbient.G / 0.48, 0.3, 1)
+		local color = SHALLOW:Lerp(ABYSS, deep)
+		terrain.WaterColor = Color3.new(color.R * day, color.G * day, color.B * day)
+		terrain.WaterTransparency = MURK.reef + (MURK.hole - MURK.reef) * over
+	end
+
 	RunService.RenderStepped:Connect(function(dt: number)
 		local camera = workspace.CurrentCamera
 		if not camera then
@@ -164,6 +194,7 @@ function SeaView.start()
 				end
 			end
 		end
+		murky(target == OCEAN, eye)
 		-- Непрозрачная плоскость нужна только тому, кто смотрит на океан сквозь стекло аквариума:
 		-- с пляжа и пирса она прятала бы дно, а под водой стала бы потолком.
 		backing.Transparency = if eye.Z < BEHIND_GLASS and target < OCEAN then 0 else 1

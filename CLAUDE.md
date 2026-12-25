@@ -14,8 +14,8 @@
 - `obsidian/Cast For Sea Monsters/` — схема игры для Obsidian. Источник правды — дизайн-документ; при изменении решений обновляй и схему.
 - `research/progression_simulators_analysis.md` — исследование рынка, на котором держится дизайн.
 - Код — в `src/`, на Luau, проект Rojo (`default.project.json`). Все файлы начинаются с `--!strict`. Серверные системы — модули в `src/server/Systems` (загрузчик вызывает `init()`, затем `start()`), их модули — в `src/server/Game`; клиентские контроллеры — в `src/client/Controllers`; настройки, типы и общие модули — в `src/shared`.
-- День и ночь — `src/client/Controllers/DayNight.luau`, подводный мир погружения — `src/client/DiveScene.luau`.
-- Кракен: под стеклом — `src/client/Controllers/Kraken.luau` (вода `KrakenWater`, тело `KrakenBody`); бой — `src/server/Systems/Kraken.luau`, правила `src/shared/KrakenFight.luau`, экран `src/client/Controllers/KrakenFight.luau`.
+- День и ночь — `src/client/Controllers/DayNight.luau`, подводный мир погружения — `src/client/DiveScene.luau`. Море у пирса: дно `src/server/Game/Reef.luau`, провал «Голубая дыра» и течение — `src/client/Controllers/Depths.luau`, густота воды — `src/client/Controllers/SeaView.luau`.
+- Кракен: под стеклом — `src/client/Controllers/Kraken.luau` (вода `KrakenWater`, тело `KrakenBody`, трещины `KrakenCracks`); бой — `src/server/Systems/Kraken.luau`, правила `src/shared/KrakenFight.luau`, экран `src/client/Controllers/KrakenFight.luau` (прыжок и удар `KrakenStrike`, яйцо и награда `KrakenPrize`, кнопка ATTACK и стрелка `KrakenCall`).
 - Числа баланса, зоны, редкости, рыбы и раскладка гавани — `src/shared/Config.luau`. Мир строит `src/server/Game/World.luau`, гавань и аквариумы игроков — `src/server/Systems/Harbor.luau`.
 - `art/` — модели и рендеры. Рыбы: `art/fish/<вид>/` (скрипт Blender `build.py`, модель, рендеры), 117 видов, из них 15 — монстры Кракена. Гавань, вёдра, предметы и удочки — `art/harbor/`. Картинки интерфейса и портреты рыб — `art/ui/`.
 - `docs/zadachi.md` — задачи между участниками и сессиями.

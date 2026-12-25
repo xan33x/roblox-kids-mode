@@ -942,41 +942,50 @@ function Ui.card(props: { [string]: any }): Frame
 	return card
 end
 
--- Ряд кнопок слева на экране: магазин, рыбы, индекс.
-local dock: Frame? = nil
-local TILE = Vector2.new(106, 96)
-Ui.DOCK_WIDTH = 224
-Ui.DOCK_TOP = 142 -- выше — деньги
+-- Кнопки меню — двумя парами в верхних углах, середина экрана и место под большими пальцами
+-- свободны (владелец, 25.12.2026). Слева, под деньгами, — где тратить и зарабатывать (удочки,
+-- заказы), справа — своя коллекция (рыбы, индекс).
+type Side = "left" | "right"
+local docks: { [Side]: Frame } = {}
+local TILE, TILE_GAP = Vector2.new(94, 86), 10
+local DOCK_WIDTH = TILE.X * 2 + TILE_GAP
+Ui.EDGE = 14 -- от края экрана до худа
+Ui.STATS_HIGH = 108 -- деньги, сила и глубина в левом углу; кнопки сразу под ними
+
+Ui.corners = {} :: { GuiObject } -- что ещё стоит в углах: деньги, сила, глубина
 
 function Ui.dockEnd(): number
-	return 14 + Ui.DOCK_WIDTH * current
+	return Ui.EDGE + DOCK_WIDTH * current
 end
 
-function Ui.dock(): Frame
-	if dock then
-		return dock
+local function dock(side: Side): Frame
+	local ready = docks[side]
+	if ready then
+		return ready
 	end
-	local gui = Ui.screen("Dock", 3)
+	local right = side == "right"
 	local frame = Ui.new("Frame", {
-		Size = UDim2.fromOffset(Ui.DOCK_WIDTH, TILE.Y * 2 + 12),
+		AnchorPoint = Vector2.new(if right then 1 else 0, 0),
+		Size = UDim2.fromOffset(DOCK_WIDTH, TILE.Y),
 		BackgroundTransparency = 1,
-		Parent = gui,
+		Parent = Ui.screen(if right then "DockRight" else "DockLeft", 3),
 	})
 	Ui.scaled(frame)
 	Ui.placed(function()
-		frame.Position = UDim2.fromOffset(14, Ui.DOCK_TOP * current)
+		frame.Position = if right
+			then UDim2.new(1, -Ui.EDGE, 0, 8)
+			else UDim2.fromOffset(Ui.EDGE, 8 + Ui.STATS_HIGH * current)
 	end)
-	dock = frame
+	docks[side] = frame
 	return frame
 end
 
--- Кнопка меню: место 1–4, все одного размера, со значком одной величины.
-function Ui.dockTile(place: number, icon: string, text: string, theme: any): TextButton
-	local column, row = (place - 1) % 2, (place - 1) // 2
+-- Кнопка меню: сторона экрана и место в паре, 1 или 2. Все одного размера.
+function Ui.dockTile(side: Side, place: number, icon: string, text: string, theme: any): TextButton
 	return Ui.tile(icon, text, theme, {
-		Position = UDim2.fromOffset(column * (TILE.X + 12), row * (TILE.Y + 12)),
+		Position = UDim2.fromOffset((place - 1) * (TILE.X + TILE_GAP), 0),
 		Size = UDim2.fromOffset(TILE.X, TILE.Y),
-		Parent = Ui.dock(),
+		Parent = dock(side),
 	})
 end
 
@@ -1234,10 +1243,14 @@ function Ui.window(
 			end
 			frame.Visible = visible
 			soften(visible)
-			-- Узкий экран: окно накрывает кнопки меню, прячем их.
-			if dock then
-				local left = (gui.AbsoluteSize.X - (width + extra) * room()) / 2
-				dock.Visible = not visible or left > Ui.dockEnd()
+			-- Узкий экран: окно накрывает углы худа, прячем их целиком — половина цифр хуже, чем ничего.
+			local left = (gui.AbsoluteSize.X - (width + extra) * room()) / 2
+			local free = not visible or left > Ui.dockEnd()
+			for _, item in docks do
+				item.Visible = free
+			end
+			for _, item in Ui.corners do
+				item.Visible = free
 			end
 			if visible then
 				Ui.sound("open")

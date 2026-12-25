@@ -2,11 +2,11 @@
 -- Бой с Кракеном на экране. Кнопка ATTACK есть у тех, кто подошёл к вылезшему Кракену; нажал — встал
 -- в бой там же, где стоял: камера за плечом, в руке гарпун. Залп за залпом тапаешь круги в такт
 -- (client/KrakenRings): чем точнее, тем сильнее заряжен гарпун. Он летит на верёвке, втыкается, и
--- боец выдёргивает его обратно. Победили — Кракен убегает в яму, а из воронки прямо в руки вылетает
--- монстр; ушёл сам — остаётся только опыт.
+-- боец выдёргивает его обратно; прыжок, камера и эффекты удара — client/KrakenStrike. Победили —
+-- Кракен убегает в яму и выбрасывает яйцо (client/KrakenPrize); ушёл сам — остаётся только опыт.
+-- Кнопка и стрелка к люку — client/KrakenCall.
 -- Гарпуны и попадания видны всем рядом. Удары, опыт и монстра считает сервер (Systems/Kraken).
 
-local Debris = game:GetService("Debris")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -18,13 +18,14 @@ local CatchCard = require(script.Parent.Parent.CatchCard)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Cutscene = require(script.Parent.Parent.Cutscene)
 local FishArt = require(script.Parent.Parent.FishArt)
-local FishFx = require(script.Parent.Parent.FishFx)
-local FishModel = require(ReplicatedStorage.Shared.FishModel)
-local Fishing = require(ReplicatedStorage.Shared.Fishing)
 local Format = require(ReplicatedStorage.Shared.Format)
 local Harpoon = require(script.Parent.Parent.Harpoon)
 local Kraken = require(script.Parent.Kraken)
+local KrakenCall = require(script.Parent.Parent.KrakenCall)
+local KrakenPrize = require(script.Parent.Parent.KrakenPrize)
 local KrakenRings = require(script.Parent.Parent.KrakenRings)
+local KrakenStrike = require(script.Parent.Parent.KrakenStrike)
+local LuckCount = require(script.Parent.Parent.LuckCount)
 local Poses = require(script.Parent.Poses)
 local Rules = require(ReplicatedStorage.Shared.KrakenFight)
 local ScreenFx = require(script.Parent.Parent.ScreenFx)
@@ -41,8 +42,6 @@ local CAMERA_STEP = "KrakenCamera"
 local STICK, BACK = 0.3, 0.42 -- сколько гарпун торчит в шкуре и сколько летит обратно
 local DEEP = 1.4 -- на сколько студов остриё уходит в шкуру
 local CALM = Color3.fromRGB(90, 230, 255) -- незаряженный гарпун
-local INK = Color3.fromRGB(58, 18, 66)
-local TEXTURES = "rbxasset://textures/particles/"
 
 type Own = {
 	id: number,
@@ -63,6 +62,8 @@ type Fighter = {
 	from: CFrame,
 	stuck: CFrame, -- где торчит: в осях головы, а если мимо — в мире
 	at: CFrame,
+	aura: KrakenStrike.Aura,
+	leap: KrakenStrike.Leap?, -- в прыжке
 }
 
 local function rgb(r: number, g: number, b: number): Color3
@@ -105,116 +106,6 @@ local function sound(id: string, volume: number, speed: number): Sound
 		PlaybackSpeed = speed,
 		Parent = SoundService,
 	})
-end
-
-local function keys(points: { { number } }): NumberSequence
-	local out = {}
-	for _, point in points do
-		table.insert(out, NumberSequenceKeypoint.new(point[1], point[2]))
-	end
-	return NumberSequence.new(out)
-end
-
-local function ghost(props: { [string]: any }): Part
-	props.Anchored = true
-	props.CanCollide = false
-	props.CanQuery = false
-	props.CanTouch = false
-	props.CastShadow = false
-	props.Parent = workspace
-	return Ui.new("Part", props)
-end
-
--- Попадание: искры, кольцо удара, чернила и брызги. power 0…1.
-local function impact(at: Vector3, color: Color3, power: number): Part
-	local holder = ghost({ Size = Vector3.one * 0.4, Position = at, Transparency = 1 })
-	local function burst(count: number, props: { [string]: any })
-		props.Enabled = false
-		props.Rotation = NumberRange.new(0, 360)
-		props.Parent = holder
-		local emitter = Ui.new("ParticleEmitter", props)
-		emitter:Emit(count)
-	end
-	burst(math.floor(14 + 26 * power), {
-		Texture = TEXTURES .. "sparkles_main.dds",
-		Color = ColorSequence.new(color:Lerp(Ui.WHITE, 0.6), color),
-		LightEmission = 1,
-		LightInfluence = 0,
-		SpreadAngle = Vector2.new(180, 180),
-		Speed = NumberRange.new(12, 24 + 22 * power),
-		Drag = 4,
-		Lifetime = NumberRange.new(0.3, 0.75),
-		Size = keys({ { 0, 1.1 + power }, { 1, 0 } }),
-		ZOffset = 2,
-	})
-	burst(1, {
-		Texture = TEXTURES .. "explosion01_shockwave_main.dds",
-		Color = ColorSequence.new(color:Lerp(Ui.WHITE, 0.4)),
-		LightEmission = 1,
-		LightInfluence = 0,
-		Speed = NumberRange.new(0),
-		Lifetime = NumberRange.new(0.38),
-		Size = keys({ { 0, 1 }, { 1, 9 + 9 * power } }),
-		Transparency = keys({ { 0, 0.1 }, { 1, 1 } }),
-		ZOffset = 1,
-	})
-	burst(math.floor(8 + 12 * power), {
-		Texture = TEXTURES .. "smoke_main.dds",
-		Color = ColorSequence.new(INK),
-		LightInfluence = 0.7,
-		SpreadAngle = Vector2.new(75, 75),
-		EmissionDirection = Enum.NormalId.Top,
-		Speed = NumberRange.new(9, 20),
-		Acceleration = Vector3.new(0, -46, 0),
-		Lifetime = NumberRange.new(0.5, 1),
-		Size = keys({ { 0, 0.7 }, { 0.3, 1.5 }, { 1, 0.3 } }),
-		Transparency = keys({ { 0, 0.1 }, { 1, 0.9 } }),
-	})
-	burst(math.floor(10 + 14 * power), {
-		Texture = TEXTURES .. "sparkles_main.dds",
-		Color = ColorSequence.new(rgb(226, 248, 255)),
-		LightInfluence = 0.6,
-		SpreadAngle = Vector2.new(80, 80),
-		EmissionDirection = Enum.NormalId.Top,
-		Speed = NumberRange.new(12, 26),
-		Acceleration = Vector3.new(0, -60, 0),
-		Lifetime = NumberRange.new(0.5, 0.95),
-		Size = keys({ { 0, 0.55 }, { 1, 0.15 } }),
-	})
-	Debris:AddItem(holder, 2.4)
-	return holder
-end
-
--- Сколько снял: число выпрыгивает из раны и всплывает.
-local function tally(holder: Part, text: string, color: Color3, tall: number)
-	local board = Ui.new("BillboardGui", {
-		Size = UDim2.fromScale(tall * 5, tall),
-		AlwaysOnTop = true,
-		LightInfluence = 0,
-		MaxDistance = 170,
-		StudsOffsetWorldSpace = Vector3.new(0, 1.5, 0),
-		Parent = holder,
-	})
-	local label = Ui.label({
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromScale(1, 1),
-		FontFace = Ui.GOTHAM,
-		Text = text,
-		TextColor3 = color,
-		Outline = 4,
-		Parent = board,
-	})
-	local pop = Ui.new("UIScale", { Scale = 0.3, Parent = label })
-	TweenService:Create(pop, TweenInfo.new(0.22, Enum.EasingStyle.Back), { Scale = 1 }):Play()
-	TweenService:Create(
-		board,
-		TweenInfo.new(1.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-		{ StudsOffsetWorldSpace = Vector3.new(0, 6.5, 0) }
-	):Play()
-	task.delay(0.85, function()
-		TweenService:Create(pop, TweenInfo.new(0.3), { Scale = 0 }):Play()
-	end)
 end
 
 -- Интерфейс ----------------------------------------------------------------------------------------
@@ -278,44 +169,6 @@ local function buildBar(gui: ScreenGui)
 		Parent = holder,
 	})
 	return { holder = holder, bar = bar, tail = tail, clock = clock, face = face }
-end
-
--- Кнопка ATTACK внизу по центру: пульсирует, пока Кракена можно бить.
-local function buildAttack(gui: ScreenGui): (Frame, TextButton)
-	local holder = Ui.new("Frame", {
-		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -112),
-		Size = UDim2.fromOffset(330, 100),
-		BackgroundTransparency = 1,
-		Visible = false,
-		Parent = gui,
-	})
-	Ui.scaled(holder)
-	local beat = Ui.new("Frame", {
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromScale(1, 1),
-		BackgroundTransparency = 1,
-		Parent = holder,
-	})
-	local pulse = Ui.new("UIScale", { Parent = beat })
-	Ui.loop(
-		pulse,
-		TweenInfo.new(0.45, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true),
-		{ Scale = 1.07 }
-	)
-	Ui.sun(beat, rgb(255, 120, 90), 0.55, { Size = UDim2.fromOffset(400, 400), ZIndex = 0 })
-	local button = Ui.button({
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromScale(1, 1),
-		Theme = "red",
-		Text = "ATTACK!",
-		TextHeight = 0.52,
-		ZIndex = 2,
-		Parent = beat,
-	})
-	return holder, button
 end
 
 local function buildUi(gui: ScreenGui)
@@ -398,6 +251,8 @@ local function buildUi(gui: ScreenGui)
 		Parent = gui,
 	})
 	Ui.fullBleed(gui, cover)
+	-- Счёт иксов яйца — там же, где у обычного улова.
+	local score = holder(Vector2.new(760, 150), Vector2.new(0.5, 1), UDim2.new(0.5, 0, 0.91, -6), 6)
 	return {
 		leave = leave,
 		combo = combo,
@@ -410,6 +265,8 @@ local function buildUi(gui: ScreenGui)
 		smallPop = Ui.new("UIScale", { Parent = small }),
 		cover = cover,
 		card = CatchCard.new(gui),
+		count = LuckCount.new(gui, score),
+		lines = KrakenStrike.lines(gui),
 	}
 end
 
@@ -430,7 +287,8 @@ function KrakenFight.start()
 	local barGui = Ui.screen("KrakenBar", 11)
 	barGui.IgnoreGuiInset = true
 	local health = buildBar(barGui)
-	local attackHolder, attack = buildAttack(Ui.screen("KrakenAttack", 4))
+	local attack = KrakenCall.attack(Ui.screen("KrakenAttack", 4))
+	local pointer = KrakenCall.pointer(Ui.screen("KrakenPointer", 3))
 
 	local ping = sound("electronicpingshort.wav", 0.4, 1)
 	local tick = sound("clickfast.wav", 0.3, 0.8)
@@ -537,6 +395,83 @@ function KrakenFight.start()
 			+ Vector3.new(0, 2 + spot * 1.4, 0)
 	end
 
+	local function strikeColor(blow: Types.KrakenBlow): Color3
+		return if blow.crit
+			then KrakenRings.Grades.perfect.color
+			elseif blow.quality > 0.6 then Ui.ACCENT
+			else CALM
+	end
+
+	-- Где боец стоит: в прыжке его тело не там.
+	local function homeOf(player: Player): CFrame?
+		local fighter, root = crew[player], rootOf(player)
+		return if fighter and fighter.leap
+			then fighter.leap.home
+			elseif root then root.CFrame
+			else nil
+	end
+	local function feetOf(player: Player): Vector3
+		local home = homeOf(player)
+		return if home then home.Position - Vector3.new(0, 2.8, 0) else CENTER
+	end
+
+	-- Прыжок виден у каждого на своём экране: на сервере боец закреплён и стоит на месте.
+	local function jump(player: Player, fighter: Fighter)
+		local root, t = rootOf(player), now()
+		local blow = fighter.blow
+		if not root then
+			fighter.leap = nil
+			return
+		end
+		if
+			blow
+			and not fighter.leap
+			and not fighter.landed
+			and blow.damage > 0
+			and root.Anchored
+			and t > blow.throwsAt - 0.34
+		then
+			fighter.leap = KrakenStrike.leap(
+				root.CFrame,
+				t,
+				blow.throwsAt,
+				blow.hitsAt,
+				blow.quality,
+				(blow.spot - 1) % 3 + 1
+			)
+			KrakenStrike.dust(feetOf(player), 0.8)
+		end
+		local leap = fighter.leap
+		if not leap then
+			return
+		end
+		-- Сервер уже отпустил: дальше его ведёт сама игра.
+		if not root.Anchored then
+			root.CFrame = leap.home
+			fighter.leap = nil
+			return
+		end
+		local at, over = KrakenStrike.pose(leap, t)
+		root.CFrame = if over then leap.home else at
+		if over then
+			fighter.leap = nil
+			KrakenStrike.dust(feetOf(player), 0.7 + 0.5 * leap.power)
+			if player == me then
+				-- Закреплённый персонаж сам приземления не замечает и так и висит с поджатыми ногами.
+				local character = me.Character
+				local humanoid = if character
+					then character:FindFirstChildOfClass("Humanoid")
+					else nil
+				if humanoid then
+					humanoid:ChangeState(Enum.HumanoidStateType.Running)
+				end
+				ScreenFx.shake(0.25)
+				thump.PlaybackSpeed = 1.1
+				thump:Play()
+			end
+		end
+	end
+
 	local function crash(player: Player, fighter: Fighter, blow: Types.KrakenBlow, at: Vector3)
 		local mine = player == me
 		if blow.damage <= 0 then
@@ -547,26 +482,24 @@ function KrakenFight.start()
 			end
 			return
 		end
-		local color = if blow.crit
-			then KrakenRings.Grades.perfect.color
-			elseif blow.quality > 0.6 then Ui.ACCENT
-			else CALM
-		local holder = impact(at, color, blow.quality)
+		local color = strikeColor(blow)
+		local holder = KrakenStrike.impact(at, color, blow.quality, blow.crit, mine, Kraken.splash)
 		Kraken.strike(blow.quality, color:Lerp(Ui.WHITE, 0.3))
-		tally(
+		KrakenStrike.tally(
 			holder,
 			(if blow.crit then "CRIT! " else "") .. "-" .. blow.damage,
 			if blow.crit then color elseif mine then Ui.ACCENT else Ui.WHITE,
 			if mine then 2.6 + 1.6 * blow.quality else 2
 		)
 		if mine then
-			ScreenFx.shake(0.35 + 0.65 * blow.quality)
+			ScreenFx.shake(0.5 + 1.1 * blow.quality)
 			ScreenFx.flash(color, 0.06 + 0.1 * blow.quality, 0.3)
-			punch = -5 - 6 * blow.quality
+			punch = -8 - 9 * blow.quality
 			thump.PlaybackSpeed = 0.7 - 0.2 * blow.quality
 			thump:Play()
 			squish:Play()
-			if blow.crit then
+			if blow.quality > 0.45 then
+				boom.PlaybackSpeed = if blow.crit then 0.8 else 1.05
 				boom:Play()
 			end
 		end
@@ -594,6 +527,13 @@ function KrakenFight.start()
 			fighter.at = CFrame.new(held.Position)
 				* fighter.at.Rotation:Lerp(held.Rotation, 1 - math.exp(-14 * dt))
 			harpoon.place(fighter.at)
+			local tip = (fighter.at * CFrame.new(0, 0, -2.85)).Position
+			local color = if mine
+					and own
+					and own.perfect
+				then KrakenRings.Grades.perfect.color
+				else Ui.ACCENT
+			fighter.aura.place(tip, feetOf(player), back, color)
 			return
 		end
 		if t < blow.throwsAt and not fighter.launched then
@@ -601,6 +541,12 @@ function KrakenFight.start()
 			local back = smooth(1 - (blow.throwsAt - t) / 0.4)
 			fighter.at = aim * CFrame.new(0, 0, 0.9 * back)
 			harpoon.place(fighter.at)
+			fighter.aura.place(
+				(fighter.at * CFrame.new(0, 0, -2.85)).Position,
+				feetOf(player),
+				if blow.damage > 0 then 0.3 + 0.7 * blow.quality else 0,
+				strikeColor(blow)
+			)
 			return
 		end
 		if not fighter.launched then
@@ -608,9 +554,12 @@ function KrakenFight.start()
 			fighter.from = aim
 			Poses.acts[player] = "hurl"
 			harpoon.flying(true)
+			fighter.aura.place(hand, feetOf(player), 0, CALM)
+			fighter.aura.launch(aim, feetOf(player), strikeColor(blow), blow.quality)
 			if mine then
 				windup = 0
-				punch = 5
+				punch = 8
+				ScreenFx.shake(0.25)
 				whoosh.PlaybackSpeed = 0.95 + 0.2 * blow.quality
 				whoosh:Play()
 			end
@@ -634,7 +583,7 @@ function KrakenFight.start()
 			end
 			local at = path(u)
 			fighter.at = CFrame.lookAt(at, at + (path(u + 0.02) - path(u - 0.02)))
-				* CFrame.Angles(0, 0, u * 9)
+				* CFrame.Angles(0, 0, u * 24)
 			harpoon.place(fighter.at)
 			harpoon.rope(hand, 1.5)
 			if u >= 1 then
@@ -681,6 +630,7 @@ function KrakenFight.start()
 			crew[player] = nil
 			Poses.acts[player] = nil
 			fighter.harpoon.destroy()
+			fighter.aura.destroy()
 		end
 	end
 
@@ -690,11 +640,18 @@ function KrakenFight.start()
 			local armed = player:GetAttribute("Fighting") == true
 				and player:GetAttribute("CastPose") ~= "cheer"
 			local eye = workspace.CurrentCamera.CFrame.Position
+			local fighter = crew[player]
+			-- Последний удар: сначала приземлится, потом бросит гарпун.
+			if fighter and fighter.leap then
+				armed = true
+			end
 			if not armed or not hand or (hand - eye).Magnitude > 170 then
+				if fighter and fighter.leap and rootOf(player) then
+					(rootOf(player) :: BasePart).CFrame = fighter.leap.home
+				end
 				drop(player)
 				continue
 			end
-			local fighter = crew[player]
 			if not fighter then
 				local at = CFrame.lookAt(hand, CENTER + Vector3.new(0, 7, 0))
 				local fresh: Fighter = {
@@ -705,11 +662,14 @@ function KrakenFight.start()
 					from = at,
 					stuck = at,
 					at = at,
+					aura = KrakenStrike.aura(),
+					leap = nil,
 				}
 				fresh.harpoon.charge(0, CALM)
 				crew[player] = fresh
 				fighter = fresh
 			end
+			jump(player, fighter)
 			carry(player, fighter, hand, dt)
 			local fight = own
 			if player == me and fight and not fighter.blow then
@@ -776,7 +736,31 @@ function KrakenFight.start()
 	end
 
 	local pull = 0
+	local rush = 0 -- линии скорости
 	local function fightView(dt: number)
+		local fighter = crew[me]
+		local leap = if fighter then fighter.leap else nil
+		local fight = own
+		-- Последний удар оборвал бой: доигрываем кадр до облёта.
+		if fighter and leap and fight then
+			local at = now()
+			local frame, fov, speed =
+				KrakenStrike.shot(leap, at, fighter.at, Kraken.face.Position + Vector3.new(0, 5, 0))
+			local flying = at >= leap.throws and at < leap.hits
+			rush += ((if flying then 1 else 0) - rush) * (1 - math.exp(-16 * dt))
+			ui.lines(rush, if fighter.blow then strikeColor(fighter.blow) else CALM)
+			if frame then
+				look(frame, fov, dt, speed)
+				return
+			elseif speed == 0 then
+				-- Миг удара: кадр замер, только дрожит.
+				look(base, workspace.CurrentCamera.FieldOfView, dt, 0)
+				return
+			end
+		elseif rush > 0 then
+			rush = math.max(0, rush - dt * 6)
+			ui.lines(rush, CALM)
+		end
 		local t = os.clock()
 		pull += ((if windup > 0 then 1 else 0) - pull) * (1 - math.exp(-7 * dt))
 		local sway = Vector3.new(math.sin(t * 0.7) * 0.22, math.sin(t * 0.9) * 0.16, -2.4 * pull)
@@ -802,6 +786,8 @@ function KrakenFight.start()
 			element.Visible = false
 		end
 		ui.card.hide()
+		ui.count.hide()
+		ui.lines(0, CALM)
 		if gui.Enabled then
 			gui.Enabled = false
 			Cutscene.leave()
@@ -838,10 +824,11 @@ function KrakenFight.start()
 	end
 
 	-- Облёт: Кракен мечется, прячет руки и тонет в воронке.
-	local function flyRound(root: BasePart)
+	local function flyRound(place: Vector3)
 		local from = os.clock()
-		local out = flat(root.Position - CENTER)
+		local out = flat(place - CENTER)
 		local home, far = math.atan2(out.Z, out.X), out.Magnitude
+		ui.lines(0, CALM)
 		view = function(dt: number)
 			local t = os.clock() - from
 			local k = smooth((t - 0.7) / 2)
@@ -853,155 +840,53 @@ function KrakenFight.start()
 		end
 	end
 
-	-- Из воронки вылетает светящийся шар, по дуге падает в руки и лопается: внутри монстр.
+	local voices = {
+		step = ping,
+		whoosh = whoosh,
+		water = plunge,
+		slam = boom,
+		win = win,
+		squish = squish,
+	}
 	local function present(mine: number, root: BasePart, head: BasePart, prize: Types.KrakenPrize)
-		local fish = prize.fish
-		if not fish then
-			return
-		end
-		local function alive(): boolean
-			return mine == token
-		end
-		local species = Config.FishById[fish.id]
-		local tint = FishFx.color(species.rarity)
-		local hype = ScreenFx.hype(species.rarity)
-		-- Та же величина, что потом над головой (Systems/Carry): подмены не видно.
-		local model = FishModel.create(
-			fish.id,
-			math.max(Fishing.girth(fish.id, fish.size, 8.5), 2.4),
-			fish.mutation
-		)
-		local extents = model:GetExtentsSize()
-		local rig, full = FishModel.rig(model), model:GetScale()
-		table.insert(props, model)
-		local spot = head.Position + Vector3.new(0, head.Size.Y / 2 + extents.Y / 2 + 1.4, 0)
-		local toward = flat(CENTER - root.Position).Unit
-		local side = toward:Cross(Vector3.yAxis)
-
-		local orb = ghost({
-			Shape = Enum.PartType.Ball,
-			Size = Vector3.one * 2.4,
-			Color = tint:Lerp(Ui.WHITE, 0.35),
-			Material = Enum.Material.Neon,
-			Position = CENTER,
-		})
-		table.insert(props, orb)
-		Ui.new("PointLight", {
-			Color = tint,
-			Range = 24,
-			Brightness = 3,
-			Shadows = false,
-			Parent = orb,
-		})
-		local up = Ui.new("Attachment", { Position = Vector3.new(0, 1, 0), Parent = orb })
-		local down = Ui.new("Attachment", { Position = Vector3.new(0, -1, 0), Parent = orb })
-		Ui.new("Trail", {
-			Attachment0 = up,
-			Attachment1 = down,
-			FaceCamera = true,
-			Lifetime = 0.45,
-			LightEmission = 0.9,
-			LightInfluence = 0,
-			Color = ColorSequence.new(tint:Lerp(Ui.WHITE, 0.5), tint),
-			Transparency = NumberSequence.new(0.1, 1),
-			WidthScale = NumberSequence.new(1, 0),
-			Parent = orb,
-		})
-		Ui.new("ParticleEmitter", {
-			Texture = TEXTURES .. "sparkles_main.dds",
-			Color = ColorSequence.new(tint:Lerp(Ui.WHITE, 0.6), tint),
-			LightEmission = 1,
-			LightInfluence = 0,
-			Rate = 60,
-			Speed = NumberRange.new(2, 7),
-			SpreadAngle = Vector2.new(180, 180),
-			Lifetime = NumberRange.new(0.3, 0.8),
-			Size = keys({ { 0, 0.9 }, { 1, 0 } }),
-			Parent = orb,
-		})
-		Kraken.splash(CENTER, 3)
-		plunge.PlaybackSpeed = 1.1
-		plunge:Play()
-		ScreenFx.shake(0.5)
-		-- Кадр: человек и монстр над ним в верхних двух третях, карточка снизу.
-		local tall = spot.Y + extents.Y * 0.6 - (root.Position.Y - 1.5)
-		local long = math.max(extents.X, extents.Z)
-		local away = math.max(tall / (2 * math.tan(math.rad(25)) * 0.58), long * 0.95, 10)
-			+ long * 0.3
-		local middle = root.Position.Y - 1.5 + tall / 2
-		local hero = CFrame.lookAt(
-			Vector3.new(0, middle + 1.2, 0)
-				+ flat(root.Position + toward * away + side * away * 0.28),
-			Vector3.new(0, middle - 0.13 * away, 0) + flat(root.Position)
-		)
-		local from, LEAP = os.clock(), 1.25
-		view = function(dt: number)
-			local u = math.clamp((os.clock() - from) / LEAP, 0, 1)
-			local at = CENTER:Lerp(spot, u) + Vector3.new(0, 15 * 4 * u * (1 - u), 0)
-			orb.CFrame = CFrame.new(at)
-			local eye = root.Position + side * 13 + toward * 5 + Vector3.new(0, 5, 0)
-			local watch = CFrame.lookAt(eye, at:Lerp(root.Position + Vector3.new(0, 3, 0), 0.25))
-			look(watch:Lerp(hero, smooth((u - 0.55) / 0.45)), 60 - 10 * u, dt, 7)
-		end
-		task.wait(LEAP)
-		if not alive() then
-			return
-		end
-
-		-- Лопнул.
-		orb:Destroy()
-		Debris:AddItem(impact(spot, tint, 1), 2)
-		ScreenFx.flash(tint:Lerp(Ui.WHITE, 0.3), 0.45 + 0.4 * hype, 0.5 + 0.4 * hype)
-		ScreenFx.shake(0.5 + 1.3 * hype)
-		ScreenFx.confetti(math.floor(30 + 80 * hype))
-		if hype > 0.5 then
-			ScreenFx.darken(0.3, tint, 0.5)
-		end
-		boom.PlaybackSpeed = 1.1
-		boom:Play()
-		win.PlaybackSpeed = 0.9 + 0.3 * hype
-		win:Play()
-		model.Parent = workspace
-		FishFx.attach(model, true, 1.6)
-		local shownAt = os.clock()
-		local tilt = FishModel.tilt(model)
-		view = function(dt: number)
-			local t = os.clock() - shownAt
-			if t < 0.5 then
-				local u = t / 0.5
-				model:ScaleTo(full * math.max(0.2, 1 - (1 - u) ^ 3 + math.sin(u * math.pi) * 0.28))
-			end
-			local turn = CFrame.lookAlong(Vector3.zero, toward + side * 0.45)
-			model:PivotTo(
-				CFrame.new(spot + Vector3.new(0, math.sin(t * 2.4) * 0.15, 0))
-					* CFrame.Angles(0, math.sin(t * 1.1) * 0.5, 0)
-					* turn
-					* CFrame.Angles(-tilt * smooth(t / 0.4), 0, 0)
-			)
-			FishModel.animate(rig, t * 1.6)
-			look(hero * CFrame.new(math.sin(t * 0.5) * 0.8, 0, -t * 0.12), 50, dt, 8)
-		end
-		ui.card.bottom.Text = "+0 XP"
-		ui.card.show(fish, " KRAKEN MONSTER", prize.isNew)
-		local done = false
-		task.delay(0.7, function()
-			if alive() then
-				skip = function()
-					done = true
+		Ui.tone(ui.card.bottom, Ui.MONEY)
+		KrakenPrize.play({
+			root = root,
+			head = head,
+			prize = prize,
+			level = tonumber(me:GetAttribute("Level")) or 1,
+			count = ui.count,
+			card = ui.card,
+			alive = function()
+				return mine == token
+			end,
+			out = function()
+				return Kraken.out
+			end,
+			look = look,
+			view = function(frame)
+				view = frame
+			end,
+			skip = function(action)
+				skip = action
+			end,
+			keep = function(inst)
+				table.insert(props, inst)
+			end,
+			splash = function(at, scale)
+				Kraken.splash(at, scale)
+			end,
+			pose = function(name)
+				Poses.acts[me] = name
+			end,
+			play = function(name, speed)
+				local one = voices[name]
+				if one then
+					one.PlaybackSpeed = speed
+					one:Play()
 				end
-			end
-		end)
-		local lasts = 4.2 + 1.6 * hype
-		local level = "   LEVEL " .. tostring(me:GetAttribute("Level")) .. "!"
-		while alive() and not done and os.clock() - shownAt < lasts do
-			local t = os.clock() - shownAt
-			local got = math.floor(prize.xp * smooth((t - 0.15) / 0.9) + 0.5)
-			-- Новый уровень — в той же строке: большая надпись закрывала бы монстра.
-			local grew = prize.levels > 0 and t > 1.1
-			ui.card.bottom.Text = "+" .. Format.big(got) .. " XP" .. (if grew then level else "")
-			ui.card.bottom.TextColor3 = if grew then Ui.GOOD else Ui.WHITE
-			task.wait()
-		end
+			end,
+		})
 	end
 
 	local function finale(mine: number, id: number, prize: Types.KrakenPrize)
@@ -1030,17 +915,21 @@ function KrakenFight.start()
 			end
 			return
 		end
-		ScreenFx.flash(Ui.WHITE, 0.35, 0.5)
-		flyRound(root)
-		-- Сначала видно последний удар, потом надпись.
-		task.wait(0.6)
+		-- Сначала последний удар целиком, потом облёт и надпись.
+		task.wait(0.7)
+		if mine ~= token then
+			return
+		end
+		local home = homeOf(me)
+		flyRound(if home then home.Position else root.Position)
 		if mine ~= token then
 			return
 		end
 		shout("KRAKEN DEFEATED!", Ui.ACCENT, 2.6)
 		ScreenFx.confetti(60)
 		win:Play()
-		task.wait(4.7)
+		-- Яйцо вылетит, когда он почти скроется: KrakenPrize ждёт этого сам.
+		task.wait(if prize.fish then 2.4 else 4.7)
 		if mine ~= token then
 			return
 		end
@@ -1127,7 +1016,7 @@ function KrakenFight.start()
 			Leave:FireServer(fight.id)
 		end
 	end)
-	attack.Activated:Connect(function()
+	attack.button.Activated:Connect(function()
 		Join:FireServer()
 	end)
 
@@ -1228,13 +1117,25 @@ function KrakenFight.start()
 		local free = not me:GetAttribute("Casting") and not Ui.hasWindow()
 		local away = if root then flat(root.Position - CENTER).Magnitude else math.huge
 		-- С рыбой в руках внизу ещё кнопка BACKPACK.
-		attackHolder.Position =
-			UDim2.new(0.5, 0, 1, if me:GetAttribute("Carrying") ~= nil then -112 else -34)
-		attackHolder.Visible = free
+		local able = free
 			and not beaten
-			and t > openAt + F.Rise
 			and t < closeAt - (if most > 0 then F.LastJoin else 0.5)
-			and away <= F.Reach
+			and root ~= nil
+		attack.set(
+			able and t > openAt + F.Rise and away <= F.Reach,
+			if me:GetAttribute("Carrying") ~= nil then 116 else 38,
+			closeAt - t
+		)
+		-- Далеко — стрелка с его мордой, рядом её сменяет кнопка.
+		pointer(
+			if able
+					and t > openAt + 0.6
+					and away > F.Reach
+				then CENTER + Vector3.new(0, 9, 0)
+				else nil,
+			away - F.Reach,
+			dt
+		)
 
 		-- Здоровье: пока идёт бой и пока Кракен убегает.
 		local eye = workspace.CurrentCamera.CFrame.Position

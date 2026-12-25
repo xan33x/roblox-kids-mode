@@ -235,12 +235,27 @@ local function dressAquarium(model: Model, at: Place)
 			Parent = model,
 		})
 	end
+	-- Белый песок на солнце выгорал до сияния и подсвечивал рыб снизу: он темнее, декор — чуть-чуть.
+	local function tint(skin: Instance, color: Color3)
+		for _, inst in skin:GetDescendants() do
+			if inst:IsA("SurfaceAppearance") then
+				inst.Color = color
+			end
+		end
+	end
+	local bed = model:FindFirstChild("Skin_aquarium_sand")
+	if bed then
+		tint(bed, rgb(164, 158, 142))
+	end
 	for _, item in DECOR do
 		local ground = FishHabits.floor(item.x, item.z, dunes) - 0.05
 		local frame = at(item.x, ground, item.z) * CFrame.Angles(0, item.turn, 0)
 		local decor = Skins.place(item.name, frame, model, item.scale)
 		if not decor then
 			continue
+		end
+		if string.match(item.name, "^tank_") then
+			tint(decor, rgb(206, 203, 194)) -- у них под собой свой песок
 		end
 		-- Издалека мелочь не видна: клиент её прячет (Controllers/AquariumFx).
 		if item.radius < 4 then
@@ -336,7 +351,7 @@ local function paneGui(pane: BasePart, face: Enum.NormalId): SurfaceGui
 		Face = face,
 		SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud,
 		PixelsPerStud = 10,
-		LightInfluence = 0.15,
+		LightInfluence = 0.8, -- вода не светится сама: иначе рыбы на её фоне бледные
 		MaxDistance = 210,
 		Active = false,
 		Parent = pane,
@@ -354,7 +369,7 @@ local function glaze(pane: BasePart, face: Enum.NormalId, low: number, water: { 
 			local blue = sheet(gui, top, 1 - top, Color3.new(1, 1, 1))
 			Kit.create("UIGradient", {
 				Rotation = 90,
-				Color = ColorSequence.new(rgb(108, 214, 240), rgb(12, 62, 150)),
+				Color = ColorSequence.new(rgb(70, 170, 205), rgb(10, 58, 120)),
 				Transparency = NumberSequence.new(water[1], water[2]),
 				Parent = blue,
 			})
@@ -422,8 +437,8 @@ local function buildWater(model: Model, at: Place)
 		local shade = sheet(paneGui(body, face), 0, 1, Color3.new(1, 1, 1))
 		Kit.create("UIGradient", {
 			Rotation = 90,
-			Color = ColorSequence.new(rgb(120, 226, 246), rgb(8, 52, 136)),
-			Transparency = fade(0, 0.72, 0.06, 0.92, 0.4, 0.94, 1, 0.74),
+			Color = ColorSequence.new(rgb(84, 184, 212), rgb(8, 48, 110)),
+			Transparency = fade(0, 0.8, 0.06, 0.94, 0.4, 0.96, 1, 0.84),
 			Parent = shade,
 		})
 	end
@@ -453,27 +468,27 @@ local function buildWater(model: Model, at: Place)
 				Name = "Drift", -- по имени её двигает Controllers/AquariumFx
 				Texture = PICTURES.Caustics,
 				Face = face,
-				Color3 = rgb(226, 252, 255),
+				Color3 = rgb(190, 230, 236),
 				StudsPerTileU = tile,
 				StudsPerTileV = tile,
 				Transparency = clear,
 				Parent = target,
 			})
 		end
-		light(caustics, Enum.NormalId.Top, 13, 0.45)
-		light(caustics, Enum.NormalId.Top, 19, 0.6)
-		light(top, Enum.NormalId.Top, 16, 0.4)
-		light(top, Enum.NormalId.Bottom, 16, 0.3)
-		light(top, Enum.NormalId.Bottom, 23, 0.5)
+		light(caustics, Enum.NormalId.Top, 13, 0.84)
+		light(caustics, Enum.NormalId.Top, 19, 0.88)
+		light(top, Enum.NormalId.Top, 16, 0.76)
+		light(top, Enum.NormalId.Bottom, 16, 0.76)
+		light(top, Enum.NormalId.Bottom, 23, 0.84)
 	end
 	local waves = Skins.place("aquarium_water", at(0, SURFACE, 0), model)
 	if waves then
 		for _, inst in waves:GetDescendants() do
 			if inst:IsA("BasePart") then
-				inst.Color = rgb(142, 228, 250)
+				inst.Color = rgb(58, 140, 170)
 				inst.Material = Enum.Material.SmoothPlastic
-				inst.Transparency = 0.45
-				inst.Reflectance = 0.12
+				inst.Transparency = 0.62
+				inst.Reflectance = 0.03
 				inst.CastShadow = false
 			end
 		end
@@ -501,9 +516,9 @@ local function buildWater(model: Model, at: Place)
 			Name = "Waterline",
 			Size = Vector3.new(along, 0.2, 0.08),
 			CFrame = frame,
-			Color = rgb(232, 253, 255),
-			Material = Enum.Material.Neon,
-			Transparency = 0.35,
+			Color = rgb(150, 205, 215),
+			Material = Enum.Material.SmoothPlastic,
+			Transparency = 0.55,
 			Parent = model,
 		})
 		if PICTURES.Foam ~= "" then
@@ -521,7 +536,7 @@ local function buildWater(model: Model, at: Place)
 					Face = face,
 					StudsPerTileU = 6,
 					StudsPerTileV = 1.5,
-					Transparency = 0.15,
+					Transparency = 0.55,
 					Parent = foam,
 				})
 			end
@@ -623,7 +638,7 @@ function Aquariums.build(folder: Instance, index: number, center: Vector3): Type
 			glaze(pane, outer, low)
 		end
 		-- Дальние стенки синее: рыбы плывут на фоне воды, а не гавани за баком.
-		glaze(pane, inner, low, if far then { 0.62, 0.3 } else { 0.8, 0.55 })
+		glaze(pane, inner, low, if far then { 0.5, 0.14 } else { 0.9, 0.76 })
 	end
 	local Face = Enum.NormalId
 	local wallY = 1.5 + S.Y / 2
@@ -714,7 +729,7 @@ function Aquariums.build(folder: Instance, index: number, center: Vector3): Type
 			Name = "DoorTrim",
 			Size = Vector3.new(0.5, A.DoorHeight, 0.8),
 			CFrame = at(sx * A.DoorWidth / 2, 1.5 + A.DoorHeight / 2, -S.Z / 2),
-			Color = rgb(90, 220, 255),
+			Color = rgb(34, 128, 172),
 			Material = Enum.Material.Neon,
 			Parent = model,
 		})
@@ -723,7 +738,7 @@ function Aquariums.build(folder: Instance, index: number, center: Vector3): Type
 		Name = "DoorTrim",
 		Size = Vector3.new(A.DoorWidth + 0.5, 0.5, 0.8),
 		CFrame = at(0, 1.5 + A.DoorHeight, -S.Z / 2),
-		Color = rgb(90, 220, 255),
+		Color = rgb(34, 128, 172),
 		Material = Enum.Material.Neon,
 		Parent = model,
 	})

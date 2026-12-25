@@ -1,0 +1,425 @@
+--!strict
+-- Награда за Кракена (Controllers/KrakenFight): он прячется в люк, и вода выбивает оттуда его яйцо.
+-- Оно висит на струе над люком, моргает и озирается, пока считаются иксы редкости, размера и
+-- мутации — те же, что у обычного улова (HaulScene). Потом падает победителю в руки, растёт,
+-- трескается, и вылупляется монстр. Кто внутри и сколько денег, уже решил сервер (Systems/Kraken).
+
+local ContentProvider = game:GetService("ContentProvider")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local CatchCard = require(script.Parent.CatchCard)
+local Config = require(ReplicatedStorage.Shared.Config)
+local Egg = require(script.Parent.Egg)
+local FishFx = require(script.Parent.FishFx)
+local FishModel = require(ReplicatedStorage.Shared.FishModel)
+local Fishing = require(ReplicatedStorage.Shared.Fishing)
+local Format = require(ReplicatedStorage.Shared.Format)
+local KrakenStrike = require(script.Parent.KrakenStrike)
+local LuckCount = require(script.Parent.LuckCount)
+local ScreenFx = require(script.Parent.ScreenFx)
+local Types = require(ReplicatedStorage.Shared.Types)
+local Ui = require(script.Parent.Ui)
+
+local KrakenPrize = {}
+
+local H = Config.Haul
+local K = Config.Harbor.Kraken
+local CENTER = Vector3.new(K.X, Config.Harbor.LandHeight + 0.35, K.Z)
+local TEXTURES = "rbxasset://textures/particles/"
+local HOVER = 17 -- на какой высоте над люком висит яйцо
+local LEAP = 1.05 -- падает в руки
+local keys = KrakenStrike.keys
+
+export type Stage = {
+	root: BasePart,
+	head: BasePart,
+	prize: Types.KrakenPrize,
+	level: number,
+	count: LuckCount.LuckCount,
+	card: CatchCard.Card,
+	alive: () -> boolean,
+	out: () -> number, -- насколько Кракен ещё снаружи
+	look: (at: CFrame, fov: number, dt: number, speed: number) -> (),
+	view: (frame: (dt: number) -> ()) -> (),
+	skip: (action: (() -> ())?) -> (),
+	keep: (inst: Instance) -> (), -- уберётся вместе со сценой
+	splash: (at: Vector3, scale: number) -> (),
+	pose: (name: string?) -> (),
+	play: (name: string, speed: number) -> (), -- step, whoosh, water, slam, win, squish
+}
+
+local function flat(v: Vector3): Vector3
+	return Vector3.new(v.X, 0, v.Z)
+end
+
+local function smooth(t: number): number
+	t = math.clamp(t, 0, 1)
+	return t * t * (3 - 2 * t)
+end
+
+-- Моргает сам: закрыт на десятую секунды, иногда дважды подряд.
+local function blinks(t: number): boolean
+	local beat = t % 1.9
+	return beat < 0.1 or (beat > 0.24 and beat < 0.33 and t % 3.8 < 1.9)
+end
+
+function KrakenPrize.play(stage: Stage)
+	local prize = stage.prize
+	local fish, haul = prize.fish, prize.haul
+	if not fish or not haul then
+		return
+	end
+	local alive, root = stage.alive, stage.root
+	local place: Folder = Ui.new("Folder", { Name = "KrakenPrize", Parent = workspace })
+	stage.keep(place)
+
+	local species = Config.FishById[fish.id]
+	local tint, hype = FishFx.color(species.rarity), ScreenFx.hype(species.rarity)
+	local rank = 1
+	for i, r in Config.Rarities do
+		if r.id == species.rarity then
+			rank = i
+		end
+	end
+	-- Та же величина, что потом над головой (Systems/Carry): подмены не видно.
+	local model = FishModel.create(
+		fish.id,
+		math.max(Fishing.girth(fish.id, fish.size, 8.5), 2.4),
+		fish.mutation
+	)
+	stage.keep(model)
+	-- Монстра игрок видит впервые: пока висит яйцо, его форма и окраска успевают загрузиться.
+	task.spawn(function()
+		ContentProvider:PreloadAsync({ model })
+	end)
+	local extents = model:GetExtentsSize()
+	local rig, full, tilt = FishModel.rig(model), model:GetScale(), FishModel.tilt(model)
+
+	local egg = Egg.build(place, Egg.Kraken)
+	egg.place(CFrame.new(CENTER - Vector3.new(0, 30, 0)), 0.9)
+	local lamp = KrakenStrike.ghost({ Size = Vector3.one * 0.2, Transparency = 1, Parent = place })
+	lamp.Position = CENTER
+	local glow = Ui.new("PointLight", {
+		Color = Ui.WHITE,
+		Brightness = 1.4,
+		Range = 20,
+		Shadows = false,
+		Parent = lamp,
+	})
+	local function edge(y: number): Attachment
+		return Ui.new("Attachment", { Position = Vector3.new(0, y, 0), Parent = lamp })
+	end
+	local wake = Ui.new("Trail", {
+		Attachment0 = edge(1.5),
+		Attachment1 = edge(-1.5),
+		FaceCamera = true,
+		Lifetime = 0.4,
+		LightEmission = 0.7,
+		LightInfluence = 0,
+		Color = ColorSequence.new(Ui.WHITE, Color3.fromRGB(150, 90, 230)),
+		Transparency = NumberSequence.new(0.35, 1),
+		WidthScale = NumberSequence.new(1, 0.1),
+		Parent = lamp,
+	})
+	local drip = Ui.new("ParticleEmitter", {
+		Texture = TEXTURES .. "sparkles_main.dds",
+		Color = ColorSequence.new(Color3.fromRGB(230, 248, 255)),
+		LightEmission = 0.4,
+		Rate = 60,
+		Lifetime = NumberRange.new(0.5, 0.9),
+		Speed = NumberRange.new(2, 6),
+		SpreadAngle = Vector2.new(180, 180),
+		Acceleration = Vector3.new(0, -40, 0),
+		Size = keys({ { 0, 0.45 }, { 1, 0.1 } }),
+		Parent = lamp,
+	})
+	-- Струя, которая держит яйцо.
+	local spout = KrakenStrike.ghost({
+		Size = Vector3.new(3, 0.1, 3),
+		Position = CENTER,
+		Transparency = 1,
+		Parent = place,
+	})
+	local jet = Ui.new("ParticleEmitter", {
+		Texture = TEXTURES .. "smoke_main.dds",
+		Color = ColorSequence.new(Color3.fromRGB(150, 190, 214)),
+		LightInfluence = 1,
+		EmissionDirection = Enum.NormalId.Top,
+		SpreadAngle = Vector2.new(5, 5),
+		Speed = NumberRange.new(34, 40),
+		Acceleration = Vector3.new(0, -42, 0),
+		Lifetime = NumberRange.new(0.7, 1),
+		Rotation = NumberRange.new(0, 360),
+		Size = keys({ { 0, 2.4 }, { 1, 4 } }),
+		Transparency = keys({ { 0, 0.6 }, { 0.6, 0.78 }, { 1, 1 } }),
+		Rate = 0,
+		Parent = spout,
+	})
+
+	local stand = root.Position
+	local toward = flat(CENTER - stand).Unit
+	local side = toward:Cross(Vector3.yAxis)
+	local top = CENTER + Vector3.new(0, HOVER, 0)
+
+	-- 1. Кракен почти скрылся — и вода выстреливает яйцом.
+	local waited = os.clock()
+	while alive() and stage.out() > 0.3 and os.clock() - waited < 5 do
+		task.wait()
+	end
+	if not alive() then
+		return
+	end
+	stage.play("water", 0.8)
+	stage.play("whoosh", 0.7)
+	ScreenFx.shake(0.9)
+	stage.splash(CENTER, 3)
+	jet.Rate = 34
+	local from = os.clock()
+	local size, pulse, lookX, lookY = 0.9, 0, 0, 0
+	local shut = true -- глаз открывается, когда яйцо зависло
+	stage.view(function(dt: number)
+		local t = os.clock() - from
+		local u = math.min(1, t / 0.75)
+		local rise = 1 - (1 - u) ^ 3
+		pulse *= math.exp(-7 * dt)
+		local at = CENTER:Lerp(top, rise)
+			+ Vector3.new(0, -3 * (1 - rise) + math.sin(t * 2.6) * 0.5 * u, 0)
+		-- Вылетает кувырком, а зависнув, смотрит на победителя.
+		local eye = stand - toward * 7.5 + side * 5 + Vector3.new(0, 3.2, 0)
+		local face = CFrame.lookAt(at, eye:Lerp(stand, 0.3))
+		local spin = (1 - smooth(u)) * math.pi * 4
+		egg.place(
+			face
+				* CFrame.Angles(spin, 0, math.sin(t * 5) * 0.09)
+				* CFrame.new(math.noise(t * 22, 4) * pulse * 0.6, 0, 0),
+			size * (1 + 0.22 * pulse)
+		)
+		-- Озирается: влево, вправо, потом уставился на игрока.
+		local goalX = if t < 1.25 then -0.8 elseif t < 1.75 then 0.8 else math.sin(t * 1.3) * 0.15
+		lookX += (goalX - lookX) * (1 - math.exp(-14 * dt))
+		lookY += ((if t > 1.75 then -0.5 else 0.1) - lookY) * (1 - math.exp(-10 * dt))
+		shut = t < 0.8 or blinks(t)
+		egg.eye(lookX, lookY, shut)
+		lamp.Position = at
+		local zoom = smooth((t - 0.6) / 2.2)
+		stage.look(
+			CFrame.lookAt(
+				eye + toward * 9 * zoom + Vector3.new(0, 3.5 * zoom, 0),
+				at - Vector3.new(0, 1.5 + 2.2 * zoom, 0)
+			),
+			62 - 10 * zoom,
+			dt,
+			6
+		)
+	end)
+	task.wait(1.25)
+	if not alive() then
+		return
+	end
+	wake.Enabled = false
+
+	-- 2. Иксы: редкость по ступеням, потом размер и мутация.
+	local total = 1
+	local function gain(value: number, color: Color3, power: number, speed: number)
+		total *= value
+		pulse = 1
+		local seen =
+			workspace.CurrentCamera:WorldToViewportPoint(lamp.Position - Vector3.new(0, 2.5, 0))
+		stage.count.add(value, total, color, seen)
+		stage.play("step", speed)
+		size += 0.02 + 0.03 * power
+		if power > 0.35 then
+			ScreenFx.shake(0.45 * power)
+			stage.splash(CENTER, 1.4 + power)
+		end
+	end
+	for i = 1, rank do
+		local r = Config.Rarities[i]
+		local color = FishFx.color(r.id)
+		local share = (i - 1) / (#Config.Rarities - 1)
+		egg.gems(color, share > 0.25)
+		glow.Color, glow.Brightness = color, 1.4 + 2 * share
+		gain(r.income / total, color:Lerp(Ui.WHITE, 0.15), share, 0.8 + i * 0.1)
+		if i >= 5 then
+			ScreenFx.flash(color, 0.12 + 0.12 * share, 0.3)
+			ScreenFx.darken((share - 0.4) * 0.8, color, 0.25)
+		end
+		task.wait(H.RarityStep + (if i >= rank - 1 then 0.1 else 0))
+		if not alive() then
+			return
+		end
+	end
+	local others: { { value: number, color: Color3 } } = {}
+	if haul.size > 1 then
+		table.insert(others, { value = haul.size, color = Ui.PINK })
+	end
+	local mutation = Fishing.mutationById(fish.mutation)
+	if mutation and haul.mutation > 1 then
+		table.insert(others, { value = haul.mutation, color = mutation.color:Lerp(Ui.WHITE, 0.2) })
+	end
+	for i, one in others do
+		gain(one.value, one.color, 0.6, 1 + (rank + i) * 0.08)
+		task.wait(H.ChipStep)
+		if not alive() then
+			return
+		end
+	end
+	total = haul.total
+	task.wait(0.4)
+	if not alive() then
+		return
+	end
+
+	-- 3. Струя пропала: яйцо испуганно таращится и падает прямо в руки.
+	local power = math.clamp(math.log10(math.max(1, total)) / 6, 0, 1)
+	local palms = stage.head.Position.Y + stage.head.Size.Y / 2 + 1.1
+	local feet = stand.Y - 2.8
+	-- Кадр: человек и то, что у него над головой, в верхних двух третях; надписи снизу.
+	local function shot(high: number, wide: number): CFrame
+		local tall = palms + high - feet
+		local away = math.max(tall / (2 * math.tan(math.rad(25)) * 0.58), wide * 0.95, 11)
+			+ wide * 0.3
+		local middle = feet + tall / 2
+		return CFrame.lookAt(
+			Vector3.new(0, middle + 1.2, 0) + flat(stand + toward * away + side * away * 0.28),
+			Vector3.new(0, middle - 0.13 * away, 0) + flat(stand)
+		)
+	end
+	jet.Rate = 0
+	wake.Enabled = true
+	wake.Color = ColorSequence.new(tint:Lerp(Ui.WHITE, 0.5), tint)
+	stage.play("whoosh", 1.1)
+	stage.pose("carry")
+	local grown = size
+	local start = lamp.Position
+	local caught = shot(egg.height * grown, egg.height * grown)
+	from = os.clock()
+	stage.view(function(dt: number)
+		local u = math.clamp((os.clock() - from) / LEAP, 0, 1)
+		local goal = Vector3.new(stand.X, palms + egg.height * grown / 2, stand.Z)
+		-- На миг зависает наверху и рушится вниз.
+		local v = u * u
+		local at = start:Lerp(goal, v) + Vector3.new(0, 4 * 5 * u * (1 - u), 0)
+		egg.place(
+			CFrame.lookAt(at, at + flat(caught.Position - at))
+				* CFrame.Angles(-math.pi * 2 * smooth(u), 0, 0),
+			grown
+		)
+		egg.eye(math.sin(u * 30) * 0.7, 0.4, false)
+		lamp.Position = at
+		local watch = CFrame.lookAt(caught.Position + Vector3.new(0, 2, 0), at)
+		stage.look(watch:Lerp(caught, smooth((u - 0.6) / 0.4)), 56, dt, 7)
+	end)
+	task.wait(LEAP)
+	if not alive() then
+		return
+	end
+
+	-- 4. Поймал. Трещина за трещиной: растёт, жмурится от каждой, дрожит.
+	wake.Enabled, drip.Rate = false, 0
+	stage.play("slam", 0.8)
+	ScreenFx.shake(0.6)
+	KrakenStrike.dust(Vector3.new(stand.X, feet, stand.Z), 1.2)
+	local final = grown * (1.12 + 1.6 * power)
+	local crackTime = 1.2 + 0.9 * math.max(hype, power)
+	local swell, cracked = grown, os.clock()
+	from = os.clock()
+	stage.view(function(dt: number)
+		local t = os.clock() - from
+		local k = math.min(1, t / crackTime)
+		local steps = math.min(3, math.floor(k * 3) + smooth((k * 3 % 1) * 2.2)) / 3
+		swell += (grown + (final - grown) * steps - swell) * (1 - math.exp(-12 * dt))
+		local high = egg.height * swell
+		local jitter = Vector3.new(math.noise(t * 30, 2), math.noise(t * 30, 9), 0)
+			* k
+			* 0.4
+			* swell
+		local at = Vector3.new(stand.X, palms + high / 2, stand.Z)
+		local frame = shot(high, high)
+		egg.place(
+			CFrame.lookAt(at, at + flat(frame.Position - at))
+					* CFrame.Angles(0, 0, math.sin(t * 28) * 0.07 * k)
+				+ jitter,
+			swell * (1 + math.sin(t * 24) * 0.02 * k)
+		)
+		egg.eye(math.noise(t * 6, 3) * 1.6, math.noise(t * 6, 8) * 1.2, os.clock() - cracked < 0.16)
+		lamp.Position = at
+		glow.Brightness = 2 + 3 * k
+		stage.look(frame, 50, dt, 9)
+	end)
+	for i = 1, 3 do
+		egg.crack(i)
+		cracked = os.clock()
+		if i == 1 then
+			stage.count.worth(total, haul.cash)
+		end
+		stage.play("squish", 0.7 + i * 0.15)
+		stage.play("slam", 0.9 + i * 0.12)
+		ScreenFx.shake(0.2 + 0.12 * i + 0.4 * power)
+		if hype > 0.4 then
+			ScreenFx.darken(hype * i / 3, tint, 0.25)
+		end
+		task.wait(crackTime / 3)
+		if not alive() then
+			return
+		end
+	end
+
+	-- 5. Вылупился.
+	egg.burst(1 + 0.5 * hype)
+	glow:Destroy() -- вблизи выжигает лицо; дальше светит только FishFx
+	stage.count.hide()
+	ScreenFx.flash(tint:Lerp(Ui.WHITE, 0.3), 0.45 + 0.4 * hype, 0.5 + 0.4 * hype)
+	ScreenFx.shake(0.5 + 1.3 * hype)
+	ScreenFx.confetti(math.floor(40 + 80 * hype))
+	ScreenFx.darken(if hype > 0.5 then 0.3 else 0, tint, 0.5)
+	stage.play("slam", 1.1)
+	stage.play("win", 0.9 + 0.3 * hype)
+	model.Parent = place
+	FishFx.attach(model, true, 1.6)
+	local spot = Vector3.new(stand.X, palms + 0.3 + extents.Y / 2, stand.Z)
+	local hero = shot(extents.Y * 1.1 + 0.3, math.max(extents.X, extents.Z))
+	from = os.clock()
+	local shownAt = from
+	stage.view(function(dt: number)
+		local t = os.clock() - shownAt
+		if t < 0.5 then
+			local u = t / 0.5
+			model:ScaleTo(full * math.max(0.2, 1 - (1 - u) ^ 3 + math.sin(u * math.pi) * 0.28))
+		end
+		model:PivotTo(
+			CFrame.new(spot + Vector3.new(0, math.sin(t * 2.4) * 0.15, 0))
+				* CFrame.Angles(0, math.sin(t * 1.1) * 0.5, 0)
+				* CFrame.lookAlong(Vector3.zero, toward + side * 0.45)
+				* CFrame.Angles(-tilt * smooth(t / 0.4), 0, 0)
+		)
+		FishModel.animate(rig, t * 1.6)
+		stage.look(hero * CFrame.new(math.sin(t * 0.5) * 0.8, 0, -t * 0.12), 50, dt, 8)
+	end)
+	stage.card.bottom.Text = "+$0"
+	stage.card.show(fish, " KRAKEN MONSTER", prize.isNew)
+	local done = false
+	task.delay(0.7, function()
+		if alive() then
+			stage.skip(function()
+				done = true
+			end)
+		end
+	end)
+	local lasts = 4 + 1.6 * hype
+	while alive() and not done and os.clock() - shownAt < lasts do
+		local t = os.clock() - shownAt
+		local k = smooth((t - 0.15) / 0.9)
+		-- Опыт и новый уровень — в той же строке: большая надпись закрывала бы монстра.
+		stage.card.bottom.Text = "+$"
+			.. Format.big(math.floor(haul.cash * k + 0.5))
+			.. "   +"
+			.. Format.big(math.floor(prize.xp * k + 0.5))
+			.. " XP"
+			.. (if prize.levels > 0 and t > 1.1 then "   LEVEL " .. stage.level .. "!" else "")
+		task.wait()
+	end
+	stage.skip(nil)
+end
+
+return KrakenPrize

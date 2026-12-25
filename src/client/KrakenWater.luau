@@ -10,6 +10,7 @@ local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local KrakenCracks = require(script.Parent.KrakenCracks)
 local Ui = require(script.Parent.Ui)
 
 local KrakenWater = {}
@@ -53,7 +54,7 @@ export type Water = {
 	step: (dt: number, now: number, mood: Mood) -> (),
 	slap: (at: Vector3, force: number) -> (),
 	print: (at: Vector3, size: number) -> (),
-	crack: (at: Vector3, count: number, life: number) -> (),
+	crack: (at: Vector3, force: number, life: number) -> (),
 	breath: (at: Vector3, amount: number) -> (),
 	bubble: (at: Vector3, count: number) -> (),
 	shatter: () -> (),
@@ -311,23 +312,7 @@ function KrakenWater.build(gate: Model): Water
 	end
 	local nextRipple = 1
 
-	-- Трещины: тонкие белые лучи из точки удара.
-	type Crack = { part: BasePart, born: number, life: number }
-	local cracks: { Crack } = {}
-	for i = 1, 28 do
-		cracks[i] = {
-			part = piece({
-				Name = "Crack",
-				Size = Vector3.new(0.13, 0.05, rng:NextNumber(2.4, 8)),
-				Color = rgb(236, 250, 252),
-				Material = Enum.Material.Neon,
-				Transparency = 1,
-			}),
-			born = -100,
-			life = 1,
-		}
-	end
-	local nextCrack = 1
+	local cracks = KrakenCracks.build(piece, CENTER, K.Radius)
 
 	-- Люк открыт ----------------------------------------------------------------------------------
 
@@ -438,9 +423,7 @@ function KrakenWater.build(gate: Model): Water
 				part.LocalTransparencyModifier = if open then 1 else 0
 			end
 			canvas.Enabled = not open
-			for _, crack in cracks do
-				crack.born, crack.part.Transparency = -100, 1
-			end
+			cracks.clear()
 		end
 		froth.Rate = 18 * mood.churn
 		spray.Rate = 40 * mood.churn
@@ -507,10 +490,7 @@ function KrakenWater.build(gate: Model): Water
 				end
 			end
 		end
-		for _, crack in cracks do
-			local t = (now - crack.born) / crack.life
-			crack.part.Transparency = if t < 0 or t >= 1 then 1 else 0.1 + 0.9 * t ^ 1.6
-		end
+		cracks.step(now)
 	end
 
 	local water: Water = {
@@ -539,24 +519,8 @@ function KrakenWater.build(gate: Model): Water
 			mark.image.Rotation = rng:NextNumber(0, 360)
 			mark.image.Visible = true
 		end,
-		crack = function(at: Vector3, count: number, life: number)
-			local flatAt = (at - CENTER) * Vector3.new(1, 0, 1)
-			if flatAt.Magnitude > K.Radius - 4 then
-				flatAt = flatAt.Unit * (K.Radius - 4)
-			end
-			local turn = rng:NextNumber(0, math.pi * 2)
-			for i = 1, count do
-				local crack = cracks[nextCrack]
-				nextCrack = nextCrack % #cracks + 1
-				crack.born, crack.life = workspace:GetServerTimeNow(), life
-				crack.part.CFrame = CFrame.new(CENTER + flatAt + Vector3.new(0, 0.05, 0))
-					* CFrame.Angles(
-						0,
-						turn + i / count * math.pi * 2 + rng:NextNumber(-0.3, 0.3),
-						0
-					)
-					* CFrame.new(0, 0, -crack.part.Size.Z / 2)
-			end
+		crack = function(at: Vector3, force: number, life: number)
+			cracks.hit(at, force, life)
 		end,
 		breath = function(at: Vector3, amount: number)
 			for i, image in breaths do
@@ -616,6 +580,8 @@ function KrakenWater.build(gate: Model): Water
 		splash = function(at: Vector3, scale: number)
 			local lift = math.sqrt(scale)
 			local size = 1.25 * scale ^ 0.8
+			-- Большой всплеск — это много слоёв: каждый прозрачнее, иначе в середине белая клякса.
+			local thin = math.clamp((scale - 1.5) / 6, 0, 0.5)
 			local holder = piece({
 				Name = "Splash",
 				Size = Vector3.new(1.6, 0.1, 1.6) * scale,
@@ -627,7 +593,7 @@ function KrakenWater.build(gate: Model): Water
 				Texture = SMOKE,
 				Enabled = false,
 				Color = ColorSequence.new(rgb(178, 216, 224), rgb(96, 152, 166)),
-				LightInfluence = 0.5,
+				LightInfluence = 0.5 + thin,
 				Orientation = Enum.ParticleOrientation.VelocityParallel,
 				Squash = NumberSequence.new(0.6, 0),
 				EmissionDirection = Enum.NormalId.Top,
@@ -636,7 +602,7 @@ function KrakenWater.build(gate: Model): Water
 				Acceleration = Vector3.new(0, -52, 0),
 				Lifetime = NumberRange.new(0.45 * lift, 0.8 * lift),
 				Size = keys({ { 0, 0.5 * size }, { 0.5, size }, { 1, 0.7 * size } }),
-				Transparency = keys({ { 0, 0.12 }, { 0.6, 0.35 }, { 1, 1 } }),
+				Transparency = keys({ { 0, 0.12 + thin }, { 0.6, 0.35 + thin }, { 1, 1 } }),
 				Parent = holder,
 			})
 			local beads = Ui.new("ParticleEmitter", {

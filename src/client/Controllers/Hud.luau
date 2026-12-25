@@ -7,6 +7,7 @@ local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local StarterGui = game:GetService("StarterGui")
 local TweenService = game:GetService("TweenService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
@@ -30,32 +31,37 @@ function Hud.start()
 	local remotes = ReplicatedStorage:WaitForChild("Remotes")
 	local gui = Ui.screen("Hud", 1)
 
-	-- Деньги с доходом, под ними сила и рекорд глубины. Ниже — кнопки меню (Ui.dock).
+	-- Правый верхний угол — под кнопки меню. Список игроков Roblox рисуется поверх всего и закрыл бы
+	-- их, а в нём только ники: таблицы рекордов в игре нет. В меню Roblox (Esc) он остаётся.
+	StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList, false)
+
+	-- Деньги с доходом, под ними сила и рекорд глубины. Ниже — кнопки меню (Ui.dockTile).
 	local stats = Ui.new("Frame", {
-		Position = UDim2.fromOffset(14, 8),
-		Size = UDim2.fromOffset(330, 130),
+		Position = UDim2.fromOffset(Ui.EDGE, 8),
+		Size = UDim2.fromOffset(290, Ui.STATS_HIGH),
 		BackgroundTransparency = 1,
 		Parent = gui,
 	})
 	Ui.scaled(stats)
+	table.insert(Ui.corners, stats)
 	local purse = Ui.new("Frame", {
 		AnchorPoint = Vector2.new(0, 0.5),
-		Position = UDim2.fromOffset(0, 40),
-		Size = UDim2.fromOffset(330, 80),
+		Position = UDim2.fromOffset(0, 32),
+		Size = UDim2.fromOffset(290, 64),
 		BackgroundTransparency = 1,
 		Parent = stats,
 	})
 	local moneyScale = Ui.new("UIScale", { Parent = purse })
 	Ui.icon("cash", {
 		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromOffset(34, 38),
-		Size = UDim2.fromOffset(76, 76),
+		Position = UDim2.fromOffset(28, 31),
+		Size = UDim2.fromOffset(64, 64),
 		Rotation = -8,
 		Parent = purse,
 	})
 	local money = Ui.label({
-		Position = UDim2.fromOffset(76, 2),
-		Size = UDim2.fromOffset(250, 46),
+		Position = UDim2.fromOffset(64, 0),
+		Size = UDim2.fromOffset(224, 40),
 		TextXAlignment = Enum.TextXAlignment.Left,
 		FontFace = Ui.GOTHAM,
 		Tone = Ui.MONEY,
@@ -65,8 +71,8 @@ function Hud.start()
 	})
 	Ui.extrude(money, Ui.MONEY_INK, 3)
 	local income = Ui.label({
-		Position = UDim2.fromOffset(78, 50),
-		Size = UDim2.fromOffset(230, 26),
+		Position = UDim2.fromOffset(66, 40),
+		Size = UDim2.fromOffset(200, 23),
 		TextXAlignment = Enum.TextXAlignment.Left,
 		FontFace = Ui.GOTHAM,
 		Outline = 2.6,
@@ -74,13 +80,13 @@ function Hud.start()
 	})
 	Ui.extrude(income, Ui.INK)
 	local _, strength = Ui.pill("dumbbell", {
-		Position = UDim2.fromOffset(4, 90),
-		Size = UDim2.fromOffset(104, 32),
+		Position = UDim2.fromOffset(4, 69),
+		Size = UDim2.fromOffset(92, 29),
 		Parent = stats,
 	})
 	local _, best = Ui.pill("anchor", {
-		Position = UDim2.fromOffset(120, 90),
-		Size = UDim2.fromOffset(104, 32),
+		Position = UDim2.fromOffset(106, 69),
+		Size = UDim2.fromOffset(92, 29),
 		Parent = stats,
 	})
 

@@ -90,6 +90,52 @@ local SHOALS: { Shoal } = {
 		deep = 14,
 		speed = -0.75,
 	},
+	-- Глубже: косяки кружат у кромки «Голубой дыры» и в лесу водорослей.
+	{
+		id = "anchovy",
+		count = 9,
+		size = 1.6,
+		center = Vector3.new(0, 11, 74),
+		wide = 17,
+		deep = 15,
+		speed = 3.4,
+	},
+	{
+		id = "clownfish",
+		count = 5,
+		size = 1.6,
+		center = Vector3.new(-42, 12, 74),
+		wide = 9,
+		deep = 8,
+		speed = -2.6,
+	},
+	{
+		id = "angelfish",
+		count = 5,
+		size = 2.1,
+		center = Vector3.new(44, 12, 80),
+		wide = 11,
+		deep = 9,
+		speed = 2.2,
+	},
+	{
+		id = "damselfish",
+		count = 6,
+		size = 1.6,
+		center = Vector3.new(0, 14, 102),
+		wide = 26,
+		deep = 7,
+		speed = -2,
+	},
+	{
+		id = "seahorse",
+		count = 3,
+		size = 1.8,
+		center = Vector3.new(-52, 9, 60),
+		wide = 6,
+		deep = 5,
+		speed = 1.4,
+	},
 }
 
 -- Дельфины: стайка плывёт по овалу и раз в несколько секунд прыгает друг за другом.

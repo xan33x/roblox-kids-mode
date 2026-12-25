@@ -59,7 +59,7 @@ function ShopUi.start()
 	local EquipRod = remotes:WaitForChild("EquipRod") :: RemoteEvent
 	local gui = Ui.screen("Shop", 5)
 
-	local open = Ui.dockTile(1, "rod", "RODS", "red")
+	local open = Ui.dockTile("left", 1, "rod", "RODS", "red")
 	-- «!» на кнопке: хватает денег на удочку лучше своей.
 	local alert = Ui.badge(open)
 	local window = Ui.window(gui, "ROD SHOP", "rod", 900, 540, "pink")

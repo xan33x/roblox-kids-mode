@@ -43,6 +43,7 @@ local SLOTS: { { any } } = {
 	{ "SNOW", M.Snow, rgb(238, 244, 252) },
 	{ "GRANITE", M.Rock, rgb(142, 154, 178) },
 	{ "FOREST", M.Grass, rgb(92, 122, 116) },
+	{ "ABYSS", M.Rock, rgb(64, 96, 104) }, -- стены «Голубой дыры»
 }
 local SLOT: { [string]: number } = {}
 for i, slot in SLOTS do
@@ -402,6 +403,34 @@ local function groundSlot(x: number, z: number, height: number): number
 	return SLOT.DRY
 end
 
+-- «Голубая дыра»: сколько студов до её кромки, меньше 0 — внутри. Край неровный.
+function Bay.hole(x: number, z: number): number
+	local B = H.BlueHole
+	local away = math.sqrt((x - B.X) ^ 2 + (z - B.Z) ^ 2)
+	return away - B.Radius - math.noise(x / 9, z / 9, 7.7) * 4
+end
+
+-- Ниже общего дна (y = −36) рельефа нет: под дырой свой участок — стены колодца и пол.
+local function holeColumn(
+	x: number,
+	z: number,
+	low: number,
+	count: number,
+	solids: { number },
+	slots: { number }
+): boolean
+	local rim = Bay.hole(x, z)
+	for yi = 1, count do
+		local y = low + (yi - 0.5) * CELL
+		-- Под горлом дыра расширяется в грот: там стоят стены первого биома.
+		local wide = 9 * smooth(-36, -46, y)
+		local wall = math.clamp((rim - wide) / CELL + 0.5, 0, 1)
+		solids[yi] = if y < H.BlueHole.Floor then 1 else wall
+		slots[yi] = SLOT.ABYSS
+	end
+	return true
+end
+
 local function bayColumn(
 	x: number,
 	z: number,
@@ -421,6 +450,12 @@ local function bayColumn(
 		ground = -34 -- колодец под стеклом Кракена (Game/KrakenGate)
 	end
 	local slot = if pit then SLOT.DEEP else groundSlot(x, z, ground)
+	local rim = Bay.hole(x, z)
+	if rim < 0 then
+		ground = -200
+	elseif rim < 7 then
+		slot = SLOT.ABYSS -- кромка дыры — голый камень
+	end
 	local h = if d > -34 then hill(x, z, d) else nil
 	if h and z > 4 then
 		ground += (1.6 - ground) * smooth(-13, 0, h.into)
@@ -666,6 +701,7 @@ function Bay.build(folder: Instance)
 	write(Vector3.new(180, -36, -260), Vector3.new(280, 108, 260), bayColumn)
 	write(Vector3.new(B.minX, -36, 260), Vector3.new(B.maxX, 108, 532), bayColumn)
 	write(Vector3.new(280, -36, 176), Vector3.new(B.maxX, 108, 260), bayColumn)
+	write(Vector3.new(-40, -92, 32), Vector3.new(40, -36, 116), holeColumn)
 	-- Арка и игла: отдельный участок поверх, с проёмами.
 	write(Vector3.new(8, -36, 100), Vector3.new(148, 108, 184), archColumn)
 	-- Луг между скалами и горами и сами горы.

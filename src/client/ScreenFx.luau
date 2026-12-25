@@ -20,7 +20,8 @@ local function build()
 		return
 	end
 	local screen = Ui.screen("ScreenFx", 9) -- под текстом катсцены (Cast — 10)
-	screen.IgnoreGuiInset = true
+	-- Весь экран вместе с вырезом: иначе виньетка на телефоне обрывается полосой у его края.
+	screen.ScreenInsets = Enum.ScreenInsets.None
 	gui = screen
 	dark = Ui.new("Frame", {
 		BackgroundColor3 = Color3.new(),

@@ -12,6 +12,7 @@ local ALONG = CFrame.Angles(0, math.pi / 2, 0) -- цилиндр лежит вд
 Harpoon.Tip = 4.7 -- от хвата до острия
 
 export type Harpoon = {
+	model: Model,
 	place: (at: CFrame) -> (),
 	-- Насколько заряжен попаданиями: сердцевина светится и сыплет искрами.
 	charge: (share: number, color: Color3) -> (),
@@ -133,6 +134,31 @@ function Harpoon.build(): Harpoon
 		WidthScale = NumberSequence.new(1, 0.1),
 		Parent = core,
 	})
+	-- В полёте он вращается, и два тонких следа по бокам закручиваются спиралью.
+	local spirals: { Trail } = {}
+	for _, side in { -1, 1 } do
+		table.insert(
+			spirals,
+			Ui.new("Trail", {
+				Attachment0 = Ui.new(
+					"Attachment",
+					{ Position = Vector3.new(0.8 * side, 0, 0.8), Parent = core }
+				),
+				Attachment1 = Ui.new(
+					"Attachment",
+					{ Position = Vector3.new(1.15 * side, 0, 0.8), Parent = core }
+				),
+				FaceCamera = true,
+				Enabled = false,
+				Lifetime = 0.34,
+				LightEmission = 1,
+				LightInfluence = 0,
+				Transparency = NumberSequence.new(0.1, 1),
+				WidthScale = NumberSequence.new(1, 0),
+				Parent = core,
+			})
+		)
+	end
 	-- Верёвка: от руки до хвоста гарпуна.
 	local hand = Ui.new("Attachment", { Name = "HarpoonHand", Parent = workspace.Terrain })
 	local tail = Ui.new("Attachment", { WorldPosition = Vector3.zero, Parent = core })
@@ -155,6 +181,7 @@ function Harpoon.build(): Harpoon
 	model.Parent = workspace
 
 	return {
+		model = model,
 		place = function(at)
 			model:PivotTo(at)
 		end,
@@ -166,6 +193,9 @@ function Harpoon.build(): Harpoon
 			sparks.Rate = 34 * share
 			sparks.Color = ColorSequence.new(color:Lerp(Color3.new(1, 1, 1), 0.4), color)
 			trail.Color = ColorSequence.new(color:Lerp(Color3.new(1, 1, 1), 0.5), color)
+			for _, spiral in spirals do
+				spiral.Color = trail.Color
+			end
 		end,
 		rope = function(from, slack)
 			rope.Enabled = from ~= nil
@@ -179,6 +209,9 @@ function Harpoon.build(): Harpoon
 		end,
 		flying = function(on)
 			trail.Enabled = on
+			for _, spiral in spirals do
+				spiral.Enabled = on
+			end
 		end,
 		destroy = function()
 			hand:Destroy()
