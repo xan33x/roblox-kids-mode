@@ -1,0 +1,141 @@
+--!strict
+-- Правила боя с Кракеном (раздел 3.7): когда в залпе нажимать круги, насколько точно попал, сколько
+-- это урона, сколько опыта и какой монстр в награду. Сервер (Systems/Kraken) по ним считает, клиент
+-- (Controllers/KrakenFight) по тем же числам рисует: залп зависит только от seed и номера.
+
+local Config = require(script.Parent.Config)
+local FishModel = require(script.Parent.FishModel)
+local Fishing = require(script.Parent.Fishing)
+local Types = require(script.Parent.Types)
+
+local KrakenFight = {}
+
+local F = Config.Kraken
+
+-- Все времена — секунды от начала залпа.
+export type Volley = {
+	notes: { number }, -- когда кольцо сойдётся с кругом
+	closes: number, -- последний круг уже не засчитать
+	throws: number, -- гарпун вылетает из руки
+	hits: number, -- и попадает
+	length: number, -- начинается следующий залп
+}
+
+function KrakenFight.volley(seed: number, round: number): Volley
+	local rng = Random.new(seed * 97 + round)
+	local count = math.min(F.CirclesFirst + round - 1, F.CirclesMost)
+	local gap = math.max(F.GapFirst - F.GapStep * (round - 1), F.GapLeast)
+	-- С третьего залпа бывает сбивка: два круга почти подряд, зато перед следующим пауза длиннее.
+	local quick = if round >= 3 and rng:NextNumber() < 0.6 then rng:NextInteger(1, count - 2) else 0
+	local notes = {}
+	local at = F.Approach + 0.15
+	for i = 1, count do
+		notes[i] = at
+		at += gap * (if i == quick then 0.75 elseif i == quick + 1 and quick > 0 then 1.25 else 1)
+	end
+	local last = notes[count]
+	local throws = last + F.Throw
+	return {
+		notes = notes,
+		closes = last + F.Grades[#F.Grades].window,
+		throws = throws,
+		hits = throws + F.Fly,
+		length = throws + F.Fly + F.Rest,
+	}
+end
+
+-- Оценка тапа: off — на сколько секунд раньше или позже кольца.
+function KrakenFight.grade(off: number): string
+	for _, grade in F.Grades do
+		if math.abs(off) <= grade.window then
+			return grade.id
+		end
+	end
+	return "miss"
+end
+
+function KrakenFight.points(grade: string): number
+	for _, one in F.Grades do
+		if one.id == grade then
+			return one.points
+		end
+	end
+	return 0
+end
+
+-- Урон залпа: качество 0…1, крит за все PERFECT и прибавка за круги подряд без промаха.
+function KrakenFight.damage(grades: { string }, combo: number): (number, number, boolean)
+	local points, crit = 0, true
+	for _, grade in grades do
+		points += KrakenFight.points(grade)
+		crit = crit and grade == "perfect"
+	end
+	local quality = points / #grades
+	if quality <= 0 then
+		return 0, 0, false
+	end
+	local value = F.Damage[1] + (F.Damage[2] - F.Damage[1]) * quality
+	local chain = 1 + math.min(combo, F.ComboMost) * F.ComboStep
+	return value * chain * (if crit then F.Crit else 1), quality, crit
+end
+
+-- Опыт за бой. dealt — урон бойца в долях здоровья, которое Кракен получил за него.
+function KrakenFight.xp(level: number, dealt: number, won: boolean): number
+	local part = F.XpBase + F.XpShare * math.clamp(dealt, 0, 1)
+	return math.floor(Fishing.xpFor(level) * part * (if won then 1 else F.XpLost))
+end
+
+-- Во сколько раз доход монстра больше, чем у такой же рыбы первого биома.
+function KrakenFight.worth(level: number): number
+	local power = Fishing.power(level)
+	local zone = Fishing.zoneFor(Fishing.depth(power))
+	local here, ahead = Config.Zones[zone], Config.Zones[zone + 1]
+	local way = if ahead
+		then math.clamp((power - here.power) / (ahead.power - here.power), 0, 1)
+		else 0
+	return here.income * F.Worth * (1 + way)
+end
+
+-- Награда: только виды Кракена. Сначала те, которых у игрока ещё не было (known). bonus — удача за
+-- коллекцию: от Legendary и реже чаще.
+function KrakenFight.reward(
+	rng: Random,
+	level: number,
+	bonus: number,
+	known: { [string]: boolean }
+): (string, string, string?, number)
+	local weights, total = {}, 0
+	for i, rarity in Config.Rarities do
+		weights[i] = (F.Weights[rarity.id] or 0) * (if i >= 5 then bonus else 1)
+		total += weights[i]
+	end
+	local rank, x = 3, rng:NextNumber() * total
+	for i, weight in weights do
+		x -= weight
+		if weight > 0 and x <= 0 then
+			rank = i
+			break
+		end
+	end
+	local fresh: { Types.Fish }, all: { Types.Fish } = {}, {}
+	for _, fish in Config.Fish do
+		if
+			fish.zone == Config.KrakenZone.id
+			and fish.rarity == Config.Rarities[rank].id
+			and FishModel.has(fish.id)
+		then
+			table.insert(all, fish)
+			if not known[fish.id] then
+				table.insert(fresh, fish)
+			end
+		end
+	end
+	local pool = if #fresh > 0 then fresh else all
+	local id = pool[rng:NextInteger(1, #pool)].id
+	local size = Config.Sizes[Fishing.rollSize(rng, 1, bonus)].id
+	local zone = Fishing.zoneFor(Fishing.depth(Fishing.power(level)))
+	local mutation = Fishing.rollMutation(rng, zone)
+	return id, size, mutation, Fishing.income(id, size, mutation) * KrakenFight.worth(level)
+end
+
+return KrakenFight

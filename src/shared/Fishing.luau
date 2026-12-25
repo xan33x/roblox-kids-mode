@@ -260,7 +260,7 @@ function Fishing.canLook(fishId: string, look: number): boolean
 			return i >= mutation.minZone
 		end
 	end
-	return false
+	return true -- монстры Кракена: они и есть из самой глубины
 end
 
 -- Сколько обликов собрано во всём индексе.

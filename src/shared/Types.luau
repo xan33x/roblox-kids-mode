@@ -114,6 +114,25 @@ export type CatchResult = {
 	oneIn: number, -- «1 из N» для показа
 }
 
+-- Бросок гарпуна в Кракена. Времена — workspace:GetServerTimeNow().
+export type KrakenBlow = {
+	damage: number,
+	quality: number, -- 0…1: насколько в такт
+	crit: boolean,
+	throwsAt: number,
+	hitsAt: number,
+	spot: number, -- куда попал, для Controllers/Kraken.spot
+}
+
+-- Чем кончился бой для одного бойца.
+export type KrakenPrize = {
+	won: boolean,
+	xp: number,
+	levels: number, -- сколько уровней прибавилось
+	fish: CaughtFish?,
+	isNew: boolean, -- такого в индексе ещё не было
+}
+
 -- Карта -------------------------------------------------------------------------
 
 export type AquariumInfo = {

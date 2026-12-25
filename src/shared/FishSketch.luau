@@ -65,11 +65,34 @@ local SPECS: { [string]: Spec } = {
 	molten_megalodon = spec("shark", 0x47302C, 0xFF7F2E),
 	volcano_kraken = spec("kraken", 0x6B1F1A, 0xFF9A3D),
 	rift_titan = spec("titan", 0x33262B, 0xFF5A2A),
+	-- Монстры Кракена: у каждого своя фигура, силуэты слишком разные.
+	blobfish = spec("blobfish", 0xF09DBE, 0xFFC2D6),
+	kissy_batfish = spec("kissy_batfish", 0xE0AC74, 0xF08A4B),
+	knight_isopod = spec("knight_isopod", 0x7F9BD1, 0xE05A3C),
+	gulper = spec("gulper", 0x34296E, 0xB0297E),
+	rattlebones = spec("rattlebones", 0xD6C39A, 0x8F78E8),
+	mimic_chest = spec("mimic_chest", 0x8A5A36, 0x7446D6),
+	vampire_squid = spec("vampire_squid", 0x4A2338, 0xC77BC0),
+	demon_fish = spec("demon_fish", 0xC92C3C, 0x6A2F86),
+	ghost_captain = spec("ghost_captain", 0x8FF0DC, 0x26335F),
+	twin_shark = spec("twin_shark", 0x2F6FE0, 0xF2682B),
+	cyclops_urchin = spec("cyclops_urchin", 0x6A2FA8, 0xF04C9C),
+	baby_kraken = spec("baby_kraken", 0x3B55D8, 0xF2A6DC),
+	shipwreck_turtle = spec("shipwreck_turtle", 0x2FA58C, 0x8A5A36),
+	abyss_angel = spec("abyss_angel", 0xBCD3F2, 0x8E84F0),
+	kraken_queen = spec("kraken_queen", 0x6E34C6, 0xD07CE8),
 }
 
 local BLACK, WHITE = Color3.fromRGB(18, 20, 28), Color3.new(1, 1, 1)
 
-local function piece(m: Model, name: string, size: Vector3, cf: CFrame, color: Color3): BasePart
+local function piece(
+	m: Model,
+	name: string,
+	size: Vector3,
+	cf: CFrame,
+	color: Color3,
+	shape: Enum.MeshType?
+): BasePart
 	local p = Instance.new("Part")
 	p.Name = name
 	p.Size = size
@@ -79,7 +102,7 @@ local function piece(m: Model, name: string, size: Vector3, cf: CFrame, color: C
 	p.TopSurface = Enum.SurfaceType.Smooth
 	p.BottomSurface = Enum.SurfaceType.Smooth
 	local mesh = Instance.new("SpecialMesh")
-	mesh.MeshType = Enum.MeshType.Sphere
+	mesh.MeshType = shape or Enum.MeshType.Sphere
 	mesh.Parent = p
 	p.Parent = m
 	return p
@@ -441,6 +464,518 @@ function BUILD.titan(m, s)
 		)
 	end
 	eyes(m, 0.16, 1.1, -0.42, 0.17)
+end
+
+-- Монстры Кракена (модели — art/fish/<вид>) ----------------------------------------------------------
+
+local GOLD, BONE, RED = c(0xF0B93A), c(0xFFF6DC), c(0xE8344E)
+
+-- Кольцо деталей: зубцы короны, иглы, щупальца.
+local function ring(count: number, each: (a: number, i: number) -> ())
+	for i = 1, count do
+		each(i / count * math.pi * 2, i)
+	end
+end
+
+function BUILD.blobfish(m, s)
+	piece(m, "Body", V(1.35, 1.1, 1.7), CFrame.new(), s.body)
+	piece(m, "Nose", V(0.55, 0.75, 0.6), CFrame.new(0, -0.02, -0.92), s.accent)
+	for _, x in { -1, 1 } do
+		piece(m, "Cheek", V(0.6, 0.5, 0.6), CFrame.new(x * 0.42, -0.28, -0.58), s.accent)
+		piece(
+			m,
+			"Brow",
+			V(0.56, 0.16, 0.22),
+			CFrame.new(x * 0.4, 0.42, -0.72) * CFrame.Angles(0, 0, x * 0.42),
+			s.body:Lerp(BLACK, 0.18)
+		)
+		fin(
+			m,
+			CFrame.new(x * 0.85, -0.22, 0.1) * CFrame.Angles(0, -x * 0.5, -x * 0.3),
+			V(0.85, 0.12, 0.42),
+			s.accent
+		)
+	end
+	piece(m, "Mouth", V(0.72, 0.09, 0.2), CFrame.new(0, -0.44, -0.72), c(0x7A3354))
+	tail(m, 0.75, 0.7, s.accent)
+	eyes(m, 0.4, 0.2, -0.7, 0.32)
+end
+
+function BUILD.kissy_batfish(m, s)
+	piece(m, "Body", V(1.15, 0.62, 1.7), CFrame.new(), s.body)
+	piece(m, "Belly", V(1, 0.4, 1.4), CFrame.new(0, -0.16, 0), BONE)
+	for _, y in { -1, 1 } do
+		piece(m, "Lips", V(0.62, 0.22, 0.34), CFrame.new(0, y * 0.09 - 0.1, -0.92), RED)
+	end
+	for _, x in { -1, 1 } do
+		for _, z in { -0.35, 0.45 } do
+			piece(
+				m,
+				"Leg",
+				V(0.62, 0.2, 0.22),
+				CFrame.new(x * 0.72, -0.12, z) * CFrame.Angles(0, 0, x * -0.35),
+				s.accent
+			)
+			piece(m, "Shin", V(0.2, 0.66, 0.22), CFrame.new(x * 0.98, -0.5, z), s.accent)
+		end
+	end
+	piece(m, "Rod", V(0.12, 0.34, 0.12), CFrame.new(0, 0.42, -0.62), s.accent)
+	piece(m, "Lure", V(0.24, 0.24, 0.24), CFrame.new(0, 0.62, -0.68), c(0xFFF7B8)).Material =
+		Enum.Material.Neon
+	tail(m, 0.8, 0.6, s.accent)
+	eyes(m, 0.36, 0.26, -0.62, 0.32)
+end
+
+function BUILD.knight_isopod(m, s)
+	for i = 0, 5 do
+		local fat = 1.15 - math.abs(i - 2) * 0.1
+		piece(
+			m,
+			"Plate",
+			V(fat, fat * 0.72, 0.5),
+			CFrame.new(0, 0, -0.5 + i * 0.32),
+			if i % 2 == 0 then s.body else s.body:Lerp(WHITE, 0.25)
+		)
+	end
+	piece(m, "Head", V(1, 0.86, 0.7), CFrame.new(0, 0.02, -0.86), c(0x2E3E78))
+	piece(m, "Visor", V(0.92, 0.13, 0.4), CFrame.new(0, 0.3, -1.05), GOLD)
+	for k = -2, 2 do
+		piece(
+			m,
+			"Crest",
+			V(0.12, 0.72, 0.34),
+			CFrame.new(0, 0.42, -0.72) * CFrame.Angles(k * 0.42, 0, 0) * CFrame.new(0, 0.34, 0),
+			s.accent
+		)
+	end
+	for _, x in { -1, 1 } do
+		for k = 0, 3 do
+			piece(
+				m,
+				"Leg",
+				V(0.15, 0.6, 0.15),
+				CFrame.new(x * 0.5, -0.5, -0.35 + k * 0.38) * CFrame.Angles(0, 0, x * 0.3),
+				s.accent
+			)
+		end
+		piece(
+			m,
+			"Feeler",
+			V(0.7, 0.09, 0.09),
+			CFrame.new(x * 0.62, 0.3, -1.05) * CFrame.Angles(0, x * 0.5, x * 0.4),
+			s.accent
+		)
+	end
+	eyes(m, 0.32, 0.02, -1.1, 0.3)
+end
+
+function BUILD.gulper(m, s)
+	piece(m, "Jaw", V(1.5, 0.9, 1.7), CFrame.new(0, -0.45, -0.5), s.body)
+	piece(m, "Mouth", V(1.28, 0.6, 1.45), CFrame.new(0, -0.02, -0.62), s.accent)
+	piece(
+		m,
+		"Head",
+		V(1.25, 0.5, 1.5),
+		CFrame.new(0, 0.6, -0.32) * CFrame.Angles(0.35, 0, 0),
+		s.body
+	)
+	piece(m, "Body", V(0.85, 0.85, 1.1), CFrame.new(0, 0.12, 0.5), s.body)
+	for i = 0, 4 do
+		local fat = 0.5 - i * 0.075
+		piece(
+			m,
+			"Stem",
+			V(fat, fat, 0.55),
+			CFrame.new(0, 0.12 + i * i * 0.05, 1 + i * 0.34) * CFrame.Angles(-i * 0.14, 0, 0),
+			s.body
+		)
+	end
+	piece(m, "Lamp", V(0.36, 0.36, 0.36), CFrame.new(0, 1.12, 2.55), c(0x7CF7F0)).Material =
+		Enum.Material.Neon
+	for i = -3, 3 do
+		local a = i * 0.36
+		local x, z = math.sin(a) * 0.62, -0.62 - math.cos(a) * 0.66
+		piece(m, "Tooth", V(0.12, 0.3, 0.12), CFrame.new(x, 0, z), BONE)
+		piece(m, "Tooth", V(0.12, 0.28, 0.12), CFrame.new(x * 0.9, 0.52, z + 0.22), BONE)
+	end
+	eyes(m, 0.44, 0.92, -0.62, 0.34)
+end
+
+function BUILD.rattlebones(m, s)
+	piece(m, "Skull", V(1.05, 1.05, 1.1), CFrame.new(0, 0.05, -0.75), s.body)
+	piece(m, "Jaw", V(0.8, 0.36, 0.7), CFrame.new(0, -0.42, -0.95), s.body)
+	for i = -2, 2 do
+		piece(m, "Tooth", V(0.13, 0.2, 0.12), CFrame.new(i * 0.13, -0.3, -1.27), WHITE)
+	end
+	for _, x in { -1, 1 } do
+		piece(m, "SocketEyes", V(0.2, 0.52, 0.5), CFrame.new(x * 0.4, 0.12, -1), BLACK)
+		fin(
+			m,
+			CFrame.new(x * 0.62, -0.2, 0) * CFrame.Angles(0, -x * 0.6, -x * 0.35),
+			V(0.85, 0.1, 0.24),
+			s.body
+		)
+	end
+	for i = 0, 5 do
+		piece(m, "Spine", V(0.2, 0.2, 0.28), CFrame.new(0, 0.2, i * 0.27), s.body)
+		piece(
+			m,
+			"Rib",
+			V(0.72 - i * 0.09, 0.78 - i * 0.1, 0.1),
+			CFrame.new(0, 0, 0.05 + i * 0.27),
+			s.body:Lerp(c(0x8FD8C0), 0.3)
+		)
+		piece(
+			m,
+			"Spike",
+			V(0.08, 0.42, 0.1),
+			CFrame.new(0, 0.5, i * 0.27) * CFrame.Angles(-0.4, 0, 0),
+			s.accent
+		)
+	end
+	tail(m, 1.55, 0.7, s.accent)
+	eyes(m, 0.44, 0.12, -1.06, 0.3)
+end
+
+function BUILD.mimic_chest(m, s)
+	local cube, band = Enum.MeshType.Brick, s.body:Lerp(BLACK, 0.25)
+	piece(m, "Box", V(1.5, 0.75, 1), CFrame.new(0, -0.3, 0), s.body, cube)
+	piece(m, "Inside", V(1.34, 0.6, 0.86), CFrame.new(0, 0.12, 0.05), s.accent)
+	local lid = CFrame.new(0, 0.32, 0.45) * CFrame.Angles(0.5, 0, 0) * CFrame.new(0, 0.2, -0.45)
+	piece(m, "Lid", V(1.5, 0.36, 1), lid, s.body, cube)
+	piece(m, "Lid", V(1.42, 0.5, 0.9), lid * CFrame.new(0, 0.14, 0), band)
+	piece(m, "Rim", V(1.56, 0.14, 1.04), CFrame.new(0, 0.05, 0), GOLD, cube)
+	piece(m, "Rim", V(1.56, 0.12, 1.04), lid * CFrame.new(0, -0.18, 0), GOLD, cube)
+	for _, x in { -0.55, 0.55 } do
+		piece(m, "Band", V(0.16, 0.8, 1.05), CFrame.new(x, -0.3, 0), GOLD, cube)
+	end
+	for i = -3, 3 do
+		piece(m, "Tooth", V(0.13, 0.32, 0.12), CFrame.new(i * 0.21, 0.2, -0.5), BONE)
+		piece(m, "Tooth", V(0.13, 0.32, 0.12), lid * CFrame.new(i * 0.21, -0.32, -0.5), BONE)
+	end
+	piece(
+		m,
+		"Tongue",
+		V(0.34, 0.9, 0.14),
+		CFrame.new(0.05, -0.18, -0.6) * CFrame.Angles(0.12, 0, 0),
+		c(0xF2688C)
+	)
+	for _, x in { -1, 1 } do
+		for k = 0, 2 do
+			piece(
+				m,
+				"Arm",
+				V(0.42, 0.34 - k * 0.06, 0.34 - k * 0.06),
+				CFrame.new(x * (0.85 + k * 0.26), -0.6 + k * k * 0.12, 0.1)
+					* CFrame.Angles(0, 0, x * k * 0.55),
+				s.accent
+			)
+		end
+	end
+	eyes(m, 0.3, 0.38, -0.3, 0.32)
+end
+
+function BUILD.vampire_squid(m, s)
+	piece(m, "Head", V(0.95, 1.05, 0.95), CFrame.new(0, 0.85, 0), s.body)
+	piece(m, "Face", V(0.72, 0.7, 0.5), CFrame.new(0, 0.7, -0.28), s.accent)
+	for _, x in { -1, 1 } do
+		piece(
+			m,
+			"Ear",
+			V(0.2, 0.6, 0.26),
+			CFrame.new(x * 0.42, 1.4, 0) * CFrame.Angles(0, 0, x * -0.5),
+			c(0xE2487E)
+		)
+		piece(
+			m,
+			"Collar",
+			V(0.16, 0.95, 0.8),
+			CFrame.new(x * 0.58, 0.66, 0.1) * CFrame.Angles(0, 0, x * -0.3),
+			s.body
+		)
+		piece(m, "Fang", V(0.08, 0.2, 0.08), CFrame.new(x * 0.1, 0.42, -0.52), WHITE)
+	end
+	piece(m, "Cape", V(1.1, 0.9, 1.1), CFrame.new(0, 0.1, 0), s.body)
+	ring(8, function(a)
+		local out = CFrame.Angles(0, a, 0)
+		piece(
+			m,
+			"Fold",
+			V(0.62, 1.3, 0.22),
+			out * CFrame.new(0, -0.3, -0.55) * CFrame.Angles(0.5, 0, 0),
+			s.body
+		)
+		piece(m, "Tip", V(0.2, 0.34, 0.3), out * CFrame.new(0, -0.88, -0.92), GOLD)
+	end)
+	piece(m, "Gem", V(0.2, 0.24, 0.16), CFrame.new(0, 0.26, -0.56), RED)
+	eyes(m, 0.24, 0.78, -0.44, 0.26)
+end
+
+function BUILD.demon_fish(m, s)
+	piece(m, "Body", V(1, 1, 1.6), CFrame.new(), s.body)
+	piece(m, "Belly", V(0.86, 0.6, 1.3), CFrame.new(0, -0.24, -0.05), s.body:Lerp(BONE, 0.45))
+	for _, x in { -1, 1 } do
+		piece(
+			m,
+			"Horn",
+			V(0.24, 0.62, 0.24),
+			CFrame.new(x * 0.36, 0.6, -0.4) * CFrame.Angles(-0.35, 0, x * -0.35),
+			s.accent
+		)
+		piece(
+			m,
+			"Horn",
+			V(0.15, 0.44, 0.15),
+			CFrame.new(x * 0.44, 0.98, -0.34) * CFrame.Angles(0.5, 0, x * 0.3),
+			c(0xF08A3A)
+		)
+		piece(
+			m,
+			"Brow",
+			V(0.5, 0.15, 0.2),
+			CFrame.new(x * 0.32, 0.36, -0.7) * CFrame.Angles(0, 0, x * 0.5),
+			s.body:Lerp(BLACK, 0.3)
+		)
+		for k = 0, 2 do
+			piece(
+				m,
+				"Wing",
+				V(1.05 - k * 0.2, 0.09, 0.42),
+				CFrame.new(x * 0.8, 0.12, 0.25 + k * 0.24)
+					* CFrame.Angles(0, -x * (0.25 + k * 0.4), x * 0.45),
+				s.accent
+			)
+		end
+		piece(m, "Fang", V(0.09, 0.24, 0.09), CFrame.new(x * 0.18, -0.3, -0.74), WHITE)
+	end
+	for i = 0, 3 do
+		piece(
+			m,
+			"Stem",
+			V(0.24 - i * 0.03, 0.24 - i * 0.03, 0.42),
+			CFrame.new(0, i * i * 0.07, 0.85 + i * 0.28) * CFrame.Angles(-i * 0.3, 0, 0),
+			s.body
+		)
+	end
+	piece(m, "Spade", V(0.42, 0.5, 0.14), CFrame.new(0, 0.98, 1.78), s.accent)
+	eyes(m, 0.36, 0.14, -0.62, 0.32)
+end
+
+function BUILD.ghost_captain(m, s)
+	piece(m, "Body", V(1.15, 1.7, 1.1), CFrame.new(0, 0.1, 0), s.body)
+	ring(7, function(a, i)
+		piece(
+			m,
+			"Rag",
+			V(0.42, 0.85 + i % 2 * 0.25, 0.22),
+			CFrame.Angles(0, a, 0) * CFrame.new(0, -0.62, -0.42) * CFrame.Angles(0.2, 0, 0),
+			s.body:Lerp(WHITE, i % 2 * 0.25)
+		)
+	end)
+	piece(m, "Brim", V(1.9, 0.22, 1.3), CFrame.new(0, 0.86, 0), GOLD)
+	piece(m, "Hat", V(1.75, 0.34, 1.15), CFrame.new(0, 0.95, 0), s.accent)
+	piece(m, "Hat", V(1, 0.66, 0.85), CFrame.new(0, 1.14, 0.02), s.accent)
+	piece(m, "Badge", V(0.26, 0.28, 0.12), CFrame.new(0, 1.12, -0.42), WHITE)
+	piece(m, "Patch", V(0.34, 0.34, 0.16), CFrame.new(0.26, 0.34, -0.48), BLACK)
+	piece(m, "Strap", V(1.12, 0.07, 1.08), CFrame.new(0, 0.4, 0) * CFrame.Angles(0, 0, 0.2), BLACK)
+	for _, x in { -1, 1 } do
+		piece(
+			m,
+			"Arm",
+			V(0.62, 0.26, 0.26),
+			CFrame.new(x * 0.74, 0.02, -0.1) * CFrame.Angles(0, 0, x * 0.6),
+			s.body
+		)
+	end
+	piece(m, "Hook", V(0.13, 0.5, 0.13), CFrame.new(1.02, 0.44, -0.1), GOLD)
+	piece(m, "Hook", V(0.34, 0.13, 0.13), CFrame.new(0.9, 0.68, -0.1), GOLD)
+	piece(m, "WhiteEyes", V(0.24, 0.36, 0.2), CFrame.new(-0.24, 0.34, -0.46), WHITE)
+	piece(m, "PupilEyes", V(0.15, 0.24, 0.14), CFrame.new(-0.24, 0.33, -0.54), BLACK)
+	piece(m, "Mouth", V(0.3, 0.07, 0.12), CFrame.new(0, 0.02, -0.53), s.accent)
+end
+
+function BUILD.twin_shark(m, s)
+	piece(m, "Body", V(1.05, 0.85, 1.6), CFrame.new(0, 0, 0.4), s.body:Lerp(s.accent, 0.4))
+	for _, x in { -1, 1 } do
+		local color = if x < 0 then s.body else s.accent
+		local neck = CFrame.new(x * 0.4, 0, -0.35) * CFrame.Angles(0, x * -0.28, 0)
+		piece(m, "Head", V(0.72, 0.76, 1.7), neck, color)
+		piece(m, "Jaw", V(0.6, 0.45, 1.2), neck * CFrame.new(0, -0.2, 0.06), WHITE)
+		piece(m, "Snout", V(0.5, 0.42, 0.7), neck * CFrame.new(0, 0.06, -0.72), color)
+		for k = -1, 1 do
+			local at = neck * CFrame.new(k * 0.13, -0.24, -0.62)
+			piece(m, "Tooth", V(0.09, 0.18, 0.09), at, WHITE)
+		end
+		for _, side in { -1, 1 } do
+			local at = neck * CFrame.new(side * 0.31, 0.12, -0.38)
+			piece(m, "WhiteEyes", V(0.12, 0.25, 0.25), at, WHITE)
+			piece(m, "PupilEyes", V(0.1, 0.16, 0.16), at * CFrame.new(side * 0.03, 0, -0.03), BLACK)
+		end
+		fin(
+			m,
+			CFrame.new(x * 0.8, -0.2, 0.45) * CFrame.Angles(0, -x * 0.6, x * -0.25),
+			V(0.95, 0.1, 0.42),
+			color
+		)
+	end
+	local violet = c(0x7C5CE8)
+	fin(m, CFrame.new(0, 0.6, 0.4) * CFrame.Angles(-0.9, 0, 0), V(0.12, 0.5, 0.95), violet)
+	tail(m, 1.1, 1, violet)
+end
+
+function BUILD.cyclops_urchin(m, s)
+	piece(m, "Body", V(1.2, 1.15, 1.15), CFrame.new(), s.body)
+	-- Иглы по спирали шара; спереди, где глаз, их нет.
+	for i = 0, 25 do
+		local y = 1 - (i + 0.5) / 26 * 1.6
+		local r, a = math.sqrt(1 - y * y), i * 2.4
+		local way = V(math.cos(a) * r, y, math.sin(a) * r)
+		if way.Z > -0.45 then
+			local at = CFrame.lookAlong(way * 0.85, way)
+			piece(m, "Spike", V(0.15, 0.15, 0.85), at, s.body:Lerp(s.accent, i % 3 * 0.3))
+			piece(m, "Tip", V(0.1, 0.1, 0.4), at * CFrame.new(0, 0, -0.38), s.accent)
+		end
+	end
+	piece(m, "Lid", V(0.95, 0.55, 0.5), CFrame.new(0, 0.36, -0.42), s.accent)
+	piece(m, "WhiteEyes", V(0.8, 0.8, 0.42), CFrame.new(0, 0.08, -0.48), WHITE)
+	piece(m, "IrisEyes", V(0.6, 0.6, 0.3), CFrame.new(0, 0.07, -0.58), c(0xB02A62))
+	piece(m, "PupilEyes", V(0.36, 0.36, 0.2), CFrame.new(0, 0.07, -0.66), BLACK)
+	piece(m, "ShineEyes", V(0.15, 0.15, 0.1), CFrame.new(0.12, 0.2, -0.73), WHITE)
+	for i = -1, 1 do
+		piece(m, "Foot", V(0.24, 0.5, 0.26), CFrame.new(i * 0.32, -0.68, -0.15), s.accent)
+	end
+end
+
+-- Щупальца: лежат по кругу и загибаются концами вверх. Нижняя сторона светлее.
+local function arms(m: Model, s: Spec, count: number, y: number, reach: number)
+	ring(count, function(a)
+		local out = CFrame.Angles(0, a + math.pi / count, 0)
+		for k = 0, 3 do
+			local fat = 0.44 - k * 0.075
+			piece(
+				m,
+				"Arm",
+				V(fat, fat, 0.55),
+				out
+					* CFrame.new(0, y - 0.12 * k + k * k * 0.075, -0.4 - k * reach)
+					* CFrame.Angles(k * 0.3 - 0.35, 0, 0),
+				if k < 2 then s.body else s.body:Lerp(s.accent, 0.35 * (k - 1))
+			)
+		end
+	end)
+end
+
+function BUILD.baby_kraken(m, s)
+	piece(m, "Head", V(1.3, 1.25, 1.2), CFrame.new(0, 0.5, 0), s.body)
+	for _, x in { -1, 1 } do
+		piece(m, "Cheek", V(0.3, 0.22, 0.2), CFrame.new(x * 0.4, 0.14, -0.5), s.accent)
+		piece(m, "Fin", V(0.4, 0.3, 0.2), CFrame.new(x * 0.62, 0.86, 0), s.body)
+	end
+	piece(m, "Shell", V(1.24, 0.75, 1.16), CFrame.new(0, 1.02, 0.1), BONE)
+	ring(7, function(a)
+		local at = CFrame.new(0, 0.86, 0.08) * CFrame.Angles(0, a, 0) * CFrame.new(0, 0, -0.5)
+		piece(m, "Crack", V(0.36, 0.42, 0.18), at, BONE)
+	end)
+	piece(m, "Spot", V(0.3, 0.1, 0.3), CFrame.new(0.22, 1.36, 0), c(0x63C8F2))
+	arms(m, s, 6, -0.1, 0.32)
+	eyes(m, 0.32, 0.46, -0.48, 0.36)
+end
+
+function BUILD.shipwreck_turtle(m, s)
+	BUILD.turtle(m, { kind = "turtle", body = s.body, accent = c(0x7FD6A0) })
+	local wood, brick = s.accent, Enum.MeshType.Brick
+	piece(m, "Hull", V(0.85, 0.6, 1.4), CFrame.new(0, 0.66, 0.05), wood)
+	piece(m, "Deck", V(0.62, 0.14, 1.1), CFrame.new(0, 0.86, 0.05), wood:Lerp(BONE, 0.3), brick)
+	piece(m, "Mast", V(0.1, 1.5, 0.1), CFrame.new(0, 1.55, 0.05), wood, brick)
+	piece(m, "Yard", V(1.05, 0.09, 0.09), CFrame.new(0, 2.02, 0), wood, brick)
+	piece(m, "Sail", V(0.95, 0.8, 0.14), CFrame.new(0, 1.62, -0.06), BONE)
+	piece(m, "Mark", V(0.36, 0.42, 0.1), CFrame.new(0, 1.62, -0.12), c(0x7446D6))
+	piece(m, "Flag", V(0.06, 0.24, 0.42), CFrame.new(0, 2.26, 0.24), RED, brick)
+end
+
+function BUILD.abyss_angel(m, s)
+	piece(m, "Head", V(0.85, 0.82, 0.8), CFrame.new(0, 0.85, 0), s.body)
+	piece(m, "Body", V(0.62, 0.9, 0.55), CFrame.new(0, 0.2, 0), s.body)
+	for i = 0, 3 do
+		local fat = 0.5 - i * 0.11
+		piece(
+			m,
+			"Tail",
+			V(fat, 0.55, fat),
+			CFrame.new(0, -0.3 - i * 0.36, i * i * 0.03),
+			s.body:Lerp(s.accent, 0.2 + i * 0.25)
+		)
+	end
+	for _, x in { -1, 1 } do
+		piece(
+			m,
+			"Horn",
+			V(0.13, 0.34, 0.13),
+			CFrame.new(x * 0.24, 1.3, -0.05) * CFrame.Angles(0, 0, x * -0.3),
+			GOLD
+		)
+		for k = 0, 4 do
+			local turn = CFrame.new(x * 0.2, 0.35, 0.22) * CFrame.Angles(0, 0, x * (1.15 - k * 0.5))
+			piece(
+				m,
+				"Feather",
+				V(1.3 - math.abs(k - 1.5) * 0.14, 0.3, 0.09),
+				turn * CFrame.new(x * 0.72, 0, 0),
+				s.body:Lerp(c(0x9FE4FA), 0.4)
+			)
+			piece(m, "Tip", V(0.4, 0.26, 0.11), turn * CFrame.new(x * 1.28, 0, 0), s.accent)
+		end
+	end
+	ring(10, function(a)
+		piece(
+			m,
+			"Halo",
+			V(0.26, 0.08, 0.1),
+			CFrame.new(0, 1.62, 0) * CFrame.Angles(0, a, 0) * CFrame.new(0, 0, -0.38),
+			GOLD
+		).Material =
+			Enum.Material.Neon
+	end)
+	piece(m, "Heart", V(0.24, 0.24, 0.16), CFrame.new(0, 0.32, -0.32), c(0xFF7A3C)).Material =
+		Enum.Material.Neon
+	eyes(m, 0.24, 0.86, -0.32, 0.26)
+end
+
+function BUILD.kraken_queen(m, s)
+	piece(m, "Hood", V(0.85, 1, 0.9), CFrame.new(0, 1.55, 0.12), s.accent)
+	piece(m, "Head", V(0.8, 0.8, 0.76), CFrame.new(0, 1.3, -0.06), s.body)
+	piece(m, "Body", V(0.6, 0.8, 0.5), CFrame.new(0, 0.62, 0), s.body:Lerp(BLACK, 0.25))
+	piece(m, "Collar", V(0.56, 0.12, 0.5), CFrame.new(0, 0.94, -0.02), WHITE)
+	piece(m, "Skirt", V(1.35, 0.6, 1.25), CFrame.new(0, 0.16, 0), s.body)
+	ring(8, function(a)
+		local out = CFrame.Angles(0, a, 0)
+		piece(m, "Lace", V(0.44, 0.2, 0.16), out * CFrame.new(0, 0.02, -0.62), GOLD)
+		piece(
+			m,
+			"Crown",
+			V(0.1, 0.4, 0.1),
+			CFrame.new(0, 1.82, 0) * out * CFrame.new(0, 0, -0.36),
+			GOLD
+		)
+	end)
+	piece(m, "Band", V(0.8, 0.16, 0.8), CFrame.new(0, 1.68, 0), GOLD)
+	for _, x in { -1, 1 } do
+		piece(
+			m,
+			"Hand",
+			V(0.62, 0.18, 0.18),
+			CFrame.new(x * 0.5, 0.7, -0.12) * CFrame.Angles(0, 0, x * 0.35),
+			s.body
+		)
+	end
+	piece(m, "Pearl", V(0.28, 0.28, 0.28), CFrame.new(-0.86, 0.92, -0.14), WHITE)
+	piece(m, "Staff", V(0.09, 2, 0.09), CFrame.new(0.8, 0.75, -0.14), GOLD)
+	for k = -1, 1 do
+		piece(m, "Prong", V(0.08, 0.46, 0.08), CFrame.new(0.8 + k * 0.16, 1.86, -0.14), GOLD)
+	end
+	piece(m, "Prong", V(0.44, 0.09, 0.09), CFrame.new(0.8, 1.66, -0.14), GOLD)
+	arms(m, s, 7, -0.2, 0.3)
+	eyes(m, 0.22, 1.32, -0.36, 0.24)
 end
 
 function FishSketch.has(id: string): boolean

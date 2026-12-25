@@ -5,6 +5,7 @@
 --   rod — просто стоит или идёт с удочкой: правая рука держит её перед собой;
 --   CastPose (Systems/Fishing): charge — замах, throw — бросок, hold — держит удочку, reel — тянет;
 --   haul — вытаскивает рыбу (client/HaulScene);
+--   aim, windup, hurl, yank, cheer — бой с Кракеном (Controllers/KrakenFight);
 --   Training — стойка всем телом (client/TrainPose): ноги врозь, обе руки на удочке, рывок назад.
 --   Саму удочку гнёт Controllers/TrainRod. У старого R6 — только руки и наклон (поза train).
 -- Набросок: потом заменить настоящими анимациями.
@@ -38,6 +39,12 @@ local POSES: { [string]: Pose } = {
 	reel = { lean = 0.25, right = 1.0, left = 0.9, shake = 0.06, speed = 10 },
 	haul = { lean = 0.42, right = 1.3, left = 1.25, shake = 0.035, speed = 9 },
 	train = { lean = 0.06, right = 1.12, left = 1.0, shake = 0, speed = 14, firm = true },
+	-- Бой с Кракеном: гарпун над плечом, замах, бросок, выдернул обратно, победа.
+	aim = { lean = 0.08, right = 2.55, left = 1.25, shake = 0, speed = 12, firm = true },
+	windup = { lean = 0.34, right = 3.45, left = 1.75, shake = 0.02, speed = 11, firm = true },
+	hurl = { lean = -0.42, right = 0.75, left = -0.35, shake = 0, speed = 32, firm = true },
+	yank = { lean = 0.32, right = 1.35, left = 1.15, shake = 0.03, speed = 18, firm = true },
+	cheer = { lean = 0.06, right = 2.95, left = 2.95, shake = 0.02, speed = 12, firm = true },
 }
 local RANGE = 150 -- дальше этого позы не считаем
 
@@ -47,6 +54,8 @@ type Current = { lean: number, right: number, left: number }
 
 -- Фигуры не игроков, которым тоже нужна поза: двойник в катсцене заброса (Controllers/Cast).
 Poses.actors = {} :: { [Model]: string }
+-- Поза поверх атрибутов, пока её не уберут: бросок гарпуна идёт точно по времени.
+Poses.acts = {} :: { [Player]: string }
 -- Когда двойник последний раз дёрнул удочку (os.clock): поза «haul» отвечает рывком.
 Poses.tugs = setmetatable({}, { __mode = "k" }) :: any
 
@@ -169,6 +178,10 @@ end
 local function poseOf(player: Player): string
 	if player:GetAttribute("Carrying") ~= nil then
 		return "carry"
+	end
+	local act = Poses.acts[player]
+	if act and POSES[act] then
+		return act
 	end
 	local cast = player:GetAttribute("CastPose")
 	if typeof(cast) == "string" and POSES[cast] then

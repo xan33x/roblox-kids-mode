@@ -421,19 +421,7 @@ local function reward(player: Player)
 	profile.trainLevel += 1
 	-- Опыт: место даёт базу, удочка её умножает. Полная шкала — уровень и +5 силы.
 	local gain = math.floor(tier.gain * Fishing.rod(profile.equipped).xp)
-	local before = profile.level
-	profile.xp += gain
-	while profile.xp >= Fishing.xpFor(profile.level) do
-		profile.xp -= Fishing.xpFor(profile.level)
-		profile.level += 1
-	end
-	player:SetAttribute("Xp", profile.xp)
-	if profile.level > before then
-		player:SetAttribute("Level", profile.level)
-		player:SetAttribute("Strength", Fishing.power(profile.level))
-		local up = Fishing.power(profile.level) - Fishing.power(before)
-		PlayerData.toast(player, "LEVEL " .. profile.level .. "! +" .. up .. " POWER", "good")
-	end
+	PlayerData.addXp(player, gain)
 	-- Предмет решает сервер; редко вместо него мешок с деньгами.
 	local item: string
 	local bonus = 0

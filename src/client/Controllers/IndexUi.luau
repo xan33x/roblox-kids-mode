@@ -19,6 +19,9 @@ local Ui = require(script.Parent.Parent.Ui)
 local IndexUi = {}
 
 local LOOKS = #Config.Mutations + 1
+-- Страницы: биомы и последней — монстры, которых дают только за победу над Кракеном.
+local PAGES = table.clone(Config.Zones)
+table.insert(PAGES, Config.KrakenZone)
 local NORMAL = Color3.fromRGB(110, 190, 255) -- цвет клетки обычного облика
 
 local function lookColor(look: number): Color3
@@ -188,7 +191,10 @@ function IndexUi.start()
 		local reach = Fishing.zoneFor(Fishing.depth(number("Strength", Config.Power.PerLevel)))
 		local best, picked = math.min(number("BestZone", 1), reach), number("FishZone", 0)
 		local here = if picked > 0 then math.min(picked, best) else best
-		if zoneShown > best then
+		if zoneShown > #Config.Zones then
+			fishHere.Text = "BEAT THE KRAKEN"
+			Ui.paint(fishHere, "gray")
+		elseif zoneShown > best then
 			fishHere.Text = "NOT REACHED"
 			Ui.paint(fishHere, "gray")
 		elseif zoneShown == here then
@@ -247,6 +253,7 @@ function IndexUi.start()
 		hint.Text = if have
 			then "Caught!  Income ×" .. Format.big(if mutation then mutation.income else 1)
 			elseif mutation then "Not caught yet:  1 in " .. Format.big(mutation.oneIn)
+			elseif fish.zone == Config.KrakenZone.id then "Not caught yet:  beat the Kraken!"
 			else "Not caught yet"
 		for _, child in looks:GetChildren() do
 			if child:IsA("TextButton") then
@@ -291,7 +298,7 @@ function IndexUi.start()
 			end
 		end
 		closeFish()
-		local zoneId = Config.Zones[zoneShown].id
+		local zoneId = PAGES[zoneShown].id
 		for order, fish in species do
 			if fish.zone ~= zoneId then
 				continue
@@ -383,12 +390,12 @@ function IndexUi.start()
 		for i, tab in tabs do
 			local got, most = 0, 0
 			for _, fish in species do
-				if fish.zone == Config.Zones[i].id then
+				if fish.zone == PAGES[i].id then
 					most += #looksOf(fish.id)
 					got += Fishing.dexCount({ [fish.id] = dex[fish.id] or 0 })
 				end
 			end
-			tab.Text = string.format("%s\n%d/%d", Config.Zones[i].name, got, most)
+			tab.Text = string.format("%s\n%d/%d", PAGES[i].name, got, most)
 			Ui.border(
 				tab,
 				if i == zoneShown then Color3.fromRGB(180, 255, 25) else Ui.INK,
@@ -398,12 +405,12 @@ function IndexUi.start()
 		refreshHere()
 	end
 
-	for i in Config.Zones do
+	for i, page in PAGES do
 		local tab = Ui.button({
 			Position = UDim2.fromOffset(728, 84 + (i - 1) * 64),
 			Size = UDim2.fromOffset(166, 56),
 			TextHeight = 0.74,
-			Theme = Ui.theme(Config.Zones[i].water),
+			Theme = Ui.theme(page.water),
 			Parent = window.frame,
 		})
 		tab.Activated:Connect(function()

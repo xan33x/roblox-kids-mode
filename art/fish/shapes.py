@@ -5,7 +5,7 @@ import math
 import fishkit
 import numpy as np
 from fishkit import mix, rgb, step
-from mathutils import Vector
+from mathutils import Matrix, Vector
 
 TAU = math.tau
 
@@ -88,10 +88,12 @@ class Spine:
         self.side = (flat * side).sum(1) / r[k]
 
 
-def tentacles(kit, count, root, reach, drop, r0, curl=0.34, center=(0, 0), start=0.5, width=1.0, sway=0.1, tip=0.036):
+def tentacles(kit, count, root, reach, drop, r0, curl=0.34, center=(0, 0), start=0.5, width=1.0, sway=0.1, tip=0.036, skip=()):
     """Щупальца кругом: вниз, в стороны и завиток вверх. Возвращает их оси для присосок."""
     arms = []
     for k in range(count):
+        if k in skip:
+            continue
         a = (k + start) / count * TAU
         out = Vector((math.cos(a) * width, math.sin(a), 0))
         side = Vector((-math.sin(a), math.cos(a), 0)) * (1 if k % 2 else -1)
@@ -259,3 +261,63 @@ def tint(tone, which, name, color, height, rough, r=0.4, relief=0.0):
     m = which[name]
     color[m], rough[m] = tone[m], r
     height[m] = relief[m] if isinstance(relief, np.ndarray) else relief
+
+
+# --- Монстры Кракена: доски, полотна, ресницы ------------------------------------------------
+
+
+def flat(p, hex_color):
+    """Ровный цвет для всех точек."""
+    return np.tile(rgb(hex_color), (len(p), 1))
+
+
+def box(kit, center, half, rot=None, group="Body"):
+    """Брусок: при сплавлении края скругляются сами."""
+    rot = rot or Matrix.Identity(3)
+    verts = [Vector(center) + rot @ Vector((x * half[0], y * half[1], z * half[2])) for x in (-1, 1) for y in (-1, 1) for z in (-1, 1)]
+    return kit.make("_" + group, verts, [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)], "Main")
+
+
+def sheet(kit, f, nu, nv, r, group="Body"):
+    """Полотно толщиной 2r: f(u, v) → точка или None (дыра), u и v от 0 до 1."""
+    for i in range(nu + 1):
+        for j in range(nv + 1):
+            at = f(i / nu, j / nv)
+            if at is not None:
+                kit.ellipsoid("_" + group, at, (r, r, r), "Main", None, 10, 6)
+
+
+def curve(kit, points, r0, r1, n=10, group="Body", power=1.0):
+    """Трубка по плавной кривой: толщина r0 → r1. Возвращает точки оси."""
+    pts = spline(points, n)
+    kit.tube([(q, r1 + (r0 - r1) * (1 - i / (n - 1)) ** power) for i, q in enumerate(pts)], group)
+    return pts
+
+
+def spikes(kit, row, size, name="Teeth", mat="Shine", seg=8):
+    """Зубы, шипы, ресницы: row — [(основание, направление, длина)], size — полутолщина у основания."""
+    made = []
+    for at, d, length in row:
+        d = Vector(d).normalized()
+        side = d.cross(Vector((0.31, 0.2, 0.93)) if abs(d.z) < 0.9 else Vector((1, 0, 0))).normalized()
+        up = side.cross(d)
+        verts = [Vector(at) + d * length * k + (side * math.cos(i / seg * TAU) + up * math.sin(i / seg * TAU)) * size * w
+                 for k, w in ((-0.15, 0.9), (0.25, 1.0), (0.7, 0.55)) for i in range(seg)] + [Vector(at) + d * length]
+        faces = [tuple(range(seg))] + [(seg * j + i, seg * j + (i + 1) % seg, seg * j + seg + (i + 1) % seg, seg * j + seg + i) for j in range(2) for i in range(seg)]
+        faces += [(2 * seg + i, 2 * seg + (i + 1) % seg, 3 * seg) for i in range(seg)]
+        made.append(kit.make("_spike", verts, faces, mat))
+    return kit.join(made, name)
+
+
+def lashes(kit, sides, length=0.12, size=0.018):
+    """Ресницы у внешнего края глаз. Цвет — материал Lash."""
+    row = []
+    for s in sides:
+        at, look, rx, ry = kit.eyes_info[s]
+        at, look = Vector(at), Vector(look)
+        right = Vector((0, 0, 1)).cross(look).normalized()
+        up = look.cross(right)
+        for a in (0.35, 0.8, 1.25):
+            d = right * math.cos(a) * s + up * math.sin(a)
+            row.append((at + right * math.cos(a) * rx * 0.95 * s + up * math.sin(a) * ry * 0.95 + look * 0.01, d + look * 0.35, length))
+    kit.rigid(spikes(kit, row, size, "Lash", "Lash", 6), "Body")

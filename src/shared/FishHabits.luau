@@ -19,7 +19,7 @@ export type Move = "swim" | "sit" | "walk"
 --         skip — короткими прыжками.
 export type Habit = { move: Move, style: string }
 
--- Все 102 вида. Новый вид без записи плавает.
+-- Все 117 видов. Новый вид без записи плавает.
 local LISTS: { { any } } = {
 	{
 		"swim",
@@ -30,10 +30,15 @@ local LISTS: { { any } } = {
 			.. "fire_angler phoenix_fish molten_megalodon anchovy parrotfish golden_koi damselfish "
 			.. "angelfish triggerfish cuttlefish tadpole perch archerfish herring mackerel barracuda "
 			.. "sunfish dolphin mako_shark blue_whale thunder_manta krill arctic_char seal_pup beluga "
-			.. "ice_angler ember_guppy blaze_barracuda",
+			.. "ice_angler ember_guppy blaze_barracuda gulper rattlebones demon_fish twin_shark "
+			.. "shipwreck_turtle",
 	},
-	{ "swim", "hover", "seahorse jellyfish nautilus squid crystal_seahorse" },
-	{ "swim", "low", "catfish flounder stingray obsidian_ray" },
+	{
+		"swim",
+		"hover",
+		"seahorse jellyfish nautilus squid crystal_seahorse vampire_squid ghost_captain abyss_angel",
+	},
+	{ "swim", "low", "catfish flounder stingray obsidian_ray blobfish" },
 	{ "swim", "prone", "penguin sea_otter" },
 	{ "sit", "still", "treasure_clam coal_urchin" },
 	{ "sit", "flat", "starfish" },
@@ -42,18 +47,20 @@ local LISTS: { { any } } = {
 		"turn",
 		"coral_golem mangrove_titan rift_titan sea_snail cinder_snail sea_slug moray_eel",
 	},
-	{ "sit", "hop", "giant_frog inferno_dragon" },
+	{ "sit", "hop", "giant_frog inferno_dragon mimic_chest" },
 	{
 		"walk",
 		"step",
 		"ghost_shrimp cleaner_shrimp ash_shrimp hermit_crab crayfish newt axolotl salamander "
-			.. "snapping_turtle lava_turtle moss_crocodile bog_hydra glacier_leviathan",
+			.. "snapping_turtle lava_turtle moss_crocodile bog_hydra glacier_leviathan kissy_batfish "
+			.. "knight_isopod",
 	},
 	{ "walk", "side", "crab magma_crab snow_crab yeti_crab" },
 	{
 		"walk",
 		"crawl",
-		"octopus crystal_octopus obsidian_octopus dock_kraken ice_kraken volcano_kraken",
+		"octopus crystal_octopus obsidian_octopus dock_kraken ice_kraken volcano_kraken baby_kraken "
+			.. "cyclops_urchin kraken_queen",
 	},
 	{ "walk", "skip", "mudskipper" },
 }

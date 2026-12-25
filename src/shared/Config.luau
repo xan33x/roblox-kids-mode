@@ -268,6 +268,44 @@ for _, zone in Zones do
 	end
 end
 
+-- Монстры Кракена (раздел 4.4): только в награду за победу над ним, в море их нет. «Биом» у них
+-- свой, в списке Zones его нет: у него нет ни глубины, ни дохода, доход считает KrakenFight.
+local KrakenZone: Types.Zone = {
+	id = "kraken",
+	name = "Kraken's Lair",
+	power = 0,
+	depth = 0,
+	income = 1,
+	water = rgb(158, 44, 96),
+}
+local KRAKEN_NAMES: { [string]: { { string } } } = {
+	rare = {
+		{ "blobfish", "Grumpy Blobfish" },
+		{ "kissy_batfish", "Kissy Batfish" },
+		{ "knight_isopod", "Knight Isopod" },
+	},
+	epic = {
+		{ "gulper", "Gulper Eel" },
+		{ "rattlebones", "Rattlebones" },
+		{ "mimic_chest", "Mimic Chest" },
+		{ "vampire_squid", "Vampire Squid" },
+	},
+	legendary = {
+		{ "demon_fish", "Demon Fish" },
+		{ "ghost_captain", "Ghost Captain" },
+		{ "twin_shark", "Twin Shark" },
+		{ "cyclops_urchin", "Cyclops Urchin" },
+	},
+	mythic = { { "baby_kraken", "Baby Kraken" }, { "shipwreck_turtle", "Shipwreck Turtle" } },
+	secret = { { "abyss_angel", "Abyss Angel" } },
+	monster = { { "kraken_queen", "Kraken Queen" } },
+}
+for _, rarity in Rarities do
+	for _, one in KRAKEN_NAMES[rarity.id] or {} do
+		table.insert(Fish, { id = one[1], name = one[2], zone = KrakenZone.id, rarity = rarity.id })
+	end
+end
+
 -- Размер внутри вида: scale — во сколько раз рыба крупнее обычной, видно везде.
 local Sizes: { Types.Size } = {
 	{ id = "normal", name = "Normal", weight = 78, income = 1, scale = 1 },
@@ -662,6 +700,64 @@ local Likes = {
 	Range = 11, -- с какого расстояния до сердца
 }
 
+-- Кракен (раздел 3.7, 25.12.2026): когда вылезает, бой гарпуном и награда. Время, удары и награды
+-- ведёт Systems/Kraken по правилам KrakenFight, что он делает — Controllers/Kraken, бой на экране —
+-- Controllers/KrakenFight.
+local Kraken = {
+	First = 120, -- первый прорыв через столько секунд после старта сервера
+	Period = 300, -- от ухода до следующего прорыва
+	Rise = 2.4, -- вылезает из люка: нападать ещё нельзя
+	Wait = 45, -- сколько ждёт, пока на него нападут
+	Leave = 5, -- никто не победил: просто погружается
+	Flee = 8, -- побеждён: мечется, прячет руки и уходит в водоворот
+
+	Reach = 38, -- ближе этого до середины люка — кнопка ATTACK
+	-- Боец стоит там же, где нажал её, только не ближе и не дальше: у щупалец и за обломками.
+	Stand = { 20.5, 28 },
+	Length = 100, -- бой с первого нападения не длиннее, потом Кракен уходит сам
+	LastJoin = 8, -- за столько секунд до конца присоединиться уже нельзя
+	Health = 140, -- здоровья на каждого бойца: втроём его втрое больше
+	IdleRounds = 3, -- столько залпов подряд без единого тапа — бойца отпускаем
+
+	-- Круги в такт, как в osu: кольцо сжимается до круга, в этот миг и надо тапнуть.
+	Approach = 1.15, -- сколько секунд сжимается кольцо
+	CirclesFirst = 3, -- кругов в первом залпе, дальше на один больше…
+	CirclesMost = 5, -- …но не больше этого
+	GapFirst = 0.8, -- секунд между кругами в первом залпе…
+	GapStep = 0.05, -- …с каждым следующим быстрее…
+	GapLeast = 0.55, -- …но не быстрее
+	-- На сколько секунд можно промахнуться. points — доля полной силы удара.
+	Grades = {
+		{ id = "perfect", window = 0.09, points = 1 },
+		{ id = "great", window = 0.18, points = 0.7 },
+		{ id = "good", window = 0.32, points = 0.4 },
+	},
+	Damage = { 6, 24 }, -- от еле задел до идеального залпа
+	Crit = 1.5, -- все круги залпа PERFECT
+	ComboStep = 0.01, -- каждый круг подряд без промаха — ещё столько к урону…
+	ComboMost = 30, -- …но не больше чем за столько кругов
+	-- Гарпун после последнего круга: замах, бросок, попадание, Кракен отвечает.
+	Throw = 0.75,
+	Fly = 0.42,
+	Rest = 0.95,
+
+	-- Опыт — доля полной шкалы своего уровня: за участие и ещё за нанесённый урон.
+	XpBase = 0.8,
+	XpShare = 1.2,
+	XpLost = 0.4, -- Кракен ушёл непобеждённым: опыта меньше, монстра нет
+	Weights = {
+		rare = 50,
+		epic = 30,
+		legendary = 14,
+		mythic = 5,
+		secret = 0.9,
+		monster = 0.1,
+	} :: { [string]: number },
+	-- Доход монстра — как у рыбы самого глубокого биома, куда игрок достаёт, во столько раз больше.
+	-- Перед следующим биомом ещё вдвое: награда растёт вместе с уровнем, а не рывками.
+	Worth = 2,
+}
+
 local RarityById: { [string]: Types.Rarity } = {}
 for _, rarity in Rarities do
 	RarityById[rarity.id] = rarity
@@ -670,6 +766,7 @@ local ZoneById: { [string]: Types.Zone } = {}
 for _, zone in Zones do
 	ZoneById[zone.id] = zone
 end
+ZoneById[KrakenZone.id] = KrakenZone
 local FishById: { [string]: Types.Fish } = {}
 for _, fish in Fish do
 	FishById[fish.id] = fish
@@ -681,6 +778,7 @@ return table.freeze({
 	RarityById = RarityById,
 	Zones = Zones,
 	ZoneById = ZoneById,
+	KrakenZone = KrakenZone,
 	BelowOcean = "THE UNDERWORLD", -- следующее измерение, пока закрыто
 	Fish = Fish,
 	FishById = FishById,
@@ -699,4 +797,5 @@ return table.freeze({
 	Power = Power,
 	Orders = Orders,
 	Likes = Likes,
+	Kraken = Kraken,
 })

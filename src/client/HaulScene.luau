@@ -10,8 +10,8 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SoundService = game:GetService("SoundService")
-local TweenService = game:GetService("TweenService")
 
+local CatchCard = require(script.Parent.CatchCard)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Egg = require(script.Parent.Egg)
 local FishFx = require(script.Parent.FishFx)
@@ -65,7 +65,6 @@ local function smooth(t: number): number
 	return t * t * (3 - 2 * t)
 end
 
-local BACK = TweenInfo.new(0.28, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
 -- Интерфейс --------------------------------------------------------------------------------------
 
 local function buildUi(gui: ScreenGui)
@@ -82,43 +81,9 @@ local function buildUi(gui: ScreenGui)
 	local count = LuckCount.new(gui, score)
 
 	-- Кого поймал: редкость, имя, шанс, доход и деньги.
-	local card = Ui.new("Frame", {
-		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 0.91, -6),
-		Size = UDim2.fromOffset(820, 200),
-		BackgroundTransparency = 1,
-		Visible = false,
-		ZIndex = 6,
-		Parent = gui,
-	})
-	Ui.scaled(card)
-	local function line(y: number, height: number, outline: number): TextLabel
-		return Ui.label({
-			AnchorPoint = Vector2.new(0.5, 0),
-			Position = UDim2.new(0.5, 0, 0, y),
-			Size = UDim2.fromOffset(820, height),
-			Outline = outline,
-			Parent = card,
-		})
-	end
-	local rarity = line(0, 56, 5)
-	local name = line(56, 48, 5)
-	local info = line(105, 28, 3)
-	local cash = line(134, 62, 5)
-	cash.FontFace = Ui.GOTHAM
-	Ui.tone(cash, Ui.MONEY)
-	for _, label in { rarity, name, cash } do
-		Ui.extrude(label, Ui.INK, 3)
-	end
-	return {
-		count = count,
-		card = card,
-		cardScale = card:FindFirstChildOfClass("UIScale"),
-		rarity = rarity,
-		name = name,
-		info = info,
-		cash = cash,
-	}
+	local card = CatchCard.new(gui)
+	Ui.tone(card.bottom, Ui.MONEY)
+	return { count = count, card = card, cash = card.bottom }
 end
 
 -- Монеты -----------------------------------------------------------------------------------------
@@ -196,7 +161,7 @@ local churn: SeaFx.Churn? = nil
 function HaulScene.clear()
 	if ui then
 		ui.count.hide()
-		ui.card.Visible = false
+		ui.card.hide()
 	end
 	if churn then
 		churn.stop()
@@ -236,7 +201,6 @@ function HaulScene.play(stage: Stage, caught: Types.CatchResult, extra: any)
 			rank = i
 		end
 	end
-	local size = Fishing.sizeById(caught.fish.size)
 	local mutation = Fishing.mutationById(caught.fish.mutation)
 	local tint = FishFx.color(species.rarity)
 	local hype = ScreenFx.hype(species.rarity)
@@ -622,24 +586,8 @@ function HaulScene.play(stage: Stage, caught: Types.CatchResult, extra: any)
 		moveCoins(coins, dt)
 	end)
 
-	ui.rarity.Text = string.upper(Config.Rarities[rank].name)
-		.. "  1 in "
-		.. Format.big(caught.oneIn)
-	Ui.tone(ui.rarity, Ui.theme(tint).face)
-	ui.name.Text = (if size.id == "normal" then "" else string.upper(size.name) .. " ")
-		.. (if mutation then mutation.name .. " " else "")
-		.. species.name
-	ui.name.TextColor3 = if mutation then mutation.color:Lerp(WHITE, 0.35) else WHITE
-	ui.info.Text = (if extra.isNew then "NEW!   " else "")
-		.. "+$"
-		.. Format.big(caught.fish.income)
-		.. "/s in your aquarium"
-	ui.info.TextColor3 = if extra.isNew then Ui.ACCENT else Ui.SOFT
 	ui.cash.Text = "+$0"
-	ui.card.Visible = true
-	local rest = Ui.scale()
-	ui.cardScale.Scale = rest * 1.5
-	TweenService:Create(ui.cardScale, BACK, { Scale = rest }):Play()
+	ui.card.show(caught.fish, "  1 in " .. Format.big(caught.oneIn), extra.isNew == true)
 
 	-- Деньги набегают; тап пролистывает.
 	local done = false

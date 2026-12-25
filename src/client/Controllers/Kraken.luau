@@ -1,42 +1,94 @@
 --!strict
--- Кракен под стеклом (прототип). Сервер даёт только время прорыва (Systems/Kraken), здесь:
---   спокойно — щупальца ползают в глубине, липнут присосками к стеклу и уходят, редкий удар снизу;
---   последняя минута — удары чаще, загораются глаза, таймер краснеет;
---   последние 10 секунд — трещины; ноль — щупальца с брызгами вырываются наружу,
---   бьют по ободу и машут.
--- Удары считаются от времени сервера, поэтому у всех игроков они одновременно.
--- Всё рисуется, только когда камера рядом: на телефоне это бесплатно с другого конца пляжа.
---
--- Щупальце — сетка со скелетом kraken_tentacle (art/harbor/kraken.py): 12 костей Arm1…Arm12.
--- Позу задаёт цепочка углов: theta — наклон от вертикали наружу, phi — вбок. Из неё получаются
--- точка и поворот каждой кости. Пока модели нет, на ту же цепочку надеты шары.
+-- Кракен у ворот: что он делает в каждый момент. Сервер (Systems/Kraken) даёт только время, здоровье
+-- и «побеждён», всё остальное считается здесь, от времени сервера, поэтому у всех игроков одинаково.
+--   Под стеклом — мутная вода. Раз в SLOT секунд одно событие: проплыла тень, к стеклу поднялся глаз,
+--   огляделся, поморгал и ушёл, рука ударила в стекло, прилипла звено за звеном и так же отлипла,
+--   в глубине проползли руки.
+--   Последняя минута — события чаще, вода буреет. Последние 10 секунд — руки бьют и не отлипают.
+--   Ноль — стекло вылетает, наружу лезут руки и голова: можно драться (Controllers/KrakenFight).
+--   Уходит: просто погружается или, если побеждён, мечется, прячет руки и уносится в водоворот.
+-- Рисуется, только когда камера рядом: с другого конца пляжа это бесплатно.
+-- Тело — client/KrakenBody, вода и стекло — client/KrakenWater.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
-local Skins = require(ReplicatedStorage.Shared.Skins)
+local KrakenBody = require(script.Parent.Parent.KrakenBody)
+local KrakenWater = require(script.Parent.Parent.KrakenWater)
+local ScreenFx = require(script.Parent.Parent.ScreenFx)
 local Ui = require(script.Parent.Parent.Ui)
 
 local Kraken = {}
 
+local F = Config.Kraken
 local K = Config.Harbor.Kraken
 local TOP = Config.Harbor.LandHeight + 0.35
 local CENTER = Vector3.new(K.X, TOP, K.Z)
-local GLASS_BOTTOM = -0.85 -- низ стекла, от TOP
 local RANGE = 170
-local ARMS, LINKS = 6, 12
-local LENGTH = 44 -- длина руки до завитка, как в kraken.py
-local SKIN, BELLY = Color3.fromRGB(36, 72, 170), Color3.fromRGB(236, 130, 180)
-local CALM, FURY = Color3.fromRGB(80, 240, 255), Color3.fromRGB(255, 96, 150)
-local SMOKE = "rbxasset://textures/particles/smoke_main.dds"
+local ARMS, LINKS = KrakenBody.Arms, KrakenBody.Links
+local LENGTH = KrakenBody.Length
+local SLOT, TENSE, LAST = 14, 6.25, 2 -- длина события: спокойно, последняя минута, последние 10 с
+local HIDDEN = 15 -- на такой глубине сквозь муть уже ничего не видно
 local CYCLE = 3.4 -- один круг руки снаружи: замах, удар, взмах
+-- Где стоят руки снаружи, градусы от лица: перед лицом свободно, его видно.
+local FAN = { 58, -58, 106, -106, 156, -156 }
 
-local function count(seconds: number): string
-	local s = math.max(0, math.ceil(seconds))
-	return string.format("%d:%02d", s // 60, s % 60)
+type Pose = KrakenBody.Pose
+
+local function pose(values: { [string]: number }): Pose
+	local whole: any = {
+		lean = 0,
+		bend = 0,
+		from = 14,
+		to = 40,
+		tail = 0,
+		tip = 0,
+		wiggle = 0,
+		swirl = 0,
+		sway = 0,
+		turn = 0,
+	}
+	for key, value in values do
+		whole[key] = value
+	end
+	return whole
 end
+
+-- Минус в bend — изгиб внутрь: рука ложится под стекло присосками вверх, turn закручивает её.
+local STUCK = pose({ bend = -1.5708, from = 3, to = 19, turn = 3.7 })
+local STUCK_LEFT = pose({ bend = -1.5708, from = 3, to = 19, turn = -3.7 })
+local LURK = pose({ bend = -1.4, from = 4, to = 24, wiggle = 0.16, sway = 0.2, turn = 2.4 })
+local SWIM = pose({ bend = -0.25, from = 6, to = 40, wiggle = 0.34, sway = 0.3 })
+local WAVE = pose({ lean = 0.1, bend = 1.15, from = 14, to = 46, wiggle = 0.36, sway = 0.5 })
+local RAISE = pose({ lean = 0.02, bend = -0.4, from = 16, to = 40, wiggle = 0.06, sway = 0.12 })
+-- Изгиб растянут на половину руки: на коротком колене кожа ломается.
+local SLAM = pose({ bend = 2.2, from = 9, to = 31, tail = -0.62, tip = -0.75, sway = 0.1 })
+-- Прячет руку: вытягивает вверх и втаскивает в воду.
+local DIVE = pose({ lean = -0.06, bend = -0.2, from = 10, to = 40, wiggle = 0.22, sway = 0.3 })
+
+local CALM_LOOP = { "shadow", "slap", "eye", "lurk", "shadow", "eye", "slap" }
+local TENSE_LOOP = { "slap", "eye", "slap", "shadow", "slap", "slap", "eye", "slap" }
+
+type Event = {
+	key: string,
+	kind: string,
+	start: number, -- время сервера
+	long: number,
+	arm: number,
+	angle: number,
+	side: number,
+	at: Vector3, -- точка на стекле
+	rng: Random,
+	-- Удар: когда коснулся, как быстро прилипает (студов в секунду), когда и как быстро отлипает.
+	hit: number,
+	stick: number,
+	peel: number,
+	pull: number,
+	front: number,
+	gaze: { { at: number, look: Vector3 } }, -- глаз: когда и куда глянул; ноль — на игрока
+}
 
 local function smooth(a: number, b: number, x: number): number
 	local t = math.clamp((x - a) / (b - a), 0, 1)
@@ -47,313 +99,162 @@ local function mix(a: number, b: number, t: number): number
 	return a + (b - a) * t
 end
 
--- Толщина руки на расстоянии s от основания (та же формула, что в модели).
-local function thick(s: number): number
-	return 0.07 + 2.05 * (1 - math.clamp(s / (LENGTH + 5), 0, 1)) ^ 1.05
+-- Кратчайший поворот от угла a к углу b.
+local function turnTo(a: number, b: number, t: number): number
+	return a + ((b - a + math.pi) % (2 * math.pi) - math.pi) * t
 end
 
--- Поза: наклон основания, главный изгиб на отрезке from…to, поправка у конца, рябь и закрутка вбок.
-type Pose = {
-	radial: number, -- где основание: расстояние от середины люка
-	lean: number,
-	bend: number,
-	from: number,
-	to: number,
-	tail: number,
-	tip: number,
-	wiggle: number,
-	swirl: number,
-	sway: number,
-}
+local function count(seconds: number): string
+	local s = math.max(0, math.ceil(seconds))
+	return string.format("%d:%02d", s // 60, s % 60)
+end
 
-local function blend(a: Pose, b: Pose, t: number): Pose
-	return {
-		radial = mix(a.radial, b.radial, t),
-		lean = mix(a.lean, b.lean, t),
-		bend = mix(a.bend, b.bend, t),
-		from = mix(a.from, b.from, t),
-		to = mix(a.to, b.to, t),
-		tail = mix(a.tail, b.tail, t),
-		tip = mix(a.tip, b.tip, t),
-		wiggle = mix(a.wiggle, b.wiggle, t),
-		swirl = mix(a.swirl, b.swirl, t),
-		sway = mix(a.sway, b.sway, t),
+-- Прямая рука у края колодца: X — наружу, Y — вверх.
+local function upright(angle: number, radius: number, y: number): CFrame
+	local out = Vector3.new(math.cos(angle), 0, math.sin(angle))
+	return CFrame.fromMatrix(
+		CENTER + out * radius + Vector3.new(0, y, 0),
+		out,
+		Vector3.yAxis,
+		out:Cross(Vector3.yAxis)
+	)
+end
+
+-- Какое событие идёт, если до прорыва осталось left секунд.
+local function plan(openAt: number, left: number): (string, string, number, number, number)
+	if left > 60 then
+		local n = math.floor((left - 60) / SLOT)
+		local from = openAt - 60 - (n + 1) * SLOT
+		return "calm" .. n, CALM_LOOP[n % #CALM_LOOP + 1], from, SLOT, n
+	elseif left > 10 then
+		local n = math.floor((60 - left) / TENSE)
+		return "tense" .. n,
+			TENSE_LOOP[n % #TENSE_LOOP + 1],
+			openAt - 60 + n * TENSE,
+			TENSE,
+			100 + n
+	end
+	local n = math.floor((10 - left) / LAST)
+	return "last" .. n, "slap", openAt - 10 + n * LAST, LAST, 200 + n
+end
+
+local function newEvent(openAt: number, left: number, last: number): Event?
+	local key, kind, start, long, seed = plan(openAt, left)
+	local rng = Random.new(seed * 7919 + math.floor(openAt) % 100003)
+	local angle = rng:NextNumber(0, math.pi * 2)
+	local event: Event = {
+		key = key,
+		kind = kind,
+		start = start,
+		long = long,
+		arm = rng:NextInteger(1, ARMS),
+		angle = angle,
+		side = if rng:NextNumber() < 0.5 then -1 else 1,
+		at = CENTER + Vector3.new(math.cos(angle), 0, math.sin(angle)) * rng:NextNumber(2.5, 7),
+		rng = rng,
+		hit = 1,
+		stick = 16,
+		peel = 6.4,
+		pull = 6.6,
+		front = rng:NextNumber(21, 27),
+		gaze = {},
 	}
-end
-
--- Минус в bend — изгиб внутрь: рука ложится под стекло, присоски смотрят вверх.
-local IDLE: Pose = {
-	radial = 11,
-	lean = 0.04,
-	bend = -1.15,
-	from = 14,
-	to = 40,
-	tail = 0,
-	tip = -0.5,
-	wiggle = 0.14,
-	swirl = 0.8,
-	sway = 0.22,
-}
-local STUCK: Pose = {
-	radial = 11.4,
-	lean = 0,
-	bend = -1.57,
-	from = 15,
-	to = 32,
-	tail = 0,
-	tip = -0.95,
-	wiggle = 0,
-	swirl = 0.75,
-	sway = 0.12,
-}
-local WAVE: Pose = {
-	radial = 8.4,
-	lean = 0.1,
-	bend = 1.15,
-	from = 14,
-	to = 46,
-	tail = 0,
-	tip = 0,
-	wiggle = 0.36,
-	swirl = 0,
-	sway = 0.5,
-}
-local RAISE: Pose = {
-	radial = 8.2,
-	lean = 0.02,
-	bend = -0.4,
-	from = 16,
-	to = 40,
-	tail = 0,
-	tip = 0,
-	wiggle = 0.06,
-	swirl = 0,
-	sway = 0.12,
-}
--- Изгиб растянут на половину руки: на коротком колене кожа ломается.
-local SLAM: Pose = {
-	radial = 8.8,
-	lean = 0,
-	bend = 2.2,
-	from = 9,
-	to = 31,
-	tail = -0.62,
-	tip = -0.75,
-	wiggle = 0,
-	swirl = 0,
-	sway = 0.1,
-}
-
-type Arm = {
-	index: number,
-	bones: { Bone }, -- пусто — работают шары
-	rest: { CFrame }, -- поворот кости в покое относительно её места на прямой руке
-	root: CFrame, -- неподвижная часть скелета перед Arm1
-	at: { CFrame }, -- посчитанные места костей в мире
-	glow: BasePart?,
-	drip: BasePart,
-	drops: ParticleEmitter,
-	slam: number, -- номер последнего удара по ободу
-}
-
--- Делит руку на звенья: места начал костей вдоль неё.
-local lens: { number }, heads: { number } = {}, {}
-do
-	local total = 0
-	for i = 1, LINKS do
-		lens[i] = 5 - 2.65 * (i - 1) / (LINKS - 1)
-		total += lens[i]
+	if long == TENSE then
+		event.hit, event.stick, event.peel, event.pull = 0.65, 32, 2.7, 15
+	elseif long == LAST then
+		-- Каждый удар — своей рукой, и до прорыва она не отлипает.
+		event.arm = last
+		event.angle = last / ARMS * math.pi * 2
+		event.hit, event.stick, event.peel = 0.4, 44, 1000
 	end
-	local s = 0
-	for i = 1, LINKS do
-		lens[i] *= LENGTH / total
-		heads[i] = s
-		s += lens[i]
-	end
-end
-
--- Скелет модели: кости по именам. nil — модель ещё не загружена или пришла без костей.
-local function skeleton(model: Model, frame: CFrame): ({ Bone }?, { CFrame }, CFrame)
-	local bones: { Bone }, rest: { CFrame } = {}, {}
-	for i = 1, LINKS do
-		local bone = model:FindFirstChild("Arm" .. i, true)
-		if not bone or not bone:IsA("Bone") then
-			return nil, rest, frame
+	if kind == "eye" then
+		-- Глаз — посреди стекла между балками, второй при этом прячется под замком.
+		local a = rng:NextInteger(0, 5) * math.pi / 3
+		event.at = CENTER + Vector3.new(math.cos(a), 0, math.sin(a)) * rng:NextNumber(7.9, 8.7)
+		event.angle = if event.side > 0 then -a else math.pi - a
+		-- Взгляд прыгает: на игрока, по сторонам, снова на игрока.
+		local t = if long == TENSE then 0.9 else 2.4
+		local pace = if long == TENSE then 0.55 else 1
+		for i = 1, 12 do
+			local to = rng:NextNumber(0, math.pi * 2)
+			table.insert(event.gaze, {
+				at = t,
+				look = if i % 3 == 1
+					then Vector3.zero
+					else Vector3.new(math.cos(to) * 0.5, 0.8, math.sin(to) * 0.5),
+			})
+			t += rng:NextNumber(0.55, 1.5) * pace
 		end
-		bones[i] = bone
-		rest[i] = (frame * CFrame.new(0, heads[i], 0)):ToObjectSpace(bone.WorldCFrame)
 	end
-	return bones, rest, bones[1].WorldCFrame * bones[1].CFrame:Inverse()
+	return event
 end
+
+-- Насколько закрыты веки в момент t: редкие моргания, иногда двойные.
+local function blinkAt(t: number, seed: number): number
+	local every = 2.6
+	local n = math.floor(t / every)
+	local x = t - n * every - 0.8 - ((n * 37 + seed * 13) % 10) * 0.08
+	local function one(y: number): number
+		return if y < 0 or y > 0.3
+			then 0
+			elseif y < 0.09 then y / 0.09
+			elseif y < 0.15 then 1
+			else 1 - (y - 0.15) / 0.15
+	end
+	return math.max(one(x), if (n + seed) % 3 == 0 then one(x - 0.36) else 0)
+end
+
+-- Для боя (Controllers/KrakenFight) ----------------------------------------------------------------
+
+Kraken.out = 0 -- насколько он снаружи: 0 под водой, 1 вылез весь
+Kraken.face = CFrame.new(CENTER) -- где сейчас голова
+Kraken.heading = 0 -- куда он смотрит, угол вокруг люка
+
+-- Куда попадает гарпун: лоб и щёки, глаза не трогаем.
+local SPOTS =
+	{ Vector3.new(0, 8.6, 1.4), Vector3.new(-6.6, 4.4, -3.6), Vector3.new(6.6, 4.4, -3.6) }
+function Kraken.spot(index: number): Vector3
+	return Kraken.face * SPOTS[(index - 1) % #SPOTS + 1]
+end
+
+local pain, painSpeed = 0, 0 -- отдача от удара: пружина
+local hurtAt, flashAt, flashPower = -10, -10, 0
+local flashColor = Color3.new(1, 1, 1)
+local counterAt, counterArm = -10, 1
+-- Гарпун попал: power 0…1.
+function Kraken.strike(power: number, color: Color3)
+	local clock = os.clock()
+	painSpeed = math.min(painSpeed + 7 + 13 * power, 24)
+	hurtAt = clock
+	-- Бойцов много, а мигать чаще трёх раз в секунду нельзя.
+	if clock - flashAt > 0.45 then
+		flashAt, flashPower, flashColor = clock, 0.3 + 0.4 * power, color
+	end
+	-- Отвечает ударом, но не раньше, чем закончит прошлый.
+	if clock > counterAt + 2 then
+		counterAt = clock + 0.85
+		counterArm = if counterArm == 1 then 2 else 1
+	end
+end
+
+-- Свой боец стоит здесь: лицо повёрнуто к нему. nil — к зрителю.
+Kraken.foe = nil :: Vector3?
+
+-- Всплеск на воде в люке: гарпун пролетел мимо.
+Kraken.splash = function(_at: Vector3, _scale: number) end
 
 function Kraken.start()
 	local gate = workspace:WaitForChild("Harbor"):WaitForChild("KrakenGate") :: Model
 	local glass = gate:WaitForChild("Glass") :: BasePart
-	local glow = gate:WaitForChild("DeepGlow") :: BasePart
-	local clock =
-		gate:WaitForChild("Clock"):WaitForChild("ClockGui"):WaitForChild("Time") :: TextLabel
+	local clockGui = gate:WaitForChild("Clock"):WaitForChild("ClockGui") :: BillboardGui
+	local clock = clockGui:WaitForChild("Time") :: TextLabel
+	local body = KrakenBody.build()
+	local water = KrakenWater.build(gate)
+	Kraken.splash = water.splash
+	local player = Players.LocalPlayer
 
-	local folder = Instance.new("Folder")
-	folder.Name = "KrakenView"
-	local function piece(props: { [string]: any }): BasePart
-		props.Anchored = true
-		props.CanCollide = false
-		props.CanQuery = false
-		props.CanTouch = false
-		props.CastShadow = false
-		props.Parent = folder
-		return Ui.new("Part", props)
-	end
-	local function spray(parent: Instance, size: number, life: number, speed: number): any
-		return Ui.new("ParticleEmitter", {
-			Texture = SMOKE,
-			Color = ColorSequence.new(Color3.fromRGB(236, 252, 255), Color3.fromRGB(130, 214, 240)),
-			LightEmission = 0.35,
-			Size = NumberSequence.new({
-				NumberSequenceKeypoint.new(0, size * 0.4),
-				NumberSequenceKeypoint.new(0.3, size),
-				NumberSequenceKeypoint.new(1, size * 0.2),
-			}),
-			Transparency = NumberSequence.new({
-				NumberSequenceKeypoint.new(0, 0.1),
-				NumberSequenceKeypoint.new(0.6, 0.35),
-				NumberSequenceKeypoint.new(1, 1),
-			}),
-			Lifetime = NumberRange.new(life * 0.6, life),
-			Speed = NumberRange.new(speed * 0.5, speed),
-			Acceleration = Vector3.new(0, -60, 0),
-			Rotation = NumberRange.new(0, 360),
-			EmissionDirection = Enum.NormalId.Top,
-			Enabled = false,
-			Parent = parent,
-		})
-	end
-
-	-- Руки: сетка со скелетом, а без модели — цепочка шаров, которые к концу тоньше.
-	local balls: { BasePart } = {}
-	local arms: { Arm } = {}
-	local frame = CFrame.new(CENTER - Vector3.new(0, 24, 0))
-	for index = 1, ARMS do
-		local model = Skins.place("kraken_tentacle", frame, folder)
-		local bones: { Bone }?, rest: { CFrame }, root: CFrame = nil, {}, frame
-		local shine: BasePart? = nil
-		if model then
-			bones, rest, root = skeleton(model, frame)
-			if bones then
-				for _, inst in model:GetDescendants() do
-					if inst:IsA("MeshPart") and inst.Name:find("Glow") then
-						local pattern = inst:FindFirstChildOfClass("SurfaceAppearance")
-						if pattern then
-							pattern:Destroy()
-						end
-						inst.Material = Enum.Material.Neon
-						inst.Color = CALM
-						inst.CastShadow = false
-						shine = inst
-					end
-				end
-			else
-				model:Destroy()
-			end
-		end
-		if not bones then
-			for link = 1, LINKS do
-				local fat = thick(heads[link]) * 1.9
-				local ball = piece({
-					Name = "Tentacle",
-					Size = Vector3.new(fat, fat, math.max(fat * 1.5, lens[link] * 2.1)),
-					Color = SKIN:Lerp(BELLY, if link % 2 == 0 then 0.35 else 0),
-					Material = Enum.Material.SmoothPlastic,
-					Reflectance = 0.04,
-				})
-				Ui.new("SpecialMesh", { MeshType = Enum.MeshType.Sphere, Parent = ball })
-				table.insert(balls, ball)
-			end
-		end
-		local drip = piece({ Name = "Drip", Size = Vector3.new(1.6, 1, 1.6), Transparency = 1 })
-		local drops = spray(drip, 0.55, 1.2, 2)
-		drops.Rate = 9
-		arms[index] = {
-			index = index,
-			bones = bones or {},
-			rest = rest,
-			root = root,
-			at = table.create(LINKS, CFrame.identity),
-			glow = shine,
-			drip = drip,
-			drops = drops,
-			slam = -1,
-		}
-	end
-
-	-- Голова лежит на дне и смотрит вверх, к пирсу; глаза с веками вставлены в неё.
-	local function limb(name: string): ((CFrame) -> ())?
-		local model = Skins.place(name, CFrame.identity, folder)
-		if not model then
-			return nil
-		end
-		local pivot = model:GetPivot()
-		return function(at: CFrame)
-			model:PivotTo(at * pivot)
-		end
-	end
-	local moveHead = limb("kraken_head")
-	type Eye = { side: number, ball: BasePart?, move: ((CFrame) -> ())?, lids: { (CFrame) -> () } }
-	local eyes: { Eye } = {}
-	for _, side in { -1, 1 } do
-		local move = limb("kraken_eye")
-		local lids: { (CFrame) -> () } = {}
-		if move then
-			for _ = 1, 2 do
-				local lid = limb("kraken_lid")
-				if lid then
-					table.insert(lids, lid)
-				end
-			end
-		end
-		table.insert(eyes, {
-			side = side,
-			move = move,
-			lids = lids,
-			ball = if move
-				then nil
-				else piece({
-					Name = "Eye",
-					Shape = Enum.PartType.Ball,
-					Size = Vector3.one * 3.6,
-					Color = Color3.fromRGB(255, 196, 40),
-					Material = Enum.Material.Neon,
-				}),
-		})
-	end
-
-	-- Трещины: тонкие белые лучи из точки удара.
-	local cracks: { BasePart } = {}
-	local rng = Random.new(8)
-	for i = 1, 16 do
-		cracks[i] = piece({
-			Name = "Crack",
-			Size = Vector3.new(0.14, 0.06, rng:NextNumber(3, 9)),
-			Color = Color3.fromRGB(240, 252, 255),
-			Material = Enum.Material.Neon,
-			Transparency = 1,
-		})
-	end
-	-- Брызги прорыва — из всего люка, брызги удара — там, где упала рука.
-	local burst = piece({
-		Name = "Burst",
-		Size = Vector3.new(K.Radius * 1.5, 1, K.Radius * 1.5),
-		Position = CENTER,
-		Transparency = 1,
-	})
-	local fountain = spray(burst, 4.2, 1.5, 58)
-	fountain.SpreadAngle = Vector2.new(16, 16)
-	local impact = piece({ Name = "Impact", Size = Vector3.new(5, 0.6, 5), Transparency = 1 })
-	local splash = spray(impact, 2.6, 0.9, 26)
-	splash.SpreadAngle = Vector2.new(60, 60)
-
-	-- Удар — мягкий короткий звук (полсекунды при такой скорости): удары идут чаще, чем раз
-	-- в 1,4 с, и длинный звук обрывал бы сам себя со щелчком. Эквалайзер убирает верх: глухо, без треска.
+	-- Удар — мягкий короткий звук (полсекунды при такой скорости), эквалайзер убирает верх: глухо,
+	-- без треска. В катсцене заброса Кракен молчит: её звуки важнее.
 	local function muffled(id: string, volume: number, speed: number, reach: number): Sound
 		local s = Ui.new("Sound", {
 			SoundId = "rbxasset://sounds/" .. id,
@@ -368,46 +269,417 @@ function Kraken.start()
 		return s
 	end
 	local thud = muffled("action_jump_land.mp3", 0.5, 0.55, 60)
+	local pop = muffled("clickfast.wav", 0.2, 0.5, 40)
 	local burstSound = muffled("impact_water.mp3", 0.2, 0.7, 120)
-	-- В катсцене заброса Кракен молчит: её звуки важнее.
-	local player = Players.LocalPlayer
-	local function knock(speed: number, volume: number)
-		if player:GetAttribute("Casting") then
+	local function play(sound: Sound, speed: number, volume: number)
+		if player:GetAttribute("Casting") and not player:GetAttribute("Fighting") then
 			return
 		end
-		thud.PlaybackSpeed = speed
-		thud.Volume = volume
-		thud:Play()
+		sound.PlaybackSpeed = speed
+		sound.Volume = volume
+		sound:Play()
 	end
 
+	local rng = Random.new()
+	local event: Event? = nil
 	local shownText = ""
-	local lastHit = -1
-	local wasOpen = false
-	local slamAt = -100 -- когда последняя рука ударила по ободу: для тряски
-	local nextTint = 0
-	local ballFrames: { CFrame } = table.create(#balls, CFrame.identity)
-	local points: { Vector3 } = table.create(LINKS, Vector3.zero)
+	local shakeAt, shakePower = -100, 0
+	local hold: { { number } } = {} -- у каждой руки: какие звенья сейчас прижаты
+	local stuck: { { boolean } } = {}
+	local parked: { boolean } = {} -- рука спрятана под дном, считать её не нужно
+	local slammed: { number } = {} -- номер последнего удара руки по ободу
+	local dived: { boolean } = {} -- рука уже ушла под воду (побег)
+	for i = 1, ARMS do
+		hold[i] = table.create(LINKS, 0)
+		stuck[i] = table.create(LINKS, false)
+		parked[i] = false
+		slammed[i] = -1
+		dived[i] = false
+	end
+	local headParked = false
+	local wasOut, wasGone, gulped = false, true, false
+	local heading: number? = nil
+	local gazeNow = Vector3.new(0, 1, 0)
+
+	local function shake(power: number)
+		shakeAt, shakePower = os.clock(), power
+		if player:GetAttribute("Fighting") then
+			ScreenFx.shake(power * 0.45)
+		end
+	end
+
+	local function park(index: number)
+		if not parked[index] then
+			parked[index] = true
+			local arm = body.arms[index]
+			body.bend(arm, upright(0, 0, -70), STUCK, 0, 1, nil)
+			body.place(arm, Vector3.zero)
+			body.wet(arm, nil)
+			for link = 1, LINKS do
+				stuck[index][link] = false
+			end
+		end
+	end
+	local function parkHead()
+		if not headParked then
+			headParked = true
+			local far = CFrame.new(CENTER - Vector3.new(0, 70, 0))
+			body.head(far)
+			for _, side in { -1, 1 } do
+				body.eye(side, far, nil, 0.02, 0)
+			end
+			body.light(far.Position, 0)
+		end
+	end
+
+	-- Прижатые звенья: где прилипло — тихий чмок и круг по каплям, где отлипло — следы присосок.
+	local function touch(index: number, link: number, on: boolean)
+		if stuck[index][link] == on then
+			return
+		end
+		stuck[index][link] = on
+		local arm = body.arms[index]
+		local at = arm.at[link]
+		if on then
+			if link % 3 == 0 then
+				water.slap(at.Position, 0.4)
+			end
+			return
+		end
+		local fat = KrakenBody.thick(KrakenBody.Heads[link])
+		local long = KrakenBody.Lens[link]
+		local rows = math.max(1, math.floor(long / (fat * 1.5 + 0.35) + 0.5))
+		for row = 1, rows do
+			for _, side in { -1, 1 } do
+				water.print(
+					at * Vector3.new(side * fat * 0.5, (row - 0.5) * long / rows, 0),
+					math.clamp(fat * 1.05, 0.34, 1.6)
+				)
+			end
+		end
+		play(pop, rng:NextNumber(0.42, 0.62), 0.14)
+	end
+
+	-- События под стеклом ------------------------------------------------------------------------
+
+	-- Рука бьёт в стекло. drop — на сколько она ниже стекла: 0 — касается.
+	local function slap(e: Event, t: number, now: number, stay: boolean?)
+		local index = e.arm
+		local arm = body.arms[index]
+		parked[index] = false
+		local grip = hold[index]
+		local last = e.peel + (LENGTH - 16) / e.pull + 0.4 -- отлипло последнее звено
+		for link = 1, LINKS do
+			local s = KrakenBody.Heads[link] + KrakenBody.Lens[link] * 0.5
+			local on = smooth(0, 0.28, t - e.hit - math.abs(s - e.front) / e.stick)
+			local off = smooth(0, 0.42, t - e.peel - (LENGTH - s) / e.pull)
+			-- Отлипающее звено сначала тянется за стеклом, потом срывается.
+			grip[link] = if s < 13 then 1 else on * (1 - off)
+		end
+		local drop = 0
+		if t < e.hit then
+			local whip = math.clamp((t - e.hit + 0.17) / 0.17, 0, 1)
+			drop = mix(HIDDEN, 4.4, smooth(0, e.hit - 0.17, t)) * (1 - whip * whip)
+		elseif t > last then
+			drop = HIDDEN * smooth(0, math.max(0.8, e.long - last), t - last)
+		end
+		local shape = if e.side > 0 then STUCK else STUCK_LEFT
+		local frame = upright(e.angle, 11.4, 0)
+		local high = body.bend(arm, frame, shape, now, 1, { hold = grip, front = e.front })
+		-- Под ударом стекло чуть пружинит вместе с рукой.
+		local spring = if t > e.hit then 0.18 * math.exp(-(t - e.hit) * 6) else 0
+		local move = Vector3.new(0, high - drop - spring, 0)
+		for link = 1, LINKS do
+			arm.at[link] += move
+		end
+		body.place(arm, Vector3.zero)
+		body.wet(arm, nil)
+		body.shade(arm, (1 - drop / HIDDEN) ^ 2)
+		if t >= e.hit then
+			for link = 5, LINKS do
+				touch(index, link, grip[link] > 0.5)
+			end
+		end
+		if stay then
+			return
+		end
+		local mark = e.key .. index
+		if t >= e.hit and arm.drip.Name ~= mark then
+			arm.drip.Name = mark
+			local at = arm.at[7].Position
+			if t < e.hit + 0.5 then
+				play(thud, rng:NextNumber(0.5, 0.6), if e.long < SLOT then 0.6 else 0.45)
+				water.slap(at, if e.long < SLOT then 1.2 else 1)
+				water.crack(
+					at,
+					if e.long == LAST then 9 elseif e.long == TENSE then 7 else 5,
+					if e.long == LAST then 14 elseif e.long == TENSE then 5 else 2.6
+				)
+				water.bubble(at, 7)
+				shake(if e.long < SLOT then 0.42 else 0.3)
+			end
+		end
+	end
+
+	-- Большая тень проплывает под стеклом: голова вперёд, руки тянутся следом.
+	local function shadow(e: Event, t: number, now: number)
+		local pass = if e.long == TENSE then 4.6 else 10.5
+		local u = (t - 0.6) / pass
+		if u <= 0 or u >= 1 then
+			parkHead()
+			for i = 1, ARMS do
+				park(i)
+			end
+			return
+		end
+		headParked = false
+		local function path(x: number): Vector3
+			local along = mix(-40, 66, x)
+			local dir = Vector3.new(math.cos(e.angle), 0, math.sin(e.angle))
+			local off = Vector3.new(-dir.Z, 0, dir.X)
+			return CENTER
+				+ dir * along
+				+ off * (math.sin(x * 4.2 + e.side) * 6 * e.side)
+				- Vector3.new(0, 15.4 - 2.4 * math.sin(x * math.pi), 0)
+		end
+		local here = path(u)
+		local ahead = (path(u + 0.02) - here).Unit
+		-- Темя вперёд, лицом к стеклу.
+		local head = CFrame.fromMatrix(here, ahead:Cross(-Vector3.yAxis), ahead, -Vector3.yAxis)
+			* CFrame.Angles(0, math.sin(now * 0.9) * 0.14, 0)
+		body.head(head)
+		body.shade("head", 0)
+		for _, side in { -1, 1 } do
+			body.eye(side, head, nil, 0.3, 0)
+		end
+		body.light(here, 0)
+		for index, arm in body.arms do
+			parked[index] = false
+			local a = (index - 0.5) / ARMS * math.pi * 2
+			local out = head:VectorToWorldSpace(Vector3.new(math.cos(a), 0, math.sin(a) * 0.55))
+			local axis = (-ahead + out * 0.3).Unit
+			local x = (out - axis * out:Dot(axis)).Unit
+			local base = head * Vector3.new(math.cos(a) * 6, -4, math.sin(a) * 4 - 3.4)
+			local high =
+				body.bend(arm, CFrame.fromMatrix(base, x, axis, x:Cross(axis)), SWIM, now, 1.1, nil)
+			-- Не ближе двух студов к стеклу: это тень, а не рука.
+			body.place(arm, Vector3.new(0, math.min(0, high - 2.4), 0))
+			body.wet(arm, nil)
+			body.shade(arm, 0)
+			body.glow(arm, now, 0, 0.12)
+		end
+	end
+
+	-- Глаз поднимается к стеклу, смотрит по сторонам и на игрока, моргает и уходит.
+	local function peek(e: Event, t: number, now: number, eyeAt: Vector3, anger: number, dt: number)
+		headParked = false
+		local quick = e.long == TENSE
+		local up = if quick then smooth(0.1, 1, t) else smooth(0.4, 2.8, t)
+		local down = if quick then smooth(4.6, 5.9, t) else smooth(11, 13.4, t)
+		local near = up * (1 - down)
+		local bob = Vector3.new(
+			math.sin(now * 0.7) * 0.5,
+			math.sin(now * 1.1) * 0.22,
+			math.cos(now * 0.6) * 0.5
+		)
+		local spot = e.at + bob - Vector3.new(0, 0.85 + 3.35 + HIDDEN * (1 - near), 0)
+		-- Голова запрокинута так, что глаз смотрит прямо вверх; второй глаз — глубже.
+		local turned = CFrame.Angles(0, e.angle + math.sin(now * 0.31) * 0.2 + down * 0.7, 0)
+			* CFrame.Angles(math.rad(30) + math.sin(now * 0.5) * 0.04, 0, 0)
+			* CFrame.Angles(0, 0, e.side * 0.2)
+		local socket = Vector3.new(4.1 * e.side, 6.1, -3.4) + KrakenBody.EyeRest * 0.7
+		local head = turned + (spot - turned:VectorToWorldSpace(socket))
+		body.head(head)
+		body.shade("head", 0.1 + 0.5 * near ^ 3)
+		-- Взгляд прыгает и замирает, как у живого.
+		local goal = Vector3.new(0, 1, 0)
+		for _, step in e.gaze do
+			if t >= step.at then
+				goal = step.look
+			end
+		end
+		if goal == Vector3.zero then
+			goal = (eyeAt - spot).Unit
+		end
+		gazeNow = gazeNow:Lerp(goal, 1 - math.exp(-16 * dt))
+		local open = near ^ 2 * (if anger > 0.3 then 1.05 else 0.92)
+		-- Щурится, когда разглядывает игрока.
+		local gape = math.max(0.02, open * (1 - blinkAt(t, e.arm)))
+		local at = body.eye(e.side, head, gazeNow, gape, 0.7)
+		body.eye(-e.side, head, gazeNow, gape * 0.7, 0)
+		body.light(at + Vector3.new(0, 2.6, 0), 1.6 * open)
+		-- Стекло запотевает от дыхания.
+		local breath = near ^ 4 * (0.55 + 0.45 * math.sin(now * 1.7))
+		water.breath(e.at + turned.LookVector * Vector3.new(4.4, 0, 4.4), breath)
+	end
+
+	-- В глубине ползут руки: видно только тени.
+	local function lurk(e: Event, t: number, now: number)
+		for i = 1, 3 do
+			local index = (e.arm + i * 2 - 1) % ARMS + 1
+			parked[index] = false
+			local arm = body.arms[index]
+			local away = 1
+				- smooth(0.3 + i * 0.7, 3.4 + i * 0.7, t) * (1 - smooth(9 + i, 12 + i, t))
+			local shape = KrakenBody.blend(LURK, LURK, 0)
+			shape.turn = (2.2 + 0.5 * math.sin(now * 0.4 + i)) * (if i % 2 == 0 then 1 else -1)
+			local a = e.angle + i * 2.1 + t * 0.05
+			local high = body.bend(arm, upright(a, 11, 0), shape, now, 0.7, nil)
+			local drop = 3.4 + i * 0.5 + math.sin(now * 0.6 + i) + HIDDEN * away
+			body.place(arm, Vector3.new(0, high - drop, 0))
+			body.wet(arm, nil)
+			body.shade(arm, 0.06)
+			body.glow(arm, now, 0, 0.3)
+		end
+	end
+
+	-- Снаружи ---------------------------------------------------------------------------------------
 
 	-- Рука снаружи: круг за кругом то удар по ободу, то взмахи. Второе число — насколько лежит.
-	local function outside(arm: Arm, since: number): (Pose, number, number)
-		local clockwise = since - 0.7 - ((arm.index * 5) % ARMS) * CYCLE / ARMS
+	local function outside(index: number, since: number): (Pose, number, number)
+		if index <= 2 then
+			-- Передние руки висят наготове и бьют в ответ на гарпун.
+			local t = os.clock() - counterAt
+			if index ~= counterArm or t < 0 or t > 2 then
+				return KrakenBody.blend(WAVE, RAISE, 0.5 + 0.4 * math.sin(since * 1.1 + index)),
+					0,
+					-1
+			end
+			if t < 0.45 then
+				return KrakenBody.blend(WAVE, RAISE, smooth(0, 0.4, t)), 0, -1
+			end
+			local down = math.clamp((t - 0.45) / 0.18, 0, 1) ^ 2
+			local up = smooth(1.1, 1.9, t)
+			return KrakenBody.blend(KrakenBody.blend(RAISE, SLAM, down), WAVE, up),
+				down * (1 - up),
+				if t >= 0.63 then math.floor(counterAt * 10) else -1
+		end
+		local clockwise = since - 0.7 - ((index * 5) % ARMS) * CYCLE / ARMS
 		local turn = math.floor(clockwise / CYCLE)
 		local t = clockwise - turn * CYCLE
-		if turn < 0 or (turn + arm.index) % 2 == 1 then
+		if turn < 0 or (turn + index) % 2 == 1 then
 			return WAVE, 0, -1
 		end
 		if t < 0.7 then
-			return blend(WAVE, RAISE, smooth(0, 0.6, t)), 0, -1
+			return KrakenBody.blend(WAVE, RAISE, smooth(0, 0.6, t)), 0, -1
 		end
 		if t < 1.7 then
 			local down = math.clamp((t - 0.7) / 0.2, 0, 1) ^ 2
-			return blend(RAISE, SLAM, down), down, if t >= 0.9 then turn else -1
+			return KrakenBody.blend(RAISE, SLAM, down), down, if t >= 0.9 then turn else -1
 		end
 		local up = smooth(1.7, 2.7, t)
-		return blend(SLAM, WAVE, up), 1 - up, turn
+		return KrakenBody.blend(SLAM, WAVE, up), 1 - up, turn
 	end
 
-	RunService.RenderStepped:Connect(function()
+	-- since — сколько секунд он снаружи; gone — сколько уходит (меньше нуля — ещё не уходит).
+	local function surfaced(now: number, since: number, gone: number, beaten: boolean, dt: number)
+		headParked = false
+		local face = heading or 0
+		local toFace = Vector3.new(math.cos(face), 0, math.sin(face))
+		local fury = 0.5 + 0.4 * math.sin(now * 5)
+		-- Побеждён: сначала мечется, потом руки по одной уходят под воду, голова крутится и тонет.
+		local daze = if beaten and gone >= 0 then 1 - smooth(1.1, 1.7, gone) else 0
+		local sink = if gone < 0
+			then 0
+			elseif beaten then smooth(2.1, 5.2, gone)
+			else smooth(0.8, F.Leave - 0.6, gone)
+		for index, arm in body.arms do
+			parked[index] = false
+			local rise = math.clamp((since - index * 0.07) / 0.8, 0, 1)
+			-- Вырывается с перелётом: чуть выше, чем нужно, и оседает.
+			local over = 1 + 2.4 * (rise - 1) ^ 3 + 1.4 * (rise - 1) ^ 2
+			local leaveAt = if beaten then 1.3 + index * 0.42 else 0.3 + index * 0.35
+			local dive = if gone < 0 then 0 else smooth(0, 1.1, gone - leaveAt)
+			local shape, lying, landed = outside(index, since)
+			if gone >= 0 then
+				shape, lying, landed = WAVE, 0, -1
+			end
+			shape = KrakenBody.blend(shape, DIVE, smooth(0, 0.4, dive))
+			shape.lean += pain * 0.05
+			shape.wiggle += daze * 0.3
+			shape.sway += daze * 0.5
+			local a = turnTo(index / ARMS * math.pi * 2, face + math.rad(FAN[index]), rise)
+			if beaten and gone > 1.2 then
+				a += (gone - 1.2) ^ 2 * 0.22 -- водоворот закручивает и руки
+			end
+			local lively = 1.35 + daze * 1.4
+			local radius = mix(11.4, mix(8.6, 6.4, dive), rise)
+			local high, low = body.bend(arm, upright(a, radius, 0), shape, now, lively, nil)
+			local stand = mix(-14.5 + math.sin(now * 1.7 + index) * 0.8, low, lying)
+			local base = mix(high - 6, stand, over) - dive * 52
+			local move = Vector3.new(0, base, 0)
+			for link = 1, LINKS do
+				arm.at[link] += move
+			end
+			body.place(arm, Vector3.zero)
+			body.shade(arm, 1)
+			body.glow(arm, now, fury, 1)
+			body.wet(
+				arm,
+				if rise > 0.3 and dive < 0.6 then 5 + math.floor(now * 3 + index * 2) % 7 else nil
+			)
+			if landed >= 0 and landed ~= slammed[index] then
+				slammed[index] = landed
+				local at = arm.at[9].Position
+				water.splash(at, 1.5)
+				play(thud, 0.52 + index * 0.02, 0.7)
+				shake(if index <= 2 then 0.5 else 0.3)
+			elseif landed < 0 then
+				slammed[index] = -1
+			end
+			if dive > 0.45 and not dived[index] then
+				dived[index] = true
+				water.splash(CENTER + Vector3.new(math.cos(a), 0, math.sin(a)) * radius, 1.9)
+				play(burstSound, 1.1 + index * 0.05, 0.16)
+			end
+		end
+
+		-- Голова: всплывает с качкой, смотрит на игрока, от удара отшатывается и жмурится.
+		local risen = smooth(0.45, 2.1, since)
+		local bounce = math.sin(math.clamp((since - 1.6) / 1.2, 0, 1) * math.pi) * 1.3
+		local spin = if beaten and gone > 1.6 then (gone - 1.6) ^ 2 * 0.55 else 0
+		local height = mix(-17, 4.6, risen) + bounce + math.sin(now * 1.3) * 0.45 - sink * 26
+		local head = CFrame.new(CENTER + Vector3.new(0, height, 0) - toFace * (1.2 + pain * 1.3))
+			* CFrame.lookAlong(Vector3.zero, toFace)
+			* CFrame.Angles(
+				0,
+				math.sin(now * 0.8) * 0.09 + math.sin(now * 21) * 0.13 * daze + spin,
+				math.sin(now * 1.05) * 0.05 + math.sin(now * 17) * 0.09 * daze
+			)
+			* CFrame.Angles(math.rad(-34) + pain * 0.17 + sink * 0.5, 0, 0)
+		Kraken.face = head
+		body.head(head)
+		body.shade("head", 1)
+		local eyeAt = workspace.CurrentCamera.CFrame.Position
+		local target = Kraken.foe or (eyeAt - Vector3.new(0, 2, 0))
+		local wince = math.clamp((os.clock() - hurtAt) / 0.5, 0, 1)
+		local gape = mix(0.03, 0.9, wince) * (1 - 0.9 * blinkAt(since, 3))
+		if daze > 0 then
+			gape *= 1 - 0.92 * daze
+		end
+		local middle = Vector3.zero
+		for _, side in { -1, 1 } do
+			local at = head * Vector3.new(4.1 * side, 6.1, -3.4)
+			middle += body.eye(side, head, (target - at).Unit, gape, 0.2) / 2
+		end
+		body.light(middle + toFace * 3, 1.2 * gape)
+		Kraken.out = risen * (1 - sink)
+		-- Захлопнул воду за собой: столб брызг и волна по ободу.
+		if sink > 0.72 and not gulped then
+			gulped = true
+			water.splash(CENTER, if beaten then 5 else 2.6)
+			water.wave(if beaten then 1.5 else 0.9)
+			play(burstSound, if beaten then 0.6 else 0.85, 0.2)
+			shake(if beaten then 0.9 else 0.4)
+		end
+		if dt > 0 then
+			-- Отдача: пружина с затуханием.
+			painSpeed += (-pain * 90 - painSpeed * 9) * dt
+			pain += painSpeed * dt
+		end
+	end
+
+	RunService.RenderStepped:Connect(function(dt: number)
 		local openAt, closeAt = gate:GetAttribute("OpenAt"), gate:GetAttribute("CloseAt")
 		local camera = workspace.CurrentCamera
 		if typeof(openAt) ~= "number" or typeof(closeAt) ~= "number" or not camera then
@@ -415,234 +687,153 @@ function Kraken.start()
 		end
 		local now = workspace:GetServerTimeNow()
 		local left = openAt - now
-		local open = left <= 0 and now < closeAt
-		local text = if open then "🐙 KRAKEN!!!" else "🐙 KRAKEN\n" .. count(left)
+		local beaten = gate:GetAttribute("Beaten") == true
+		local ends = closeAt + (if beaten then F.Flee else F.Leave)
+		local out = left <= 0 and now < ends
+		local text = if out
+			then (if now < closeAt
+				then "🐙 KRAKEN!!!"
+				elseif beaten then "🐙 DEFEATED!"
+				else "🐙 SEE YOU...")
+			else "🐙 KRAKEN\n" .. count(left)
+		-- Когда бой начался, всё это видно на полосе здоровья (Controllers/KrakenFight).
+		clock.Visible = not out or gate:GetAttribute("MaxHealth") == 0
 		if text ~= shownText then
 			shownText = text
 			clock.Text = text
 			clock.TextColor3 = if left < 60
 				then Color3.fromRGB(255, 80, 70)
 				else Color3.fromRGB(150, 240, 255)
+			-- Снаружи голова выше таблички.
+			clockGui.StudsOffsetWorldSpace = Vector3.new(0, if out then 12 else 0, 0)
 		end
 
 		local eyeAt = camera.CFrame.Position
 		local near = (eyeAt - CENTER).Magnitude < RANGE
 		local parent = if near then workspace else nil
-		if folder.Parent ~= parent then
-			folder.Parent = parent
+		if water.root.Parent ~= parent then
+			water.root.Parent = parent
+			body.model.Parent = parent
 		end
 		if not near then
-			wasOpen = open
+			wasOut = out
+			Kraken.out = 0
 			return
 		end
 
-		-- Удары в стекло: чем ближе прорыв, тем чаще, момент у всех один.
-		local every = if left < 10 then 1.4 elseif left < 60 then 4 else 17
-		local beat = now / every
-		local hitIndex = math.floor(beat)
-		local since = (beat - hitIndex) * every
-		local hitArm = hitIndex % ARMS + 1
-		local peel = math.min(every * 0.5, 6) -- столько рука держится на стекле
-		-- Замах вниз, рывок к стеклу к 0,5 с, потом присоски отлипают.
-		local press = if since < 0.35
-			then -0.5 * smooth(0, 0.35, since)
-			else mix(-0.5, 1, math.clamp((since - 0.35) / 0.15, 0, 1) ^ 2)
-		press *= 1 - smooth(peel, peel + math.min(1.4, every * 0.3), since)
-
-		if open ~= wasOpen then
-			wasOpen = open
-			if open then
-				if not player:GetAttribute("Casting") then
-					burstSound:Play()
-				end
-				if now - openAt < 1.5 then
-					fountain:Emit(70)
-				end
-			end
-		end
-
 		local anger = math.clamp((60 - left) / 60, 0, 1)
-		local hitAt = CENTER
-		for index, arm in arms do
-			local a = index / ARMS * math.pi * 2 + math.sin(now * 0.13 + index) * 0.2
-			local radial = Vector3.new(math.cos(a), 0, math.sin(a))
-			local side = Vector3.new(-radial.Z, 0, radial.X)
-
-			-- Под стеклом: сама по себе рука то ползёт в глубине, то мягко прилипает.
-			local lazy = smooth(0.25, 0.8, math.sin(now * 0.33 + index * 2.1))
-			local stick = if index == hitArm and not open then math.max(press, lazy) else lazy
-			if index == hitArm and press < 0 then
-				stick = press + lazy
-			end
-			local held = math.clamp(stick, 0, 1)
-			local pose = blend(IDLE, STUCK, held)
-			-- Прилипшая рука ползёт: изгиб едет вдоль неё, конец скользит по стеклу.
-			pose.from += math.sin(now * 0.45 + index * 1.3) * 2.4
-			pose.to += math.sin(now * 0.45 + index * 1.3) * 2.4
-
-			local out, lying, landed = 0, 0, -1
-			if open then
-				local rise = math.clamp((now - openAt - index * 0.07) / 0.8, 0, 1)
-				-- Вырывается с перелётом: чуть выше, чем нужно, и оседает.
-				local over = 1 + 2.4 * (rise - 1) ^ 3 + 1.4 * (rise - 1) ^ 2
-				out = over * smooth(0, 1.1, closeAt - now)
-				local show: Pose
-				show, lying, landed = outside(arm, now - openAt)
-				pose = blend(pose, show, math.clamp(out, 0, 1))
-				lying *= math.clamp(out, 0, 1)
-			end
-
-			-- Цепочка: углы → точки. Высота основания подбирается ниже, поэтому пока ноль.
-			local p = radial * pose.radial
-			local high, low = math.huge, -math.huge
-			local calm = 1 + 0.35 * out
-			for link = 1, LINKS do
-				local s = heads[link] + lens[link] * 0.5
-				local theta = pose.lean
-					+ pose.bend * smooth(pose.from, pose.to, s)
-					+ pose.tail * smooth(29, 38, s)
-					+ pose.tip * smooth(36, 43, s)
-					+ pose.wiggle
-						* math.sin(s * 0.17 - now * 1.9 * calm + index * 1.7)
-						* smooth(4, 26, s)
-				local phi = pose.swirl * smooth(16, 36, s)
-					+ pose.sway
-						* math.sin(s * 0.15 - now * 1.2 * calm + index * 2.3)
-						* smooth(6, 30, s)
-				local sin, cos = math.sin(theta), math.cos(theta)
-				local up = Vector3.new(0, cos, 0) + radial * sin
-				local ahead = up * math.cos(phi) + side * math.sin(phi)
-				-- Сторона присосок: у прямой руки наружу, у лежащей на ободе — вниз.
-				local belly = radial * cos - Vector3.new(0, sin, 0)
-				arm.at[link] = CFrame.fromMatrix(p, ahead:Cross(-belly), ahead, -belly)
-				points[link] = p
-				local fat = thick(heads[link])
-				high = math.min(high, GLASS_BOTTOM - fat - p.Y)
-				if link >= 8 then
-					low = math.max(low, 0.15 + fat - p.Y)
+		local mood: KrakenWater.Mood =
+			{ anger = anger, open = 0, churn = 0, whirl = 0, ink = 0, glow = 0 }
+		if out then
+			event = nil
+			body.silhouette(false)
+			local since, gone = now - openAt, now - closeAt
+			if not wasOut then
+				for i = 1, ARMS do
+					dived[i] = false
 				end
-				p += ahead * lens[link]
-			end
-			-- Под стеклом рука касается его верхней точкой, снаружи лежит нижней на ободе.
-			local base = high
-				- (1 - stick) * (4.6 + 1.6 * math.sin(now * 0.4 + index * 1.9))
-				- 4 * (1 - anger) * (1 - held)
-			if out ~= 0 then
-				local stand = mix(-14.5 + math.sin(now * 1.7 + index) * 0.8, low, lying)
-				base = mix(base, stand, out)
-			end
-			local move = CENTER + Vector3.new(0, base, 0)
-
-			if #arm.bones > 0 then
-				-- Transform — сдвиг кости от покоя; считаем от корня к кончику.
-				local before = arm.root
-				for link, bone in arm.bones do
-					local want = (arm.at[link] + move) * arm.rest[link]
-					bone.Transform = (before * bone.CFrame):ToObjectSpace(want)
-					before = want
-				end
-			else
-				local first = #balls // ARMS * (index - 1)
-				for link = 1, LINKS do
-					local at = arm.at[link]
-					ballFrames[first + link] =
-						CFrame.lookAlong(at.Position + move, at.UpVector, at.LookVector)
+				gulped = gone > 3
+				heading = nil
+				pain, painSpeed = 0, 0
+				if since < 1.5 then
+					play(burstSound, 0.7, 0.2)
+					water.shatter()
+					water.splash(CENTER, 4.2)
+					water.wave(1.1)
+					shake(1)
 				end
 			end
-
-			local wet = out > 0.3
-			if arm.drops.Enabled ~= wet then
-				arm.drops.Enabled = wet
+			-- Лицом к своему бойцу, а у зрителя — к нему самому.
+			local character = player.Character
+			local root = if character then character.PrimaryPart else nil
+			local watch = Kraken.foe
+				or (
+					if root and (root.Position - CENTER).Magnitude < 70
+						then root.Position
+						else eyeAt
+				)
+			local want = math.atan2(watch.Z - CENTER.Z, watch.X - CENTER.X)
+			heading = if heading then turnTo(heading, want, 1 - math.exp(-3.2 * dt)) else want
+			Kraken.heading = heading :: number
+			surfaced(now, since, gone, beaten, dt)
+			mood.open = if gone > (if beaten then F.Flee else F.Leave) - 0.5 then 0 else 1
+			mood.churn = 0.35
+				+ 0.65 * (1 - smooth(1, 3, since))
+				+ (if gone > 0 then 0.6 * (1 - smooth(4, 6.5, gone)) else 0)
+			if gone > 0 then
+				mood.churn *= 1 - smooth(4.4, 6.6, gone)
 			end
-			if wet then
-				-- Капли бегут по руке: место капели ездит от середины к концу.
-				local spot = 5 + math.floor(now * 3 + index * 2) % 7
-				arm.drip.CFrame = CFrame.new(points[spot] + move)
+			if beaten and gone > 1.4 then
+				mood.whirl = smooth(1.4, 2.4, gone) * (1 - smooth(5.6, 7.2, gone))
+				mood.ink = smooth(4.2, 5.2, gone) * (1 - smooth(6.4, 7.8, gone))
 			end
-			if landed >= 0 and landed ~= arm.slam then
-				arm.slam = landed
-				slamAt = now
-				impact.CFrame = CFrame.new((points[9] + move) * Vector3.new(1, 0, 1))
-					+ Vector3.new(0, TOP + 0.4, 0)
-				splash:Emit(26)
-				knock(0.52 + index * 0.02, 0.7)
-			elseif landed < 0 then
-				arm.slam = -1
+			mood.anger = if gone > 0 then 1 - smooth(1, 6, gone) else 1
+			wasGone = false
+		else
+			Kraken.out = 0
+			if not wasGone then
+				-- Створки закрылись: стекло снова на месте, запотело изнутри.
+				wasGone = true
+				play(thud, 0.4, 0.6)
+				water.slap(CENTER, 1.6)
+				for i = 1, ARMS do
+					park(i)
+				end
+				parkHead()
 			end
-			if index == hitArm then
-				hitAt = points[9] + move
+			-- Очередное событие под стеклом.
+			local key = if left > 0 then (plan(openAt, left)) else nil
+			if not key then
+				event = nil -- он ушёл, а новый срок сервер назначит через миг
+			elseif not event or event.key ~= key then
+				if not key:find("last") then
+					for i = 1, ARMS do
+						park(i)
+					end
+				end
+				parkHead()
+				water.breath(CENTER, 0)
+				event = newEvent(openAt, left, (tonumber(key:match("%d+$")) or 0) + 1)
+				local kind = if event then event.kind else ""
+				body.silhouette(kind == "shadow" or kind == "lurk")
 			end
-		end
-		if #balls > 0 then
-			workspace:BulkMoveTo(balls, ballFrames, Enum.BulkMoveMode.FireCFrameChanged)
-		end
-
-		if hitIndex ~= lastHit and since >= 0.5 and not open then
-			lastHit = hitIndex
-			knock(rng:NextNumber(0.5, 0.6), if left < 60 then 0.6 else 0.45)
-			local flat = (hitAt - CENTER) * Vector3.new(1, 0, 1)
-			if flat.Magnitude > K.Radius - 5 then
-				flat = flat.Unit * (K.Radius - 5)
-			end
-			for _, crack in cracks do
-				crack.CFrame = CFrame.new(CENTER + flat + Vector3.new(0, 0.05, 0))
-					* CFrame.Angles(0, rng:NextNumber(0, math.pi * 2), 0)
-					* CFrame.new(0, 0, -crack.Size.Z / 2)
-			end
-		end
-		local fresh = if left < 10 then 0 else math.clamp((since - 0.5) / 2.4, 0, 1)
-		for i, crack in cracks do
-			-- В последние секунды трещин больше и они не гаснут.
-			local shown = open or (since >= 0.5 and (left < 60 or i <= 7))
-			crack.Transparency = if shown then fresh else 1
-		end
-
-		-- Голова и глаза: в спокойные минуты веки прикрыты, перед прорывом распахнуты и горят.
-		local blink = smooth(0.965, 0.985, math.sin(now * 0.9))
-		local head = CFrame.new(CENTER + Vector3.new(math.sin(now * 0.4) * 0.8, -23 + anger * 5, 0))
-			* CFrame.Angles(math.sin(now * 0.5) * 0.05, math.pi + math.sin(now * 0.31) * 0.18, 0)
-		if moveHead then
-			moveHead(head)
-		end
-		for _, eye in eyes do
-			local at = head * Vector3.new(eye.side * 4.1, 6.1, -3.4)
-			if eye.ball then
-				eye.ball.Color = Color3.fromRGB(70, 54, 20)
-					:Lerp(Color3.fromRGB(255, 170, 30), anger)
-				eye.ball.Size = Vector3.new(3.6, 3.6 * (1 - 0.9 * blink), 3.6)
-				eye.ball.Position = at
-			elseif eye.move then
-				-- Следит за игроком, но не выворачивается: половина взгляда всегда вперёд.
-				local rest = head:VectorToWorldSpace(Vector3.new(0, 0.86, -0.5))
-				local look = CFrame.lookAlong(at, rest + (eyeAt - at).Unit * 0.9, head.LookVector)
-				eye.move(look)
-				local gape = mix(mix(0.32, 0.95, anger), 0.02, blink)
-				for i, lid in eye.lids do
-					lid(look * CFrame.Angles(0, 0, (i - 1) * math.pi) * CFrame.Angles(gape, 0, 0))
+			local e = event
+			if e then
+				local t = now - e.start
+				if e.kind == "slap" then
+					slap(e, t, now)
+					if e.long == LAST then
+						-- Прошлые удары последних секунд: руки держатся на стекле.
+						for n = 1, e.arm - 1 do
+							local old = newEvent(openAt, 10 - (n - 0.5) * LAST, n)
+							if old then
+								slap(old, now - old.start, now, true)
+							end
+						end
+					end
+					body.glow(body.arms[e.arm], now, anger * 0.5, 0.9)
+				elseif e.kind == "shadow" then
+					-- Вода светлеет изнутри, и на этом свете видно, как он проплывает.
+					mood.glow = smooth(0.1, e.long * 0.16, t)
+						* (1 - smooth(e.long * 0.76, e.long * 0.95, t))
+					shadow(e, t, now)
+				elseif e.kind == "eye" then
+					peek(e, t, now, eyeAt, anger, dt)
+				else
+					mood.glow = 0.7 * smooth(0.4, 3, t) * (1 - smooth(10.5, 13.4, t))
+					lurk(e, t, now)
 				end
 			end
 		end
-		glow.Color = Color3.fromRGB(14, 74, 92):Lerp(Color3.fromRGB(120, 26, 30), anger)
-		glass.Transparency = if open then 0.92 else 0.55
-		if now > nextTint or nextTint > now + 1 then
-			-- Пятна на коже дышат, а в ярости розовеют.
-			nextTint = now + 0.1
-			local tone =
-				CALM:Lerp(FURY, if open then 0.5 + 0.4 * math.sin(now * 5) else anger * 0.5)
-			local pulse = 0.72 + 0.28 * math.sin(now * 2)
-			for _, arm in arms do
-				if arm.glow then
-					arm.glow.Color = Color3.new(tone.R * pulse, tone.G * pulse, tone.B * pulse)
-				end
-			end
-		end
+		wasOut = out
+		water.step(dt, now, mood)
 
-		-- Тряска: рядом с люком каждый удар чувствуется.
+		local since = os.clock() - flashAt
+		body.flash(if since < 0.3 then flashPower * (1 - since / 0.3) else 0, flashColor)
+
+		-- Тряска: рядом с люком каждый удар чувствуется. В бою её передаёт ScreenFx (shake выше).
 		local distance = (eyeAt - CENTER).Magnitude
-		local kick = if open
-			then 0.08 + 0.4 * math.exp(-math.max(0, now - slamAt) * 6)
-			elseif since >= 0.5 then 0.35 * math.exp(-(since - 0.5) * 7)
-			else 0
+		local kick = shakePower * math.exp(-(os.clock() - shakeAt) * 6) + (if out then 0.05 else 0)
 		if kick > 0.004 and distance < 60 and camera.CameraType == Enum.CameraType.Custom then
 			local power = kick * (1 - distance / 60)
 			camera.CFrame *= CFrame.new(

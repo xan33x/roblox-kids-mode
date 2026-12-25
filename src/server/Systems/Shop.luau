@@ -169,8 +169,9 @@ local function giveRod(player: Player)
 	if not character then
 		return
 	end
-	-- Обе руки держат рыбу над головой: удочки в них нет, пока рыбу не положат.
-	if player:GetAttribute("Carrying") ~= nil then
+	-- Обе руки держат рыбу над головой: удочки в них нет, пока рыбу не положат. В бою с Кракеном
+	-- вместо неё гарпун (client/Harpoon).
+	if player:GetAttribute("Carrying") ~= nil or player:GetAttribute("Fighting") then
 		local old = character:FindFirstChild("HeldRod")
 		if old then
 			old:Destroy()
@@ -188,7 +189,7 @@ function Shop.start()
 			character:WaitForChild("RightHand", 5)
 			giveRod(player)
 		end)
-		for _, key in { "RodEquipped", "Carrying" } do
+		for _, key in { "RodEquipped", "Carrying", "Fighting" } do
 			player:GetAttributeChangedSignal(key):Connect(function()
 				giveRod(player)
 			end)

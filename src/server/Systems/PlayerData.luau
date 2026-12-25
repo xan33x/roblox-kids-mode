@@ -242,6 +242,28 @@ function PlayerData.changed(player: Player)
 	end
 end
 
+-- Опыт за тренировку и бой: полная шкала — новый уровень и ещё силы. Возвращает прибавку уровней.
+function PlayerData.addXp(player: Player, gain: number): number
+	local profile = PlayerData.get(player)
+	if not profile then
+		return 0
+	end
+	local before = profile.level
+	profile.xp += gain
+	while profile.xp >= Fishing.xpFor(profile.level) do
+		profile.xp -= Fishing.xpFor(profile.level)
+		profile.level += 1
+	end
+	player:SetAttribute("Xp", profile.xp)
+	if profile.level > before then
+		player:SetAttribute("Level", profile.level)
+		player:SetAttribute("Strength", Fishing.power(profile.level))
+		local up = Fishing.power(profile.level) - Fishing.power(before)
+		PlayerData.toast(player, "LEVEL " .. profile.level .. "! +" .. up .. " POWER", "good")
+	end
+	return profile.level - before
+end
+
 -- Деньги меняются каждую секунду: отдельно от полной публикации, без JSON рыб.
 local function publishMoney(player: Player, profile: Profile)
 	player:SetAttribute("Money", profile.money)

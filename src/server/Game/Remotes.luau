@@ -40,6 +40,11 @@ local Remotes = {
 	OrderSkip = make("OrderSkip"), -- клиент → сервер: (номер заказа) заменить заказ
 	LikeFx = make("LikeFx"), -- сервер → все: (номер аквариума) ему поставили лайк, летят сердечки
 	TrainItem = make("TrainItem"), -- сервер → все: (player, item, stage, gain, bonus) вытянул предмет: сила gain или деньги bonus
+	KrakenJoin = make("KrakenJoin"), -- клиент → сервер: кнопка ATTACK; сервер → клиент: (fightId, seed, startsAt) встал в бой
+	KrakenTap = make("KrakenTap"), -- клиент → сервер: (fightId, залп, номер круга, t) тап, t — секунд от начала залпа
+	KrakenHit = make("KrakenHit"), -- сервер → все: (player, KrakenBlow) гарпун летит, урон уже посчитан
+	KrakenEnd = make("KrakenEnd"), -- сервер → клиент: (fightId, KrakenPrize) бой кончился: опыт и монстр
+	KrakenLeave = make("KrakenLeave"), -- клиент → сервер: (fightId) вышел из боя или досмотрел награду
 }
 
 folder.Parent = ReplicatedStorage

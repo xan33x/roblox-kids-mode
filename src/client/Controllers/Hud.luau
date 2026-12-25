@@ -288,12 +288,13 @@ function Hud.start()
 	end)
 
 	-- Крупные надписи от сервера: поверх окон, а если окно открыто — у нижнего края.
+	local toasts = Ui.screen("Toasts", 8)
 	local holder = Ui.new("Frame", {
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.38),
 		Size = UDim2.fromOffset(760, 96),
 		BackgroundTransparency = 1,
-		Parent = Ui.screen("Toasts", 8),
+		Parent = toasts,
 	})
 	Ui.scaled(holder)
 	local toast = Ui.label({
@@ -320,7 +321,10 @@ function Hud.start()
 		toast.Text = tostring(text)
 		holder.Position = UDim2.fromScale(0.5, if Ui.hasWindow() then 0.92 else 0.38)
 		toast.TextColor3 = style.color
-		toast.Size = UDim2.fromOffset(760, style.height)
+		-- Не шире места между кнопками слева и таким же полем справа: на телефоне надпись
+		-- ложилась бы на меню.
+		local free = (toasts.AbsoluteSize.X - 2 * (Ui.dockEnd() + 10)) / Ui.scale()
+		toast.Size = UDim2.fromOffset(math.clamp(free, 400, 760), style.height)
 		toast.Visible = true
 		pop.Scale = if kind == "big" then 0.4 else 1
 		if kind == "big" then

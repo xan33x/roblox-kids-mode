@@ -201,7 +201,13 @@ function FishArt.backdrop(
 	end
 	props.BackgroundTransparency = 1
 	local frame = Ui.new("Frame", props)
-	Ui.biome(zone, radius, shift, { Size = UDim2.fromScale(1, 1), Parent = frame })
+	-- У монстров Кракена своя вода: открытый океан в пурпуре.
+	local lair = fish.zone == Config.KrakenZone.id
+	Ui.biome(if lair then 4 else zone, radius, shift, {
+		Size = UDim2.fromScale(1, 1),
+		ImageColor3 = if lair then rgb(214, 116, 178) else Ui.WHITE,
+		Parent = frame,
+	})
 	local tint = FishFx.color(fish.rarity)
 	if rank >= 5 then
 		Ui.fx("rays", {

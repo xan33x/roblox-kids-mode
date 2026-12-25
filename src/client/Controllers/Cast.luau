@@ -9,17 +9,16 @@
 -- не видно, поэтому катсцены не мешают друг другу. Глубину, удачу и улов считает сервер
 -- (Systems/Fishing), клиент шлёт «зашёл», «тап», «отмена», «досмотрел».
 
-local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local SoundService = game:GetService("SoundService")
-local StarterGui = game:GetService("StarterGui")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
 local AquariumSwim = require(script.Parent.AquariumSwim)
 local Config = require(ReplicatedStorage.Shared.Config)
+local Cutscene = require(script.Parent.Parent.Cutscene)
 local DiceScene = require(script.Parent.Parent.DiceScene)
 local DiveScene = require(script.Parent.Parent.DiveScene)
 local Egg = require(script.Parent.Parent.Egg)
@@ -524,8 +523,6 @@ function Cast.start()
 	local line: Beam? = nil
 	local roll: DiceScene.Scene? = nil
 	local sky: Attachment? = nil
-	local hidden: { LayerCollector } = {}
-	local savedFov = 70
 	local view: ((dt: number) -> ())? = nil -- кадр текущей сцены: крючок и камера
 
 	local function fade(target: GuiObject, value: number, seconds: number)
@@ -644,32 +641,7 @@ function Cast.start()
 
 	local function open()
 		running = true
-		Ui.closeWindow(true)
-		savedFov = workspace.CurrentCamera.FieldOfView
-		table.clear(hidden)
-		local playerGui = player:WaitForChild("PlayerGui")
-		for _, other in playerGui:GetChildren() do
-			if
-				other:IsA("ScreenGui")
-				and other ~= gui
-				and other.Name ~= "TouchGui"
-				and other.Name ~= "ScreenFx" -- вспышки и затемнение — часть катсцены
-				and other.Enabled
-			then
-				other.Enabled = false
-				table.insert(hidden, other)
-			end
-		end
-		-- Таблички мира (стрелки CAST, часы Кракена) в кадре мешают.
-		for _, inst in workspace:WaitForChild("Harbor"):GetDescendants() do
-			if inst:IsA("BillboardGui") and inst.Enabled then
-				inst.Enabled = false
-				table.insert(hidden, inst)
-			end
-		end
-		GuiService.TouchControlsEnabled = false
-		-- Список игроков Roblox рисуется поверх всего и закрыл бы CANCEL.
-		StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList, false)
+		Cutscene.enter({ gui })
 		for _, name in HIDEABLE do
 			(ui :: any)[name].Visible = false
 		end
@@ -722,21 +694,8 @@ function Cast.start()
 			inst.Enabled = true
 		end
 		table.clear(dimmed)
-		for _, other in hidden do
-			other.Enabled = true
-		end
-		table.clear(hidden)
-		GuiService.TouchControlsEnabled = true
-		StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList, true)
-		local camera = workspace.CurrentCamera
-		camera.FieldOfView = savedFov
 		-- Камера за спиной: персонаж смотрит на вход своего аквариума.
-		local root = rootOf(player)
-		if root then
-			local back = root.Position + root.CFrame.LookVector * -13 + Vector3.new(0, 6, 0)
-			camera.CFrame = CFrame.lookAt(back, root.Position + Vector3.new(0, 1.5, 0))
-		end
-		camera.CameraType = Enum.CameraType.Custom
+		Cutscene.leave()
 		gui.Enabled = false
 		armed = false
 	end
