@@ -5,11 +5,13 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Fishing = require(ReplicatedStorage.Shared.Fishing)
 local Format = require(ReplicatedStorage.Shared.Format)
+local TrainingStages = require(ReplicatedStorage.Shared.TrainingStages)
 local Ui = require(script.Parent.Parent.Ui)
 
 local Hud = {}
@@ -143,6 +145,12 @@ function Hud.start()
 	player:GetAttributeChangedSignal("Training"):Connect(placeGoal)
 	Ui.placed(placeGoal)
 
+	-- Заливка едет плавно (Ui.glide). На тренировке считаем в уровнях: 2.4 — это 40 % третьего
+	-- отрезка, поэтому на новом уровне полоса доезжает до конца и начинает сначала.
+	local glide = Ui.glide(0.7)
+	local mode, share, tint = "", 0, GOAL
+	local shownMode, shownAt = "", 0
+
 	local lastMoney = attr(player, "Money", 0)
 	local lastPower, lastXp = attr(player, "Strength", 0), attr(player, "Xp", 0)
 	local function refresh()
@@ -172,21 +180,17 @@ function Hud.start()
 		local xp = attr(player, "Xp", 0)
 		need.Visible = training or (nextZone ~= nil and here == nil)
 		if training then
-			local level = attr(player, "Level", 1)
-			local full = Fishing.xpFor(level)
-			goal.set(xp / full, XP)
-			goalText.Text = "LEVEL " .. level
-			needText.Text = Format.big(xp) .. " / " .. Format.big(full) .. " XP"
+			mode, tint = "train", XP -- надписи и долю ведёт кадр ниже
 		elseif here then
-			goal.set(1, here.water)
+			mode, share, tint = "here", 1, here.water
 			goalText.Text = "FISHING: " .. string.upper(here.name)
 		elseif nextZone then
 			local goalPower = nextZone.power
-			goal.set(power / goalPower, GOAL)
+			mode, share, tint = nextZone.name, math.min(power / goalPower, 1), GOAL
 			goalText.Text = "NEXT: " .. string.upper(nextZone.name)
 			needText.Text = Format.big(power) .. " / " .. Format.big(goalPower) .. " POWER"
 		else
-			goal.set(1, GOAL)
+			mode, share, tint = "all", 1, GOAL
 			goalText.Text = "ALL BIOMES REACHED!"
 		end
 		-- Крючок уже достаёт до нового биома, но там ещё не был: зовём забросить.
@@ -203,11 +207,52 @@ function Hud.start()
 		lastPower, lastXp = power, xp
 	end
 	for _, name in
-		{ "Money", "Income", "Strength", "Xp", "BestDepth", "BestZone", "Training", "FishZone" }
+		{
+			"Money",
+			"Income",
+			"Strength",
+			"Level",
+			"Xp",
+			"BestDepth",
+			"BestZone",
+			"Training",
+			"FishZone",
+		}
 	do
 		player:GetAttributeChangedSignal(name):Connect(refresh)
 	end
 	refresh()
+
+	RunService.RenderStepped:Connect(function(dt)
+		local snap = mode ~= shownMode
+		shownMode = mode
+		if mode ~= "train" then
+			goal.set(glide(share, dt, snap), tint)
+			return
+		end
+		-- Каждый рывок уже двигает полосу на свою часть предмета, а не только сам предмет.
+		local level = attr(player, "Level", 1)
+		local gain = TrainingStages.tier(attr(player, "TrainTier", 1)).gain
+			* Fishing.rod(attr(player, "RodEquipped", 1)).xp
+		local got = attr(player, "Xp", 0) + gain * attr(player, "TrainProgress", 0)
+		local target = level + math.min(got / Fishing.xpFor(level), 0.995)
+		-- Назад полоса не ползёт; прыжок через несколько уровней не крутит её много раз.
+		if not snap then
+			target = math.max(target, shownAt)
+			if target - shownAt > 2 then
+				snap = true
+			end
+		end
+		shownAt = glide(target, dt, snap)
+		local shown = math.floor(shownAt)
+		local part = shownAt - shown
+		goal.set(part, tint)
+		if goalText.TextColor3 == Ui.WHITE then -- иначе там зовут забросить в новый биом
+			goalText.Text = "LEVEL " .. shown
+		end
+		local full = Fishing.xpFor(shown)
+		needText.Text = Format.big(math.floor(part * full)) .. " / " .. Format.big(full) .. " XP"
+	end)
 
 	-- Крупные надписи от сервера: поверх окон, а если окно открыто — у нижнего края.
 	local holder = Ui.new("Frame", {

@@ -1293,6 +1293,28 @@ end
 
 -- Шкала ------------------------------------------------------------------------------------------
 
+-- Плавное число для шкал: каждый кадр подтягивается к цели, разгоняясь и тормозя, без рывков.
+-- seconds — примерно за сколько доходит; snap ставит сразу на место.
+export type Glide = (target: number, dt: number, snap: boolean?) -> number
+
+function Ui.glide(seconds: number): Glide
+	local at, speed = 0, 0
+	return function(target: number, dt: number, snap: boolean?): number
+		if snap then
+			at, speed = target, 0
+			return at
+		end
+		local k = 2 / seconds
+		local x = k * dt
+		local damp = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x)
+		local gap = at - target
+		local push = (speed + k * gap) * dt
+		speed = (speed - k * push) * damp
+		at = target + (gap + push) * damp
+		return at
+	end
+end
+
 export type Bar = { frame: Frame, fill: Frame, set: (share: number, color: Color3?) -> () }
 
 function Ui.bar(props: { [string]: any }, color: Color3): Bar
@@ -1310,8 +1332,14 @@ function Ui.bar(props: { [string]: any }, color: Color3): Bar
 		Parent = frame,
 	})
 	Ui.corner(fill, 4)
+	-- Заливка гладкая, без штырьков (владелец, 25.12.2026).
 	local tone = Ui.new("UIGradient", { Rotation = 90, Parent = fill })
+	local painted: Color3? = nil
 	local function paint(tint: Color3)
+		if tint == painted then
+			return
+		end
+		painted = tint
 		tone.Color = seq({
 			{ 0, tint:Lerp(Ui.WHITE, 0.42) },
 			{ 0.5, tint },
@@ -1319,9 +1347,6 @@ function Ui.bar(props: { [string]: any }, color: Color3): Bar
 		})
 	end
 	paint(color)
-	-- Штырьки стоят на месте, заливка их открывает.
-	local studs = Ui.studs(fill, 1, 0.45)
-	studs.Size = UDim2.fromOffset(900, 90)
 	local gloss = Ui.new("Frame", {
 		Position = UDim2.fromOffset(3, 2),
 		Size = UDim2.new(1, -6, 0.26, 0),

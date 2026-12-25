@@ -295,7 +295,10 @@ function TrainingUi.start()
 	end
 	paintBoost(true)
 
-	RunService.Heartbeat:Connect(function()
+	-- Шкала предмета тоже едет плавно: дошла до конца — начинает сначала, а не отползает назад.
+	local glide = Ui.glide(0.4)
+	local items, lastProgress, lastTier = 0, 0, 0
+	RunService.Heartbeat:Connect(function(dt)
 		watchLeave()
 		local stage, anchor = stageOf(player:GetAttribute("Aquarium"))
 		local character = player.Character
@@ -334,7 +337,14 @@ function TrainingUi.start()
 			power.Text = "+" .. Format.big(tier.gain * boosted) .. " XP"
 			-- Шкала — рывки до следующего предмета (сервер шлёт долю в TrainProgress).
 			local progress = math.clamp(num(player:GetAttribute("TrainProgress")), 0, 1)
-			bar.set(bar.fill.Size.X.Scale + (progress - bar.fill.Size.X.Scale) * 0.3)
+			local fresh = lastTier ~= tier.index
+			if fresh then
+				items = 0
+			elseif progress < lastProgress then
+				items += 1
+			end
+			lastProgress, lastTier = progress, tier.index
+			bar.set(glide(items + progress, dt, fresh) % 1)
 			local text, look = "MAX!", "gray"
 			if tier.index < TrainingStages.count then
 				local after = TrainingStages.tier(tier.index + 1)
