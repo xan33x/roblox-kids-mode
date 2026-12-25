@@ -349,13 +349,13 @@ local function swap(info: Types.AquariumInfo, tier: TrainingStages.Tier, animate
 	label.Text = tier.name
 	label.Parent = gui
 	Kit.inked(label, 3)
-	-- Под именем — сколько силы даёт предмет отсюда.
+	-- Под именем — сколько опыта даёт предмет отсюда.
 	local power = label:Clone()
 	power:ClearAllChildren()
 	power.Position = UDim2.fromScale(0, 0.52)
 	power.Size = UDim2.fromScale(1, 0.44)
 	power.TextColor3 = Color3.fromRGB(255, 214, 90)
-	power.Text = "+" .. Format.big(tier.gain) .. " POWER"
+	power.Text = "+" .. Format.big(tier.gain) .. " XP"
 	power.Parent = gui
 	Kit.inked(power, 3)
 
@@ -419,8 +419,21 @@ local function reward(player: Player)
 	end
 	local tier = TrainingStages.tier(profile.trainTier)
 	profile.trainLevel += 1
-	profile.strength += tier.gain
-	player:SetAttribute("Strength", profile.strength)
+	-- Опыт: место даёт базу, удочка её умножает. Полная шкала — уровень и +5 силы.
+	local gain = math.floor(tier.gain * Fishing.rod(profile.equipped).xp)
+	local before = profile.level
+	profile.xp += gain
+	while profile.xp >= Fishing.xpFor(profile.level) do
+		profile.xp -= Fishing.xpFor(profile.level)
+		profile.level += 1
+	end
+	player:SetAttribute("Xp", profile.xp)
+	if profile.level > before then
+		player:SetAttribute("Level", profile.level)
+		player:SetAttribute("Strength", Fishing.power(profile.level))
+		local up = Fishing.power(profile.level) - Fishing.power(before)
+		PlayerData.toast(player, "LEVEL " .. profile.level .. "! +" .. up .. " POWER", "good")
+	end
 	-- Предмет решает сервер; редко вместо него мешок с деньгами.
 	local item: string
 	local bonus = 0
@@ -435,10 +448,10 @@ local function reward(player: Player)
 		local pool = TrainingStages.items(tier)
 		item = pool[rng:NextInteger(1, #pool)]
 	end
-	Remotes.TrainItem:FireAllClients(player, item, tier.stage, tier.gain, bonus)
+	Remotes.TrainItem:FireAllClients(player, item, tier.stage, gain, bonus)
 end
 
--- Рывок: шкала растёт, полная шкала — предмет и сила.
+-- Рывок: шкала растёт, полная шкала — предмет и опыт.
 local function tug(player: Player, state: State)
 	local profile = PlayerData.get(player)
 	if not profile then
@@ -446,8 +459,7 @@ local function tug(player: Player, state: State)
 	end
 	local tier = TrainingStages.tier(profile.trainTier)
 	local need = T.TugsPerItem[math.clamp(tier.stage, 1, #T.TugsPerItem)]
-	-- Удочка сильнее — рывок двигает шкалу дальше, предмет вылетает быстрее.
-	state.tugs += Fishing.rod(profile.equipped).pull
+	state.tugs += 1
 	Remotes.TrainTug:FireAllClients(player, tier.stage)
 	if state.tugs >= need then
 		state.tugs -= need

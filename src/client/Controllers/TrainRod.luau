@@ -279,7 +279,7 @@ local function take(player: Player, character: Model): Angler?
 	return a
 end
 
--- Надпись над предметом: сколько силы или денег он дал.
+-- Надпись над предметом: сколько опыта или денег он дал.
 local function tagOf(item: Model, text: string, color: Color3)
 	local tag = Ui.new("BillboardGui", {
 		Size = UDim2.fromOffset(200, 40),
@@ -345,7 +345,7 @@ local function pull(owner: Player, name: string, stage: number, gain: number, bo
 	if bonus > 0 then
 		tagOf(item, "+$" .. Format.big(bonus), Ui.GOOD)
 	elseif mine then
-		tagOf(item, "+" .. Format.big(gain) .. " POWER", Ui.ACCENT)
+		tagOf(item, "+" .. Format.big(gain) .. " XP", Ui.ACCENT)
 	end
 	a.item, a.itemTop = item, size.Y / 2
 	a.itemSway = LurePhysics.sway()

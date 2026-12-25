@@ -181,7 +181,7 @@ local function resolve(player: Player, state: CastState, t: number)
 	local rod = Fishing.rod(profile.equipped)
 	state.timing, state.streak, state.cash = timing, streak, rod.cash
 	local depth, zone =
-		Fishing.dive(Fishing.depth(profile.strength, profile.equipped), chosen[player] or 0)
+		Fishing.dive(Fishing.depth(Fishing.power(profile.level)), chosen[player] or 0)
 	-- Удачу решают кубики: свои у удочки и ещё один за точный тап.
 	local kinds = Fishing.diceFor(profile.equipped, timing)
 	-- Кубик за заказ торговца: встаёт первым, последним остаётся кубик за тап.

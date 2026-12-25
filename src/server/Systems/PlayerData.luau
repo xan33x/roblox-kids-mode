@@ -58,7 +58,8 @@ local function fresh(): Profile
 	return {
 		version = VERSION,
 		money = Config.Economy.StartMoney,
-		strength = Config.Economy.StartStrength,
+		level = 1,
+		xp = 0,
 		trainLevel = 0,
 		trainTier = 1,
 		rod = 1,
@@ -98,14 +99,24 @@ local function readFish(fish: any): Types.CaughtFish?
 	}
 end
 
+-- До 25.12.2026 хранилась сама сила, а глубину умножала удочка (×1,9 за тир). Даём уровень,
+-- с которым крючок достаёт не мельче прежнего.
+local function levelFromOld(raw: { [string]: any }): number
+	local rod = math.clamp(math.floor(num(raw.rod, 1)), 1, #Config.Rods)
+	local depth = math.max(num(raw.strength, 0) * 1.9 ^ (rod - 1), num(raw.bestDepth, 0))
+	local level = 1
+	while level < 200 and Fishing.depth(Fishing.power(level)) < depth do
+		level += 1
+	end
+	return level
+end
+
 local function sanitize(raw: { [string]: any }?): Profile
 	local profile = fresh()
 	if not raw then
 		return profile
 	end
 	profile.money = math.max(0, num(raw.money, 0))
-	profile.strength =
-		math.max(Config.Economy.StartStrength, num(raw.strength, Config.Economy.StartStrength))
 	profile.trainLevel = math.max(0, math.floor(num(raw.trainLevel, 0)))
 	profile.trainTier = math.clamp(
 		math.floor(num(raw.trainTier, TrainingStages.fromLevel(profile.trainLevel))),
@@ -113,6 +124,12 @@ local function sanitize(raw: { [string]: any }?): Profile
 		TrainingStages.count
 	)
 	profile.rod = math.clamp(math.floor(num(raw.rod, 1)), 1, #Config.Rods)
+	if typeof(raw.level) == "number" then
+		profile.level = math.max(1, math.floor(num(raw.level, 1)))
+		profile.xp = math.clamp(num(raw.xp, 0), 0, Fishing.xpFor(profile.level) - 1)
+	else
+		profile.level = levelFromOld(raw)
+	end
 	if typeof(raw.fish) == "table" then
 		for _, fish in raw.fish do
 			local parsed = readFish(fish)
@@ -198,7 +215,9 @@ end
 -- Показатели для интерфейса: числа атрибутами, список рыб — JSON.
 local function publish(player: Player, profile: Profile)
 	player:SetAttribute("Money", profile.money)
-	player:SetAttribute("Strength", profile.strength)
+	player:SetAttribute("Strength", Fishing.power(profile.level))
+	player:SetAttribute("Level", profile.level)
+	player:SetAttribute("Xp", profile.xp)
 	player:SetAttribute("TrainTier", profile.trainTier)
 	player:SetAttribute("Rod", profile.rod)
 	player:SetAttribute("RodEquipped", profile.equipped)

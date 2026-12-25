@@ -65,21 +65,46 @@ local Rarities: { Types.Rarity } = {
 }
 
 -- Биомы глубины (раздел 4.1). Заброс всегда в одну точку, а биом выбирает глубина погружения.
+-- power — сила, с которой крючок достаёт до биома: ступени 25 / 45 / 65 / 100 / 200, как у арен
+-- в Throw An Egg Into Space (25.12.2026). Между биомами глубина растёт по степени (Fishing.depth).
 -- Пока всё это океан; ниже него появятся другие измерения (Config.BelowOcean — дразнилка).
 local Zones: { Types.Zone } = {
-	{ id = "pier", name = "Sunny Shallows", depth = 0, income = 1, water = rgb(60, 170, 220) },
-	{ id = "reef", name = "Coral Reef", depth = 1e3, income = 20, water = rgb(40, 210, 200) },
+	{
+		id = "pier",
+		name = "Sunny Shallows",
+		power = 5,
+		depth = 0,
+		income = 1,
+		water = rgb(60, 170, 220),
+	},
+	{
+		id = "reef",
+		name = "Coral Reef",
+		power = 25,
+		depth = 1e3,
+		income = 20,
+		water = rgb(40, 210, 200),
+	},
 	{
 		id = "mangrove",
 		name = "Kelp Jungle",
+		power = 45,
 		depth = 2.5e4,
 		income = 400,
 		water = rgb(90, 160, 90),
 	},
-	{ id = "ocean", name = "Deep Blue", depth = 5e5, income = 8e3, water = rgb(30, 80, 170) },
+	{
+		id = "ocean",
+		name = "Deep Blue",
+		power = 65,
+		depth = 5e5,
+		income = 8e3,
+		water = rgb(30, 80, 170),
+	},
 	{
 		id = "frozen",
 		name = "Frozen Trench",
+		power = 100,
 		depth = 1e7,
 		income = 1.6e5,
 		water = rgb(150, 210, 245),
@@ -87,6 +112,7 @@ local Zones: { Types.Zone } = {
 	{
 		id = "volcanic",
 		name = "Volcanic Rift",
+		power = 200,
 		depth = 2.5e8,
 		income = 3.2e6,
 		water = rgb(200, 70, 40),
@@ -374,8 +400,8 @@ local Haul = {
 }
 
 -- Удочки (раздел 4.5): 12 тиров, цена первой 0, дальше ×11 за тир. Деталей и прокачки нет:
--- все статы даёт новая удочка. dice — кубики удачи, cash — множитель денег за улов, depth —
--- глубины, pull — во сколько раз быстрее тянешь предметы на тренировке.
+-- все статы даёт новая удочка. dice — кубики удачи, cash — множитель денег за улов, xp — во
+-- сколько раз больше опыта за предмет на тренировке. Глубину удочка сама не даёт (25.12.2026).
 local ROD_NAMES = {
 	"Bamboo Rod",
 	"Driftwood Rod",
@@ -432,6 +458,7 @@ local ROD_DICE = {
 	{ "rainbow", "rainbow", "rainbow", "rainbow" },
 	{ "rainbow", "rainbow", "rainbow", "rainbow", "rainbow" },
 }
+local ROD_XP = { 1, 1.5, 2, 2.5, 3, 3.5, 4, 5, 7, 10, 14, 17 }
 local ROD_CASH = { 1, 1.25, 1.5, 2, 2.5, 3, 3.5, 4, 5, 6, 8, 10 }
 local Rods = {}
 for tier, name in ROD_NAMES do
@@ -439,18 +466,17 @@ for tier, name in ROD_NAMES do
 		tier = tier,
 		name = name,
 		price = if tier == 1 then 0 else 150 * 11 ^ (tier - 2),
-		depth = 1.9 ^ (tier - 1),
 		cash = ROD_CASH[tier],
 		dice = ROD_DICE[tier],
-		pull = 1 + 0.15 * (tier - 1),
+		xp = ROD_XP[tier],
 	})
 end
 
 -- Тренировка «Вытащи со дна» (раздел 3.6). Место у аквариума улучшают за деньги: этапы идут
--- по порядку, внутри этапа — грейды. price — цена грейда, gain — сила за предмет.
+-- по порядку, внутри этапа — грейды. price — цена грейда, gain — опыт за предмет (его умножает удочка).
 -- Новый этап добавляется сюда же: вид места рисует Systems/Training (STAGE_BUILDERS по id).
 local Training = {
-	-- Игрок тянет удочкой сам, нажимать ничего не нужно (23.12.2026). Рывок сильнее с удочкой (Rods.pull).
+	-- Игрок тянет удочкой сам, нажимать ничего не нужно (23.12.2026).
 	PullInterval = 1,
 	Ring = 4, -- радиус круга перед ведром: зашёл — тренировка началась
 	Ahead = 9.5, -- от середины ведра до середины круга: леска от удочки как раз достаёт до воды
@@ -461,7 +487,7 @@ local Training = {
 	BoostTime = 8, -- сколько секунд действует ×2
 	-- Редкий мешок с деньгами вместо обычного предмета: доход за MoneyBagSeconds секунд, не меньше MoneyBagMin.
 	-- Рывков до предмета на каждом этапе (ведро, пруд, разлом). Шкала полная — предмет вылетает
-	-- и сила растёт. До отмены тапов было 5, 7 и 9.
+	-- и даёт опыт. До отмены тапов было 5, 7 и 9.
 	TugsPerItem = { 3, 4, 6 },
 	MoneyBagChance = 1 / 40,
 	MoneyBagSeconds = 30,
@@ -476,7 +502,7 @@ local Training = {
 					name = "Wooden Bucket",
 					items = { "Old Boot", "Banana Peel", "Tin Can", "Fish Bone", "Rubber Duck" },
 					price = 0,
-					gain = 1,
+					gain = 50,
 					color = Color3.fromRGB(160, 110, 65),
 				},
 				{
@@ -489,7 +515,7 @@ local Training = {
 						"Seaweed Clump",
 					},
 					price = 100,
-					gain = 2,
+					gain = 250,
 					color = Color3.fromRGB(150, 160, 170),
 				},
 				{
@@ -502,7 +528,7 @@ local Training = {
 						"Old Phone",
 					},
 					price = 900,
-					gain = 3,
+					gain = 1200,
 					color = Color3.fromRGB(205, 120, 70),
 				},
 				{
@@ -515,14 +541,14 @@ local Training = {
 						"Rusty Anchor",
 					},
 					price = 7000,
-					gain = 4,
+					gain = 3000,
 					color = Color3.fromRGB(255, 200, 50),
 				},
 				{
 					name = "Diamond Bucket",
 					items = { "Pearl Clam", "Ship Wheel", "Diving Helmet", "Treasure Chest" },
 					price = 45000,
-					gain = 6,
+					gain = 9000,
 					color = Color3.fromRGB(120, 230, 255),
 				},
 			},
@@ -535,25 +561,25 @@ local Training = {
 				{
 					name = "Muddy Pond",
 					price = 300000,
-					gain = 15,
+					gain = 3e4,
 					color = Color3.fromRGB(110, 140, 80),
 				},
 				{
 					name = "Clear Pond",
 					price = 2500000,
-					gain = 25,
+					gain = 7e4,
 					color = Color3.fromRGB(60, 170, 230),
 				},
 				{
 					name = "Glowing Pond",
 					price = 20000000,
-					gain = 40,
+					gain = 1.3e5,
 					color = Color3.fromRGB(90, 255, 190),
 				},
 				{
 					name = "Crystal Pond",
 					price = 170000000,
-					gain = 60,
+					gain = 3.5e5,
 					color = Color3.fromRGB(200, 150, 255),
 				},
 			},
@@ -563,23 +589,28 @@ local Training = {
 			name = "Rift",
 			items = { "Boat Anchor", "Ship Wheel", "Sunken Statue", "Ship Cannon" },
 			grades = {
-				{ name = "Crack", price = 1.5e9, gain = 200, color = Color3.fromRGB(255, 140, 60) },
+				{
+					name = "Crack",
+					price = 1.5e9,
+					gain = 8.5e5,
+					color = Color3.fromRGB(255, 140, 60),
+				},
 				{
 					name = "Deep Rift",
 					price = 1.4e10,
-					gain = 400,
+					gain = 2e6,
 					color = Color3.fromRGB(255, 70, 70),
 				},
 				{
 					name = "Abyss Rift",
 					price = 1.3e11,
-					gain = 700,
+					gain = 5.3e6,
 					color = Color3.fromRGB(190, 60, 255),
 				},
 				{
 					name = "Void Rift",
 					price = 1.2e12,
-					gain = 1000,
+					gain = 1.4e7,
 					color = Color3.fromRGB(60, 255, 255),
 				},
 			},
@@ -587,8 +618,17 @@ local Training = {
 	},
 }
 
+-- Сила (25.12.2026, как в Throw An Egg Into Space): предмет даёт опыт, полная шкала — новый уровень,
+-- уровень — всегда +PerLevel силы. Опыта до следующего уровня нужно First × уровень ^ Curve.
+-- Кривая подобрана расчётом: уровень примерно за минуту тренировки на месте по карману.
+local Power = {
+	PerLevel = 5,
+	First = 120,
+	Curve = 4.3,
+	StartDepth = 20, -- глубина на первом уровне, метров
+}
+
 local Economy = {
-	StartStrength = 10,
 	StartMoney = 0,
 	BaseIncome = 1, -- $/сек у Common Причала
 	SellSeconds = 30, -- продажа рыбы = её доход за 30 секунд
@@ -656,6 +696,7 @@ return table.freeze({
 	Rods = Rods,
 	Training = Training,
 	Economy = Economy,
+	Power = Power,
 	Orders = Orders,
 	Likes = Likes,
 })

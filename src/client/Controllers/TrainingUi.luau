@@ -1,6 +1,6 @@
 --!strict
 -- Тренировка «Вытащи со дна» на экране хозяина места (раздел 3.6).
---   * табло прямо над ведром: что это за место, сколько силы даёт предмет, шкала до предмета
+--   * табло прямо над ведром: что это за место, сколько опыта даёт предмет, шкала до предмета
 --     и кнопка улучшения за деньги; чужие места показывают только имя (Systems/Training);
 --   * круглая кнопка ×2: кольцо вокруг неё — сколько осталось нажать, а потом сколько действует;
 --   * STOP и уход с места.
@@ -13,6 +13,7 @@ local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local Fishing = require(ReplicatedStorage.Shared.Fishing)
 local Format = require(ReplicatedStorage.Shared.Format)
 local TrainingStages = require(ReplicatedStorage.Shared.TrainingStages)
 local Ui = require(script.Parent.Parent.Ui)
@@ -278,7 +279,7 @@ function TrainingUi.start()
 	end
 
 	local pop = Ui.new("UIScale", { Parent = power.Parent })
-	player:GetAttributeChangedSignal("Strength"):Connect(function()
+	player:GetAttributeChangedSignal("Xp"):Connect(function()
 		if board.Enabled then
 			pop.Scale = 1.3
 			TweenService:Create(pop, TweenInfo.new(0.3, Enum.EasingStyle.Back), { Scale = 1 })
@@ -329,7 +330,8 @@ function TrainingUi.start()
 			local tier = TrainingStages.tier(num(player:GetAttribute("TrainTier")))
 			title.Text = string.upper(tier.name)
 			title.TextColor3 = tier.color:Lerp(Ui.WHITE, 0.45)
-			power.Text = "+" .. Format.big(tier.gain)
+			local boosted = Fishing.rod(num(player:GetAttribute("RodEquipped"))).xp
+			power.Text = "+" .. Format.big(tier.gain * boosted) .. " XP"
 			-- Шкала — рывки до следующего предмета (сервер шлёт долю в TrainProgress).
 			local progress = math.clamp(num(player:GetAttribute("TrainProgress")), 0, 1)
 			bar.set(bar.fill.Size.X.Scale + (progress - bar.fill.Size.X.Scale) * 0.3)
@@ -341,7 +343,7 @@ function TrainingUi.start()
 					.. "\n"
 					.. after.name
 					.. " +"
-					.. Format.big(after.gain)
+					.. Format.big(after.gain * boosted)
 				look = if num(player:GetAttribute("Money")) >= after.price then "cash" else "gray"
 			end
 			if upgradeButton.Text ~= text then

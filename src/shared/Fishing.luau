@@ -33,14 +33,29 @@ function Fishing.rod(tier: number): typeof(Config.Rods[1])
 	return Config.Rods[math.clamp(tier, 1, #Config.Rods)]
 end
 
--- Глубина погружения в метрах.
-function Fishing.depth(strength: number, rodTier: number): number
-	return strength * Fishing.rod(rodTier).depth
+-- Сила на этом уровне.
+function Fishing.power(level: number): number
+	return level * Config.Power.PerLevel
 end
 
--- Сколько силы нужно с этой удочкой, чтобы крючок достал до биома.
-function Fishing.powerFor(zone: number, rodTier: number): number
-	return Config.Zones[zone].depth / Fishing.rod(rodTier).depth
+-- Сколько опыта нужно, чтобы с уровня level перейти на следующий.
+function Fishing.xpFor(level: number): number
+	return math.floor(Config.Power.First * level ^ Config.Power.Curve)
+end
+
+-- Глубина погружения в метрах. На границе биома — ровно его глубина, между границами растёт
+-- по степени: каждый уровень умножает её. За последним биомом темп тот же, что перед ним.
+function Fishing.depth(strength: number): number
+	local zones = Config.Zones
+	local i = 1
+	while i < #zones - 1 and strength >= zones[i + 1].power do
+		i += 1
+	end
+	local from, to = zones[i], zones[i + 1]
+	local top = math.max(from.depth, Config.Power.StartDepth)
+	local k = (strength - from.power) / (to.power - from.power)
+	-- Округление не должно оставить крючок в волоске от биома.
+	return math.floor(top * (to.depth / top) ^ k + 0.5)
 end
 
 -- Кубики на этот бросок: свои у удочки и ещё один за точный тап (последним).

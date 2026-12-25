@@ -17,9 +17,8 @@ local ShopUi = {}
 local HIGH = 184 -- высота карточки
 local TILT = 0.72 -- наклон удочки на картинке, радиан
 local STATS: { { key: string, icon: string } } = {
-	{ key = "depth", icon = "anchor" },
+	{ key = "xp", icon = "dumbbell" },
 	{ key = "cash", icon = "cash" },
-	{ key = "pull", icon = "dumbbell" },
 }
 
 local function attr(player: Player, name: string, default: number): number

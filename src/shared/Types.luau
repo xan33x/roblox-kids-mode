@@ -17,6 +17,7 @@ export type Rarity = {
 export type Zone = {
 	id: string,
 	name: string,
+	power: number, -- с какой силой крючок достаёт до биома
 	depth: number, -- с какой глубины начинается биом, метров
 	income: number, -- множитель дохода зоны
 	water: Color3, -- цвет воды биома
@@ -57,7 +58,8 @@ export type CaughtFish = {
 export type Profile = {
 	version: number,
 	money: number,
-	strength: number,
+	level: number, -- уровень силы: сама сила — Fishing.power(level)
+	xp: number, -- опыт, набранный на этом уровне
 	trainLevel: number, -- сколько предметов вытащил на тренировке
 	trainTier: number, -- купленное место тренировки, номер в TrainingStages
 	rod: number, -- лучший купленный тир удочки (куплены все до него)

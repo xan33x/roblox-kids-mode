@@ -15,6 +15,7 @@ local Ui = require(script.Parent.Parent.Ui)
 local Hud = {}
 
 local GOAL = Color3.fromRGB(38, 184, 246) -- полоса «до следующего биома»
+local XP = Color3.fromRGB(96, 222, 70) -- она же на тренировке: опыт до уровня
 
 local function attr(player: Player, name: string, default: number): number
 	local value = player:GetAttribute(name)
@@ -80,8 +81,8 @@ function Hud.start()
 		Parent = stats,
 	})
 
-	-- Полоса сверху по центру: сколько силы накачано с этой удочкой и сколько нужно до биома,
-	-- которого крючок ещё не достаёт. Растёт на глазах от тренировки (23.12.2026).
+	-- Полоса сверху по центру: сколько силы накачано и сколько нужно до биома, которого крючок
+	-- ещё не достаёт. На тренировке — уровень и опыт до следующего (25.12.2026).
 	local goal = Ui.bar({
 		AnchorPoint = Vector2.new(0.5, 0),
 		Position = UDim2.new(0.5, 0, 0, 14),
@@ -143,7 +144,7 @@ function Hud.start()
 	Ui.placed(placeGoal)
 
 	local lastMoney = attr(player, "Money", 0)
-	local lastPower = attr(player, "Strength", 0)
+	local lastPower, lastXp = attr(player, "Strength", 0), attr(player, "Xp", 0)
 	local function refresh()
 		local now = attr(player, "Money", 0)
 		money.Text = "$" .. Format.big(now)
@@ -161,19 +162,26 @@ function Hud.start()
 		strength.Text = Format.big(attr(player, "Strength", 0))
 		best.Text = Format.meters(attr(player, "BestDepth", 0))
 
-		-- Биом, до которого крючок сейчас не достаёт, и сколько силы для него нужно с этой удочкой.
-		local power = attr(player, "Strength", Config.Economy.StartStrength)
-		local tier = attr(player, "RodEquipped", 1)
-		local open = Fishing.zoneFor(Fishing.depth(power, tier))
+		-- Биом, до которого крючок сейчас не достаёт, и сколько силы для него нужно.
+		local power = attr(player, "Strength", Config.Power.PerLevel)
+		local open = Fishing.zoneFor(Fishing.depth(power))
 		local nextZone = Config.Zones[open + 1]
 		-- Выбрал биом помельче в индексе: полоса напоминает, где он сейчас ловит.
 		local here = Config.Zones[attr(player, "FishZone", 0)]
-		need.Visible = nextZone ~= nil and here == nil
-		if here then
+		local training = player:GetAttribute("Training") == true
+		local xp = attr(player, "Xp", 0)
+		need.Visible = training or (nextZone ~= nil and here == nil)
+		if training then
+			local level = attr(player, "Level", 1)
+			local full = Fishing.xpFor(level)
+			goal.set(xp / full, XP)
+			goalText.Text = "LEVEL " .. level
+			needText.Text = Format.big(xp) .. " / " .. Format.big(full) .. " XP"
+		elseif here then
 			goal.set(1, here.water)
 			goalText.Text = "FISHING: " .. string.upper(here.name)
 		elseif nextZone then
-			local goalPower = Fishing.powerFor(open + 1, tier)
+			local goalPower = nextZone.power
 			goal.set(power / goalPower, GOAL)
 			goalText.Text = "NEXT: " .. string.upper(nextZone.name)
 			needText.Text = Format.big(power) .. " / " .. Format.big(goalPower) .. " POWER"
@@ -187,15 +195,15 @@ function Hud.start()
 			goalText.Text = string.upper(Config.Zones[open].name) .. " OPEN! CAST!"
 		end
 		goalText.TextColor3 = if fresh then Ui.GOOD else Ui.WHITE
-		if power > lastPower and need.Visible then
+		if (power > lastPower or xp ~= lastXp) and need.Visible then
 			needPop.Scale = 1.2
 			TweenService:Create(needPop, TweenInfo.new(0.3, Enum.EasingStyle.Back), { Scale = 1 })
 				:Play()
 		end
-		lastPower = power
+		lastPower, lastXp = power, xp
 	end
 	for _, name in
-		{ "Money", "Income", "Strength", "BestDepth", "BestZone", "RodEquipped", "FishZone" }
+		{ "Money", "Income", "Strength", "Xp", "BestDepth", "BestZone", "Training", "FishZone" }
 	do
 		player:GetAttributeChangedSignal(name):Connect(refresh)
 	end
