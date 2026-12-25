@@ -38,6 +38,8 @@ SHEETS = [
     "dolphin mako_shark blue_whale thunder_manta krill arctic_char snow_crab seal_pup beluga "
     "sea_otter ice_angler crystal_seahorse yeti_crab ember_guppy ash_shrimp coal_urchin",
     "cinder_snail lava_turtle salamander blaze_barracuda obsidian_octopus inferno_dragon",
+    "blobfish kissy_batfish knight_isopod gulper rattlebones mimic_chest vampire_squid demon_fish "
+    "ghost_captain twin_shark cyclops_urchin baby_kraken shipwreck_turtle abyss_angel kraken_queen",
 ]
 ASPECT, TALL = 4 / 3, 192
 YAW, PITCH = 38, 13
@@ -51,10 +53,14 @@ POSE = {
     "stingray": (34, 30, 0),
     "thunder_manta": (34, 30, 0),
     "flounder": (38, 26, 4),
+    "twin_shark": (32, 24, 5),
+    "shipwreck_turtle": (38, 16, 3),
 }
 UPRIGHT = "crab seahorse jellyfish dock_kraken coral_golem bog_hydra mangrove_titan penguin ice_kraken magma_crab volcano_kraken rift_titan "
 UPRIGHT += "octopus crystal_octopus obsidian_octopus hermit_crab snow_crab yeti_crab crystal_seahorse giant_frog "
-UPRIGHT += "coal_urchin sea_otter treasure_clam nautilus squid sea_snail cinder_snail"
+UPRIGHT += "coal_urchin sea_otter treasure_clam nautilus squid sea_snail cinder_snail "
+UPRIGHT += "kissy_batfish knight_isopod mimic_chest vampire_squid ghost_captain cyclops_urchin "
+UPRIGHT += "baby_kraken abyss_angel kraken_queen"
 
 
 def scene_new():
