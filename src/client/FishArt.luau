@@ -56,6 +56,12 @@ local SHEETS: { Sheet } = {
 		clay = "rbxassetid://109249453823348",
 		ids = "cinder_snail lava_turtle salamander blaze_barracuda obsidian_octopus inferno_dragon",
 	},
+	{
+		fish = "rbxassetid://124962374844238",
+		clay = "rbxassetid://110090446169234",
+		ids = "blobfish kissy_batfish knight_isopod gulper rattlebones mimic_chest vampire_squid demon_fish "
+			.. "ghost_captain twin_shark cyclops_urchin baby_kraken shipwreck_turtle abyss_angel kraken_queen",
+	},
 }
 
 local WIDE, TALL = 256, 192
