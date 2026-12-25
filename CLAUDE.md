@@ -15,8 +15,9 @@
 - `research/progression_simulators_analysis.md` — исследование рынка, на котором держится дизайн.
 - Код — в `src/`, на Luau, проект Rojo (`default.project.json`). Все файлы начинаются с `--!strict`. Серверные системы — модули в `src/server/Systems` (загрузчик вызывает `init()`, затем `start()`), их модули — в `src/server/Game`; клиентские контроллеры — в `src/client/Controllers`; настройки, типы и общие модули — в `src/shared`.
 - День и ночь — `src/client/Controllers/DayNight.luau`, подводный мир погружения — `src/client/DiveScene.luau`.
+- Кракен: под стеклом — `src/client/Controllers/Kraken.luau` (вода `KrakenWater`, тело `KrakenBody`); бой — `src/server/Systems/Kraken.luau`, правила `src/shared/KrakenFight.luau`, экран `src/client/Controllers/KrakenFight.luau`.
 - Числа баланса, зоны, редкости, рыбы и раскладка гавани — `src/shared/Config.luau`. Мир строит `src/server/Game/World.luau`, гавань и аквариумы игроков — `src/server/Systems/Harbor.luau`.
-- `art/` — модели и рендеры. Рыбы: `art/fish/<вид>/` (скрипт Blender `build.py`, модель, рендеры), 102 вида. Гавань, вёдра, предметы и удочки — `art/harbor/`. Картинки интерфейса и портреты рыб — `art/ui/`.
+- `art/` — модели и рендеры. Рыбы: `art/fish/<вид>/` (скрипт Blender `build.py`, модель, рендеры), 117 видов, из них 15 — монстры Кракена. Гавань, вёдра, предметы и удочки — `art/harbor/`. Картинки интерфейса и портреты рыб — `art/ui/`.
 - `docs/zadachi.md` — задачи между участниками и сессиями.
 - `docs/plan-realizm.md` — план перехода гавани к реалистичной 3D-графике: правило подмены набросков моделями (`src/shared/Models`), бюджеты треугольников и текстур, порядок задач 26–33.
 - Инструменты и их версии — в `rokit.toml`, проверки — `scripts/check.sh`, CI — `.github/workflows/ci.yml`.

@@ -67,7 +67,7 @@ return `FILE {model.Name} {buffer.len(bytes)} {text}`
 
 ## Загруженные ассеты
 
-Модели лежат на двух аккаунтах: 12 пляжных (от `beach_ball` до `swim_ring`) — у Vladyslav, остальные — у xan33x. В Creator Store они не выложены.
+Модели лежат на двух аккаунтах: 12 пляжных (от `beach_ball` до `swim_ring`) — у Vladyslav, остальные — у xan33x. В Creator Store они не выложены. 15 монстров Кракена (`fish/kraken.jpg`) собраны, но ещё не загружены: задача 57 в `docs/zadachi.md`.
 
 Меши и текстуры по умолчанию создаются с доступом Open Use: их может использовать любой, кто знает ID, и вернуть Restricted потом нельзя. Чтобы новые были закрытыми, нужно до загрузки включить Asset Privacy (Creator Dashboard → Settings → Advanced). Но тогда игре второго участника придётся отдельно выдать доступ к каждому ассету.
 
