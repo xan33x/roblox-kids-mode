@@ -101,7 +101,28 @@ function Hud.start()
 		Parent = goal.frame,
 	})
 	Ui.extrude(goalText, Ui.INK, 3)
-	-- Под ней — числа силы.
+	-- На тренировке всё в одной полосе: слева уровень, справа опыт (владелец, 25.12.2026).
+	local xpText = Ui.label({
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -46, 0.5, -1),
+		Size = UDim2.new(0.5, -10, 0.52, 0),
+		TextXAlignment = Enum.TextXAlignment.Right,
+		Visible = false,
+		ZIndex = 4,
+		Parent = goal.frame,
+	})
+	Ui.extrude(xpText, Ui.INK, 3)
+	local levelText = Ui.label({
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.new(0, 16, 0.5, -1),
+		Size = UDim2.new(0.5, -30, 0.62, 0),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Visible = false,
+		ZIndex = 4,
+		Parent = goal.frame,
+	})
+	Ui.extrude(levelText, Ui.INK, 3)
+	-- Под ней — числа силы; на тренировке их нет.
 	local need, needText = Ui.pill("power", {
 		AnchorPoint = Vector2.new(0.5, 0),
 		Position = UDim2.new(0.5, 0, 1, 6),
@@ -110,14 +131,22 @@ function Hud.start()
 	})
 	needText.TextXAlignment = Enum.TextXAlignment.Center
 	local needPop = Ui.new("UIScale", { Parent = need })
-	Ui.icon("anchor", {
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.new(1, -6, 0.5, 0),
-		Size = UDim2.fromOffset(66, 66),
-		Rotation = 8,
-		ZIndex = 5,
-		Parent = goal.frame,
-	})
+	local function badge(icon: string): any
+		return Ui.icon(icon, {
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.new(1, -6, 0.5, 0),
+			Size = UDim2.fromOffset(66, 66),
+			Rotation = 8,
+			ZIndex = 5,
+			Parent = goal.frame,
+		})
+	end
+	local anchorBadge, powerBadge = badge("anchor"), badge("power")
+	-- Одна надпись по центру или пара «уровень — опыт» по краям.
+	local function split(on: boolean)
+		xpText.Visible, levelText.Visible = on, on
+		goalText.Visible = not on
+	end
 	-- По центру; на узком экране — сразу за деньгами. На тренировке — внизу: наверху висит табло
 	-- ведра, а сила, которая растёт, должна быть перед глазами.
 	local function placeGoal()
@@ -129,7 +158,7 @@ function Hud.start()
 		local from = 14 + 290 * k
 		if player:GetAttribute("Training") == true then
 			frame.AnchorPoint = Vector2.new(0.5, 1)
-			frame.Position = UDim2.new(0.5, 0, 1, -14 - 40 * k)
+			frame.Position = UDim2.new(0.5, 0, 1, -20)
 			frame.Size = UDim2.fromOffset(430, 44)
 		elseif width / 2 - 215 * k > from then
 			frame.AnchorPoint = Vector2.new(0.5, 0)
@@ -152,7 +181,8 @@ function Hud.start()
 	local shownMode, shownAt = "", 0
 
 	local lastMoney = attr(player, "Money", 0)
-	local lastPower, lastXp = attr(player, "Strength", 0), attr(player, "Xp", 0)
+	local lastPower = attr(player, "Strength", 0)
+	local calling = false -- открылся биом, где ещё не был
 	local function refresh()
 		local now = attr(player, "Money", 0)
 		money.Text = "$" .. Format.big(now)
@@ -177,8 +207,8 @@ function Hud.start()
 		-- Выбрал биом помельче в индексе: полоса напоминает, где он сейчас ловит.
 		local here = Config.Zones[attr(player, "FishZone", 0)]
 		local training = player:GetAttribute("Training") == true
-		local xp = attr(player, "Xp", 0)
-		need.Visible = training or (nextZone ~= nil and here == nil)
+		need.Visible = not training and nextZone ~= nil and here == nil
+		anchorBadge.Visible, powerBadge.Visible = not training, training
 		if training then
 			mode, tint = "train", XP -- надписи и долю ведёт кадр ниже
 		elseif here then
@@ -198,13 +228,18 @@ function Hud.start()
 		if fresh then
 			goalText.Text = string.upper(Config.Zones[open].name) .. " OPEN! CAST!"
 		end
-		goalText.TextColor3 = if fresh then Ui.GOOD else Ui.WHITE
-		if (power > lastPower or xp ~= lastXp) and need.Visible then
+		calling = fresh
+		-- На тренировке заливка зелёная, зелёные буквы на ней терялись бы.
+		goalText.TextColor3 = if not fresh then Ui.WHITE elseif training then Ui.ACCENT else Ui.GOOD
+		if not training then
+			split(false)
+		end
+		if power > lastPower and need.Visible then
 			needPop.Scale = 1.2
 			TweenService:Create(needPop, TweenInfo.new(0.3, Enum.EasingStyle.Back), { Scale = 1 })
 				:Play()
 		end
-		lastPower, lastXp = power, xp
+		lastPower = power
 	end
 	for _, name in
 		{
@@ -247,11 +282,12 @@ function Hud.start()
 		local shown = math.floor(shownAt)
 		local part = shownAt - shown
 		goal.set(part, tint)
-		if goalText.TextColor3 == Ui.WHITE then -- иначе там зовут забросить в новый биом
-			goalText.Text = "LEVEL " .. shown
-		end
+		-- Открылся новый биом: полоса по очереди то зовёт забросить, то показывает уровень.
+		local call = calling and os.clock() % 6 < 2.5
+		split(not call)
+		levelText.Text = "LEVEL " .. shown
 		local full = Fishing.xpFor(shown)
-		needText.Text = Format.big(math.floor(part * full)) .. " / " .. Format.big(full) .. " XP"
+		xpText.Text = Format.big(math.floor(part * full)) .. " / " .. Format.big(full) .. " XP"
 	end)
 
 	-- Крупные надписи от сервера: поверх окон, а если окно открыто — у нижнего края.
