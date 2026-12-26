@@ -13,13 +13,16 @@ function SwimHint.build(icon: string, title: string, line: string): (visible: bo
 	gui.IgnoreGuiInset = true
 	local holder = Ui.new("Frame", {
 		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.fromScale(0.5, 0.17),
 		Size = UDim2.fromOffset(500, 96),
 		BackgroundTransparency = 1,
 		Visible = false,
 		Parent = gui,
 	})
 	Ui.scaled(holder)
+	-- Ниже полосы здоровья Кракена: она видна и тем, кто плавает, пока другие дерутся.
+	Ui.placed(function()
+		holder.Position = UDim2.new(0.5, 0, 0, 152 * Ui.scale())
+	end)
 	local pop = Ui.new("Frame", {
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),

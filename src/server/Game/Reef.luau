@@ -153,7 +153,7 @@ function Reef.build(
 			Kit.bodyOf(name, frame, reef, scale, FIRM[name])
 		end
 		if model and name == "kelp" then
-			model:SetAttribute("Sway", 0.05)
+			model:SetAttribute("Sway", 0.7) -- доля от размаха водорослей в аквариуме
 			CollectionService:AddTag(model, "SeaSway")
 		end
 	end

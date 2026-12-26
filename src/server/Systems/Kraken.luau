@@ -17,6 +17,7 @@ local Types = require(ReplicatedStorage.Shared.Types)
 local Remotes = require(script.Parent.Parent.Game.Remotes)
 local Carry = require(script.Parent.Carry)
 local PlayerData = require(script.Parent.PlayerData)
+local Training = require(script.Parent.Training)
 
 local Kraken = {}
 
@@ -236,6 +237,16 @@ local function land(player: Player, fighter: Fighter, damage: number)
 	end
 end
 
+-- Время вышло, а гарпун уже летит или вот-вот полетит: Кракен его дождётся, вдруг это последний удар.
+-- Ждёт только залпы, чей последний круг был до конца боя. Впритык не продлеваем: клиенты не успеют
+-- узнать и начнут его уводить.
+local function hold(hitsAt: number)
+	local close = number("CloseAt")
+	if hitsAt > close and close - now() > 0.25 and hitsAt <= deadline + F.Throw + F.Fly then
+		gate:SetAttribute("CloseAt", hitsAt + 0.1)
+	end
+end
+
 -- Залп кончился: оцениваем тапы, гарпун летит, следующий залп уже отсчитывается.
 local function throw(player: Player, fighter: Fighter)
 	local volley = fighter.volley
@@ -262,12 +273,7 @@ local function throw(player: Player, fighter: Fighter)
 		}
 		Remotes.KrakenHit:FireAllClients(player, blow)
 		if damage > 0 then
-			-- Время вышло, а гарпун уже летит: Кракен его дождётся, вдруг это последний удар.
-			-- Впритык не продлеваем: клиенты не успеют узнать и начнут его уводить.
-			local close = number("CloseAt")
-			if blow.hitsAt > close and close - now() > 0.25 and blow.hitsAt < deadline + 2 then
-				gate:SetAttribute("CloseAt", blow.hitsAt + 0.1)
-			end
+			hold(blow.hitsAt)
 			task.delay(blow.hitsAt - now(), land, player, fighter, damage)
 		end
 	end
@@ -347,6 +353,9 @@ local function onJoin(player: Player)
 	player:SetAttribute("Fighting", true)
 	player:SetAttribute("CastPose", "aim")
 	humanoid.Sit = false
+	-- Круги тренировки у ближних аквариумов достают до кнопки ATTACK. Не выключить — тренировка
+	-- отпустит персонажа посреди боя.
+	Training.stop(player)
 	root.Anchored = true
 	stand(character, root, math.clamp(offset.Magnitude, F.Stand[1], F.Stand[2]))
 	Remotes.KrakenJoin:FireClient(player, fighter.id, seed, fighter.startsAt)
@@ -397,6 +406,10 @@ local function step()
 		local wait = GRACE + math.min(player:GetNetworkPing(), 0.3)
 		if not fighter.done and t > fighter.startsAt + fighter.volley.closes + wait then
 			throw(player, fighter)
+		end
+		-- Бой кончается посреди залпа, в котором уже есть попытки: оценить его раньше нельзя.
+		if not fighter.done and next(fighter.taps) ~= nil and number("CloseAt") - t < 0.6 then
+			hold(fighter.startsAt + fighter.volley.hits)
 		end
 	end
 end

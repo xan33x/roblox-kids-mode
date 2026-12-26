@@ -511,6 +511,14 @@ local function begin(player: Player, state: State)
 	state.nextOffer = t + rng:NextNumber(T.BoostEvery[1], T.BoostEvery[2])
 end
 
+-- Закончить тренировку из другой системы (Systems/Kraken): дальше персонажем управляет она.
+function Training.stop(player: Player)
+	local state = states[player]
+	if state and state.on then
+		setOn(player, state, false)
+	end
+end
+
 local function upgrade(player: Player)
 	local profile, info = PlayerData.get(player), Harbor.aquariumOf(player)
 	if not profile or not info or profile.trainTier >= TrainingStages.count then

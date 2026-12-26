@@ -248,7 +248,9 @@ function KrakenCall.pointer(gui: ScreenGui): Pointer
 		local inset = GuiService:GetGuiInset()
 		local spot = Vector2.new(seen.X, seen.Y) - inset - gui.AbsolutePosition
 		-- Не выходит за овал посередине экрана: по краям кнопки, джойстик и прыжок.
-		local oval = Vector2.new(size.X * 0.33, size.Y * 0.27)
+		-- На узком экране ещё уже, чтобы не ложиться на RODS и ORDERS.
+		local wide = math.min(size.X * 0.33, size.X / 2 - Ui.dockEnd() - 60 * scale)
+		local oval = Vector2.new(math.max(wide, 60), size.Y * 0.27)
 		local from = (spot - middle) / oval
 		local goal, point: Vector2
 		if rel.Z < 0 and from.Magnitude < 1 then

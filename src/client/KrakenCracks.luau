@@ -10,6 +10,7 @@ local KrakenCracks = {}
 
 local DOTS = 40 -- точек экрана на студ
 local LIMIT = 760 -- больше полосок на стекле не бывает: телефон
+local SHARE = LIMIT // 10 -- на один удар: в последнюю минуту их десять, и хватить должно каждому
 local SPEED = 60 -- студов в секунду бежит трещина
 local MELT = 3 -- за сколько последних секунд трещина тает
 local GLOW = "rbxassetid://78942174966084" -- art/ui/fx.png: сияние в левом верхнем углу
@@ -200,6 +201,29 @@ local function draw(center: Vector2, force: number, radius: number, webs: { Web 
 	return bits
 end
 
+-- Оставляет самые заметные полоски: сначала уходят тёмные кромки и тонкие кончики лучей.
+local function thin(bits: { Bit }): { Bit }
+	if #bits <= SHARE then
+		return bits
+	end
+	local order: { number } = {}
+	for i in bits do
+		order[i] = i
+	end
+	local function weight(i: number): number
+		return bits[i].wide * (if bits[i].dark then 0.5 else 1)
+	end
+	table.sort(order, function(a, b)
+		local x, y = weight(a), weight(b)
+		return if x == y then a < b else x > y
+	end)
+	local kept: { Bit } = {}
+	for i = 1, SHARE do
+		kept[i] = bits[order[i]]
+	end
+	return kept
+end
+
 -- piece — кусок мира в папке воды; center — середина стекла, radius — его радиус.
 function KrakenCracks.build(
 	piece: ({ [string]: any }) -> BasePart,
@@ -263,7 +287,7 @@ function KrakenCracks.build(
 			end
 			-- От места удара, поэтому рисунок у всех игроков одинаковый.
 			local rng = Random.new(math.floor(where.X * 97) * 1009 + math.floor(where.Y * 97))
-			local bits = draw(where, force, radius - 0.3, webs, rng)
+			local bits = thin(draw(where, force, radius - 0.3, webs, rng))
 			local lines: { Line } = {}
 			for _, bit in bits do
 				local frame = take()

@@ -758,7 +758,7 @@ function SeaProps.build(
 	dogKayak(f, CFrame.new(52, 0, 70) * yaw())
 	beachBall(f, CFrame.new(-54, 0, 66) * yaw())
 	swimRing(f, CFrame.new(-40, 0, 104) * yaw(), pick())
-	flamingo(f, CFrame.new(44, 0, 112) * yaw())
+	flamingo(f, CFrame.new(44, 0, 100) * yaw())
 	for _, x in { -70, 70 } do
 		buoy(f, CFrame.new(x, 0, 92))
 	end

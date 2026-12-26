@@ -152,9 +152,25 @@ local function release(player: Player, state: CastState, cancelled: boolean?)
 	announce(state)
 end
 
--- Первый в жизни заброс: всегда PERFECT и гарантированный Rare (раздел 5, первая сессия).
+local function fromSea(id: string): boolean
+	local info = Config.FishById[id]
+	return info == nil or info.zone ~= Config.KrakenZone.id
+end
+
+-- Первый в жизни заброс: всегда PERFECT и гарантированный Rare (раздел 5, первая сессия). Монстр,
+-- отбитый у Кракена до первой рыбалки, не считается.
 local function isFirstCatch(profile: Types.Profile): boolean
-	return #profile.fish == 0 and next(profile.index) == nil
+	for id in profile.index do
+		if fromSea(id) then
+			return false
+		end
+	end
+	for _, fish in profile.fish do
+		if fromSea(fish.id) then
+			return false
+		end
+	end
+	return true
 end
 
 -- Игрок тапнул: считаем глубину и улов.
@@ -267,6 +283,9 @@ function onStart(player: Player)
 	local character = player.Character
 	if casts[player] or not root or not character or now < (cooldownUntil[player] or 0) then
 		return
+	end
+	if player:GetAttribute("Fighting") then
+		return -- в бою с Кракеном: улов и его награда затёрли бы друг друга в руках
 	end
 	local humanoid = character:FindFirstChildOfClass("Humanoid")
 	local profile = PlayerData.get(player)

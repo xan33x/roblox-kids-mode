@@ -249,14 +249,16 @@ end
 type Order = { angle: number, land: number, shape: Pose }
 local orders: { [number]: Order } = {}
 local LIFT, REST = 0.55, 1.25 -- за сколько замахивается и через сколько после удара снова свободна
--- Бьёт рука, которой ближе. Все заняты — удара не будет.
+-- Бьёт рука, которой ближе. Все заняты — удара не будет: лежащая на земле рука не успеет плавно
+-- подняться к новому замаху.
 function Kraken.slam(at: Vector3, land: number)
+	local t = workspace:GetServerTimeNow()
 	local off = at - CENTER
 	local angle = math.atan2(off.Z, off.X)
 	local best, least = 0, math.huge
 	for i = 1, ARMS do
 		local busy = orders[i]
-		if not busy or land - LIFT > busy.land + REST * 0.7 then
+		if not busy or t > busy.land + REST then
 			local gap = (angle - Kraken.heading - math.rad(FAN[i]) + math.pi) % (2 * math.pi)
 			gap = math.abs(gap - math.pi)
 			if gap < least then
@@ -616,6 +618,18 @@ function Kraken.start()
 		return KrakenBody.blend(SLAM, WAVE, up), 1 - up, turn
 	end
 
+	-- Уход: насколько рука index уже под водой и насколько утонула голова.
+	local function diveOf(index: number, gone: number, beaten: boolean): number
+		local leaveAt = if beaten then 1.3 + index * 0.42 else 0.3 + index * 0.35
+		return if gone < 0 then 0 else smooth(0, 1.1, gone - leaveAt)
+	end
+	local function sinkOf(gone: number, beaten: boolean): number
+		return if gone < 0
+			then 0
+			elseif beaten then smooth(2.1, 5.2, gone)
+			else smooth(0.8, F.Leave - 0.6, gone)
+	end
+
 	-- since — сколько секунд он снаружи; gone — сколько уходит (меньше нуля — ещё не уходит).
 	local function surfaced(now: number, since: number, gone: number, beaten: boolean, dt: number)
 		headParked = false
@@ -624,17 +638,13 @@ function Kraken.start()
 		local fury = 0.5 + 0.4 * math.sin(now * 5)
 		-- Побеждён: сначала мечется, потом руки по одной уходят под воду, голова крутится и тонет.
 		local daze = if beaten and gone >= 0 then 1 - smooth(1.1, 1.7, gone) else 0
-		local sink = if gone < 0
-			then 0
-			elseif beaten then smooth(2.1, 5.2, gone)
-			else smooth(0.8, F.Leave - 0.6, gone)
+		local sink = sinkOf(gone, beaten)
 		for index, arm in body.arms do
 			parked[index] = false
 			local rise = math.clamp((since - index * 0.07) / 0.8, 0, 1)
 			-- Вырывается с перелётом: чуть выше, чем нужно, и оседает.
 			local over = 1 + 2.4 * (rise - 1) ^ 3 + 1.4 * (rise - 1) ^ 2
-			local leaveAt = if beaten then 1.3 + index * 0.42 else 0.3 + index * 0.35
-			local dive = if gone < 0 then 0 else smooth(0, 1.1, gone - leaveAt)
+			local dive = diveOf(index, gone, beaten)
 			local shape, lying, landed = outside(index, since)
 			if gone >= 0 then
 				shape, lying, landed = WAVE, 0, -1
@@ -735,9 +745,15 @@ function Kraken.start()
 			shake(if beaten then 0.9 else 0.4)
 		end
 		if dt > 0 then
-			-- Отдача: пружина с затуханием.
-			painSpeed += (-pain * 90 - painSpeed * 9) * dt
-			pain += painSpeed * dt
+			-- Отдача: пружина с затуханием. Мелкими шагами: на редких кадрах (меньше восьми в секунду)
+			-- она раскачивается до бесконечности, и голова пропадает.
+			local rest = math.min(dt, 0.5)
+			while rest > 0 do
+				local h = math.min(rest, 1 / 60)
+				painSpeed += (-pain * 90 - painSpeed * 9) * h
+				pain += painSpeed * h
+				rest -= h
+			end
 		end
 	end
 
@@ -778,7 +794,9 @@ function Kraken.start()
 			body.model.Parent = parent
 		end
 		if not near then
-			wasOut = out
+			-- Вернётся камера — всё начнётся как для только что вошедшего: без этого уход Кракена
+			-- оставался без всплесков.
+			wasOut = false
 			Kraken.out = 0
 			return
 		end
@@ -791,10 +809,11 @@ function Kraken.start()
 			body.silhouette(false)
 			local since, gone = now - openAt, now - closeAt
 			if not wasOut then
+				-- Застал его уже уходящим: что ушло под воду раньше, второй раз не плещет.
 				for i = 1, ARMS do
-					dived[i] = false
+					dived[i] = diveOf(i, gone, beaten) > 0.45
 				end
-				gulped = gone > 3
+				gulped = sinkOf(gone, beaten) > 0.72
 				heading = nil
 				pain, painSpeed = 0, 0
 				if since < 1.5 then

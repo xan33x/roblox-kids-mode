@@ -925,6 +925,19 @@ function KrakenFight.start()
 		ui.card.hide()
 		ui.count.hide()
 		ui.lines(0, CALM)
+		-- Вышел посреди прыжка или уворота: сначала на место, иначе камера встанет по перевёрнутому
+		-- персонажу. Далеко от места боя — это уже новый персонаж, его не трогаем.
+		local fighter, root = crew[me], rootOf(me)
+		if fighter and root then
+			local home = if fighter.leap
+				then fighter.leap.home
+				elseif fighter.dodge then fighter.dodge.home
+				else nil
+			if home and (root.Position - home.Position).Magnitude < 20 then
+				root.CFrame = home
+			end
+			fighter.leap, fighter.dodge = nil, nil
+		end
 		if gui.Enabled then
 			gui.Enabled = false
 			Cutscene.leave()
