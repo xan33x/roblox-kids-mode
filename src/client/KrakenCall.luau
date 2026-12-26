@@ -64,12 +64,12 @@ function KrakenCall.attack(gui: ScreenGui): Attack
 	Ui.loop(wave, swell, { Size = UDim2.new(1, 70, 1, 70) })
 	Ui.loop(ring, swell, { Transparency = 1 })
 
-	-- Гарпун наискось позади: остриё торчит справа сверху, хвост — слева снизу.
+	-- Ружьё наискось позади: дуло с гарпуном торчит справа сверху, приклад — слева снизу.
 	local spear = Ui.new("ViewportFrame", {
 		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.new(0.5, 30, 0.5, -4),
-		Size = UDim2.fromOffset(450, 120),
-		Rotation = -24,
+		Position = UDim2.new(0.5, 34, 0.5, -22),
+		Size = UDim2.fromOffset(620, 200),
+		Rotation = -30,
 		BackgroundTransparency = 1,
 		Ambient = rgb(190, 200, 222),
 		LightColor = rgb(255, 250, 238),
@@ -78,13 +78,14 @@ function KrakenCall.attack(gui: ScreenGui): Attack
 		Parent = beat,
 	})
 	local built = Harpoon.build()
-	built.place(CFrame.identity)
+	built.hold(CFrame.identity, 0)
+	built.place(Harpoon.Load)
 	built.charge(1, Ui.ACCENT)
 	built.model:Clone().Parent = spear
 	built.destroy()
-	local lens = Ui.new("Camera", { FieldOfView = 8, Parent = spear })
-	-- Остриё (−Z) вправо.
-	lens.CFrame = CFrame.lookAt(Vector3.new(15.2, 2.4, -1.1), Vector3.new(0, 0, -1.1))
+	local lens = Ui.new("Camera", { FieldOfView = 8.6, Parent = spear })
+	-- Дуло (−Z) вправо.
+	lens.CFrame = CFrame.lookAt(Vector3.new(15.2, 2.4, -1.5), Vector3.new(0, 0.15, -1.5))
 	spear.CurrentCamera = lens
 
 	local button = Ui.button({
@@ -252,7 +253,9 @@ function KrakenCall.pointer(gui: ScreenGui): Pointer
 		local goal, point: Vector2
 		if rel.Z < 0 and from.Magnitude < 1 then
 			-- Люк в кадре: значок над ним, остриём вниз.
-			goal, point = spot - Vector2.new(0, 86 * scale), Vector2.new(0, 1)
+			local top = size.Y * 0.3 -- выше — полоса цели и здоровье Кракена
+			goal = Vector2.new(spot.X, math.max(spot.Y - 86 * scale, top))
+			point = Vector2.new(0, 1)
 		else
 			-- За спиной проекция зеркальная: ведём по направлению в осях камеры.
 			local dir = if rel.Z < 0 then from else Vector2.new(rel.X, math.abs(rel.Z)) / oval

@@ -127,6 +127,25 @@ local SHOALS: { Shoal } = {
 		deep = 7,
 		speed = -2,
 	},
+	-- У границы плавания, среди мин.
+	{
+		id = "sardine",
+		count = 8,
+		size = 1.7,
+		center = Vector3.new(-46, 15, 116),
+		wide = 18,
+		deep = 9,
+		speed = 2.6,
+	},
+	{
+		id = "parrotfish",
+		count = 5,
+		size = 2.4,
+		center = Vector3.new(42, 17, 118),
+		wide = 17,
+		deep = 9,
+		speed = -2.1,
+	},
 	{
 		id = "seahorse",
 		count = 3,

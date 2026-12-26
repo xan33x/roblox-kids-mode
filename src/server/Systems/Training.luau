@@ -147,6 +147,7 @@ local STAGE_BUILDERS: { [string]: Builder } = {
 		label = 6.8,
 		build = function(model, base, tier)
 			Buckets.build(model, base, tier.grade)
+			Kit.body(model, base * CFrame.new(0, 1.6, 0), Vector3.new(3.4, 3.2, 3.4))
 		end,
 	},
 	pond = {

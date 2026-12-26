@@ -3,6 +3,9 @@
 -- Nature и другие строители в Game.
 
 local CollectionService = game:GetService("CollectionService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local ModelInfo = require(ReplicatedStorage.Shared.ModelInfo)
 
 local Kit = {}
 
@@ -50,6 +53,33 @@ function Kit.ball(props: { [string]: any }, center: Vector3, diameter: number): 
 	props.Size = Vector3.new(diameter, diameter, diameter)
 	props.Position = center
 	return Kit.part(props)
+end
+
+-- Невидимое тело: у моделей (Shared/Skins) столкновений нет, а сквозь вещи ходить нельзя.
+-- at — середина. Лучи его не видят: камера и расстановка смотрят на саму модель.
+function Kit.body(parent: Instance, at: CFrame, size: Vector3): Part
+	return Kit.part({
+		Name = "Solid",
+		Size = size,
+		CFrame = at,
+		Transparency = 1,
+		CastShadow = false,
+		CanQuery = false,
+		CanTouch = false,
+		Parent = parent,
+	})
+end
+
+-- Тело по габаритам модели name, поставленной в frame; fill — какую их долю она занимает.
+function Kit.bodyOf(
+	name: string,
+	frame: CFrame,
+	parent: Instance,
+	scale: number,
+	fill: Vector3
+): Part
+	local info = ModelInfo[name]
+	return Kit.body(parent, frame * CFrame.new(info.center * scale), info.size * scale * fill)
 end
 
 -- Надписи мира — тем же шрифтом и с тем же контуром, что интерфейс (client/Ui).

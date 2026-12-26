@@ -1,8 +1,10 @@
 --!strict
 -- Бой с Кракеном на экране. Кнопка ATTACK есть у тех, кто подошёл к вылезшему Кракену; нажал — встал
--- в бой там же, где стоял: камера за плечом, в руке гарпун. Залп за залпом тапаешь круги в такт
--- (client/KrakenRings): чем точнее, тем сильнее заряжен гарпун. Он летит на верёвке, втыкается, и
--- боец выдёргивает его обратно; прыжок, камера и эффекты удара — client/KrakenStrike. Победили —
+-- в бой там же, где стоял: камера за плечом, в руках гарпунное ружьё (client/Harpoon, стойка —
+-- client/GunPose). Залп за залпом тапаешь круги в такт (client/KrakenRings): чем точнее, тем сильнее
+-- заряжен гарпун. Потом боец уходит от двух щупалец (client/KrakenDodge, след на земле —
+-- client/Rubble), прыгает и стреляет: гарпун летит на верёвке, втыкается, возвращается в ствол, и
+-- ружьё перезаряжено; камера и эффекты удара — client/KrakenStrike. Победили —
 -- Кракен убегает в яму и выбрасывает яйцо (client/KrakenPrize); ушёл сам — остаётся только опыт.
 -- Кнопка и стрелка к люку — client/KrakenCall.
 -- Гарпуны и попадания видны всем рядом. Удары, опыт и монстра считает сервер (Systems/Kraken).
@@ -19,14 +21,17 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Cutscene = require(script.Parent.Parent.Cutscene)
 local FishArt = require(script.Parent.Parent.FishArt)
 local Format = require(ReplicatedStorage.Shared.Format)
+local GunPose = require(script.Parent.Parent.GunPose)
 local Harpoon = require(script.Parent.Parent.Harpoon)
 local Kraken = require(script.Parent.Kraken)
 local KrakenCall = require(script.Parent.Parent.KrakenCall)
+local KrakenDodge = require(script.Parent.Parent.KrakenDodge)
 local KrakenPrize = require(script.Parent.Parent.KrakenPrize)
 local KrakenRings = require(script.Parent.Parent.KrakenRings)
 local KrakenStrike = require(script.Parent.Parent.KrakenStrike)
 local LuckCount = require(script.Parent.Parent.LuckCount)
 local Poses = require(script.Parent.Poses)
+local Rubble = require(script.Parent.Parent.Rubble)
 local Rules = require(ReplicatedStorage.Shared.KrakenFight)
 local ScreenFx = require(script.Parent.Parent.ScreenFx)
 local Types = require(ReplicatedStorage.Shared.Types)
@@ -42,6 +47,7 @@ local CAMERA_STEP = "KrakenCamera"
 local STICK, BACK = 0.3, 0.42 -- сколько гарпун торчит в шкуре и сколько летит обратно
 local DEEP = 1.4 -- на сколько студов остриё уходит в шкуру
 local CALM = Color3.fromRGB(90, 230, 255) -- незаряженный гарпун
+local RELOAD = 0.95 -- секунд на перезарядку
 
 type Own = {
 	id: number,
@@ -64,6 +70,11 @@ type Fighter = {
 	at: CFrame,
 	aura: KrakenStrike.Aura,
 	leap: KrakenStrike.Leap?, -- в прыжке
+	dodge: KrakenDodge.Dodge?, -- уходит от щупалец
+	dodged: number, -- выстрел, перед которым уже увернулся (его время)
+	stance: GunPose.State,
+	reloadAt: number, -- когда начал перезаряжать
+	clicked: boolean, -- затвор уже щёлкнул
 }
 
 local function rgb(r: number, g: number, b: number): Color3
@@ -89,14 +100,9 @@ local function rootOf(player: Player): BasePart?
 	return if root and root:IsA("BasePart") then root else nil
 end
 
-local function handOf(player: Player): Vector3?
-	local character = player.Character
-	local hand = if character
-		then character:FindFirstChild("RightHand") or character:FindFirstChild("Right Arm")
-		else nil
-	return if hand and hand:IsA("BasePart")
-		then hand.CFrame * Vector3.new(0, -hand.Size.Y / 2, 0)
-		else nil
+-- Где ружьё: стойку считает Controllers/Poses, а тело может уже быть в другом месте прыжка.
+local function gunOf(player: Player, root: BasePart): CFrame
+	return root.CFrame * (Poses.held[player] or GunPose.Simple)
 end
 
 local function sound(id: string, volume: number, speed: number): Sound
@@ -298,6 +304,9 @@ function KrakenFight.start()
 	local boom = sound("bass.wav", 0.55, 1)
 	local plunge = sound("impact_water.mp3", 0.35, 0.9)
 	local win = sound("victory.wav", 0.5, 1)
+	local shot = sound("impact_explosion_03.mp3", 0.3, 1.9)
+	local crush = sound("impact_explosion_03.mp3", 0.4, 0.8)
+	local clack = sound("clickfast.wav", 0.5, 0.6)
 
 	local function attribute(key: string): number
 		local value = gate:GetAttribute(key)
@@ -407,12 +416,87 @@ function KrakenFight.start()
 		local fighter, root = crew[player], rootOf(player)
 		return if fighter and fighter.leap
 			then fighter.leap.home
+			elseif fighter and fighter.dodge then fighter.dodge.home
 			elseif root then root.CFrame
 			else nil
 	end
 	local function feetOf(player: Player): Vector3
 		local home = homeOf(player)
 		return if home then home.Position - Vector3.new(0, 2.8, 0) else CENTER
+	end
+
+	-- Перед выстрелом Кракен бьёт по бойцу. Свой уворот начинается вовремя сам, не дожидаясь ответа
+	-- сервера; чужой — когда пришёл его выстрел.
+	local function evade(player: Player, fighter: Fighter)
+		local root, t = rootOf(player), now()
+		if not root then
+			fighter.dodge = nil
+			return
+		end
+		local blow, fight = fighter.blow, own
+		local throwsAt = if blow then blow.throwsAt else 0
+		if player == me and not blow and fight and not fight.over and fight.charge > 0 then
+			throwsAt = fight.begins + fight.volley.throws
+		end
+		if
+			not fighter.dodge
+			and not fighter.leap
+			and root.Anchored
+			and throwsAt > fighter.dodged + 1
+			and t >= throwsAt - KrakenDodge.Before
+			and t < throwsAt - KrakenDodge.Before * 0.6
+		then
+			local turn = if player == me and fight then fight.round else (blow and blow.spot or 1)
+			local dodge = KrakenDodge.start(root.CFrame, throwsAt, turn)
+			fighter.dodge, fighter.dodged = dodge, throwsAt
+			for _, hit in dodge.hits do
+				Kraken.slam(hit.at, hit.time)
+			end
+			if player == me then
+				rings.clear()
+			end
+		end
+		local dodge = fighter.dodge
+		if not dodge then
+			return
+		end
+		if not root.Anchored then
+			root.CFrame = dodge.home
+			fighter.dodge = nil
+			return
+		end
+		for i, hit in dodge.hits do
+			if not hit.done and t >= hit.time then
+				hit.done = true
+				Rubble.slam(hit.at, CENTER)
+				if player == me then
+					ScreenFx.shake(0.7)
+					punch = 5
+					crush.PlaybackSpeed = 0.75 + 0.12 * i
+					crush:Play()
+				end
+			end
+		end
+		local at, tuck, crouch, over = KrakenDodge.pose(dodge, t)
+		root.CFrame = at
+		fighter.stance.crouch = crouch
+		if tuck > 0 and fighter.stance.tuck <= 0 then
+			KrakenStrike.dust(at.Position - Vector3.new(0, 2.6, 0), 0.8)
+			if player == me then
+				whoosh.PlaybackSpeed = 1.25
+				whoosh:Play()
+			end
+		elseif tuck <= 0 and fighter.stance.tuck > 0 then
+			KrakenStrike.dust(at.Position - Vector3.new(0, 2.6, 0), 0.6)
+			if player == me then
+				thump.PlaybackSpeed = 1.3
+				thump:Play()
+			end
+		end
+		fighter.stance.tuck = tuck
+		if over then
+			fighter.dodge = nil
+		end
 	end
 
 	-- Прыжок виден у каждого на своём экране: на сервере боец закреплён и стоит на месте.
@@ -426,6 +510,7 @@ function KrakenFight.start()
 		if
 			blow
 			and not fighter.leap
+			and not fighter.dodge
 			and not fighter.landed
 			and blow.damage > 0
 			and root.Anchored
@@ -453,6 +538,7 @@ function KrakenFight.start()
 		end
 		local at, over = KrakenStrike.pose(leap, t)
 		root.CFrame = if over then leap.home else at
+		fighter.stance.tuck = if over then 0 else KrakenStrike.tuck(leap, t)
 		if over then
 			fighter.leap = nil
 			KrakenStrike.dust(feetOf(player), 0.7 + 0.5 * leap.power)
@@ -506,62 +592,98 @@ function KrakenFight.start()
 		fighter.stuck = Kraken.face:ToObjectSpace(fighter.at)
 	end
 
-	local function carry(player: Player, fighter: Fighter, hand: Vector3, dt: number)
+	-- Стойка: куда целится, насколько присел, отдача и перезарядка.
+	local function stanceStep(player: Player, fighter: Fighter, root: BasePart, dt: number)
+		local stance, t = fighter.stance, now()
+		local gun = gunOf(player, root)
+		local toward = goal(player, 1) - gun.Position
+		stance.aim = root.CFrame:VectorToObjectSpace(toward.Unit)
+		stance.kick *= math.exp(-8 * dt)
+		stance.reload = math.clamp((t - fighter.reloadAt) / RELOAD, 0, 1)
+		if stance.reload > 0.6 and stance.reload < 1 and not fighter.clicked then
+			fighter.clicked = true
+			if player == me then
+				clack.PlaybackSpeed = 0.6
+				clack:Play()
+			end
+		end
+		if not fighter.dodge then
+			-- К первому кругу залпа садится на колено; между залпами стоит и перезаряжает.
+			local fight = own
+			local low = if fighter.leap or fighter.blow
+				then 0
+				elseif player ~= me then 0.7
+				elseif
+					fight
+					and not fight.over
+					and t > fight.begins + fight.volley.notes[1] - 0.7
+				then 1
+				else 0.15
+			stance.crouch += (low - stance.crouch) * (1 - math.exp(-9 * dt))
+			if not fighter.leap then
+				stance.tuck = 0
+			end
+		end
+		Poses.guns[player] = stance
+	end
+
+	local function carry(player: Player, fighter: Fighter, root: BasePart, dt: number)
 		local t = now()
 		local blow = fighter.blow
 		local mine = player == me
-		local aim = CFrame.lookAt(hand, goal(player, 1))
 		local harpoon = fighter.harpoon
-		if not blow then
-			-- В руке: чуть дышит, на замахе уходит назад и дрожит от заряда.
-			local back = if mine and windup > 0 then smooth(1 - (windup - t) / 0.4) else 0
-			local shiver = back * 0.05
-			local sway = math.sin(os.clock() * 1.7 + player.UserId % 7) * 0.03
-			local held = aim
-				* CFrame.Angles(sway, sway * 0.6, 0)
-				* CFrame.new(
-					math.noise(t * 30, 1) * shiver,
-					math.noise(t * 30, 5) * shiver,
-					0.9 * back
-				)
-			fighter.at = CFrame.new(held.Position)
-				* fighter.at.Rotation:Lerp(held.Rotation, 1 - math.exp(-14 * dt))
+		stanceStep(player, fighter, root, dt)
+		local gun = gunOf(player, root)
+		local muzzle = gun * Harpoon.Muzzle
+		local reload = fighter.stance.reload
+		harpoon.hold(gun, GunPose.bolt(reload))
+		-- В стволе; пока перезаряжает — выдвинут и въезжает вместе с затвором.
+		local loaded = gun
+			* Harpoon.Load
+			* CFrame.new(0, 0, -1.1 * (1 - smooth((reload - 0.28) / 0.24)))
+		if not fighter.launched then
+			local back, color = 0, CALM
+			if blow then
+				back = if blow.damage > 0
+					then (0.3 + 0.7 * blow.quality) * smooth(1 - (blow.throwsAt - t) / 0.4)
+					else 0
+				color = strikeColor(blow)
+			elseif mine then
+				back = if windup > 0 then smooth(1 - (windup - t) / 0.4) else 0
+				color = if own and own.perfect then KrakenRings.Grades.perfect.color else Ui.ACCENT
+			end
+			local shiver = back * 0.04
+			fighter.at = loaded
+				* CFrame.new(math.noise(t * 30, 1) * shiver, math.noise(t * 30, 5) * shiver, 0)
 			harpoon.place(fighter.at)
-			local tip = (fighter.at * CFrame.new(0, 0, -2.85)).Position
-			local color = if mine
-					and own
-					and own.perfect
-				then KrakenRings.Grades.perfect.color
-				else Ui.ACCENT
-			fighter.aura.place(tip, feetOf(player), back, color)
-			return
+			fighter.aura.place((fighter.at * Harpoon.Core).Position, feetOf(player), back, color)
+			-- Луч прицела, пока стоит и целится.
+			local steady = not blow and not fighter.dodge and not fighter.leap and reload >= 1
+			harpoon.laser(if steady then goal(player, 1) else nil, if mine then color else CALM)
 		end
-		if t < blow.throwsAt and not fighter.launched then
-			Poses.acts[player] = "windup"
-			local back = smooth(1 - (blow.throwsAt - t) / 0.4)
-			fighter.at = aim * CFrame.new(0, 0, 0.9 * back)
-			harpoon.place(fighter.at)
-			fighter.aura.place(
-				(fighter.at * CFrame.new(0, 0, -2.85)).Position,
-				feetOf(player),
-				if blow.damage > 0 then 0.3 + 0.7 * blow.quality else 0,
-				strikeColor(blow)
-			)
+		if not blow or (t < blow.throwsAt and not fighter.launched) then
 			return
 		end
 		if not fighter.launched then
 			fighter.launched = true
-			fighter.from = aim
-			Poses.acts[player] = "hurl"
+			fighter.from = CFrame.lookAt(loaded.Position, goal(player, blow.spot))
+			fighter.stance.kick = 1
 			harpoon.flying(true)
-			fighter.aura.place(hand, feetOf(player), 0, CALM)
-			fighter.aura.launch(aim, feetOf(player), strikeColor(blow), blow.quality)
+			harpoon.laser(nil, CALM)
+			fighter.aura.place(muzzle, feetOf(player), 0, CALM)
+			fighter.aura.launch(
+				CFrame.lookAt(muzzle, goal(player, blow.spot)),
+				feetOf(player),
+				strikeColor(blow),
+				blow.quality
+			)
 			if mine then
 				windup = 0
 				punch = 8
-				ScreenFx.shake(0.25)
+				ScreenFx.shake(0.35)
 				whoosh.PlaybackSpeed = 0.95 + 0.2 * blow.quality
 				whoosh:Play()
+				shot:Play()
 			end
 		end
 		-- Опоздавшее событие: полёт короче, но попадание у всех в одно время.
@@ -570,7 +692,7 @@ function KrakenFight.start()
 		local mark = goal(player, blow.spot)
 		if blow.damage <= 0 then
 			-- Все круги мимо: гарпун уходит в воду рядом с головой.
-			local side = flat(hand - CENTER).Unit:Cross(Vector3.yAxis)
+			local side = flat(fighter.from.Position - CENTER).Unit:Cross(Vector3.yAxis)
 			mark = CENTER + side * (if blow.spot % 2 == 0 then 11.5 else -11.5)
 		end
 		local from = fighter.from.Position
@@ -585,7 +707,7 @@ function KrakenFight.start()
 			fighter.at = CFrame.lookAt(at, at + (path(u + 0.02) - path(u - 0.02)))
 				* CFrame.Angles(0, 0, u * 24)
 			harpoon.place(fighter.at)
-			harpoon.rope(hand, 1.5)
+			harpoon.rope(muzzle, 1.5)
 			if u >= 1 then
 				fighter.landed = true
 				fighter.stuck = fighter.at
@@ -601,34 +723,31 @@ function KrakenFight.start()
 			local ring = math.exp(-9 * since) * math.sin(since * 70) * 0.09
 			fighter.at = held * CFrame.Angles(ring, ring * 0.7, 0)
 			harpoon.place(fighter.at)
-			harpoon.rope(hand, 0.2)
-			if since > STICK - 0.1 then
-				Poses.acts[player] = "yank"
-			end
+			harpoon.rope(muzzle, 0.2)
 			return
 		end
 		local v = math.clamp((since - STICK) / BACK, 0, 1) ^ 1.7
 		if v < 1 then
-			local at = held.Position:Lerp(aim.Position, v)
+			local at = held.Position:Lerp(loaded.Position, v)
 				+ Vector3.new(0, 4 * 2.4 * v * (1 - v), 0)
-			fighter.at = CFrame.new(at) * held.Rotation:Lerp(aim.Rotation, v)
+			fighter.at = CFrame.new(at) * held.Rotation:Lerp(loaded.Rotation, v)
 			harpoon.place(fighter.at)
-			harpoon.rope(hand, 0.4)
+			harpoon.rope(muzzle, 0.4)
 			return
 		end
-		-- Снова в руке.
+		-- Снова в стволе: осталось передёрнуть затвор.
 		harpoon.rope(nil, 0)
 		harpoon.charge(0, CALM)
-		fighter.at = aim
+		fighter.at = loaded
 		fighter.blow, fighter.launched, fighter.landed = nil, false, false
-		Poses.acts[player] = nil
+		fighter.reloadAt, fighter.clicked = t, false
 	end
 
 	local function drop(player: Player)
 		local fighter = crew[player]
 		if fighter then
 			crew[player] = nil
-			Poses.acts[player] = nil
+			Poses.guns[player] = nil
 			fighter.harpoon.destroy()
 			fighter.aura.destroy()
 		end
@@ -636,24 +755,29 @@ function KrakenFight.start()
 
 	local function crewStep(dt: number)
 		for _, player in Players:GetPlayers() do
-			local hand = handOf(player)
+			local root = rootOf(player)
 			local armed = player:GetAttribute("Fighting") == true
 				and player:GetAttribute("CastPose") ~= "cheer"
 			local eye = workspace.CurrentCamera.CFrame.Position
 			local fighter = crew[player]
-			-- Последний удар: сначала приземлится, потом бросит гарпун.
+			-- Последний удар: сначала приземлится, потом опустит ружьё.
 			if fighter and fighter.leap then
 				armed = true
 			end
-			if not armed or not hand or (hand - eye).Magnitude > 170 then
-				if fighter and fighter.leap and rootOf(player) then
-					(rootOf(player) :: BasePart).CFrame = fighter.leap.home
+			if not armed or not root or (root.Position - eye).Magnitude > 170 then
+				if fighter and root then
+					local home = if fighter.leap
+						then fighter.leap.home
+						elseif fighter.dodge then fighter.dodge.home
+						else nil
+					root.CFrame = home or root.CFrame
 				end
 				drop(player)
 				continue
 			end
 			if not fighter then
-				local at = CFrame.lookAt(hand, CENTER + Vector3.new(0, 7, 0))
+				local at = root.CFrame * GunPose.Simple
+				local stance = GunPose.rest()
 				local fresh: Fighter = {
 					harpoon = Harpoon.build(),
 					blow = nil,
@@ -664,13 +788,19 @@ function KrakenFight.start()
 					at = at,
 					aura = KrakenStrike.aura(),
 					leap = nil,
+					dodge = nil,
+					dodged = 0,
+					stance = stance,
+					reloadAt = now() + 0.3, -- достал ружьё — передёрнул затвор
+					clicked = false,
 				}
 				fresh.harpoon.charge(0, CALM)
 				crew[player] = fresh
 				fighter = fresh
 			end
+			evade(player, fighter)
 			jump(player, fighter)
-			carry(player, fighter, hand, dt)
+			carry(player, fighter, root, dt)
 			local fight = own
 			if player == me and fight and not fighter.blow then
 				local color = if fight.charge <= 0
@@ -710,7 +840,7 @@ function KrakenFight.start()
 		local start = root.Position + Vector3.new(0, 2, 0)
 		local toward = flat(CENTER - root.Position).Unit
 		local side = toward:Cross(Vector3.yAxis)
-		local eye = root.Position - toward * 9.5 + side * 3.6 + Vector3.new(0, 4.6, 0)
+		local eye = root.Position - toward * 7.2 + side * 6.6 + Vector3.new(0, 2.9, 0)
 		local params = RaycastParams.new()
 		local skipped: { Instance } = {}
 		for _, player in Players:GetPlayers() do
@@ -723,7 +853,7 @@ function KrakenFight.start()
 		if hit then
 			eye = hit.Position + (start - hit.Position).Unit * 0.8
 		end
-		shoulder = CFrame.lookAt(eye, CENTER + Vector3.new(0, 7.2, 0) + side * 1.2)
+		shoulder = CFrame.lookAt(eye, CENTER + Vector3.new(0, 5.2, 0) + side * 1.6)
 	end
 
 	local function look(at: CFrame, fov: number, dt: number, speed: number)
@@ -741,6 +871,10 @@ function KrakenFight.start()
 		local fighter = crew[me]
 		local leap = if fighter then fighter.leap else nil
 		local fight = own
+		if fighter and fighter.dodge and fight then
+			look(KrakenDodge.shot(fighter.dodge), 74, dt, 8)
+			return
+		end
 		-- Последний удар оборвал бой: доигрываем кадр до облёта.
 		if fighter and leap and fight then
 			local at = now()
@@ -762,7 +896,9 @@ function KrakenFight.start()
 			ui.lines(rush, CALM)
 		end
 		local t = os.clock()
-		pull += ((if windup > 0 then 1 else 0) - pull) * (1 - math.exp(-7 * dt))
+		pull += ((if windup > 0 and now() > windup - 0.6 then 1 else 0) - pull) * (1 - math.exp(
+			-7 * dt
+		))
 		local sway = Vector3.new(math.sin(t * 0.7) * 0.22, math.sin(t * 0.9) * 0.16, -2.4 * pull)
 		look(shoulder * CFrame.new(sway), 64 - 6 * pull, dt, 6)
 	end
@@ -781,6 +917,7 @@ function KrakenFight.start()
 		end
 		table.clear(props)
 		Poses.acts[me] = nil
+		Rubble.clear()
 		Kraken.foe = nil
 		for _, element in { ui.leave, ui.combo, ui.hint, ui.big, ui.small } do
 			element.Visible = false
@@ -1105,9 +1242,6 @@ function KrakenFight.start()
 			-- Сервер так и не ответил на залп: рука опускается сама.
 			if windup > 0 and t > windup + 0.5 then
 				windup = 0
-			end
-			if crew[me] and not crew[me].blow then
-				Poses.acts[me] = if windup > 0 and t > windup - 0.45 then "windup" else nil
 			end
 		end
 		crewStep(dt)

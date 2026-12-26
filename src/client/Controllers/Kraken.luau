@@ -69,6 +69,13 @@ local SLAM = pose({ bend = 2.2, from = 9, to = 31, tail = -0.62, tip = -0.75, sw
 -- Прячет руку: вытягивает вверх и втаскивает в воду.
 local DIVE = pose({ lean = -0.06, bend = -0.2, from = 10, to = 40, wiggle = 0.22, sway = 0.3 })
 
+-- Удар по земле за люком, по бойцу. q — насколько дальше от основания сгибается рука: ближе цель —
+-- короче бросок (подобрано по местам звеньев).
+local function smash(distance: number): Pose
+	local q = math.clamp((29.5 - distance) / 0.63, -1, 7)
+	return pose({ bend = 2.5, from = 9 + q, to = 29 + q, tail = -0.7, tip = -0.3, sway = 0.05 })
+end
+
 local CALM_LOOP = { "shadow", "slap", "eye", "lurk", "shadow", "eye", "slap" }
 local TENSE_LOOP = { "slap", "eye", "slap", "shadow", "slap", "slap", "eye", "slap" }
 
@@ -235,6 +242,34 @@ function Kraken.strike(power: number, color: Color3)
 	if clock > counterAt + 2 then
 		counterAt = clock + 0.85
 		counterArm = if counterArm == 1 then 2 else 1
+	end
+end
+
+-- Удары по бойцам: какая рука, куда и когда (время сервера) она опустится.
+type Order = { angle: number, land: number, shape: Pose }
+local orders: { [number]: Order } = {}
+local LIFT, REST = 0.55, 1.25 -- за сколько замахивается и через сколько после удара снова свободна
+-- Бьёт рука, которой ближе. Все заняты — удара не будет.
+function Kraken.slam(at: Vector3, land: number)
+	local off = at - CENTER
+	local angle = math.atan2(off.Z, off.X)
+	local best, least = 0, math.huge
+	for i = 1, ARMS do
+		local busy = orders[i]
+		if not busy or land - LIFT > busy.land + REST * 0.7 then
+			local gap = (angle - Kraken.heading - math.rad(FAN[i]) + math.pi) % (2 * math.pi)
+			gap = math.abs(gap - math.pi)
+			if gap < least then
+				best, least = i, gap
+			end
+		end
+	end
+	if best > 0 then
+		orders[best] = {
+			angle = angle,
+			land = land,
+			shape = smash(Vector3.new(off.X, 0, off.Z).Magnitude),
+		}
 	end
 end
 
@@ -604,6 +639,20 @@ function Kraken.start()
 			if gone >= 0 then
 				shape, lying, landed = WAVE, 0, -1
 			end
+			local order = orders[index]
+			local aimed, strikeAt = 0, 0
+			if order and now > order.land + REST then
+				orders[index] = nil
+			elseif order and gone < 0 then
+				local t = now - order.land
+				local down = math.clamp((t + 0.17) / 0.17, 0, 1) ^ 2
+				local up = smooth(0.4, REST, t)
+				local raised = KrakenBody.blend(shape, RAISE, smooth(-LIFT, -0.2, t))
+				shape = KrakenBody.blend(KrakenBody.blend(raised, order.shape, down), shape, up)
+				lying = down * (1 - up)
+				landed = if t >= 0 then math.floor(order.land * 10) else -1
+				aimed, strikeAt = smooth(-LIFT, -0.22, t) * (1 - up), order.angle
+			end
 			shape = KrakenBody.blend(shape, DIVE, smooth(0, 0.4, dive))
 			shape.lean += pain * 0.05
 			shape.wiggle += daze * 0.3
@@ -612,6 +661,7 @@ function Kraken.start()
 			if beaten and gone > 1.2 then
 				a += (gone - 1.2) ^ 2 * 0.22 -- водоворот закручивает и руки
 			end
+			a = turnTo(a, strikeAt, aimed)
 			local lively = 1.35 + daze * 1.4
 			local radius = mix(11.4, mix(8.6, 6.4, dive), rise)
 			local high, low = body.bend(arm, upright(a, radius, 0), shape, now, lively, nil)
@@ -630,10 +680,12 @@ function Kraken.start()
 			)
 			if landed >= 0 and landed ~= slammed[index] then
 				slammed[index] = landed
-				local at = arm.at[9].Position
-				water.splash(at, 1.5)
-				play(thud, 0.52 + index * 0.02, 0.7)
-				shake(if index <= 2 then 0.5 else 0.3)
+				-- По бойцу бьёт мимо воды: там летят камни (client/Rubble), а плещет у обода.
+				local hard = aimed > 0.5
+				local rim = CENTER + Vector3.new(math.cos(a), 0, math.sin(a)) * 12
+				water.splash(if hard then rim else arm.at[9].Position, 1.5)
+				play(thud, (if hard then 0.42 else 0.52) + index * 0.02, if hard then 0.9 else 0.7)
+				shake(if hard then 0.8 elseif index <= 2 then 0.5 else 0.3)
 			elseif landed < 0 then
 				slammed[index] = -1
 			end

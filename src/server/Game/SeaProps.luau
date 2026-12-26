@@ -19,6 +19,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Skins = require(ReplicatedStorage.Shared.Skins)
 
+local Kit = require(script.Parent.Kit)
+
 local SeaProps = {}
 
 type Props = { [string]: any }
@@ -77,6 +79,7 @@ end
 
 -- Готовая модель вместо эскиза; false — модели нет, эскиз строится из деталей.
 local function skinned(m: Model, name: string, at: CFrame, scale: number?): boolean
+	m:SetAttribute("At", at)
 	return Skins.place(name, at, m, scale) ~= nil
 end
 
@@ -243,7 +246,15 @@ local function sunSpot(f: Instance, at: CFrame)
 		-- Изголовьем к суше, ногами к морю.
 		local bed = at * CFrame.new(side * 2.4, 0, 0) * CFrame.Angles(0, math.pi + side * 0.12, 0)
 		Skins.place("lounger", bed, m)
+		-- Лежак и поднятая спинка: изголовье в +Z модели.
+		Kit.body(m, bed * CFrame.new(0, 0.75, -0.95), Vector3.new(2.3, 1.5, 4.1))
+		Kit.body(
+			m,
+			bed * CFrame.new(0, 1.05, 1) * CFrame.Angles(-0.6, 0, 0) * CFrame.new(0, 0, 1.2),
+			Vector3.new(2.2, 0.8, 2.6)
+		)
 	end
+	Kit.body(m, at * CFrame.new(0, 4, 0), Vector3.new(0.8, 8, 0.8))
 end
 
 -- Близко в воде ------------------------------------------------------------------------
@@ -659,17 +670,53 @@ end
 
 -- Раскладка ----------------------------------------------------------------------------
 
--- Невидимое тело: у моделей столкновений нет, а сквозь вещи ходить нельзя.
+-- Невидимое тело: стоит на земле в точке at.
 local function solid(f: Instance, size: Vector3, at: CFrame)
-	local body = Instance.new("Part")
-	body.Name = "Solid"
-	body.Anchored = true
-	body.Size = size
-	body.CFrame = at * CFrame.new(0, size.Y / 2, 0)
-	body.Transparency = 1
-	body.CastShadow = false
-	body.CanQuery = false
-	body.Parent = f
+	Kit.body(f, at * CFrame.new(0, size.Y / 2, 0), size)
+end
+
+-- Тело вещи на воде: { размер, середина от её нулевой точки }. Лежит отдельно от модели: ту качает
+-- клиент, а тело стоит на месте.
+local FLOATS: { [string]: { { Vector3 } } } = {
+	-- В лодке можно стоять: дно и борта.
+	rowing_boat = {
+		{ Vector3.new(3.6, 0.8, 7.6), Vector3.new(0, -0.2, 0) },
+		{ Vector3.new(0.5, 2, 6.8), Vector3.new(-2, 0.7, 0) },
+		{ Vector3.new(0.5, 2, 6.8), Vector3.new(2, 0.7, 0) },
+		{ Vector3.new(3.4, 2.2, 0.7), Vector3.new(0, 0.8, -3.8) },
+		{ Vector3.new(3.4, 2.2, 0.7), Vector3.new(0, 0.8, 3.6) },
+	},
+	mooring_posts = {
+		{ Vector3.new(1.5, 10, 1.5), Vector3.new(-3.2, -1, 0) },
+		{ Vector3.new(1.5, 10.6, 1.5), Vector3.new(3.2, -0.7, 0) },
+	},
+	lobster_pots = { { Vector3.new(5, 3.9, 4), Vector3.new(0, 1.4, 0) } },
+	sea_crates = { { Vector3.new(4.9, 3.4, 4.9), Vector3.new(0, 0.9, 0.5) } },
+	FlamingoFloat = {
+		{ Vector3.new(5.4, 1.8, 5.4), Vector3.new(0, 0.5, 0) },
+		{ Vector3.new(1.8, 5, 2.4), Vector3.new(0, 3.6, -2.4) },
+	},
+	SwimRing = { { Vector3.new(4.2, 1.3, 4.2), Vector3.new(0, 0.4, 0) } },
+	DogKayak = {
+		{ Vector3.new(2.3, 1.5, 7), Vector3.new(0, 0.3, 0) },
+		{ Vector3.new(1.5, 2.2, 1.8), Vector3.new(0, 1.9, 0) },
+	},
+	BeachBall = { { Vector3.new(1.6, 1.6, 1.6), Vector3.new(0, 0.55, 0) } },
+	Buoy = { { Vector3.new(2.4, 5, 2.4), Vector3.new(0, 1.4, 0) } },
+}
+local function firm(f: Instance)
+	local bodies = Instance.new("Folder")
+	bodies.Name = "Floats"
+	for _, inst in f:GetChildren() do
+		local shapes = FLOATS[inst.Name]
+		local base = if inst:IsA("Model") then inst:GetAttribute("At") else nil
+		if shapes and typeof(base) == "CFrame" then
+			for _, shape in shapes do
+				Kit.body(bodies, base * CFrame.new(shape[2]), shape[1])
+			end
+		end
+	end
+	bodies.Parent = f
 end
 
 function SeaProps.build(
@@ -692,10 +739,6 @@ function SeaProps.build(
 	for _, x in { -50, 60 } do
 		local at = beach(x, -19, 0)
 		sunSpot(f, at)
-		solid(f, Vector3.new(0.8, 8, 0.8), at)
-		for _, side in { -1, 1 } do
-			solid(f, Vector3.new(2.2, 1.5, 5.8), at * CFrame.new(side * 2.4, 0, 0))
-		end
 	end
 	local castle = beach(-50, -13, 0.5)
 	sandCastle(f, castle)
@@ -732,6 +775,7 @@ function SeaProps.build(
 		perch(f, CFrame.new(spot[1], 3.42, spot[2]))
 	end
 
+	firm(f) -- всё, до чего можно доплыть, твёрдое
 	-- Дальше по заливу до поворота: путь от пляжа, сдвиг вбок, разворот. За поворотом не видно,
 	-- туда ничего не ставим.
 	local function at(s: number, side: number, turn: number): CFrame

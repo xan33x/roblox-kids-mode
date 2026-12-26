@@ -178,6 +178,25 @@ end
 
 -- Арка ----------------------------------------------------------------------------------
 
+-- Щупальце вокруг правого столба — твёрдое. Путь тот же, что в модели (waterfront.py, pier_arch).
+local function coil(m: Model, at: CFrame)
+	local function path(t: number): Vector3
+		local a = 0.6 + t * (math.pi * 4 - 1.29)
+		local away = 1 + 0.35 * t + 1.6 * (1 - math.min(1, t * 5)) ^ 2
+		return Vector3.new(6.8 + math.cos(a) * away, -1.4 + 11 * t ^ 0.92, math.sin(a) * away)
+	end
+	local pieces = 16
+	for i = 1, pieces do
+		local from, to = path((i - 1) / pieces), path(i / pieces)
+		local thick = 1.15 - 0.45 * i / pieces
+		Kit.body(
+			m,
+			at * CFrame.lookAt((from + to) / 2, to),
+			Vector3.new(thick, thick, (to - from).Magnitude + thick * 0.4)
+		)
+	end
+end
+
 local function arch(folder: Instance, at: CFrame, width: number): Model
 	local m = Instance.new("Model")
 	m.Name = "PierArch"
@@ -237,6 +256,7 @@ local function arch(folder: Instance, at: CFrame, width: number): Model
 		for _, s in { -1, 1 } do
 			glow(m, at * CFrame.new(s * 4.2, 9.2, 0))
 		end
+		coil(m, at)
 	end
 	return m
 end

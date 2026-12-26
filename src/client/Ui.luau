@@ -6,6 +6,7 @@
 -- штырьки (art/ui/stud.py) и лучи (art/ui/fx.py) свои.
 -- Размеры в коде — для экрана 1050×580 точек; на телефоне всё уменьшается, но не меньше 0,6.
 
+local GuiService = game:GetService("GuiService")
 local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
 local SoundService = game:GetService("SoundService")
@@ -947,15 +948,31 @@ end
 -- заказы), справа — своя коллекция (рыбы, индекс).
 type Side = "left" | "right"
 local docks: { [Side]: Frame } = {}
-local TILE, TILE_GAP = Vector2.new(94, 86), 10
+local TILE, TILE_GAP = Vector2.new(86, 80), 8
 local DOCK_WIDTH = TILE.X * 2 + TILE_GAP
-Ui.EDGE = 14 -- от края экрана до худа
-Ui.STATS_HIGH = 108 -- деньги, сила и глубина в левом углу; кнопки сразу под ними
+Ui.STATS_HIGH = 98 -- деньги, сила и глубина в левом углу; кнопки сразу под ними
+Ui.TOP = 3 -- от полосы Roblox до худа
 
 Ui.corners = {} :: { GuiObject } -- что ещё стоит в углах: деньги, сила, глубина
 
+-- От края экрана до худа. У телефона с вырезом Roblox сам отступает от краёв примерно на 60 точек, а
+-- вырезу хватает 48, и то лишь посередине высоты. Берём часть этого поля себе: справа больше, там
+-- кнопки в самом углу, выше выреза. Весь экран видит только слой без отступов — по нему и меряем.
+local probe: ScreenGui? = nil
+function Ui.edge(gui: ScreenGui, corner: boolean?): number
+	local whole = probe
+	if not whole then
+		whole = Ui.screen("ScreenProbe", 0);
+		(whole :: ScreenGui).ScreenInsets = Enum.ScreenInsets.None
+		probe = whole
+	end
+	local wide = gui.AbsoluteSize.X
+	local spare = if wide > 0 then ((whole :: ScreenGui).AbsoluteSize.X - wide) / 2 else 0
+	return if spare < 40 then 10 elseif corner then -20 else -9
+end
+
 function Ui.dockEnd(): number
-	return Ui.EDGE + DOCK_WIDTH * current
+	return 10 + DOCK_WIDTH * current
 end
 
 local function dock(side: Side): Frame
@@ -964,19 +981,25 @@ local function dock(side: Side): Frame
 		return ready
 	end
 	local right = side == "right"
+	local gui = Ui.screen(if right then "DockRight" else "DockLeft", 3)
+	gui.ClipToDeviceSafeArea = false -- кнопки чуть заходят на поле у выреза
 	local frame = Ui.new("Frame", {
 		AnchorPoint = Vector2.new(if right then 1 else 0, 0),
 		Size = UDim2.fromOffset(DOCK_WIDTH, TILE.Y),
 		BackgroundTransparency = 1,
-		Parent = Ui.screen(if right then "DockRight" else "DockLeft", 3),
+		Parent = gui,
 	})
 	Ui.scaled(frame)
-	Ui.placed(function()
-		frame.Position = if right
-			then UDim2.new(1, -Ui.EDGE, 0, 8)
-			else UDim2.fromOffset(Ui.EDGE, 8 + Ui.STATS_HIGH * current)
-	end)
 	docks[side] = frame
+	local function place()
+		-- Справа полоса Roblox пустая (список игроков выключен): кнопки поднимаются на её место.
+		local bar = GuiService:GetGuiInset().Y
+		frame.Position = if right
+			then UDim2.new(1, -Ui.edge(gui, true), 0, 8 - bar)
+			else UDim2.fromOffset(Ui.edge(gui), Ui.TOP + Ui.STATS_HIGH * current)
+	end
+	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(place)
+	Ui.placed(place)
 	return frame
 end
 

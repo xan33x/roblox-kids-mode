@@ -377,6 +377,8 @@ local function scatter(rule: Rule)
 				local model = put(name, frame, scale, rule.shadow == true)
 				if model and rule.solid then
 					block(frame.Position, 5 * scale, rule.solid * scale)
+				elseif model and name == "nature_driftwood" then
+					Kit.bodyOf(name, frame, folder, scale, Vector3.new(0.85, 0.6, 0.5))
 				end
 			end
 		end
@@ -412,7 +414,7 @@ local function buildGround()
 		high = 1,
 		sink = 0.7,
 		shadow = true,
-		solid = 5,
+		solid = 6,
 		at = lawn,
 		fits = foot,
 	})
@@ -423,6 +425,7 @@ local function buildGround()
 		low = 0.9,
 		high = 1.9,
 		sink = 1.1,
+		solid = 6,
 		at = function()
 			return (if random(0, 1) < 0.5 then -1 else 1) * random(88, 152), random(-14, 165)
 		end,

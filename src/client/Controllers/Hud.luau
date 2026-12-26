@@ -34,16 +34,29 @@ function Hud.start()
 	-- Правый верхний угол — под кнопки меню. Список игроков Roblox рисуется поверх всего и закрыл бы
 	-- их, а в нём только ники: таблицы рекордов в игре нет. В меню Roblox (Esc) он остаётся.
 	StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList, false)
+	-- Полосу Roblox сверху слева целиком убирать нельзя: в ней выход и жалобы. Убираем лишнее в ней:
+	-- эмоции, съёмку, магазин. В катсценах и в бою уходит и чат (client/Cutscene).
+	for _, name in { "EmotesMenu", "Captures", "SelfView", "AvatarSwitcher", "ExperienceShop" } do
+		pcall(function()
+			StarterGui:SetCoreGuiEnabled((Enum.CoreGuiType :: any)[name], false)
+		end)
+	end
 
 	-- Деньги с доходом, под ними сила и рекорд глубины. Ниже — кнопки меню (Ui.dockTile).
 	local stats = Ui.new("Frame", {
-		Position = UDim2.fromOffset(Ui.EDGE, 8),
+		Position = UDim2.fromOffset(Ui.edge(gui), Ui.TOP),
 		Size = UDim2.fromOffset(290, Ui.STATS_HIGH),
 		BackgroundTransparency = 1,
 		Parent = gui,
 	})
 	Ui.scaled(stats)
 	table.insert(Ui.corners, stats)
+	gui.ClipToDeviceSafeArea = false
+	local function placeStats()
+		stats.Position = UDim2.fromOffset(Ui.edge(gui), Ui.TOP)
+	end
+	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(placeStats)
+	Ui.placed(placeStats)
 	local purse = Ui.new("Frame", {
 		AnchorPoint = Vector2.new(0, 0.5),
 		Position = UDim2.fromOffset(0, 32),
@@ -80,12 +93,12 @@ function Hud.start()
 	})
 	Ui.extrude(income, Ui.INK)
 	local _, strength = Ui.pill("dumbbell", {
-		Position = UDim2.fromOffset(4, 69),
+		Position = UDim2.fromOffset(2, 63),
 		Size = UDim2.fromOffset(92, 29),
 		Parent = stats,
 	})
 	local _, best = Ui.pill("anchor", {
-		Position = UDim2.fromOffset(106, 69),
+		Position = UDim2.fromOffset(100, 63),
 		Size = UDim2.fromOffset(92, 29),
 		Parent = stats,
 	})

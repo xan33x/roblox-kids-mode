@@ -5,15 +5,17 @@
 --   rod — просто стоит или идёт с удочкой: правая рука держит её перед собой;
 --   CastPose (Systems/Fishing): charge — замах, throw — бросок, hold — держит удочку, reel — тянет;
 --   haul — вытаскивает рыбу (client/HaulScene);
---   aim, windup, hurl, yank, cheer — бой с Кракеном (Controllers/KrakenFight);
+--   Poses.guns — бой с Кракеном: стойка с ружьём всем телом (client/GunPose), cheer — победа;
 --   Training — стойка всем телом (client/TrainPose): ноги врозь, обе руки на удочке, рывок назад.
---   Саму удочку гнёт Controllers/TrainRod. У старого R6 — только руки и наклон (поза train).
+--   Саму удочку гнёт Controllers/TrainRod.
+-- У старого R6 вместо стоек всем телом — только руки и наклон (позы train и gun).
 -- Набросок: потом заменить настоящими анимациями.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
+local GunPose = require(script.Parent.Parent.GunPose)
 local TrainMotion = require(script.Parent.Parent.TrainMotion)
 local TrainPose = require(script.Parent.Parent.TrainPose)
 
@@ -39,11 +41,8 @@ local POSES: { [string]: Pose } = {
 	reel = { lean = 0.25, right = 1.0, left = 0.9, shake = 0.06, speed = 10 },
 	haul = { lean = 0.42, right = 1.3, left = 1.25, shake = 0.035, speed = 9 },
 	train = { lean = 0.06, right = 1.12, left = 1.0, shake = 0, speed = 14, firm = true },
-	-- Бой с Кракеном: гарпун над плечом, замах, бросок, выдернул обратно, победа.
-	aim = { lean = 0.08, right = 2.55, left = 1.25, shake = 0, speed = 12, firm = true },
-	windup = { lean = 0.34, right = 3.45, left = 1.75, shake = 0.02, speed = 11, firm = true },
-	hurl = { lean = -0.42, right = 0.75, left = -0.35, shake = 0, speed = 32, firm = true },
-	yank = { lean = 0.32, right = 1.35, left = 1.15, shake = 0.03, speed = 18, firm = true },
+	-- Бой с Кракеном: ружьё в обеих руках (только R6), победа.
+	gun = { lean = -0.05, right = 1.5, left = 1.42, shake = 0, speed = 12, firm = true },
 	cheer = { lean = 0.06, right = 2.95, left = 2.95, shake = 0.02, speed = 12, firm = true },
 }
 local RANGE = 150 -- дальше этого позы не считаем
@@ -54,8 +53,12 @@ type Current = { lean: number, right: number, left: number }
 
 -- Фигуры не игроков, которым тоже нужна поза: двойник в катсцене заброса (Controllers/Cast).
 Poses.actors = {} :: { [Model]: string }
--- Поза поверх атрибутов, пока её не уберут: бросок гарпуна идёт точно по времени.
+-- Поза поверх атрибутов, пока её не уберут.
 Poses.acts = {} :: { [Player]: string }
+-- Стойка с ружьём: каждый кадр ставит Controllers/KrakenFight, nil — опустить.
+Poses.guns = {} :: { [Player]: GunPose.State }
+-- Где при этом ружьё, в системе корня.
+Poses.held = {} :: { [Player]: CFrame }
 -- Когда двойник последний раз дёрнул удочку (os.clock): поза «haul» отвечает рывком.
 Poses.tugs = setmetatable({}, { __mode = "k" }) :: any
 
@@ -102,6 +105,18 @@ local function animated(j: any): CFrame
 	return anim
 end
 
+-- Ставит суставы в pose с весом w поверх того, что уже стоит в этом кадре.
+local function blend(pose: { [any]: CFrame }, w: number)
+	local k = w * w * (3 - 2 * w)
+	for j, goal in pose do
+		-- Сустав, который в этом кадре уже повернула обычная поза, берём вместе с её поворотом.
+		local base: CFrame = if turned[j] == frameCount then j.Transform else animated(j)
+		local result = base:Lerp(goal, k)
+		j.Transform = result
+		written[j] = result
+	end
+end
+
 -- Вес стойки у ведра для каждого игрока: плавно встаёт в неё и выходит.
 local stance: { [Player]: number } = {}
 
@@ -137,13 +152,33 @@ local function trainStance(
 	if not pose then
 		return
 	end
-	local k = w * w * (3 - 2 * w)
-	for j, goal in pose do
-		-- Сустав, который в этом кадре уже повернула обычная поза, берём вместе с её поворотом.
-		local base: CFrame = if turned[j] == frameCount then j.Transform else animated(j)
-		local result = base:Lerp(goal, k)
-		j.Transform = result
-		written[j] = result
+	blend(pose, w)
+end
+
+-- Стойка с ружьём: так же плавно берёт его и опускает.
+local armed: { [Player]: { w: number, state: GunPose.State } } = {}
+
+local function gunStance(player: Player, character: Model, root: BasePart, dt: number)
+	local now = Poses.guns[player]
+	local one = armed[player]
+	if not one then
+		if not now then
+			return
+		end
+		one = { w = 0, state = now }
+		armed[player] = one
+	end
+	one.state = now or one.state
+	one.w = math.clamp(one.w + (if now then dt / 0.22 else -dt / 0.25), 0, 1)
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	if one.w <= 0 or not humanoid then
+		armed[player], Poses.held[player] = nil, nil
+		return
+	end
+	local pose, held = GunPose.solve(character, one.state, -humanoid.HipHeight - root.Size.Y / 2)
+	Poses.held[player] = held
+	if pose then
+		blend(pose, one.w)
 	end
 end
 
@@ -183,6 +218,9 @@ local function poseOf(player: Player): string
 	if act and POSES[act] then
 		return act
 	end
+	if Poses.guns[player] then
+		return "gun"
+	end
 	local cast = player:GetAttribute("CastPose")
 	if typeof(cast) == "string" and POSES[cast] then
 		return cast
@@ -207,6 +245,7 @@ function Poses.start()
 		current[player] = nil
 		jerkAt[player] = nil
 		stance[player] = nil
+		armed[player], Poses.guns[player], Poses.held[player] = nil, nil, nil
 	end)
 
 	local function step(key: Instance, character: Model, name: string, dt: number, jerkTime: number)
@@ -266,10 +305,12 @@ function Poses.start()
 			end
 			local name = poseOf(player)
 			-- R15 тренируется всем телом: обычная поза под стойкой нужна только на вход и выход.
-			local whole = name == "train" and character:FindFirstChild("LeftFoot") ~= nil
+			local jointed = character:FindFirstChild("LeftFoot") ~= nil
+			local whole = jointed and (name == "train" or name == "gun")
 			local under = if whole then "idle" else name
 			step(player, character, under, dt, jerkAt[player] or -10)
-			trainStance(player, character, root, whole, dt)
+			trainStance(player, character, root, whole and name == "train", dt)
+			gunStance(player, character, root, dt)
 		end
 		for actor, name in Poses.actors do
 			if actor.Parent then

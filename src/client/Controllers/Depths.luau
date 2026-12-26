@@ -9,13 +9,13 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
-local TweenService = game:GetService("TweenService")
 
 local AquariumSwim = require(script.Parent.AquariumSwim)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Egg = require(script.Parent.Parent.Egg)
 local FishModel = require(ReplicatedStorage.Shared.FishModel)
 local Skins = require(ReplicatedStorage.Shared.Skins)
+local SwimHint = require(script.Parent.Parent.SwimHint)
 local Ui = require(script.Parent.Parent.Ui)
 
 local Depths = {}
@@ -190,64 +190,12 @@ local function build(folder: Folder): Egg.Egg
 	return Egg.build(folder, 1)
 end
 
--- Подсказка тому, кто пытается нырнуть глубже: на экране, под полосой цели.
-local function buildHint(): (visible: boolean) -> ()
-	local gui = Ui.screen("DepthHint", 3)
-	gui.IgnoreGuiInset = true
-	local holder = Ui.new("Frame", {
-		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.fromScale(0.5, 0.17),
-		Size = UDim2.fromOffset(500, 96),
-		BackgroundTransparency = 1,
-		Visible = false,
-		Parent = gui,
-	})
-	Ui.scaled(holder)
-	local pop = Ui.new("Frame", {
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromScale(1, 1),
-		BackgroundTransparency = 1,
-		Parent = holder,
-	})
-	local scale = Ui.new("UIScale", { Parent = pop })
-	Ui.icon("rod", {
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromOffset(48, 48),
-		Size = UDim2.fromOffset(92, 92),
-		Rotation = -8,
-		Parent = pop,
-	})
-	for i, line in { "TOO DEEP TO SWIM!", "CAST YOUR ROD FROM THE PIER" } do
-		Ui.label({
-			Position = UDim2.fromOffset(100, if i == 1 then 8 else 54),
-			Size = UDim2.fromOffset(396, if i == 1 then 44 else 30),
-			TextXAlignment = Enum.TextXAlignment.Left,
-			Text = line,
-			TextColor3 = if i == 1 then Ui.ACCENT else Ui.WHITE,
-			Outline = if i == 1 then 4.5 else 3.5,
-			Parent = pop,
-		})
-	end
-	return function(visible)
-		if holder.Visible == visible then
-			return
-		end
-		holder.Visible = visible
-		if visible then
-			scale.Scale = 0.3
-			TweenService:Create(scale, TweenInfo.new(0.35, Enum.EasingStyle.Back), { Scale = 1 })
-				:Play()
-		end
-	end
-end
-
 function Depths.start()
 	local folder = Instance.new("Folder")
 	folder.Name = "BlueHole"
 	local egg: Egg.Egg? = nil
 	local keeper: { model: Model, rig: FishModel.Rig }? = nil -- кто-то большой кружит в глубине
-	local hint = buildHint()
+	local hint = SwimHint.build("rod", "TOO DEEP TO SWIM!", "CAST YOUR ROD FROM THE PIER")
 	local pushed = 0 -- до какого времени показывать подсказку
 	local me = Players.LocalPlayer
 	local building = false

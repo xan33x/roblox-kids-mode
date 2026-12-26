@@ -108,6 +108,15 @@ function KrakenStrike.pose(leap: Leap, t: number): (CFrame, boolean)
 		down >= 1
 end
 
+-- Насколько боец сжат в комок: чуть на взлёте, целиком в сальто назад.
+function KrakenStrike.tuck(leap: Leap, t: number): number
+	local down = (t - leap.hits - HANG) / FALL
+	if down > 0 then
+		return math.clamp(math.min(5 * down + 0.3, 4 * (1 - down)), 0, 1)
+	end
+	return 0.3 * smooth((t - leap.begins) / (leap.throws - leap.begins))
+end
+
 -- Камера: снизу на замахе, вслед за гарпуном в полёте, облёт раненого Кракена. nil — пора за плечо.
 -- harpoon — где гарпун; head — голова Кракена. Возвращает кадр, угол обзора и как быстро к нему идти.
 function KrakenStrike.shot(
@@ -293,8 +302,14 @@ local function bolt(from: Vector3, to: Vector3, color: Color3, thick: number)
 	end
 end
 
--- Клочья летят по дугам и крутятся.
-local function chunks(at: Vector3, out: Vector3, count: number, color: Color3)
+-- Клочья шкуры или камни (stone) летят по дугам и крутятся.
+function KrakenStrike.chunks(
+	at: Vector3,
+	out: Vector3,
+	count: number,
+	color: Color3,
+	stone: boolean?
+)
 	local parts: { BasePart }, places: { Vector3 } = {}, {}
 	local speeds: { Vector3 }, spins: { Vector3 } = {}, {}
 	for i = 1, count do
@@ -303,8 +318,15 @@ local function chunks(at: Vector3, out: Vector3, count: number, color: Color3)
 			Name = "Chunk",
 			Size = Vector3.new(size, size * 0.7, size * 0.9),
 			Position = at,
-			Color = if i % 4 == 0 then color elseif i % 2 == 0 then HIDE else INK,
-			Material = if i % 4 == 0 then Enum.Material.Neon else Enum.Material.SmoothPlastic,
+			Color = if stone
+				then color:Lerp(Color3.new(), math.random() * 0.4)
+				elseif i % 4 == 0 then color
+				elseif i % 2 == 0 then HIDE
+				else INK,
+			Material = if stone
+				then Enum.Material.Slate
+				elseif i % 4 == 0 then Enum.Material.Neon
+				else Enum.Material.SmoothPlastic,
 		})
 		places[i] = at
 		local wild = Vector3.new(math.random() - 0.5, math.random() * 0.9, math.random() - 0.5)
@@ -388,7 +410,7 @@ function KrakenStrike.impact(
 	end
 	local out = at - CENTER
 	out = if out.Magnitude > 0.1 then out.Unit else Vector3.zAxis
-	chunks(at, out, math.floor(6 + 10 * power), color)
+	KrakenStrike.chunks(at, out, math.floor(6 + 10 * power), color)
 	local bright = color:Lerp(Ui.WHITE, 0.45)
 	for _ = 1, math.floor(2 + 4 * power) do
 		local wild = Vector3.new(math.random() - 0.5, math.random() - 0.3, math.random() - 0.5)
