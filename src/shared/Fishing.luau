@@ -131,6 +131,11 @@ function Fishing.diveTime(zone: number): number
 	return Config.Dive.DiveMin + Config.Dive.DivePerZone * (zone - 1)
 end
 
+-- Подъём с яйцом обратно сквозь биомы.
+function Fishing.riseTime(zone: number): number
+	return Config.Dive.RiseMin + Config.Dive.RisePerZone * (zone - 1)
+end
+
 -- Глубина на счётчике, когда прошла доля t (0..1) погружения. Растёт по степени, поэтому
 -- мелкие биомы пролетают за секунду каждый, а не съедаются первым кадром.
 function Fishing.depthAt(total: number, t: number): number

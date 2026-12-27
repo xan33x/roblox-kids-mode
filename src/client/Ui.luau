@@ -4,7 +4,8 @@
 -- Цвета, размеры и движение взяты из скила .claude/skills/stud-ui-clean-roblox (лицензия MIT,
 -- файл LICENSE там же). Картинки скила, кроме значков, в нашей игре не загружаются, поэтому
 -- штырьки (art/ui/stud.py) и лучи (art/ui/fx.py) свои.
--- Размеры в коде — для экрана 1050×580 точек; на телефоне всё уменьшается, но не меньше 0,6.
+-- Размеры в коде — для экрана 1050×580 точек. Телефон, планшет, компьютер и приставка растягивают их
+-- каждый по-своему и по-своему ставят кнопки меню: таблица LAYOUTS (владелец, 27.12.2026).
 
 local GuiService = game:GetService("GuiService")
 local Lighting = game:GetService("Lighting")
@@ -229,22 +230,121 @@ function Ui.fullBleed(gui: ScreenGui, frame: GuiObject)
 	frame.Size = UDim2.new(1, Ui.BLEED * 2, 1, Ui.BLEED * 2)
 end
 
-local scales: { UIScale } = {}
+-- Своя раскладка у каждой платформы.
+--   fit — на какой экран рассчитаны размеры, least и most — границы масштаба;
+--   window — предел масштаба окон; dock — во сколько раз кнопки меню крупнее остального;
+--   edge — от края до худа, top — от полосы Roblox до него;
+--   menu — где кнопки: «corners» — парами в верхних углах, подальше от больших пальцев;
+--   «side» — квадратом 2×2 слева посередине, под мышью;
+--   raised — правая пара поднимается на полосу Roblox: на телефоне мало высоты.
+export type Platform = "phone" | "tablet" | "pc" | "console"
+type Layout = {
+	fit: Vector2,
+	least: number,
+	most: number,
+	window: number,
+	dock: number,
+	edge: number,
+	top: number,
+	menu: "corners" | "side",
+	raised: boolean,
+}
+local LAYOUTS: { [Platform]: Layout } = {
+	phone = {
+		fit = Vector2.new(1050, 580),
+		least = 0.6,
+		most = 1,
+		window = 1.18,
+		dock = 1,
+		edge = 10,
+		top = 3,
+		menu = "corners",
+		raised = true,
+	},
+	tablet = {
+		fit = Vector2.new(1050, 720),
+		least = 0.8,
+		most = 1.5,
+		window = 1.35,
+		dock = 1.12,
+		edge = 18,
+		top = 10,
+		menu = "corners",
+		raised = false,
+	},
+	pc = {
+		fit = Vector2.new(1180, 660),
+		least = 0.7,
+		most = 2.2,
+		window = 1.8,
+		dock = 1.12,
+		edge = 22,
+		top = 10,
+		menu = "side",
+		raised = false,
+	},
+	-- Телевизор: дальше от глаз, а края экрана он может обрезать.
+	console = {
+		fit = Vector2.new(1100, 620),
+		least = 0.7,
+		most = 2.4,
+		window = 1.8,
+		dock = 1.15,
+		edge = 64,
+		top = 24,
+		menu = "side",
+		raised = false,
+	},
+}
+
+local scales: { [UIScale]: boolean } = {} -- true — кнопки меню, у них своя добавка к размеру
 local placers: { () -> () } = {}
 local current = 1
+local platform: Platform = "pc"
+local layout: Layout = LAYOUTS.pc
+
+-- Чем игрок управляет прямо сейчас, а не что у устройства есть: ноутбук с сенсорным экраном — всё ещё
+-- компьютер, пока не коснулись экрана. Геймпад у телефона раскладку не меняет.
+local function detect(view: Vector2): Platform
+	if GuiService:IsTenFootInterface() then
+		return "console"
+	end
+	local input = UserInputService.PreferredInput
+	local touch = input == Enum.PreferredInput.Touch
+		or (
+			input == Enum.PreferredInput.Gamepad
+			and UserInputService.TouchEnabled
+			and not UserInputService.MouseEnabled
+		)
+	if not touch then
+		return "pc"
+	end
+	return if math.min(view.X, view.Y) < 560 then "phone" else "tablet"
+end
 
 local function refresh()
 	local view = workspace.CurrentCamera.ViewportSize
-	current = math.clamp(math.min(view.X / 1050, view.Y / 580), 0.6, 1.18)
-	for _, s in scales do
-		s.Scale = current
+	platform = detect(view)
+	layout = LAYOUTS[platform]
+	current = math.clamp(
+		math.min(view.X / layout.fit.X, view.Y / layout.fit.Y),
+		layout.least,
+		layout.most
+	)
+	for scale, dock in scales do
+		scale.Scale = current * (if dock then layout.dock else 1)
 	end
 	for _, place in placers do
 		place()
 	end
 end
 workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(refresh)
+UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(refresh)
 refresh()
+
+function Ui.platform(): Platform
+	return platform
+end
 
 function Ui.scale(): number
 	return current
@@ -257,11 +357,18 @@ function Ui.placed(place: () -> ())
 end
 
 -- Масштабирует элемент под размер экрана.
-function Ui.scaled(target: GuiObject): UIScale
+-- dock — это кнопки меню, у них своя добавка к размеру.
+function Ui.scaled(target: GuiObject, dock: boolean?): UIScale
 	local s = target:FindFirstChildOfClass("UIScale")
 	local scale: UIScale = if s then s else Ui.new("UIScale", { Parent = target })
-	scale.Scale = current
-	table.insert(scales, scale)
+	scale.Scale = current * (if dock then layout.dock else 1)
+	if scales[scale] == nil then
+		-- Элемент удалили — забываем и его масштаб, иначе таблица растёт всю игру.
+		scale.Destroying:Connect(function()
+			scales[scale] = nil
+		end)
+	end
+	scales[scale] = dock == true
 	return scale
 end
 
@@ -737,7 +844,8 @@ function Ui.springy(button: GuiButton)
 	local over = false
 	local function to(k: number, info: TweenInfo)
 		-- Обычный размер считаем заново: живое значение может быть посреди пружины.
-		local rest = if table.find(scales, spring) then current else 1
+		local dock = scales[spring]
+		local rest = if dock == nil then 1 elseif dock then current * layout.dock else current
 		TweenService:Create(spring, info, { Scale = rest * k }):Play()
 	end
 	button.MouseEnter:Connect(function()
@@ -943,15 +1051,20 @@ function Ui.card(props: { [string]: any }): Frame
 	return card
 end
 
--- Кнопки меню — двумя парами в верхних углах, середина экрана и место под большими пальцами
--- свободны (владелец, 25.12.2026). Слева, под деньгами, — где тратить и зарабатывать (удочки,
--- заказы), справа — своя коллекция (рыбы, индекс).
+-- Кнопки меню. На телефоне и планшете — двумя парами в верхних углах, середина экрана и место под
+-- большими пальцами свободны (владелец, 25.12.2026): слева, под деньгами, — где тратить и зарабатывать
+-- (удочки, заказы), справа — своя коллекция (рыбы, индекс). На компьютере и приставке все четыре стоят
+-- крупным квадратом слева посередине (владелец, 27.12.2026).
 type Side = "left" | "right"
 local docks: { [Side]: Frame } = {}
 local TILE, TILE_GAP = Vector2.new(86, 80), 8
 local DOCK_WIDTH = TILE.X * 2 + TILE_GAP
 Ui.STATS_HIGH = 98 -- деньги, сила и глубина в левом углу; кнопки сразу под ними
-Ui.TOP = 3 -- от полосы Roblox до худа
+
+-- От полосы Roblox до худа.
+function Ui.top(): number
+	return layout.top
+end
 
 Ui.corners = {} :: { GuiObject } -- что ещё стоит в углах: деньги, сила, глубина
 
@@ -960,19 +1073,29 @@ Ui.corners = {} :: { GuiObject } -- что ещё стоит в углах: де
 -- кнопки в самом углу, выше выреза. Весь экран видит только слой без отступов — по нему и меряем.
 local probe: ScreenGui? = nil
 function Ui.edge(gui: ScreenGui, corner: boolean?): number
+	-- Вырез бывает только у телефона: остальным хватает обычного поля.
+	if platform ~= "phone" then
+		return layout.edge
+	end
 	local whole = probe
 	if not whole then
-		whole = Ui.screen("ScreenProbe", 0);
-		(whole :: ScreenGui).ScreenInsets = Enum.ScreenInsets.None
-		probe = whole
+		local fresh = Ui.screen("ScreenProbe", 0)
+		fresh.ScreenInsets = Enum.ScreenInsets.None
+		probe, whole = fresh, fresh
+		-- Слой узнаёт новый размер экрана позже остальных: тогда расставляем ещё раз.
+		fresh:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+			for _, place in placers do
+				place()
+			end
+		end)
 	end
 	local wide = gui.AbsoluteSize.X
 	local spare = if wide > 0 then ((whole :: ScreenGui).AbsoluteSize.X - wide) / 2 else 0
-	return if spare < 40 then 10 elseif corner then -20 else -9
+	return if spare < 40 then layout.edge elseif corner then -20 else -9
 end
 
 function Ui.dockEnd(): number
-	return 10 + DOCK_WIDTH * current
+	return layout.edge + DOCK_WIDTH * current * layout.dock
 end
 
 local function dock(side: Side): Frame
@@ -989,14 +1112,31 @@ local function dock(side: Side): Frame
 		BackgroundTransparency = 1,
 		Parent = gui,
 	})
-	Ui.scaled(frame)
+	Ui.scaled(frame, true)
 	docks[side] = frame
 	local function place()
-		-- Справа полоса Roblox пустая (список игроков выключен): кнопки поднимаются на её место.
-		local bar = GuiService:GetGuiInset().Y
-		frame.Position = if right
-			then UDim2.new(1, -Ui.edge(gui, true), 0, 8 - bar)
-			else UDim2.fromOffset(Ui.edge(gui), Ui.TOP + Ui.STATS_HIGH * current)
+		local k = current * layout.dock
+		if layout.menu == "side" then
+			-- Квадрат 2×2: левая пара сверху, правая под ней. Не выше денег в углу.
+			local tall = (TILE.Y * 2 + TILE_GAP) * k
+			local under = layout.top + Ui.STATS_HIGH * current + 14
+			local y = math.max((gui.AbsoluteSize.Y - tall) / 2, under)
+			frame.AnchorPoint = Vector2.zero
+			frame.Position =
+				UDim2.fromOffset(Ui.edge(gui), y + (if right then (TILE.Y + TILE_GAP) * k else 0))
+			return
+		end
+		frame.AnchorPoint = Vector2.new(if right then 1 else 0, 0)
+		if right then
+			-- На телефоне полоса Roblox справа пустая (список игроков выключен): кнопки встают на неё.
+			local y = if layout.raised then 8 - GuiService:GetGuiInset().Y else layout.top
+			frame.Position = UDim2.new(1, -Ui.edge(gui, true), 0, y)
+		else
+			frame.Position = UDim2.fromOffset(
+				Ui.edge(gui),
+				layout.top + Ui.STATS_HIGH * current + (if layout.raised then 0 else 8)
+			)
+		end
 	end
 	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(place)
 	Ui.placed(place)
@@ -1161,10 +1301,19 @@ function Ui.window(
 	local scale = Ui.new("UIScale", { Parent = frame })
 	local function room(): number
 		local area = gui.AbsoluteSize
+		-- Меню сбоку: окно встаёт рядом с ним, чтобы кнопки и деньги оставались видны.
+		local beside = if layout.menu == "side"
+			then math.max(1, (area.X - 2 * Ui.dockEnd() - 4) / (width + extra))
+			else math.huge
 		return math.clamp(
-			math.min(current, (area.Y - 8) / (height + 24), (area.X - 16) / (width + extra + 24)),
+			math.min(
+				current,
+				beside,
+				(area.Y - 8) / (height + 24),
+				(area.X - 16) / (width + extra + 24)
+			),
 			0.4,
-			1.18
+			layout.window
 		)
 	end
 	local function place()

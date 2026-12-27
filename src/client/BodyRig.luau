@@ -72,7 +72,7 @@ function BodyRig.twoBones(
 	local a, b = upper.Magnitude, lower.Magnitude
 	local line = to - from
 	local far = math.clamp(line.Magnitude, math.abs(a - b) + 0.05, (a + b) * 0.995)
-	local d = line.Unit
+	local d = if line.Magnitude > 1e-3 then line.Unit else -Vector3.yAxis -- цель в самом плече
 	local p = (pole - d * pole:Dot(d)).Unit
 	local x = (a * a - b * b + far * far) / (2 * far)
 	local h = math.sqrt(math.max(0, a * a - x * x))
@@ -133,7 +133,8 @@ function BodyRig.arm(
 	local shoulder = (chest * rig[side .. "Shoulder"].c0).Position
 	local wrist = rig[side .. "Wrist"]
 	-- Кулак лежит поперёк того, что держит, но не выворачивает запястье до конца.
-	local back = (shoulder - target).Unit
+	local back = shoulder - target
+	back = if back.Magnitude > 1e-3 then back.Unit else Vector3.yAxis
 	local across = back - line * back:Dot(line)
 	across = if across.Magnitude > 0.01 then across.Unit else back
 	local handTurn = CFrame.lookAlong(Vector3.zero, line, back:Lerp(across, 0.7))

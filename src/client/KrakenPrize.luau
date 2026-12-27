@@ -17,6 +17,7 @@ local Format = require(ReplicatedStorage.Shared.Format)
 local KrakenStrike = require(script.Parent.KrakenStrike)
 local LuckCount = require(script.Parent.LuckCount)
 local ScreenFx = require(script.Parent.ScreenFx)
+local Suspense = require(script.Parent.Suspense)
 local Types = require(ReplicatedStorage.Shared.Types)
 local Ui = require(script.Parent.Ui)
 
@@ -321,48 +322,54 @@ function KrakenPrize.play(stage: Stage)
 	ScreenFx.shake(0.6)
 	KrakenStrike.dust(Vector3.new(stand.X, feet, stand.Z), 1.2)
 	local final = grown * (1.12 + 1.6 * power)
-	local crackTime = 1.2 + 0.9 * math.max(hype, power)
+	local crackTime = Suspense.seconds(fish)
 	local swell, cracked = grown, os.clock()
+	local bump = 0 -- толчок изнутри
 	from = os.clock()
 	stage.view(function(dt: number)
 		local t = os.clock() - from
 		local k = math.min(1, t / crackTime)
-		local steps = math.min(3, math.floor(k * 3) + smooth((k * 3 % 1) * 2.2)) / 3
-		swell += (grown + (final - grown) * steps - swell) * (1 - math.exp(-12 * dt))
+		local tremble = Suspense.tremble(k)
+		bump *= math.exp(-9 * dt)
+		swell += (grown + (final - grown) * Suspense.swell(k) - swell) * (1 - math.exp(-12 * dt))
 		local high = egg.height * swell
 		local jitter = Vector3.new(math.noise(t * 30, 2), math.noise(t * 30, 9), 0)
-			* k
-			* 0.4
+			* tremble
+			* 0.36
 			* swell
 		local at = Vector3.new(stand.X, palms + high / 2, stand.Z)
 		local frame = shot(high, high)
 		egg.place(
 			CFrame.lookAt(at, at + flat(frame.Position - at))
-					* CFrame.Angles(0, 0, math.sin(t * 28) * 0.07 * k)
+					* CFrame.Angles(0, 0, math.sin(t * 28) * 0.06 * tremble + 0.16 * bump)
 				+ jitter,
-			swell * (1 + math.sin(t * 24) * 0.02 * k)
+			swell * (1 + math.sin(t * 24) * 0.02 * tremble + 0.07 * math.abs(bump))
 		)
 		egg.eye(math.noise(t * 6, 3) * 1.6, math.noise(t * 6, 8) * 1.2, os.clock() - cracked < 0.16)
 		lamp.Position = at
 		glow.Brightness = 2 + 3 * k
 		stage.look(frame, 50, dt, 9)
 	end)
-	for i = 1, 3 do
+	-- Сколько это денег, до раскрытия не показываем: на экране только общий икс.
+	local lean = 1
+	local whole = Suspense.run(crackTime, alive, function(i)
 		egg.crack(i)
 		cracked = os.clock()
-		if i == 1 then
-			stage.count.worth(total, haul.cash)
-		end
 		stage.play("squish", 0.7 + i * 0.15)
 		stage.play("slam", 0.9 + i * 0.12)
 		ScreenFx.shake(0.2 + 0.12 * i + 0.4 * power)
 		if hype > 0.4 then
 			ScreenFx.darken(hype * i / 3, tint, 0.25)
 		end
-		task.wait(crackTime / 3)
-		if not alive() then
-			return
-		end
+	end, function(strong)
+		lean = -lean
+		bump = lean * (0.5 + 0.5 * strong)
+		cracked = os.clock()
+		stage.play("squish", 0.5 + 0.3 * strong)
+		ScreenFx.shake(0.06 + 0.16 * strong)
+	end)
+	if not whole then
+		return
 	end
 
 	-- 5. Вылупился.
@@ -397,7 +404,9 @@ function KrakenPrize.play(stage: Stage)
 		stage.look(hero * CFrame.new(math.sin(t * 0.5) * 0.8, 0, -t * 0.12), 50, dt, 8)
 	end)
 	stage.card.bottom.Text = "+$0"
-	stage.card.show(fish, " KRAKEN MONSTER", prize.isNew)
+	-- У редкости «monster» это слово уже есть: «MONSTER KRAKEN», а не «MONSTER KRAKEN MONSTER».
+	local monster = Config.FishById[fish.id].rarity == "monster"
+	stage.card.show(fish, if monster then " KRAKEN" else " KRAKEN MONSTER", prize.isNew)
 	local done = false
 	task.delay(0.7, function()
 		if alive() then

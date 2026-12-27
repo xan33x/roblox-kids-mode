@@ -2,6 +2,8 @@
 -- Гнущаяся удочка для катсцены: детали удилища (Shared/RodModel) встают вдоль дуги,
 -- а пружина даёт дрожь после рывка. Работает на двойнике, настоящую удочку не трогает.
 
+local RodModel = require(game:GetService("ReplicatedStorage").Shared.RodModel)
+
 local RodBend = {}
 
 local FROM, LENGTH = 1.15, 5.17 -- где начинается гибкая часть и её длина (см. RodModel)
@@ -13,6 +15,8 @@ export type Rod = {
 	aim: Vector3?, -- куда смотрит удочка в мире; nil — как лежит в руке
 	follow: number, -- как быстро поворачивается к aim, в секунду
 	direction: Vector3?, -- куда повернулась на самом деле
+	loose: CFrame?, -- удочка не в руке, а здесь (рукоять, −Z к кончику): client/Flourish
+	held: () -> CFrame, -- где она была бы в кулаке
 	goal: number, -- к какому изгибу тянется, радиан на кончике; + вниз, к воде
 	kick: (power: number) -> (),
 	step: (dt: number) -> (),
@@ -23,12 +27,7 @@ function RodBend.new(rod: Instance?): Rod?
 	if not (rod and rod:IsA("Model")) then
 		return nil
 	end
-	local grip = rod.PrimaryPart
-	if not grip then
-		return nil
-	end
-	-- Ноль модели: рукоять стоит на 0,2 позади него и повёрнута вдоль удочки.
-	local origin = grip.CFrame * CFrame.Angles(0, -math.pi / 2, 0) * CFrame.new(0, 0, -0.2)
+	local origin = rod:GetPivot()
 	local hand: BasePart? = nil
 	for _, inst in rod:GetDescendants() do
 		if inst:IsA("WeldConstraint") and inst.Part0 then
@@ -40,7 +39,9 @@ function RodBend.new(rod: Instance?): Rod?
 		return nil
 	end
 	local palm: BasePart = hand
-	local base = palm.CFrame:ToObjectSpace(origin)
+	-- Место в кулаке не измеряем, а берём готовое: у только что сделанного двойника рука уже встала в
+	-- другую позу, а удочка ещё нет, и измеренный сдвиг остался бы на всю сцену.
+	local base = RodModel.grip(palm)
 	local pieces: { Piece } = {}
 	for _, part in rod:GetChildren() do
 		if not part:IsA("BasePart") then
@@ -72,6 +73,10 @@ function RodBend.new(rod: Instance?): Rod?
 		aim = nil :: Vector3?,
 		follow = 9,
 		direction = nil :: Vector3?,
+		loose = nil :: CFrame?,
+		held = function(): CFrame
+			return CFrame.identity
+		end,
 		goal = 0,
 		kick = function(_: number) end,
 		step = function(_: number) end,
@@ -92,11 +97,7 @@ function RodBend.new(rod: Instance?): Rod?
 			pos += turn.LookVector * (LENGTH / STEPS)
 			curve[i + 1] = CFrame.new(pos) * turn
 		end
-		local frameBase = base
-		if pointing then
-			local grip3 = (palm.CFrame * base).Position
-			frameBase = palm.CFrame:Inverse() * CFrame.lookAlong(grip3, pointing)
-		end
+		local frameBase = palm.CFrame:Inverse() * (self.loose or self.held())
 		for _, piece in pieces do
 			if piece.s < 0 then
 				piece.weld.C0 = frameBase * piece.at
@@ -109,6 +110,10 @@ function RodBend.new(rod: Instance?): Rod?
 		end
 	end
 
+	self.held = function(): CFrame
+		local fist = palm.CFrame * base
+		return if pointing then CFrame.lookAlong(fist.Position, pointing) else fist
+	end
 	self.kick = function(power: number)
 		speed += power
 	end

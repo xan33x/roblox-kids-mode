@@ -107,6 +107,18 @@ end
 
 -- Вспышки и темнота -----------------------------------------------------------------------------------
 
+-- Можно ли вспыхнуть на весь экран: вспышки из разных мест вместе не чаще трёх раз в секунду.
+-- Если да — место занято, следующая подождёт.
+local flashedAt = -10
+function ScreenFx.spaced(): boolean
+	local t = os.clock()
+	if t - flashedAt < 0.36 then
+		return false
+	end
+	flashedAt = t
+	return true
+end
+
 function ScreenFx.flash(color: Color3, strength: number, seconds: number)
 	build()
 	flash.BackgroundColor3 = color

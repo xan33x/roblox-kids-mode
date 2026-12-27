@@ -1,5 +1,5 @@
 --!strict
--- Рельеф гавани из Terrain: пляж и поляна с аквариумами, залив, который заворачивает вправо
+-- Рельеф гавани из Terrain: сплошной песчаный берег с аквариумами, залив, который заворачивает вправо
 -- и там кончается, скалы уступами с пещерами и водопадами, зелёные холмы над ними, арка
 -- с каменной иглой, а за скалами — снежные горы в дымке с огоньками домиков.
 -- Растения и камни по этим же функциям высоты расставляет Game/Nature.
@@ -30,9 +30,7 @@ local SLOTS: { { any } } = {
 	{ "WET", M.Sand, rgb(150, 126, 90) },
 	{ "SHELF", M.Sand, rgb(122, 134, 118) },
 	{ "DEEP", M.Ground, Bay.DEEP_COLOR },
-	{ "LAWN", M.Grass, rgb(104, 148, 64) },
-	{ "MEADOW", M.Grass, rgb(126, 166, 72) }, -- светлые пятна лужайки
-	{ "DUNE", M.LeafyGrass, rgb(158, 158, 100) }, -- между песком и травой
+	{ "MEADOW", M.Grass, rgb(126, 166, 72) }, -- светлые пятна травы на холмах
 	{ "CHALK", M.Sandstone, rgb(250, 238, 214) },
 	{ "CREAM", M.Sandstone, rgb(222, 204, 170) },
 	{ "OCHRE", M.Sandstone, rgb(206, 174, 130) },
@@ -225,6 +223,27 @@ local function hill(x: number, z: number, d: number): Hill
 	}
 end
 
+-- Берег — один сплошной песок (владелец, 27.12.2026). К скалам он плавно поднимается, как намело
+-- ветром, и угла между землёй и стеной нет. У аквариумов ровно: дюна не засыпает их основания.
+local APRON = 2.8
+local function apron(x: number, z: number, into: number): number
+	local A = H.Aquarium
+	local keep = 1 - smooth(-14, -4, z) -- у воды склон свой
+	if keep <= 0 then
+		return 0
+	end
+	for _, deg in A.AnglesDeg do
+		local a = math.rad(deg)
+		local dx, dz = math.cos(a), -math.sin(a)
+		-- Насколько точка вне бака: вдоль луча от середины гавани и вбок от него.
+		local along = math.abs(x * dx + z * dz - A.ArcRadius) - A.Size.Z / 2
+		local across = math.abs(x * dz - z * dx) - A.Size.X / 2
+		local out = math.sqrt(math.max(along, 0) ^ 2 + math.max(across, 0) ^ 2)
+		keep = math.min(keep, smooth(3, 11, out))
+	end
+	return APRON * smooth(-15, -1, into) * keep
+end
+
 -- Скала в точке или nil, если до неё далеко. Второе значение — высота земли с осыпью у стены.
 function Bay.hill(x: number, z: number): (Hill?, number)
 	local ground, d = Bay.shore(x, z), edge(x, z)
@@ -234,20 +253,18 @@ function Bay.hill(x: number, z: number): (Hill?, number)
 	local h = hill(x, z, d)
 	if z > 4 then
 		ground += (1.6 - ground) * smooth(-13, 0, h.into)
+	else
+		ground += apron(x, z, h.into)
 	end
 	return h, ground
-end
-
--- Граница песка и травы: больше 5 — лужайка, от −3 до 5 — переход, меньше — песок.
-function Bay.lawn(x: number, z: number): number
-	return -42 + math.noise(x / 25, z / 25, 2.4) * 9 + math.noise(x / 9, z / 9, 8.1) * 7 - z
 end
 
 -- Цвет камня: слои наклонены и изогнуты, местами потёки.
 local function rockSlots(x: number, z: number): (y: number) -> (number, number)
 	local warp = math.noise(x / 70, z / 70, 3.3) * 34 + math.noise(x / 19, z / 19, 6.6) * 7
 	local stain = math.noise(x / 8, z / 8, 12.5)
-	local algae = if z > 0 then 5 - warp * 0.12 else -100
+	-- У самого пляжа стена чистая: зелёная полоса резала бы песок.
+	local algae = if z > 34 then 5 - warp * 0.12 else -100
 	return function(y: number): (number, number)
 		local i = math.floor(y + warp) % LAYERS_TALL + 1
 		local slot = LAYER_SLOT[i]
@@ -383,13 +400,7 @@ end
 
 -- Цвет земли перед скалами.
 local function groundSlot(x: number, z: number, height: number): number
-	if z < -20 then
-		local lawn = Bay.lawn(x, z)
-		if lawn > 5 then
-			return if math.noise(x / 17, z / 17, 14.2) > 0.12 then SLOT.MEADOW else SLOT.LAWN
-		end
-		return if lawn > -3 then SLOT.DUNE else SLOT.DRY
-	elseif height > 0.9 then
+	if z < -20 or height > 0.9 then
 		return SLOT.DRY
 	elseif height > -1.2 then
 		return SLOT.WET
@@ -459,6 +470,8 @@ local function bayColumn(
 	local h = if d > -34 then hill(x, z, d) else nil
 	if h and z > 4 then
 		ground += (1.6 - ground) * smooth(-13, 0, h.into)
+	elseif h then
+		ground += apron(x, z, h.into)
 	end
 	for yi = 1, count do
 		local fill = filled(ground, low + (yi - 1) * CELL)
@@ -511,15 +524,11 @@ local function bayColumn(
 				))
 			end
 			fill = math.min(fill, roof)
-			if
-				y > 9
-				and (
-					y > h.top - cover
-					or (y < h.low and y > h.low - drip)
-					or (y < h.mid and y > h.mid - drip * 0.8)
-				)
-			then
+			if y > 9 and (y > h.top - cover or (y < h.mid and y > h.mid - drip * 0.8)) then
 				color = turf
+			elseif y > 6 and y < h.low and y > h.low - drip then
+				-- Нижний уступ: за аквариумами на нём песок с пляжа, у воды — трава. Зелень начинается выше.
+				color = if z > 50 then turf else SLOT.DRY
 			end
 			for _, cave in caves do
 				local q = math.sqrt(

@@ -1,11 +1,12 @@
 --!strict
--- Яйцо вытаскивают из воды (Controllers/Cast, после погружения). Всё само, тапать не нужно:
---   подъём — удочка гнётся, под водой светится яйцо из кубиков, на каждый рывок добавляется
---     икс: редкость, размер, мутация, точность, серия; пятна на яйце меняют цвет вместе со
---     счётом;
+-- Яйцо вытаскивают из воды (Controllers/Cast). Всё само, тапать не нужно:
+--   счёт (begin) — на каждый рывок добавляется икс: редкость, размер, мутация, удочка, серия;
+--     пятна на яйце меняют цвет вместе со счётом. Идёт с поклёвки и весь подъём сквозь биомы
+--     (client/ClimbScene);
+--   пирс — удочка гнётся, яйцо подтягивают к кромке последними рывками;
 --   прыжок — столб воды, яйцо летит дугой с замедлением и падает в поднятые руки;
---   вылупление — яйцо растёт вместе с иксом, скорлупа трескается светом, кубики разлетаются,
---     рыба, имя, деньги. Камера отъезжает ровно настолько, чтобы улов влез в кадр целиком.
+--   вылупление — яйцо растёт вместе с иксом, стучится и трескается тем дольше, чем реже улов
+--     (client/Suspense); видно только общий икс. Кубики разлетаются — рыба, имя и лишь тогда деньги. Камера отъезжает ровно настолько, чтобы улов влез в кадр целиком.
 -- Все иксы и деньги приходят от сервера (Systems/Fishing).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -23,6 +24,7 @@ local Lure = require(script.Parent.Lure)
 local RodBend = require(script.Parent.RodBend)
 local ScreenFx = require(script.Parent.ScreenFx)
 local SeaFx = require(script.Parent.SeaFx)
+local Suspense = require(script.Parent.Suspense)
 local Types = require(ReplicatedStorage.Shared.Types)
 local Ui = require(script.Parent.Ui)
 
@@ -46,10 +48,20 @@ export type Stage = {
 	view: (frame: ((dt: number) -> ())?) -> (), -- кадр сцены
 	tap: (action: (() -> ())?) -> (), -- что делает тап
 	pose: (name: string) -> (),
-	tug: () -> (), -- двойник дёрнул удочку
+	tug: (power: number) -> (), -- двойник дёрнул удочку
+	catch: () -> (), -- яйцо упало в руки: он присел под весом
 	cut: () -> (), -- улов в руках: леска больше не нужна
-	ask: () -> (), -- тянем: пусть сервер посчитает
-	haul: () -> Types.HaulResult?, -- его ответ
+}
+
+-- Общий икс улова: набирается от поклёвки до поверхности.
+export type Score = {
+	left: () -> number, -- сколько иксов ещё не показано
+	-- Следующий икс вылетает из яйца (at — где оно в мире). Возвращает силу рывка 0…1.
+	step: (at: Vector3, egg: Egg.Egg) -> number,
+	haul: Types.HaulResult,
+	dress: (egg: Egg.Egg) -> (), -- перекрасить другое яйцо в тот же цвет
+	share: () -> number, -- насколько редкий цвет: 0…1
+	color: () -> Color3,
 }
 
 local function sound(id: string, volume: number): Sound
@@ -173,9 +185,15 @@ function HaulScene.clear()
 	end
 end
 
-function HaulScene.play(stage: Stage, caught: Types.CatchResult, extra: any)
+local function play(name: string, speed: number)
+	sounds[name].PlaybackSpeed = speed
+	sounds[name]:Play()
+end
+
+-- Начать счёт иксов: зовётся, когда яйцо зацепили.
+function HaulScene.begin(gui: ScreenGui, caught: Types.CatchResult, haul: Types.HaulResult): Score
 	HaulScene.clear()
-	ui = ui or buildUi(stage.gui)
+	ui = ui or buildUi(gui)
 	if not next(sounds) then
 		sounds.tug = sound("clickfast.wav", 0.5)
 		sounds.step = sound("electronicpingshort.wav", 0.6)
@@ -184,10 +202,90 @@ function HaulScene.play(stage: Stage, caught: Types.CatchResult, extra: any)
 		sounds.slam = sound("bass.wav", 0.9)
 		sounds.win = sound("victory.wav", 0.55)
 	end
-	local function play(name: string, speed: number)
-		sounds[name].PlaybackSpeed = speed
-		sounds[name]:Play()
+	local rarity = Config.FishById[caught.fish.id].rarity
+	local mutation = Fishing.mutationById(caught.fish.mutation)
+	-- gem — цвет пятен яйца; share — насколько это редко.
+	type Chip = { value: number, color: Color3, gem: Color3?, share: number, power: number }
+	local chips: { Chip } = {}
+	-- Редкость поднимается по ступеням до настоящей: чем реже, тем дольше надежда. Ступень — тоже
+	-- икс: во сколько раз она дороже прошлой.
+	local last = 1
+	for i, r in Config.Rarities do
+		local color = FishFx.color(r.id)
+		local share = (i - 1) / (#Config.Rarities - 1)
+		table.insert(chips, {
+			value = r.income / last,
+			color = color:Lerp(WHITE, 0.15),
+			gem = color,
+			share = share,
+			power = share,
+		})
+		last = r.income
+		if r.id == rarity then
+			break
+		end
 	end
+	local function more(value: number, color: Color3)
+		if value > 1 then
+			local power = math.clamp(math.log(value, 2) / 5, 0.15, 1)
+			table.insert(chips, { value = value, color = color, share = 0, power = power })
+		end
+	end
+	more(haul.size, Ui.PINK)
+	if mutation then
+		more(haul.mutation, mutation.color:Lerp(WHITE, 0.2))
+	end
+	more(haul.rod, Color3.fromRGB(80, 236, 222))
+	more(haul.streak, Color3.fromRGB(255, 160, 70))
+
+	local shown, total = 0, 1
+	local gem, rare = WHITE, 0
+	return {
+		haul = haul,
+		left = function()
+			return #chips - shown
+		end,
+		step = function(at: Vector3, egg: Egg.Egg)
+			local chip = chips[shown + 1]
+			if not chip then
+				return 0
+			end
+			shown += 1
+			total *= chip.value
+			ui.count.add(
+				chip.value,
+				total,
+				chip.color,
+				workspace.CurrentCamera:WorldToViewportPoint(at)
+			)
+			play("step", 0.8 + shown * 0.09)
+			if chip.gem then
+				gem, rare = chip.gem, chip.share
+				egg.gems(gem, rare > 0.25)
+				if rare > 0.5 then
+					if ScreenFx.spaced() then
+						ScreenFx.flash(gem, 0.12 + 0.12 * rare, 0.3)
+					end
+					ScreenFx.darken((rare - 0.4) * 0.8, gem, 0.25)
+				end
+			end
+			return chip.power
+		end,
+		dress = function(egg: Egg.Egg)
+			egg.gems(gem, rare > 0.25)
+		end,
+		share = function()
+			return rare
+		end,
+		color = function()
+			return gem
+		end,
+	}
+end
+
+-- Последние рывки у пирса, прыжок из воды и вылупление.
+function HaulScene.play(stage: Stage, caught: Types.CatchResult, extra: any, score: Score)
+	local haul = score.haul
 	local alive = stage.alive
 	local rod = stage.rod
 	local camera = workspace.CurrentCamera
@@ -195,13 +293,6 @@ function HaulScene.play(stage: Stage, caught: Types.CatchResult, extra: any)
 	folder = place
 
 	local species = Config.FishById[caught.fish.id]
-	local rank = 1
-	for i, r in Config.Rarities do
-		if r.id == species.rarity then
-			rank = i
-		end
-	end
-	local mutation = Fishing.mutationById(caught.fish.mutation)
 	local tint = FishFx.color(species.rarity)
 	local hype = ScreenFx.hype(species.rarity)
 
@@ -230,10 +321,11 @@ function HaulScene.play(stage: Stage, caught: Types.CatchResult, extra: any)
 		CanTouch = false,
 		Parent = place,
 	})
+	score.dress(egg)
 	local glow = Ui.new("PointLight", {
-		Color = WHITE,
-		Brightness = 1.4,
-		Range = 16,
+		Color = score.color(),
+		Brightness = 1.4 + 2.4 * score.share(),
+		Range = 16 + 10 * score.share(),
 		Shadows = false,
 		Parent = glowPart,
 	})
@@ -242,12 +334,11 @@ function HaulScene.play(stage: Stage, caught: Types.CatchResult, extra: any)
 		stage.hook.grip(at, egg.height, high)
 	end
 
-	-- 1. Подъём. Камера за плечом: видно залив, удочку и яйцо под водой.
-	stage.ask()
+	-- 1. Пирс. Камера за плечом: видно залив, удочку и яйцо уже у самой поверхности.
 	local stand = stage.stand
 	local far = stage.land:Lerp(stand * Vector3.new(1, 0, 1), 0.2)
 	local near = Vector3.new(stand.X, WATER, stand.Z + 15)
-	local goal, pulled = 0, 0 -- 0 — далеко, 1 — у пирса; догоняет рывки плавно
+	local goal, pulled = 0.25, 0.2 -- 0 — далеко, 1 — у пирса; догоняет рывки плавно
 	local shake = 0
 	local from = os.clock()
 	local spot = far
@@ -299,88 +390,27 @@ function HaulScene.play(stage: Stage, caught: Types.CatchResult, extra: any)
 			-8 * dt
 		))
 	end)
-	task.wait(H.PullStart)
-	local waited = os.clock()
-	while alive() and not stage.haul() and os.clock() - waited < 2 do
-		task.wait()
-	end
-	local haul = stage.haul()
-	if not alive() or not haul then
-		return
-	end
-
-	-- Рывок: удочка дёрнулась, счёт вырос. power — насколько громко.
-	local total = 1
-	local function tug(power: number)
-		stage.tug()
+	-- Два рывка: яйцо у самой кромки.
+	for i, power in { 0.35, 0.75 } do
+		task.wait(if i == 1 then H.PierTime * 0.16 else H.PierTime * 0.42)
+		if not alive() then
+			return
+		end
+		goal = if i == 1 then 0.62 else 1
+		stage.tug(power)
 		shake = math.min(1.2, shake + 0.45 + 0.4 * power)
 		if rod then
 			rod.kick(7 + 5 * power)
 		end
 		SeaFx.splash(spot, 1 + power)
-		if power > 0.35 then
-			ScreenFx.shake(0.5 * power)
-		end
+		play("tug", 0.8 + power * 0.4)
+		ScreenFx.shake(0.5 * power)
 	end
-	-- Икс вылетает из яйца и вливается в общий.
-	local function gain(value: number, color: Color3)
-		total *= value
-		local seen = camera:WorldToViewportPoint(Vector3.new(spot.X, WATER + 1, spot.Z))
-		ui.count.add(value, total, color, seen)
-	end
-
-	-- Редкость поднимается по ступеням до настоящей: чем реже, тем дольше надежда.
-	local others: { { value: number, color: Color3 } } = {}
-	if haul.size > 1 then
-		table.insert(others, { value = haul.size, color = Ui.PINK })
-	end
-	if mutation and haul.mutation > 1 then
-		table.insert(others, { value = haul.mutation, color = mutation.color:Lerp(WHITE, 0.2) })
-	end
-	if haul.rod > 1 then
-		table.insert(others, { value = haul.rod, color = Color3.fromRGB(80, 236, 222) })
-	end
-	if haul.streak > 1 then
-		table.insert(others, { value = haul.streak, color = Color3.fromRGB(255, 160, 70) })
-	end
-	local steps = rank + #others
-	for i = 1, rank do
-		local r = Config.Rarities[i]
-		local color = FishFx.color(r.id)
-		local share = (i - 1) / (#Config.Rarities - 1)
-		-- Ступень редкости — тоже икс: во сколько раз она дороже прошлой.
-		gain(r.income / total, color:Lerp(WHITE, 0.15))
-		egg.gems(color, share > 0.25)
-		glow.Color = color
-		glow.Brightness = 1.4 + 2.4 * share
-		glow.Range = 16 + 10 * share
-		goal = i / steps
-		tug(share)
-		play("step", 0.8 + i * 0.1)
-		if i >= 5 then
-			ScreenFx.flash(color, 0.12 + 0.12 * share, 0.3)
-			ScreenFx.darken((share - 0.4) * 0.8, color, 0.25)
-		end
-		task.wait(H.RarityStep + (if i >= rank - 1 then 0.1 else 0))
-		if not alive() then
-			return
-		end
-	end
-	for k, one in others do
-		gain(one.value, one.color)
-		goal = (rank + k) / steps
-		tug(math.clamp(math.log(one.value, 2) / 5, 0.15, 1))
-		play("step", 1 + (rank + k) * 0.08)
-		task.wait(H.ChipStep)
-		if not alive() then
-			return
-		end
-	end
-	total = haul.total
-	task.wait(0.45)
+	task.wait(H.PierTime * 0.42)
 	if not alive() then
 		return
 	end
+	local total = haul.total
 
 	-- 2. Прыжок: столб воды, дуга с зависанием наверху, поднятые руки.
 	play("water", 0.7)
@@ -391,6 +421,7 @@ function HaulScene.play(stage: Stage, caught: Types.CatchResult, extra: any)
 	SeaFx.geyser(out, math.clamp(0.9 + long * 0.1, 1.1, 1.9))
 	wet.stop()
 	churn = nil
+	stage.tug(1)
 	if rod then
 		rod.aim = Vector3.new(0, 1, 0.35)
 		rod.goal = 0.15
@@ -495,6 +526,7 @@ function HaulScene.play(stage: Stage, caught: Types.CatchResult, extra: any)
 	-- 3. Скорлупа трескается: свет изнутри, яйцо дрожит всё сильнее.
 	drip.Rate = 0
 	stage.cut()
+	stage.catch()
 	stage.hook.hide()
 	play("slam", 0.8)
 	ScreenFx.shake(0.4)
@@ -503,23 +535,26 @@ function HaulScene.play(stage: Stage, caught: Types.CatchResult, extra: any)
 	-- Икс ×1 — яйцо почти не растёт, ×1000 — вдвое, миллион — втрое. Камера отъезжает вместе с ним.
 	local power = math.clamp(math.log(math.max(1, total), 10) / 6, 0, 1)
 	local final = grown * (1.12 + 2 * power)
-	local crackTime = 1 + 0.9 * math.max(hype, power)
+	local crackTime = Suspense.seconds(caught.fish)
 	local swell = grown
+	local bump = 0 -- толчок изнутри
 	stage.view(function(dt: number)
 		local t = os.clock() - crackAt
 		local k = math.min(1, t / crackTime)
-		-- Растёт толчками, на каждую трещину; к концу дрожит всё сильнее.
-		local steps3 = math.min(3, math.floor(k * 3) + smooth((k * 3 % 1) * 2.2)) / 3
-		swell += (grown + (final - grown) * steps3 - swell) * (1 - math.exp(-12 * dt))
+		-- Растёт толчками, на каждую трещину; дрожит всё сильнее, а перед раскрытием замирает.
+		local tremble = Suspense.tremble(k)
+		bump *= math.exp(-9 * dt)
+		swell += (grown + (final - grown) * Suspense.swell(k) - swell) * (1 - math.exp(-12 * dt))
 		local high = egg.height * swell
 		local jitter = Vector3.new(math.noise(t * 30, 2), math.noise(t * 30, 9), 0)
-			* k
-			* 0.5
+			* tremble
+			* 0.45
 			* swell
 		local middle = Vector3.new(stand.X, HANDS + high / 2, stand.Z)
 		egg.place(
-			CFrame.new(middle + jitter) * CFrame.Angles(0, t * 0.9, math.sin(t * 28) * 0.07 * k),
-			swell * (1 + math.sin(t * 24) * 0.02 * k)
+			CFrame.new(middle + jitter)
+				* CFrame.Angles(0, t * 0.9, math.sin(t * 28) * 0.06 * tremble + 0.16 * bump),
+			swell * (1 + math.sin(t * 24) * 0.02 * tremble + 0.07 * math.abs(bump))
 		)
 		glowPart.CFrame = CFrame.new(middle)
 		glow.Brightness = 2 + 4 * k
@@ -527,21 +562,24 @@ function HaulScene.play(stage: Stage, caught: Types.CatchResult, extra: any)
 		camera.CFrame = camera.CFrame:Lerp(CFrame.lookAt(eye, aim), 1 - math.exp(-9 * dt))
 		camera.FieldOfView += (FOV - camera.FieldOfView) * (1 - math.exp(-6 * dt))
 	end)
-	for i = 1, 3 do
+	-- Сколько это денег, до раскрытия не показываем: на экране только общий икс.
+	local side = 1
+	local whole = Suspense.run(crackTime, alive, function(i)
 		egg.crack(i)
-		if i == 1 then
-			ui.count.worth(total, haul.cash) -- вот что дали иксы
-		end
 		play("tug", 0.7 + i * 0.15)
 		play("slam", 0.9 + i * 0.12)
 		ScreenFx.shake(0.15 + 0.12 * i + 0.4 * power)
 		if hype > 0.4 then
 			ScreenFx.darken(hype * i / 3, tint, 0.25)
 		end
-		task.wait(crackTime / 3)
-		if not alive() then
-			return
-		end
+	end, function(strong)
+		side = -side
+		bump = side * (0.5 + 0.5 * strong)
+		play("tug", 0.55 + 0.35 * strong)
+		ScreenFx.shake(0.06 + 0.16 * strong)
+	end)
+	if not whole then
+		return
 	end
 
 	-- 4. Раскрылось: рыба, имя, деньги.

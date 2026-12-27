@@ -263,6 +263,14 @@ local function placeBand(band: Band)
 	band.model:PivotTo(CFrame.new(ORIGIN.X, band.y, ORIGIN.Z))
 end
 
+local function swap(band: Band, zone: number)
+	putBack(band)
+	band.zone = zone
+	band.model = take(zone)
+	band.model.Parent = root
+	placeBand(band)
+end
+
 -- Достопримечательность: у последнего биома она стоит за гнездом (DiveScene.nest), мимо
 -- остальных крючок пролетает один раз.
 local function landmark(
@@ -482,10 +490,12 @@ local shown = 0 -- чья стайка сейчас в воде
 
 local bubbles: ParticleEmitter
 local rush: ParticleEmitter
+local falling = false -- мир едет вниз: тянем наверх
 local motes: ParticleEmitter
 local lamp: PointLight
 local rays: { Beam } = {}
 local holder: BasePart
+local streams: BasePart -- пузыри и полосы скорости: наверх льются сверху, вниз — снизу
 local ready = false
 
 local function buildShoal(zone: number)
@@ -559,6 +569,12 @@ local function build()
 		Position = ORIGIN - Vector3.new(0, 34, 0),
 		Transparency = 1,
 	})
+	streams = piece(root, {
+		Name = "Streams",
+		Size = holder.Size,
+		Position = holder.Position,
+		Transparency = 1,
+	})
 	bubbles = Ui.new("ParticleEmitter", {
 		Texture = "rbxasset://textures/particles/sparkles_main.dds",
 		Rate = 40,
@@ -572,7 +588,7 @@ local function build()
 		LightEmission = 0.5,
 		Size = NumberSequence.new(0.5),
 		Transparency = NumberSequence.new(0.35, 1),
-		Parent = holder,
+		Parent = streams,
 	})
 	-- Полосы скорости.
 	rush = Ui.new("ParticleEmitter", {
@@ -594,7 +610,7 @@ local function build()
 			NumberSequenceKeypoint.new(0.3, 0.6),
 			NumberSequenceKeypoint.new(1, 1),
 		}),
-		Parent = holder,
+		Parent = streams,
 	})
 	-- Взвесь в воде: планктон, снег или искры — по биому.
 	local cloud = piece(root, {
@@ -826,14 +842,21 @@ function DiveScene.cross(zone: number)
 	local limit = if zone >= goal then math.huge else ORIGIN.Y - BAND * 0.4
 	for _, band in bands do
 		if band.zone ~= zone and band.y < limit then
-			putBack(band)
-			band.zone = zone
-			band.model = take(zone)
-			band.model.Parent = root
-			placeBand(band)
+			swap(band, zone)
 		end
 	end
 	pass(zone, ORIGIN.Y - 62)
+	school(zone)
+end
+
+-- То же на пути наверх: новый биом приходит сверху, старый остаётся под яйцом.
+function DiveScene.rise(zone: number)
+	for _, band in bands do
+		if band.zone ~= zone and band.y > ORIGIN.Y + BAND * 0.4 then
+			swap(band, zone)
+		end
+	end
+	pass(zone, ORIGIN.Y + 62)
 	school(zone)
 end
 
@@ -870,20 +893,20 @@ function DiveScene.step(dt: number, speed: number, zone: number, t: number)
 		band.y += speed * dt
 		if speed < 0 and band.y < TOP + BAND - span then
 			band.y += span -- тянем наверх: ярусы идут вниз и появляются сверху
+			if band.zone ~= zone then
+				swap(band, zone)
+			end
 		elseif speed >= 0 and band.y > TOP + BAND then
 			band.y -= span
 			if band.zone ~= zone then
-				putBack(band)
-				band.zone = zone
-				band.model = take(zone)
-				band.model.Parent = root
+				swap(band, zone)
 			end
 		end
 		placeBand(band)
 	end
 	if passing then
 		passing.y += speed * dt
-		if passing.y > ORIGIN.Y + 150 then
+		if math.abs(passing.y - ORIGIN.Y) > 150 then
 			passing.model.Parent = nil
 			passing = nil
 		else
@@ -917,7 +940,16 @@ function DiveScene.step(dt: number, speed: number, zone: number, t: number)
 	bubbles.Rate = 8 + 46 * fast
 	bubbles.Color =
 		ColorSequence.new(if zone == #Config.Zones then rgb(255, 150, 60) else rgb(225, 245, 255))
-	rush.Rate = if speed > 0 then 34 * fast else 0
+	-- Вниз полосы бегут вверх мимо крючка, на пути наверх — вниз мимо яйца.
+	local down = speed < 0
+	if down ~= falling then
+		falling = down
+		streams.Position = ORIGIN + Vector3.new(0, if down then 34 else -34, 0)
+		rush.EmissionDirection = if down then Enum.NormalId.Bottom else Enum.NormalId.Top
+		bubbles.EmissionDirection = rush.EmissionDirection
+		bubbles.Speed = if down then NumberRange.new(60, 100) else NumberRange.new(40, 70)
+	end
+	rush.Rate = 34 * fast
 end
 
 return DiveScene
