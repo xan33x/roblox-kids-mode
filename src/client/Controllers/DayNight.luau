@@ -312,7 +312,8 @@ end
 
 -- Обычное небо Roblox на закате уходит в грязно-зелёный, а дымкой его не покрасить. Поэтому
 -- вокруг гавани стоит кольцо полотен с градиентом, как туман у гор (Game/Bay, buildMist).
-type Card = { gui: SurfaceGui, fade: UIGradient, west: number }
+-- Полотно — Beam: SurfaceGui движок дорисовывал по очереди, и часть неба секундами оставалась дневной.
+type Card = { sheet: Beam, west: number }
 local SKY_CARDS, SKY_RADIUS, SKY_BOTTOM, SKY_TOP = 16, 1500, -60, 1500
 
 local function buildSky(parent: Instance): { Card }
@@ -334,50 +335,58 @@ local function buildSky(parent: Instance): { Card }
 			CastShadow = false,
 			Parent = parent,
 		})
-		local gui = Ui.new("SurfaceGui", {
-			Face = Enum.NormalId.Front, -- к гавани
-			SizingMode = Enum.SurfaceGuiSizingMode.FixedSize,
-			CanvasSize = Vector2.new(100, 200),
+		-- Лента идёт сверху вниз, шириной вдоль полотна.
+		local function edge(y: number): Attachment
+			return Ui.new("Attachment", {
+				CFrame = CFrame.fromMatrix(Vector3.new(0, y, 0), Vector3.yAxis, Vector3.xAxis),
+				Parent = part,
+			})
+		end
+		local half = part.Size.Y / 2
+		local sheet = Ui.new("Beam", {
+			Attachment0 = edge(half),
+			Attachment1 = edge(-half),
+			Width0 = wide,
+			Width1 = wide,
+			CurveSize0 = 0,
+			CurveSize1 = 0,
+			Segments = 30,
+			FaceCamera = false,
 			LightInfluence = 0,
-			MaxDistance = 5000,
+			LightEmission = 0,
 			Enabled = false,
 			Parent = part,
 		})
-		local frame = Ui.new("Frame", {
-			Size = UDim2.fromScale(1, 1),
-			BorderSizePixel = 0,
-			BackgroundColor3 = Color3.new(1, 1, 1),
-			Parent = gui,
-		})
-		local fade = Ui.new("UIGradient", { Rotation = 90, Parent = frame })
 		-- Солнце садится за x = −∞ и встаёт из x = +∞.
-		table.insert(cards, { gui = gui, fade = fade, west = -math.cos(a) })
+		table.insert(cards, { sheet = sheet, west = -math.cos(a) })
 	end
 	return cards
 end
 
-local function paintSky(cards: { Card }, mists: { Frame }, look: Look)
+local function paintSky(cards: { Card }, mists: { Frame }, look: Look, wild: number)
 	local on = look.dome > 0.01
-	local sunny = 1 - look.night * 0.8
+	-- В грозу солнечной стороны нет: все полотна одного цвета, стыков не видно.
+	local sunny = (1 - look.night * 0.8) * (1 - wild)
 	local rising = look.clock > 24
 	for _, card in cards do
-		card.gui.Enabled = on
+		card.sheet.Enabled = on
 		if not on then
 			continue
 		end
 		-- Сторона, где солнце, ярче, противоположная уходит в верхний цвет.
 		local near = (if rising then -card.west else card.west) * 0.5 + 0.5
 		local low = look.low:Lerp(look.high, (1 - near) * 0.45 * sunny)
-		card.fade.Color = ColorSequence.new({
+		card.sheet.Color = ColorSequence.new({
 			ColorSequenceKeypoint.new(0, look.high),
 			ColorSequenceKeypoint.new(0.55, look.high:Lerp(low, 0.25)),
 			ColorSequenceKeypoint.new(0.86, low),
 			ColorSequenceKeypoint.new(1, low),
 		})
 		local hide = 1 - look.dome
-		card.fade.Transparency = NumberSequence.new({
+		card.sheet.Transparency = NumberSequence.new({
 			NumberSequenceKeypoint.new(0, 1),
-			NumberSequenceKeypoint.new(0.3, 1 - look.dome * 0.72),
+			NumberSequenceKeypoint.new(0.12, 1 - look.dome * (0.29 + 0.6 * wild)),
+			NumberSequenceKeypoint.new(0.3, 1 - look.dome * (0.72 + 0.28 * wild)),
 			NumberSequenceKeypoint.new(0.62, hide),
 			NumberSequenceKeypoint.new(1, hide),
 		})
@@ -648,7 +657,7 @@ function DayNight.start()
 		if clouds then
 			clouds.Color = look.clouds
 		end
-		paintSky(cards, mists, look)
+		paintSky(cards, mists, look, lastStorm)
 		for _, lamp in lamps do
 			lamp.light.Brightness = lamp.bright * (1 + (lamp.more - 1) * look.night)
 			lamp.light.Range = lamp.range * (1 + 0.35 * look.night)

@@ -113,7 +113,12 @@ function KrakenHead.build(parent: Instance): Head?
 		return nil
 	end
 	local glowing: { MeshPart }, throat: MeshPart? = {}, nil
+	-- Импорт Roblox теряет привязку части сеток к корню, а без неё они не видят своих костей.
+	local base = model:FindFirstChild("RootPart", true)
 	for _, inst in model:GetDescendants() do
+		if inst:IsA("Motor6D") and not inst.Part0 and base and base:IsA("BasePart") then
+			inst.Part0 = base
+		end
 		if inst:IsA("MeshPart") and (inst.Name:find("Glow") or inst.Name:find("Throat")) then
 			local skin = inst:FindFirstChildOfClass("SurfaceAppearance")
 			if skin then

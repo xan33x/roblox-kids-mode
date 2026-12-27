@@ -258,9 +258,9 @@ local function buildUi(gui: ScreenGui)
 	local bars: { Frame } = {}
 	for i = 0, 1 do
 		bars[i + 1] = Ui.new("Frame", {
-			AnchorPoint = Vector2.new(0, i),
-			Position = UDim2.fromScale(0, i),
-			Size = UDim2.fromScale(1, 0),
+			AnchorPoint = Vector2.new(0.5, i),
+			Position = UDim2.new(0.5, 0, i, (i * 2 - 1) * Ui.BLEED), -- вместе с вырезом телефона
+			Size = UDim2.new(1, Ui.BLEED * 2, 0, 0),
 			BackgroundColor3 = Color3.new(),
 			BorderSizePixel = 0,
 			ZIndex = 2,
@@ -717,7 +717,9 @@ function KrakenFight.start()
 		)
 		if mine then
 			ScreenFx.shake(0.5 + 1.1 * blow.quality)
-			ScreenFx.flash(color, 0.06 + 0.1 * blow.quality, 0.3)
+			if ScreenFx.spaced() then
+				ScreenFx.flash(color, 0.06 + 0.1 * blow.quality, 0.3)
+			end
 			punch = -8 - 9 * blow.quality
 			thump.PlaybackSpeed = 0.7 - 0.2 * blow.quality
 			thump:Play()
@@ -1093,7 +1095,9 @@ function KrakenFight.start()
 			if lastKey ~= "orbit" then
 				-- Склейка под вспышку: лететь отсюда пришлось бы сквозь самого бойца.
 				base = CFrame.lookAt(eye, at)
-				ScreenFx.flash(Ui.WHITE, 0.22, 0.25)
+				if ScreenFx.spaced() then
+					ScreenFx.flash(Ui.WHITE, 0.22, 0.25)
+				end
 			end
 			look(CFrame.lookAt(eye, at), 58 + 8 * u, dt, 9, "orbit")
 		end
@@ -1155,7 +1159,7 @@ function KrakenFight.start()
 			TweenService:Create(
 				one,
 				TweenInfo.new(seconds, Enum.EasingStyle.Quint, Enum.EasingDirection.Out),
-				{ Size = UDim2.fromScale(1, size) }
+				{ Size = UDim2.new(1, Ui.BLEED * 2, size, if size > 0 then Ui.BLEED else 0) }
 			):Play()
 		end
 	end

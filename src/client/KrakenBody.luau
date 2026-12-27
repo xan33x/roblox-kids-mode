@@ -10,6 +10,7 @@
 -- Две головы: под стеклом прежняя kraken_head, снаружи — kraken_titan с мимикой (client/KrakenHead).
 -- Шипы — три уменьшенные руки, которые в бою пробивают землю.
 
+local ContentProvider = game:GetService("ContentProvider")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
@@ -607,6 +608,10 @@ function KrakenBody.build(): Body
 			blaze.FillTransparency = 1 - amount * 0.75
 		end,
 	}
+	-- Текстуры заранее: в крупном плане с первой секунды чётко, а не мутно, пока догружаются.
+	task.spawn(function()
+		ContentProvider:PreloadAsync({ whole })
+	end)
 	return body
 end
 

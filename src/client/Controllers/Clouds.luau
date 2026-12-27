@@ -1,7 +1,7 @@
 --!strict
 -- Пухлые облака: модели nature_cloud_a…c (art/harbor/nature.py) медленно плывут над заливом
 -- и за скалами. Только на клиенте, теней не дают. Перед солнцем облако тает, чтобы не закрыть
--- его блики. Нет моделей — остаются обычные облака неба (Game/World, setupLighting).
+-- его блики; в грозу Кракена тают все. Нет моделей — остаются обычные облака неба (Game/World, setupLighting).
 
 local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -96,6 +96,8 @@ function Clouds.start()
 			return
 		end
 		local eye, sun = workspace.CurrentCamera.CFrame.Position, Lighting:GetSunDirection()
+		local storm = Lighting:GetAttribute("Storm")
+		local calm = 1 - (if typeof(storm) == "number" then storm else 0)
 		for i, cloud in clouds do
 			cloud.x += cloud.speed * since
 			if cloud.x > EDGE then
@@ -109,6 +111,7 @@ function Clouds.start()
 			local reach = SUN + math.atan(cloud.wide / far)
 			local shown = smooth((EDGE - math.abs(cloud.x)) / FADE)
 				* smooth((apart - reach) / SUN + 0.4)
+				* calm
 			if math.abs(shown - cloud.shown) > 0.01 then
 				cloud.shown = shown
 				cloud.part.Transparency = 1 - shown

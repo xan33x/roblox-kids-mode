@@ -592,8 +592,8 @@ local ModelInfo: { [string]: Info } = {
 	},
 	kraken_titan = {
 		category = "sea",
-		size = Vector3.new(26.451, 34.656, 23.74),
-		center = Vector3.new(0, 6.881, 0.824),
+		size = Vector3.new(26.451, 34.652, 23.716),
+		center = Vector3.new(0, 6.885, 0.812),
 	},
 	life_raft = {
 		category = "sea",

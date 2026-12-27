@@ -51,6 +51,13 @@ def fast():
 # --- Материалы ------------------------------------------------------------------------
 
 
+def fill(a, flat_=None):
+    """Пустые точки большого листа — одним средним цветом: по краям островов Blender уже оставил запас."""
+    empty = a[..., 0] < -0.5
+    a[empty] = flat_ if flat_ is not None else a[~empty].mean(0)
+    return a
+
+
 def warp(n, vec, scale, amp):
     """Сдвигает координаты шумом: узоры перестают быть ровными, как с обоев."""
     noise = n.t.nodes.new("ShaderNodeTexNoise")
@@ -221,11 +228,22 @@ def bone_weights(y):
             return {i: 1 - w, i + 1: w}
 
 
+class Quick(Model):
+    """Обычная модель, но запекает на видеокарте: на процессоре лист 2048 идёт минуты."""
+
+    def _bake(self, *args):
+        fast()
+        return super()._bake(*args)
+
+
 class Rigged(Model):
     """Модель со скелетом: своя развёртка (длинная рука режется на куски) и экспорт с костями.
 
     tint детали — высота, по которой ей дают вес: присоска целиком едет за своим местом руки.
     """
+
+    def _fill(self, a, flat_=None):
+        return fill(a, flat_)
 
     OWN = -999.0  # вес по собственной высоте вершины
 
@@ -524,7 +542,7 @@ def shell(m, R, mat, lat0, lat1, rows, cols, lon=TAU, start=0.0, thick=0.0, squa
 
 def kraken_eye():
     """Глаз диаметром 4: шар с радужкой и щелью, блики, мясистый валик глазницы. Смотрит в −Z."""
-    m = Model("sea", "kraken_eye", 2048, seed=122, bevel=0.01)
+    m = Quick("sea", "kraken_eye", 2048, seed=122, bevel=0.01)
     shell(m, 2.0, "k_eyeball", 0.001, 2.2, 18, 28)
     # Роговица чуть выпуклая — кольцо вокруг радужки.
     ring = [Vector((math.cos(i / 26 * TAU) * 1.47, math.sin(i / 26 * TAU) * 1.47, -1.38)) for i in range(26)]
@@ -552,7 +570,7 @@ def kraken_eye():
 
 def kraken_lid():
     """Веко: половина оболочки глаза. Закрыто при нулевом повороте, открывается вокруг оси X."""
-    m = Model("sea", "kraken_lid", 1024, seed=123, bevel=0.01)
+    m = Quick("sea", "kraken_lid", 1024, seed=123, bevel=0.01)
     rows, cols, R = 8, 16, 2.13
     verts, faces, local = [], [], []
     for i in range(rows + 1):
@@ -585,7 +603,7 @@ def kraken_lid():
 def kraken_head():
     """Голова кракена, радиус около 10: лежит на дне колодца и смотрит вверх. Глазницы пустые:
     глаза kraken_eye ставит игра в точки (±4.1, 6.1, −3.4) взглядом вверх и вперёд."""
-    m = Model("sea", "kraken_head", 1024, seed=124, bevel=0.04)
+    m = Quick("sea", "kraken_head", 1024, seed=124, bevel=0.04)
     r = m.rng
     eyes = [Vector((s * 4.1, 6.1, -3.4)) for s in (-1, 1)]
     look = Vector((0, 0.86, -0.5)).normalized()

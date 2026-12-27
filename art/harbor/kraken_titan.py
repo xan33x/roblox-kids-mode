@@ -12,6 +12,7 @@ KrakenTitanThroat (глотка): последние две в игре неон
 import math
 import os
 import sys
+import time
 
 import bmesh
 import bpy
@@ -23,7 +24,7 @@ import numpy as np  # noqa: E402
 from mathutils.bvhtree import BVHTree  # noqa: E402
 from harborkit import HERE, MATERIALS, TO_BLENDER, Model, Vector, flat, polyp, rgb  # noqa: E402
 import kraken  # noqa: E402
-from kraken import fast, smooth  # noqa: E402
+from kraken import fast, fill, smooth  # noqa: E402
 
 TAU = math.tau
 BACK = TO_BLENDER.transposed()
@@ -173,6 +174,9 @@ class Titan(Model):
         super().__init__(*args, **kw)
         self.over = []
 
+    def _fill(self, a, flat_=None):
+        return fill(a, flat_)
+
     def own(self, weights):
         self.over.append(weights)
         return float(len(self.over) - 1)
@@ -203,6 +207,7 @@ class Titan(Model):
             return
         sheets = self.split(obj)
         scene.render.engine = "CYCLES"
+        start = time.time()
         name = self.name
         for o in sheets:
             for other in sheets:
@@ -230,7 +235,11 @@ class Titan(Model):
             for kind, samples in (("color", 4), ("rough", 1), ("metal", 1), ("normal", 8), ("ao", 32)):
                 fast()
                 maps[kind] = self._bake(kind, samples, shaders)
-            maps["color"][..., :3] *= 0.4 + 0.6 * np.clip(maps["ao"][..., :1] * 1.08, 0, 1)
+                if kind != "color":
+                    maps[kind] = maps[kind].astype(np.float16)  # вдвое меньше памяти
+                print(o.name, kind, round(time.time() - start), "с", flush=True)
+            maps["color"][..., :3] *= 0.4 + 0.6 * np.clip(maps.pop("ao")[..., :1] * 1.08, 0, 1)
+            maps["color"] = maps["color"].astype(np.float16)
             self.done = getattr(self, "done", []) + [(o, maps)]
         for o, maps in self.done:
             self.name = f"{name}_{o.name[len('KrakenTitan'):].lower() or 'body'}"

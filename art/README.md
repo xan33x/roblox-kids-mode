@@ -67,7 +67,7 @@ return `FILE {model.Name} {buffer.len(bytes)} {text}`
 
 ## Загруженные ассеты
 
-Модели лежат на двух аккаунтах: 12 пляжных (от `beach_ball` до `swim_ring`) и 15 монстров Кракена (от `blobfish` до `kraken_queen`, общий вид — `fish/kraken.jpg`) — у Vladyslav, остальные — у xan33x. В Creator Store они не выложены.
+Модели лежат на двух аккаунтах: 12 пляжных (от `beach_ball` до `swim_ring`) и 15 монстров Кракена (от `blobfish` до `kraken_queen`, общий вид — `fish/kraken.jpg`), 5 частей самого Кракена (`kraken_titan`, `kraken_tentacle`, `kraken_eye`, `kraken_lid`, `kraken_head`) — у Vladyslav, остальные — у xan33x. В Creator Store они не выложены.
 
 Меши и текстуры по умолчанию создаются с доступом Open Use: их может использовать любой, кто знает ID, и вернуть Restricted потом нельзя. Чтобы новые были закрытыми, нужно до загрузки включить Asset Privacy (Creator Dashboard → Settings → Advanced). Но тогда игре второго участника придётся отдельно выдать доступ к каждому ассету.
 
@@ -110,9 +110,9 @@ return `FILE {model.Name} {buffer.len(bytes)} {text}`
 | `nature_collar` | 113576453449216 | `nature_ramp_side` | 77005391780565 |
 | `nature_path` | 103105082318847 | `nature_path_b` | 86091731876850 |
 | `nature_cloud_a` | 136509097856660 | `nature_cloud_b` | 98391774872036 |
-| `nature_cloud_c` | 139318649157367 | `kraken_tentacle` | 77913997893293 |
-| `kraken_head` | 83705816516671 | `kraken_eye` | 79934561058256 |
-| `kraken_lid` | 124800877249105 | `gull_wing_tip` | 116413033382724 |
+| `nature_cloud_c` | 139318649157367 | `kraken_tentacle` | 131951452445191 |
+| `kraken_head` | 140600572930699 | `kraken_eye` | 133624346223968 |
+| `kraken_lid` | 118427597706943 | `gull_wing_tip` | 116413033382724 |
 | `gull_sit` | 129594834970073 | `pelican_body` | 128012351360394 |
 | `pelican_wing` | 137453258012983 | `pelican_wing_tip` | 127113818794596 |
 | `pelican_sit` | 135761591506930 | `helicopter_tail_rotor` | 100648436668525 |
@@ -237,7 +237,7 @@ return `FILE {model.Name} {buffer.len(bytes)} {text}`
 | `ghost_captain` | 70867709103432 | `twin_shark` | 135439861280285 |
 | `cyclops_urchin` | 98025567903403 | `baby_kraken` | 125256386829055 |
 | `shipwreck_turtle` | 84320681450489 | `abyss_angel` | 97329670973035 |
-| `kraken_queen` | 88771824296255 | | |
+| `kraken_queen` | 88771824296255 | `kraken_titan` | 140158974107874 |
 
 Картинки интерфейса (тип `Image`), исходники — `art/ui`, скрипты лежат рядом:
 

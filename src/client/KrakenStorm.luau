@@ -7,6 +7,7 @@ local SoundService = game:GetService("SoundService")
 
 local Config = require(game:GetService("ReplicatedStorage").Shared.Config)
 local KrakenStrike = require(script.Parent.KrakenStrike)
+local ScreenFx = require(script.Parent.ScreenFx)
 local Ui = require(script.Parent.Ui)
 
 local KrakenStorm = {}
@@ -40,7 +41,9 @@ local function lightning(eye: Vector3)
 	local light = flash
 		or Ui.new("ColorCorrectionEffect", { Name = "KrakenFlash", Parent = Lighting })
 	flash = light
-	light.Brightness = 0.16
+	if ScreenFx.spaced() then
+		light.Brightness = 0.16
+	end
 	local boom = thunder
 		or Ui.new("Sound", {
 			SoundId = "rbxasset://sounds/impact_explosion_03.mp3",
@@ -73,7 +76,7 @@ local function shower(eye: CFrame, on: boolean)
 				LightEmission = 0.6,
 				LightInfluence = 0.6,
 				Orientation = Enum.ParticleOrientation.VelocityParallel,
-				Squash = NumberSequence.new(2.9),
+				Squash = NumberSequence.new(-2.9),
 				Transparency = NumberSequence.new(0.38),
 				Size = NumberSequence.new(0.6),
 				EmissionDirection = Enum.NormalId.Bottom,
