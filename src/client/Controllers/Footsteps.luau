@@ -62,7 +62,11 @@ local SURFACES: { [string]: Surface } = {
 		pitch = 0.8,
 		length = 0.5,
 	},
-	wood = { takes = { take(9113637982, 0.12), take(9113638434, 0.1) }, pitch = 1.3, length = 0.5 },
+	wood = {
+		takes = { take(9113637982, 0.102), take(9113638434, 0.085) },
+		pitch = 1.3,
+		length = 0.5,
+	},
 	stone = { takes = { take(9114106643, 0.11) }, pitch = 1.7, length = 0.4 },
 	water = {
 		takes = { take(9117940837, 0.32), take(9117941991, 0.32) },
