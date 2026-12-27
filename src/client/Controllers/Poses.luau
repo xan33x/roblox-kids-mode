@@ -5,6 +5,7 @@
 --   rod — просто стоит или идёт с удочкой: правая рука держит её перед собой;
 --   CastPose (Systems/Fishing): charge — замах, throw — бросок, hold — держит удочку, reel — тянет;
 --   haul — вытаскивает рыбу (client/HaulScene);
+--   двойник в катсцене заброса двигается всем телом (Poses.bodies, client/CastPose);
 --   Poses.guns — бой с Кракеном: стойка с ружьём всем телом (client/GunPose), cheer — победа;
 --   Training — стойка всем телом (client/TrainPose): ноги врозь, обе руки на удочке, рывок назад.
 --   Саму удочку гнёт Controllers/TrainRod.
@@ -15,6 +16,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
+local CastPose = require(script.Parent.Parent.CastPose)
 local GunPose = require(script.Parent.Parent.GunPose)
 local TrainMotion = require(script.Parent.Parent.TrainMotion)
 local TrainPose = require(script.Parent.Parent.TrainPose)
@@ -37,6 +39,8 @@ local POSES: { [string]: Pose } = {
 	carry = { lean = 0.05, right = 2.95, left = 2.95, shake = 0, speed = 12 },
 	charge = { lean = 0.2, right = 2.9, left = 0.5, shake = 0.02, speed = 10 },
 	throw = { lean = -0.3, right = 1.1, left = 0.2, shake = 0, speed = 30 },
+	wind = { lean = 0.35, right = 3.1, left = 0.6, shake = 0.02, speed = 9 },
+	watch = { lean = -0.05, right = 1.2, left = 0.3, shake = 0, speed = 6 },
 	hold = { lean = 0, right = 0.9, left = 0.35, shake = 0, speed = 8 },
 	reel = { lean = 0.25, right = 1.0, left = 0.9, shake = 0.06, speed = 10 },
 	haul = { lean = 0.42, right = 1.3, left = 1.25, shake = 0.035, speed = 9 },
@@ -53,6 +57,8 @@ type Current = { lean: number, right: number, left: number }
 
 -- Фигуры не игроков, которым тоже нужна поза: двойник в катсцене заброса (Controllers/Cast).
 Poses.actors = {} :: { [Model]: string }
+-- Стойка двойника всем телом, если он R15; у старого R6 остаётся поза из actors.
+Poses.bodies = {} :: { [Model]: CastPose.State }
 -- Поза поверх атрибутов, пока её не уберут.
 Poses.acts = {} :: { [Player]: string }
 -- Стойка с ружьём: каждый кадр ставит Controllers/KrakenFight, nil — опустить.
@@ -180,6 +186,24 @@ local function gunStance(player: Player, character: Model, root: BasePart, dt: n
 	if pose then
 		blend(pose, one.w)
 	end
+end
+
+-- Двойник: аниматора у него нет, стойка ставится целиком. false — скелет не подошёл.
+local function castStance(actor: Model): boolean
+	local state = Poses.bodies[actor]
+	local root = actor:FindFirstChild("HumanoidRootPart")
+	local humanoid = actor:FindFirstChildOfClass("Humanoid")
+	if not (state and humanoid and root and root:IsA("BasePart")) then
+		return false
+	end
+	local pose = CastPose.solve(actor, state, -humanoid.HipHeight - root.Size.Y / 2)
+	if not pose then
+		return false
+	end
+	for j, goal in pose do
+		j.Transform = goal
+	end
+	return true
 end
 
 -- Поворот на angle вокруг оси X туловища (а не сустава), поверх анимации.
@@ -314,9 +338,11 @@ function Poses.start()
 		end
 		for actor, name in Poses.actors do
 			if actor.Parent then
-				step(actor, actor, name, dt, Poses.tugs[actor] or -10)
+				if not castStance(actor) then
+					step(actor, actor, name, dt, Poses.tugs[actor] or -10)
+				end
 			else
-				Poses.actors[actor] = nil
+				Poses.actors[actor], Poses.bodies[actor] = nil, nil
 				current[actor] = nil
 			end
 		end

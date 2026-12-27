@@ -29,6 +29,7 @@ type CastState = {
 	stage: string, -- aim / dive
 	barAt: number, -- когда на сервере стартует полоса
 	phase: number,
+	hookAt: number, -- раньше этого яйцо не зацепить: крючок ещё летит
 	doneAt: number, -- раньше этого катсцену не закончить
 	character: Model,
 	from: Vector3,
@@ -255,8 +256,11 @@ local function resolve(player: Player, state: CastState, t: number)
 	end
 
 	local diveTime = Fishing.diveTime(zone)
-	local whole = Fishing.rollTime(dice) + C.WindUp + C.Flight + diveTime
-	state.doneAt = os.clock() + whole
+	local riseTime = Fishing.riseTime(zone)
+	local before = Fishing.rollTime(dice) + C.WindUp + C.Flight
+	-- Палец на экране ускоряет спуск и подъём (Dive.Fast), поэтому раньше всего — так.
+	state.hookAt = os.clock() + before + diveTime / Config.Dive.Fast
+	state.doneAt = state.hookAt + riseTime / Config.Dive.Fast
 	local result: Types.CatchResult = {
 		fish = caught,
 		zone = zone,
@@ -272,8 +276,10 @@ local function resolve(player: Player, state: CastState, t: number)
 		rare = if first then 1 else Fishing.rareChance(luck, bonus),
 		streak = streak,
 		diveTime = diveTime,
+		riseTime = riseTime,
 	})
-	task.delay(whole + Config.Dive.HatchTime + FINISH_GRACE, release, player, state, false)
+	local whole = before + diveTime + riseTime + Config.Dive.HatchTime
+	task.delay(whole + FINISH_GRACE, release, player, state, false)
 end
 
 local onStart: (player: Player) -> ()
@@ -311,6 +317,7 @@ function onStart(player: Player)
 		stage = "aim",
 		barAt = now + C.Ready,
 		phase = rng:NextNumber(0, C.BarPeriod * 0.25), -- маркер стартует в нижней половине
+		hookAt = 0,
 		doneAt = 0,
 		character = character,
 		from = root.Position,
@@ -352,7 +359,7 @@ end
 
 local function onHaul(player: Player, castId: any)
 	local state = casts[player]
-	if not state or state.id ~= castId or state.stage ~= "dive" or os.clock() < state.doneAt then
+	if not state or state.id ~= castId or state.stage ~= "dive" or os.clock() < state.hookAt then
 		return
 	end
 	local first = state.haul == nil
