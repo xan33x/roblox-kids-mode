@@ -60,6 +60,16 @@ function Skins.place(name: string, frame: CFrame, parent: Instance, scale: numbe
 	return model
 end
 
+-- Делает модель твёрдой по её собственной форме. Нужна модель с точными столкновениями
+-- (CollisionFidelity в .rbxm), иначе твёрдой станет вся её коробка.
+function Skins.solid(model: Model)
+	for _, inst in model:GetDescendants() do
+		if inst:IsA("BasePart") then
+			inst.CanCollide = true
+		end
+	end
+end
+
 -- Прячет деталь наброска: столкновения остаются, вид даёт модель.
 function Skins.hide(part: BasePart)
 	part.Transparency = 1

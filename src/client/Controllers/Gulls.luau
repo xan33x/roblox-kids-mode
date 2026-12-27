@@ -277,6 +277,15 @@ function Gulls.start()
 			return nil
 		end
 		local perch = perches[rng:NextInteger(1, #perches)]
+		-- В гнездо на скале тянет чаще, чем на случайный столбик.
+		if rng:NextNumber() < 0.3 then
+			for _, one in perches do
+				if one:GetAttribute("Nest") then
+					perch = one
+					break
+				end
+			end
+		end
 		for _, bird in birds do
 			if bird.perch == perch then
 				return nil
@@ -394,6 +403,9 @@ function Gulls.start()
 			bird.flapping = 3
 		elseif bird.mode == "land" then
 			bird.mode, bird.timer = "sit", rng:NextNumber(14, 45)
+			if bird.perch and bird.perch:GetAttribute("Nest") then
+				bird.timer += 20
+			end
 			bird.pitch, bird.bank, bird.turning = 0, 0, 0
 			bird.glance = bird.yaw
 			show(bird, true, folder)

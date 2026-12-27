@@ -28,6 +28,31 @@
         "LightingStyle": { "Enum": 0 },
         "PrioritizeLightingQuality": true
       }
+    },
+    "MaterialService": {
+      "$className": "MaterialService",
+      "SeaCliff": {
+        "$className": "MaterialVariant",
+        "$properties": {
+          "BaseMaterial": "Rock",
+          "ColorMap": "rbxassetid://114274774623746",
+          "NormalMap": "rbxassetid://83121469635971",
+          "RoughnessMap": "rbxassetid://87990488167529",
+          "StudsPerTile": 18,
+          "MaterialPattern": "Organic"
+        }
+      },
+      "SeaWetRock": {
+        "$className": "MaterialVariant",
+        "$properties": {
+          "BaseMaterial": "Slate",
+          "ColorMap": "rbxassetid://126137132135240",
+          "NormalMap": "rbxassetid://109038870332008",
+          "RoughnessMap": "rbxassetid://88327100099808",
+          "StudsPerTile": 14,
+          "MaterialPattern": "Organic"
+        }
+      }
     }
   }
 }

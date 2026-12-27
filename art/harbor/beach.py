@@ -380,28 +380,6 @@ def dog_kayak():
     m.finish(view=(0.9, 0.5, -1.1))
 
 
-def parasol():
-    """Пляжный зонт высотой около 7.6, купол радиусом 3.4."""
-    m = Model("beach", "parasol", 512, seed=70, bevel=0.02)
-    m.tube([(0, -0.5, 0), (0, 7.5, 0)], 0.09, "wood_white", 8)
-    m.blob((0, 0, 0), (0.8, 0.28, 0.8), "wet_sand", 2, 0.2, 1.5, flat_below=-0.15)
-    m.lathe((0, 7.45, 0), [(0.14, 0), (0.18, 0.12), (0.1, 0.28), (0.02, 0.34)], "v_yellow", 10)
-    for g in range(8):
-        grid = []
-        for r, y in ((0.02, 7.5), (1.2, 7.28), (2.4, 6.75), (3.4, 5.95)):
-            row = []
-            for c in range(5):
-                a, sag = (g + c / 4) / 8 * TAU, math.sin(c / 4 * math.pi)
-                row.append((math.cos(a) * r * (1 - 0.05 * sag), y - 0.09 * sag * r / 3.4, math.sin(a) * r * (1 - 0.05 * sag)))
-            grid.append(row)
-        grid.append([(p[0] * 1.005, p[1] - 0.18 - 0.24 * math.sin(c / 4 * math.pi), p[2] * 1.005) for c, p in enumerate(grid[-1])])
-        m.sheet(grid, "cloth_red" if g % 2 == 0 else "cloth_white")
-        a = g / 8 * TAU
-        m.tube([(0, 6.2, 0), (math.cos(a) * 1.6, 6.95, math.sin(a) * 1.6)], 0.03, "steel", 4)
-        m.tube([(0, 7.35, 0), (math.cos(a) * 1.6, 7.0, math.sin(a) * 1.6), (math.cos(a) * 3.36, 5.93, math.sin(a) * 3.36)], 0.03, "steel", 4)
-    m.finish(view=(0.8, 0.15, -1.1))
-
-
 def lounger():
     """Деревянный лежак 2.4×6 с матрасом и полотенцем, изголовье в +Z."""
     m = Model("beach", "lounger", 512, seed=71, bevel=0.03)
@@ -436,7 +414,7 @@ def starfish():
 
 
 ALL = [spawn_plaza, sand_castle, sand_bucket, beach_crab, swim_ring, donut_ring, flamingo, beach_ball,
-       dog_kayak, parasol, lounger, starfish]
+       dog_kayak, lounger, starfish]
 if __name__ == "__main__":
     names = [a for a in sys.argv[1:] if not a.startswith("-") and a.isidentifier()]
     for build in ALL:

@@ -65,22 +65,7 @@ def night_lotus():
     m.finish(view=(0.4, 0.55, 1.2))
 
 
-def night_sky():
-    """Небесный фонарик: бумажный колокол с бамбуковыми рёбрами и огнём снизу. Высота 4."""
-    m = Dive("night_sky", 256, 202, 0.03)
-    m.category = "night"
-    prof = [(0.98, -2.0), (1.16, -1.3), (1.36, -0.4), (1.46, 0.5), (1.4, 1.2), (1.08, 1.72), (0.55, 1.95), (0.06, 2.0)]
-    with m.glow():
-        m.lathe((0, 0, 0), prof, "glow", 16)
-    for k in range(8):
-        a = k / 8 * TAU + 0.2
-        m.tube([(math.cos(a) * (r + 0.02), y, math.sin(a) * (r + 0.02)) for r, y in prof], 0.045, "bamboo_rib", 4)
-    for r, y in ((1.0, -2.0), (1.47, 0.5)):
-        m.tube([(math.cos(k / 18 * TAU) * r, y, math.sin(k / 18 * TAU) * r) for k in range(18)], 0.07, "bamboo_rib", 5, closed=True)
-    m.finish(view=(0.4, 0.1, 1.2))
-
-
-ALL = [night_lotus, night_sky]
+ALL = [night_lotus]
 
 if __name__ == "__main__":
     names = [a for a in sys.argv[1:] if not a.startswith("-") and a.isidentifier()]

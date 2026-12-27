@@ -376,7 +376,12 @@ local function buildPalm(folder: Instance, base: Vector3, lean: number, name: st
 		turn = -math.pi / 2 + (if lean > 0 then 0.45 else -0.45) -- к воде и чуть к середине
 	end
 	local frame = CFrame.new(base) * CFrame.Angles(0, turn, 0)
-	if name == "nature_palm_lean" and Skins.place(name, frame, folder) then
+	-- Твёрдые и ствол, и листья: сквозь крону не пройти.
+	local skin = Skins.place(name, frame, folder) or Skins.place("palm", frame, folder)
+	if skin then
+		Skins.solid(skin)
+	end
+	if name == "nature_palm_lean" and skin then
 		-- Ствол дугой к воде: твёрдый по всей длине (nature.py, nature_palm_lean).
 		local function path(t: number): Vector3
 			return Vector3.new(
@@ -395,7 +400,7 @@ local function buildPalm(folder: Instance, base: Vector3, lean: number, name: st
 		end
 		return
 	end
-	if Skins.place(name, frame, folder) or Skins.place("palm", frame, folder) then
+	if skin then
 		local trunk = pillar(
 			{ Name = "PalmTrunk", CanQuery = false, Parent = folder },
 			base + Vector3.new(0, 4, 0),

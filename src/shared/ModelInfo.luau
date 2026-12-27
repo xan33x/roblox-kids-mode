@@ -85,6 +85,11 @@ local ModelInfo: { [string]: Info } = {
 		size = Vector3.new(3.054, 1.747, 2.085),
 		center = Vector3.new(0, 0.881, -0.076),
 	},
+	bird_nest = {
+		category = "nature",
+		size = Vector3.new(6.594, 2.185, 6.44),
+		center = Vector3.new(0.149, 0.788, -0.01),
+	},
 	blimp_prop = {
 		category = "sea",
 		size = Vector3.new(3, 3, 0.6),
@@ -144,6 +149,26 @@ local ModelInfo: { [string]: Info } = {
 		category = "aquarium",
 		size = Vector3.new(3.472, 4.774, 3.553),
 		center = Vector3.new(-0.015, 2.387, 0.036),
+	},
+	crab_body = {
+		category = "beach",
+		size = Vector3.new(2.189, 1.444, 1.697),
+		center = Vector3.new(0, 0.965, -0.175),
+	},
+	crab_claw = {
+		category = "beach",
+		size = Vector3.new(0.453, 0.6, 1.158),
+		center = Vector3.new(-0, 0.015, -0.545),
+	},
+	crab_leg = {
+		category = "beach",
+		size = Vector3.new(1.076, 0.813, 0.224),
+		center = Vector3.new(0.44, -0.118, 0),
+	},
+	crab_pincer = {
+		category = "beach",
+		size = Vector3.new(0.252, 0.301, 0.763),
+		center = Vector3.new(0, 0.026, -0.255),
 	},
 	crown = {
 		category = "social",
@@ -572,8 +597,8 @@ local ModelInfo: { [string]: Info } = {
 	},
 	kraken_egg = {
 		category = "egg",
-		size = Vector3.new(6.037, 7.362, 5.563),
-		center = Vector3.new(0.033, -0.059, 0.164),
+		size = Vector3.new(6.035, 7.358, 5.562),
+		center = Vector3.new(0.033, -0.057, 0.163),
 	},
 	kraken_eye = {
 		category = "sea",
@@ -599,6 +624,31 @@ local ModelInfo: { [string]: Info } = {
 		category = "sea",
 		size = Vector3.new(26.451, 34.652, 23.716),
 		center = Vector3.new(0, 6.885, 0.812),
+	},
+	lagoon_cliff_a = {
+		category = "lagoon",
+		size = Vector3.new(52.175, 58.904, 23.588),
+		center = Vector3.new(0.634, 17.711, -4.078),
+	},
+	lagoon_cliff_b = {
+		category = "lagoon",
+		size = Vector3.new(48.346, 41.678, 23.801),
+		center = Vector3.new(0.034, 8.373, -4.374),
+	},
+	lagoon_falls = {
+		category = "lagoon",
+		size = Vector3.new(60.952, 66.953, 31.234),
+		center = Vector3.new(2.046, -24.682, -8.274),
+	},
+	lagoon_rocks = {
+		category = "lagoon",
+		size = Vector3.new(29.372, 12.729, 20.36),
+		center = Vector3.new(-0.494, 1.734, -0.865),
+	},
+	lagoon_stack = {
+		category = "lagoon",
+		size = Vector3.new(31.315, 70.308, 23.935),
+		center = Vector3.new(1.414, 26.514, -0.998),
 	},
 	life_raft = {
 		category = "sea",
@@ -792,8 +842,8 @@ local ModelInfo: { [string]: Info } = {
 	},
 	night_sky = {
 		category = "night",
-		size = Vector3.new(3.053, 4.111, 3.007),
-		center = Vector3.new(0, -0.011, 0),
+		size = Vector3.new(3.039, 4.16, 3.039),
+		center = Vector3.new(0, -0.02, -0),
 	},
 	oil_rig = {
 		category = "sea",
@@ -812,7 +862,7 @@ local ModelInfo: { [string]: Info } = {
 	},
 	parasol = {
 		category = "beach",
-		size = Vector3.new(6.834, 8.29, 6.834),
+		size = Vector3.new(6.965, 8.29, 6.98),
 		center = Vector3.new(0, 3.645, 0),
 	},
 	pelican_body = {

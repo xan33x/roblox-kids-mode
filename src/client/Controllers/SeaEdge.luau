@@ -118,7 +118,7 @@ local function mine(folder: Instance, spot: Vector3, phase: number): Mine
 	})
 	local light = Ui.new("PointLight", {
 		Color = RED,
-		Range = 13,
+		Range = 9,
 		Brightness = 0,
 		Shadows = false,
 		Parent = lamp,
@@ -339,7 +339,7 @@ function SeaEdge.start()
 			if lit ~= one.lit then
 				one.lit = lit
 				one.lamp.Color = if lit then rgb(255, 120, 96) else rgb(96, 22, 24)
-				one.light.Brightness = if lit then 2.4 else 0
+				one.light.Brightness = if lit then 1 else 0
 			end
 		end
 	end)

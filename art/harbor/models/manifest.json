@@ -223,6 +223,20 @@
   ],
   "triangles": 2360
  },
+ "bird_nest": {
+  "category": "nature",
+  "size": [
+   6.594,
+   2.185,
+   6.44
+  ],
+  "center": [
+   0.149,
+   0.788,
+   -0.01
+  ],
+  "triangles": 15472
+ },
  "blimp_prop": {
   "category": "sea",
   "size": [
@@ -390,6 +404,62 @@
    0.036
   ],
   "triangles": 2092
+ },
+ "crab_body": {
+  "category": "beach",
+  "size": [
+   2.189,
+   1.444,
+   1.697
+  ],
+  "center": [
+   0.0,
+   0.965,
+   -0.175
+  ],
+  "triangles": 3614
+ },
+ "crab_claw": {
+  "category": "beach",
+  "size": [
+   0.453,
+   0.6,
+   1.158
+  ],
+  "center": [
+   -0.0,
+   0.015,
+   -0.545
+  ],
+  "triangles": 1380
+ },
+ "crab_leg": {
+  "category": "beach",
+  "size": [
+   1.076,
+   0.813,
+   0.224
+  ],
+  "center": [
+   0.44,
+   -0.118,
+   0.0
+  ],
+  "triangles": 700
+ },
+ "crab_pincer": {
+  "category": "beach",
+  "size": [
+   0.252,
+   0.301,
+   0.763
+  ],
+  "center": [
+   0.0,
+   0.026,
+   -0.255
+  ],
+  "triangles": 760
  },
  "crown": {
   "category": "social",
@@ -1660,6 +1730,71 @@
   ],
   "triangles": 22481
  },
+ "lagoon_cliff_a": {
+  "category": "lagoon",
+  "size": [
+   52.175,
+   58.904,
+   23.588
+  ],
+  "center": [
+   0.634,
+   17.711,
+   -4.078
+  ]
+ },
+ "lagoon_cliff_b": {
+  "category": "lagoon",
+  "size": [
+   48.346,
+   41.678,
+   23.801
+  ],
+  "center": [
+   0.034,
+   8.373,
+   -4.374
+  ]
+ },
+ "lagoon_falls": {
+  "category": "lagoon",
+  "size": [
+   60.952,
+   66.953,
+   31.234
+  ],
+  "center": [
+   2.046,
+   -24.682,
+   -8.274
+  ]
+ },
+ "lagoon_rocks": {
+  "category": "lagoon",
+  "size": [
+   29.372,
+   12.729,
+   20.36
+  ],
+  "center": [
+   -0.494,
+   1.734,
+   -0.865
+  ]
+ },
+ "lagoon_stack": {
+  "category": "lagoon",
+  "size": [
+   31.315,
+   70.308,
+   23.935
+  ],
+  "center": [
+   1.414,
+   26.514,
+   -0.998
+  ]
+ },
  "life_raft": {
   "category": "sea",
   "size": [
@@ -2193,16 +2328,16 @@
  "night_sky": {
   "category": "night",
   "size": [
-   3.053,
-   4.111,
-   3.007
+   3.039,
+   4.16,
+   3.039
   ],
   "center": [
    0.0,
-   -0.011,
-   0.0
+   -0.02,
+   -0.0
   ],
-  "triangles": 1092
+  "triangles": 4012
  },
  "oil_rig": {
   "category": "sea",
@@ -2248,16 +2383,16 @@
  "parasol": {
   "category": "beach",
   "size": [
-   6.834,
+   6.965,
    8.29,
-   6.834
+   6.98
   ],
   "center": [
    0.0,
    3.645,
    0.0
   ],
-  "triangles": 952
+  "triangles": 2804
  },
  "pelican_body": {
   "category": "harbor",

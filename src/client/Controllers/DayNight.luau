@@ -437,6 +437,8 @@ type Floater = {
 	light: PointLight?,
 	at: Vector3,
 	phase: number,
+	flame: ParticleEmitter?,
+	paper: SurfaceAppearance?, -- светится от пламени
 	speed: number, -- небесный: студов вверх в секунду; у лотоса 0
 	shown: number,
 }
@@ -511,10 +513,52 @@ local function floater(
 			Parent = post,
 		})
 	end
+	-- Небесный фонарик поднимает огонь: пламя в горелке и отсвет на бумаге, который дрожит.
+	local flame: ParticleEmitter? = nil
+	local paper: SurfaceAppearance? = nil
+	local bag = model:FindFirstChildWhichIsA("MeshPart", true)
+	if not lamp and bag then
+		paper = bag:FindFirstChildOfClass("SurfaceAppearance")
+		local burner = Instance.new("Attachment")
+		burner.CFrame = bag.CFrame:ToObjectSpace(CFrame.new(0, -1.55 * scale, 0))
+		burner.Parent = bag
+		flame = Ui.new("ParticleEmitter", {
+			Texture = "rbxasset://textures/particles/fire_main.dds",
+			Enabled = false,
+			LockedToPart = true,
+			LightEmission = 0.9,
+			LightInfluence = 0,
+			Brightness = 2.2,
+			Rate = 11,
+			Lifetime = NumberRange.new(0.45, 0.75),
+			Speed = NumberRange.new(1.1 * scale, 1.7 * scale),
+			SpreadAngle = Vector2.new(6, 6),
+			Rotation = NumberRange.new(-12, 12),
+			EmissionDirection = Enum.NormalId.Top,
+			Color = ColorSequence.new({
+				ColorSequenceKeypoint.new(0, rgb(255, 236, 170)),
+				ColorSequenceKeypoint.new(0.5, rgb(255, 176, 70)),
+				ColorSequenceKeypoint.new(1, rgb(255, 96, 24)),
+			}),
+			Size = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 0.85 * scale),
+				NumberSequenceKeypoint.new(0.35, 0.7 * scale),
+				NumberSequenceKeypoint.new(1, 0.1 * scale),
+			}),
+			Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 0.5),
+				NumberSequenceKeypoint.new(0.25, 0.1),
+				NumberSequenceKeypoint.new(1, 1),
+			}),
+			Parent = burner,
+		})
+	end
 	return {
 		model = model,
 		parts = parts,
 		light = light,
+		flame = flame,
+		paper = paper,
 		at = at,
 		phase = math.random() * 6.28,
 		speed = 0,
@@ -554,6 +598,9 @@ local function setShown(f: Floater, shown: number)
 	f.shown = shown
 	for _, part in f.parts do
 		part.Transparency = 1 - shown
+	end
+	if f.flame then
+		f.flame.Enabled = shown > 0.3
 	end
 	if f.light then
 		f.light.Brightness = 1.5 * shown
@@ -760,6 +807,12 @@ function DayNight.start()
 				local edge = smooth((f.at.Y - SKY_LOW) / 14) * smooth((SKY_HIGH - f.at.Y) / 30)
 				setShown(f, night * edge)
 				if f.shown > 0 then
+					if f.paper then
+						-- Медленное дыхание и мелкая дрожь огня, без вспышек.
+						f.paper.EmissiveStrength = 1.15
+							+ 0.16 * math.sin(t * 1.9 + f.phase)
+							+ 0.22 * math.noise(t * 3.1, f.phase)
+					end
 					f.model:PivotTo(
 						CFrame.new(f.at + Vector3.new(math.sin(t * 0.3 + f.phase) * 2.5, 0, 0))
 							* CFrame.Angles(

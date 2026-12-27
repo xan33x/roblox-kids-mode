@@ -212,36 +212,24 @@ local function sandBucket(f: Instance, at: CFrame, color: Color3)
 	p(m, "B", Vector3.new(1.7, 0.12, 0.12), at * CFrame.new(0, 2.2, 0), color)
 end
 
-local function crab(f: Instance, at: CFrame)
-	local m = model(f, "Crab")
-	if skinned(m, "beach_crab", at) then
-		return
-	end
-	local red = c(235, 80, 50)
-	p(m, "S", Vector3.new(1.4, 0.6, 1), at * CFrame.new(0, 0.4, 0), red)
-	for _, s in { -1, 1 } do
-		p(m, "S", Vector3.new(0.5, 0.4, 0.4), at * CFrame.new(s * 1.05, 0.5, -0.5), red)
-		p(m, "B", Vector3.new(0.08, 0.4, 0.08), at * CFrame.new(s * 0.25, 0.85, -0.35), red)
-		p(m, "S", Vector3.new(0.2, 0.2, 0.2), at * CFrame.new(s * 0.25, 1.1, -0.35), WHITE)
-		for k = -1, 1 do
-			p(
-				m,
-				"B",
-				Vector3.new(0.5, 0.08, 0.08),
-				at * CFrame.new(s * 0.8, 0.25, k * 0.3) * CFrame.Angles(0, 0, s * 0.5),
-				red
-			)
-		end
-	end
-end
-
 -- Место отдыха: зонт и два лежака. Есть только моделями, эскиза у него нет.
 local function sunSpot(f: Instance, at: CFrame)
 	if not Skins.has("parasol") or not Skins.has("lounger") then
 		return
 	end
 	local m = model(f, "SunSpot")
-	Skins.place("parasol", at * CFrame.Angles(0.08, 0, 0.06), m)
+	-- Чуть больше модели: под краем купола проходит голова игрока.
+	local shade = at * CFrame.Angles(0.08, 0, 0.06)
+	Skins.place("parasol", shade, m, 1.16)
+	-- Купол твёрдый: конус из трёх дисков, верхний уже нижнего.
+	for _, disc in { { 6.45, 7.5, 1 }, { 7.45, 5.4, 1 }, { 8.25, 2.6, 0.8 } } do
+		local dome = Kit.body(
+			m,
+			shade * CFrame.new(0, disc[1], 0) * CFrame.Angles(0, 0, math.pi / 2),
+			Vector3.new(disc[3], disc[2], disc[2])
+		)
+		dome.Shape = Enum.PartType.Cylinder
+	end
 	for _, side in { -1, 1 } do
 		-- Изголовьем к суше, ногами к морю.
 		local bed = at * CFrame.new(side * 2.4, 0, 0) * CFrame.Angles(0, math.pi + side * 0.12, 0)
@@ -254,7 +242,7 @@ local function sunSpot(f: Instance, at: CFrame)
 			Vector3.new(2.2, 0.8, 2.6)
 		)
 	end
-	Kit.body(m, at * CFrame.new(0, 4, 0), Vector3.new(0.8, 8, 0.8))
+	Kit.body(m, shade * CFrame.new(0, 4, 0), Vector3.new(0.8, 8, 0.8))
 end
 
 -- Близко в воде ------------------------------------------------------------------------
@@ -735,7 +723,8 @@ function SeaProps.build(
 		return CFrame.new(x, groundAt(x, z), z) * CFrame.Angles(0, turn, 0)
 	end
 
-	-- Пляж почти пустой: два места отдыха, один замок с ведёрком и два краба. Всё твёрдое.
+	-- Пляж почти пустой: два места отдыха, один замок с ведёрком. Всё твёрдое.
+	-- Крабов водит клиент (client/Controllers/Crab).
 	for _, x in { -50, 60 } do
 		local at = beach(x, -19, 0)
 		sunSpot(f, at)
@@ -746,12 +735,6 @@ function SeaProps.build(
 	local bucket = beach(-44, -16, 0.9)
 	sandBucket(f, bucket, RED)
 	solid(f, Vector3.new(1.8, 2, 1.8), bucket)
-	for _, spot in { { -28, -7, 0.6 }, { 56, -7, 2.6 } } do
-		local at = beach(spot[1], spot[2], spot[3])
-		crab(f, at)
-		solid(f, Vector3.new(2.6, 1.1, 1.6), at)
-	end
-
 	-- На воде у пирса — по одной яркой вещи, далеко друг от друга и не на пути крючка.
 	flamingo(f, CFrame.new(-34, 0, 44) * yaw())
 	swimRing(f, CFrame.new(30, 0, 40) * yaw(), pick())

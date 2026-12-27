@@ -24,7 +24,8 @@ end
 Bay.SAND_COLOR = rgb(210, 180, 142)
 Bay.DEEP_COLOR = rgb(44, 72, 80)
 
--- Свои слоты материалов (2–22 — стандартные): красят только наш рельеф.
+-- Свои слоты материалов (2–22 — стандартные): красят только наш рельеф. Четвёртое — свой камень
+-- из MaterialService (default.project.json, текстуры — art/harbor/lagoon.py).
 local M = Enum.Material
 local SLOTS: { { any } } = {
 	{ "DRY", M.Sand, Bay.SAND_COLOR },
@@ -32,12 +33,12 @@ local SLOTS: { { any } } = {
 	{ "SHELF", M.Sand, rgb(122, 134, 118) },
 	{ "DEEP", M.Ground, Bay.DEEP_COLOR },
 	{ "MEADOW", M.Grass, rgb(126, 166, 72) }, -- светлые пятна травы на холмах
-	{ "CHALK", M.Sandstone, rgb(250, 238, 214) },
-	{ "CREAM", M.Sandstone, rgb(222, 204, 170) },
-	{ "OCHRE", M.Sandstone, rgb(206, 174, 130) },
-	{ "FLINT", M.Rock, rgb(186, 172, 150) },
-	{ "ALGAE", M.Limestone, rgb(98, 104, 80) },
-	{ "CAVE", M.Sandstone, rgb(128, 108, 88) }, -- темноту даёт тень,
+	{ "CHALK", M.Rock, rgb(236, 230, 218), "SeaCliff" },
+	{ "CREAM", M.Rock, rgb(231, 224, 210), "SeaCliff" },
+	{ "OCHRE", M.Rock, rgb(224, 213, 194), "SeaCliff" },
+	{ "FLINT", M.Rock, rgb(210, 205, 196), "SeaCliff" },
+	{ "ALGAE", M.Slate, rgb(190, 200, 180), "SeaWetRock" },
+	{ "CAVE", M.Slate, rgb(150, 140, 128), "SeaWetRock" }, -- темноту даёт тень,
 	{ "TURF", M.Grass, rgb(104, 150, 62) },
 	{ "SNOW", M.Snow, rgb(238, 244, 252) },
 	{ "GRANITE", M.Rock, rgb(142, 154, 178) },
@@ -288,6 +289,7 @@ end
 -- Арка: гребень от правой скалы в воду с проёмом; рядом отдельно стоит игла.
 local ARCH_FROM, ARCH_DIR, ARCH_LONG = Vector2.new(118, 128), Vector2.new(-0.96, 0.28).Unit, 66
 local NEEDLE = Vector2.new(34, 158)
+Bay.NEEDLE = NEEDLE
 
 local function archSolid(x: number, y: number, z: number): number
 	local best = 0
@@ -305,10 +307,11 @@ local function archSolid(x: number, y: number, z: number): number
 		best = math.clamp(solid, 0, 1)
 	end
 	local away = (Vector2.new(x, z) - NEEDLE).Magnitude
-	if away < 16 and y < 62 then
-		local r = 10.5 * (1 - math.max(0, y) / 60) ^ 0.7
+	if away < 16 and y < 50 then
+		-- Тонкая сердцевина: снаружи её одевает лепная скала (Game/Crags).
+		local r = 6.5 * (1 - math.max(0, y) / 60) ^ 0.7
 			+ 0.6
-			+ math.noise(x / 7, y / 9, z / 7) * 2.4
+			+ math.noise(x / 7, y / 9, z / 7) * 1.2
 		best = math.max(best, math.clamp((r - away) / 3, 0, 1))
 	end
 	return best
@@ -529,7 +532,7 @@ local function bayColumn(
 				color = turf
 			elseif y > 6 and y < h.low and y > h.low - drip then
 				-- Нижний уступ: за аквариумами на нём песок с пляжа, у воды — трава. Зелень начинается выше.
-				color = if z > 50 then turf else SLOT.DRY
+				color = if z > 26 then turf else SLOT.DRY
 			end
 			for _, cave in caves do
 				local q = math.sqrt(
@@ -712,7 +715,7 @@ end
 function Bay.build(folder: Instance)
 	local terrain = workspace.Terrain
 	for i, slot in SLOTS do
-		terrain:SetMaterialSlot(22 + i, slot[2], "", slot[3])
+		terrain:SetMaterialSlot(22 + i, slot[2], slot[4] or "", slot[3])
 	end
 	local B = H.Bay
 	write(Vector3.new(B.minX, -36, -260), Vector3.new(180, 108, 260), bayColumn)

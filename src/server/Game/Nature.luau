@@ -2,7 +2,7 @@
 -- Природа гавани: пальмы, зелень у скал, валуны, коряги и галька на песчаном берегу, деревья и лианы
 -- на скалах, водопады. Модели — art/harbor/nature.py, имена nature_*.
 -- Всё расставлено правилами по высотам Game/Bay, случайность одна и та же при каждом запуске.
--- Нет модели — украшение просто не ставится, а водопад рисуют одни струи.
+-- Нет модели — украшение просто не ставится. Водопады — Game/Falls, лепные скалы — Game/Crags.
 -- Раскладку без Studio смотрели прикидкой на тех же формулах: бюджет — 350 моделей.
 
 local CollectionService = game:GetService("CollectionService")
@@ -12,6 +12,8 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Skins = require(ReplicatedStorage.Shared.Skins)
 
 local Bay = require(script.Parent.Bay)
+local Crags = require(script.Parent.Crags)
+local Falls = require(script.Parent.Falls)
 local Kit = require(script.Parent.Kit)
 
 local Nature = {}
@@ -182,88 +184,9 @@ local function free(x: number, z: number, r: number): boolean
 	return true
 end
 
--- Водопады -----------------------------------------------------------------------------------
-
-local FOAM = "rbxasset://textures/particles/smoke_main.dds"
-
-local function buildFall(fall: Bay.Fall)
-	local out = Vector3.new(fall.outX, 0, fall.outZ)
-	local edge = Vector3.new(fall.x, fall.top, fall.z) + out * 2.5
-	local frame = CFrame.lookAt(edge, edge + out)
-	local scale = fall.top / 52.3 -- у модели 52,3 студа от кромки до пены
-	local skinned = put("nature_waterfall", frame, scale, false) ~= nil
-	local function invisible(name: string, size: Vector3, cf: CFrame): Part
-		return Kit.part({
-			Name = name,
-			Size = size,
-			CFrame = cf,
-			Transparency = 1,
-			CanCollide = false,
-			CanQuery = false,
-			CanTouch = false,
-			CastShadow = false,
-			Parent = folder,
-		})
-	end
-	-- Бегущие струи поверх занавеса: без модели они и есть водопад.
-	local anchor = invisible("WaterfallStreams", Vector3.one, frame)
-	local streams = if skinned then { -2.6, 2.8 } else { -4, -2, 0, 2, 4 }
-	for i, x in streams do
-		local function point(y: number, z: number): Attachment
-			return Kit.create("Attachment", {
-				Position = Vector3.new(x * scale, y, z * scale),
-				Parent = anchor,
-			})
-		end
-		Kit.create("Beam", {
-			Attachment0 = point(-1, -3.4),
-			Attachment1 = point(-fall.top + 1, -5.6),
-			Width0 = (if skinned then 3 else 4) * scale,
-			Width1 = (if skinned then 4.4 else 5.4) * scale,
-			Texture = FOAM,
-			TextureMode = Enum.TextureMode.Static,
-			TextureLength = 13 + i,
-			TextureSpeed = 1.5 + i * 0.13,
-			Color = ColorSequence.new(Color3.fromRGB(224, 248, 255), Color3.new(1, 1, 1)),
-			Transparency = NumberSequence.new(if skinned then 0.45 else 0.1),
-			LightInfluence = 1,
-			FaceCamera = true,
-			Segments = 1,
-			Parent = anchor,
-		})
-	end
-	-- Водяная пыль у подножия.
-	local base = invisible(
-		"WaterfallMist",
-		Vector3.new(13 * scale, 1, 5 * scale),
-		frame * CFrame.new(0, -fall.top + 1.5, -5 * scale)
-	)
-	Kit.create("ParticleEmitter", {
-		Texture = FOAM,
-		Rate = 9,
-		Lifetime = NumberRange.new(2.4, 3.6),
-		Speed = NumberRange.new(2, 5),
-		SpreadAngle = Vector2.new(35, 35),
-		Rotation = NumberRange.new(0, 360),
-		RotSpeed = NumberRange.new(-16, 16),
-		Size = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 4 * scale),
-			NumberSequenceKeypoint.new(1, 11 * scale),
-		}),
-		Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 1),
-			NumberSequenceKeypoint.new(0.2, 0.68),
-			NumberSequenceKeypoint.new(1, 1),
-		}),
-		Color = ColorSequence.new(Color3.fromRGB(240, 250, 255)),
-		LightInfluence = 0.8,
-		Parent = base,
-	})
-end
-
 -- Поляна и пляж ----------------------------------------------------------------------------
 
--- Невидимая опора: сквозь ствол и валун не ходят.
+-- Невидимая опора внутри ствола.
 local function block(at: Vector3, height: number, wide: number)
 	local post = Kit.pillar(
 		{ Name = "NatureBlock", CanQuery = false, Parent = folder },
@@ -309,7 +232,9 @@ local function buildGrove()
 		local x, z = math.cos(angle) * item[2], -math.sin(angle) * item[2]
 		local frame = stand(x, H.LandHeight, z, 0.15, 0)
 		local trunk = item[5] > 0
-		if put(item[3], frame, item[4], true) and trunk then
+		local model = put(item[3], frame, item[4], true)
+		if model and trunk then
+			Skins.solid(model)
 			block(frame.Position, 9, item[5])
 		end
 		claim(x, z, if trunk then 4 else 2.5)
@@ -326,7 +251,7 @@ type Rule = {
 	sink: number,
 	tilt: number?,
 	shadow: boolean?,
-	solid: number?, -- толщина опоры
+	solid: boolean?, -- внутрь не войти
 	at: () -> (number, number),
 	fits: (x: number, z: number) -> boolean,
 }
@@ -348,7 +273,7 @@ local function scatter(rule: Rule)
 				local name = pick(rule.list)
 				local model = put(name, frame, scale, rule.shadow == true)
 				if model and rule.solid then
-					block(frame.Position, 5 * scale, rule.solid * scale)
+					Skins.solid(model)
 				elseif model and name == "nature_driftwood" then
 					Kit.bodyOf(name, frame, folder, scale, Vector3.new(0.85, 0.6, 0.5))
 				end
@@ -384,7 +309,7 @@ local function buildGround()
 		high = 1,
 		sink = 0.7,
 		shadow = true,
-		solid = 6,
+		solid = true,
 		at = shore,
 		fits = foot,
 	})
@@ -395,7 +320,7 @@ local function buildGround()
 		low = 0.9,
 		high = 1.9,
 		sink = 1.1,
-		solid = 6,
+		solid = true,
 		at = function()
 			return (if random(0, 1) < 0.5 then -1 else 1) * random(88, 152), random(-14, 165)
 		end,
@@ -580,9 +505,10 @@ function Nature.build(parent: Instance, palms: { Vector2 })
 		claim(at.X, at.Y, 3)
 	end
 	planRoutes()
-	for _, fall in Bay.FALLS do
-		buildFall(fall)
+	for _, spot in Crags.build(folder) do
+		claim(spot.X, spot.Y, spot.Z)
 	end
+	Falls.build(folder)
 	buildGrove()
 	buildGround()
 	buildVines()
