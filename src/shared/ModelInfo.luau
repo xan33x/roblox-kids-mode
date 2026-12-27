@@ -570,6 +570,11 @@ local ModelInfo: { [string]: Info } = {
 		size = Vector3.new(22.986, 15.6, 12.148),
 		center = Vector3.new(0.272, 7.77, -0.671),
 	},
+	kraken_egg = {
+		category = "egg",
+		size = Vector3.new(6.037, 7.362, 5.563),
+		center = Vector3.new(0.033, -0.059, 0.164),
+	},
 	kraken_eye = {
 		category = "sea",
 		size = Vector3.new(6.153, 6.1, 3.248),
@@ -587,8 +592,8 @@ local ModelInfo: { [string]: Info } = {
 	},
 	kraken_tentacle = {
 		category = "sea",
-		size = Vector3.new(5.184, 45.446, 6.454),
-		center = Vector3.new(0, 21.423, 0.574),
+		size = Vector3.new(5.312, 45.443, 6.467),
+		center = Vector3.new(0, 21.422, 0.567),
 	},
 	kraken_titan = {
 		category = "sea",

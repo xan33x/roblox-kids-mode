@@ -14,6 +14,7 @@ sys.path.insert(0, os.path.join(OUT, ".."))
 import fishkit  # noqa: E402
 import numpy as np  # noqa: E402
 import paintkit as pk  # noqa: E402
+import shapes as sh  # noqa: E402
 from fishkit import mix, noise, rgb, step  # noqa: E402
 from mathutils import Vector  # noqa: E402
 
@@ -131,4 +132,4 @@ def paint(which, p, n, colors):
     return color, height, rough
 
 
-kit.finish(BONES, weights, paint, body)
+kit.finish(*sh.arm_rig([(0, pts) for pts in ARMS], BONES, weights), paint, body)

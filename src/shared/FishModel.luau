@@ -33,8 +33,17 @@ local LOOKS: { [string]: Look } = {
 	abyssal = { color = rgb(18, 48, 110), material = Enum.Material.Metal, shine = 0.34 },
 }
 
--- Всё, что шевелится: кости тела и хвоста и детали, которые переливаются.
-export type Rig = { body: Bone?, tail: Bone?, rainbow: { BasePart }, galaxy: { BasePart } }
+-- Кость щупальца: axis — вокруг чего она машет вверх-вниз, arm — какое по счёту щупальце, joint —
+-- какая кость от основания.
+type Limb = { bone: Bone, axis: Vector3, arm: number, joint: number }
+-- Всё, что шевелится: кости тела, хвоста и щупалец и детали, которые переливаются.
+export type Rig = {
+	body: Bone?,
+	tail: Bone?,
+	limbs: { Limb },
+	rainbow: { BasePart },
+	galaxy: { BasePart },
+}
 
 local function template(id: string): Model?
 	local shared = ReplicatedStorage:FindFirstChild("Shared")
@@ -141,7 +150,26 @@ function FishModel.rig(model: Model): Rig
 			end
 		end
 	end
+	-- Щупальца (art/fish/shapes.py, arm_rig): LimbK_1…4. Оси костей в покое — как у модели, поэтому
+	-- «наружу» — это просто сдвиг следующей кости.
+	local limbs: { Limb } = {}
+	for _, bone in model:GetDescendants() do
+		local arm, joint = string.match(bone.Name, "^Limb(%d+)_(%d+)$")
+		if arm and joint and bone:IsA("Bone") then
+			local first = model:FindFirstChild(`Limb{arm}_2`, true)
+			local out = if first and first:IsA("Bone") then first.Position else Vector3.zAxis
+			out *= Vector3.new(1, 0, 1)
+			out = if out.Magnitude > 0.001 then out.Unit else Vector3.zAxis
+			table.insert(limbs, {
+				bone = bone,
+				axis = Vector3.new(out.Z, 0, -out.X),
+				arm = tonumber(arm) or 1,
+				joint = tonumber(joint) or 1,
+			})
+		end
+	end
 	return {
+		limbs = limbs,
 		body = if body and body:IsA("Bone") then body else nil,
 		tail = if tail and tail:IsA("Bone") then tail else nil,
 		rainbow = rainbow,
@@ -156,6 +184,14 @@ function FishModel.animate(rig: Rig, t: number)
 	end
 	if rig.tail then
 		rig.tail.Transform = CFrame.Angles(0, 0, math.sin(t * SWING - math.pi / 2) * 0.45)
+	end
+	-- Щупальца: волна бежит от основания к кончику, соседние идут вразнобой. Кончики гуляют сильнее.
+	for _, limb in rig.limbs do
+		local k, j = limb.arm, limb.joint
+		local wave = t * 2.6 + k * 2.4 - j * 0.85
+		local lift = math.sin(wave) * (0.1 + 0.07 * j) - 0.05
+		local sway = math.sin(t * 1.7 + k * 1.3 - j * 0.7) * (0.1 + 0.06 * j)
+		limb.bone.Transform = CFrame.fromAxisAngle(limb.axis, lift) * CFrame.Angles(0, sway, 0)
 	end
 	for _, part in rig.rainbow do
 		part.Color = Color3.fromHSV(t * 0.15 % 1, 0.65, 1)

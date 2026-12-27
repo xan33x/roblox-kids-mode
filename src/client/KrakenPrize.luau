@@ -102,7 +102,7 @@ function KrakenPrize.play(stage: Stage)
 	lamp.Position = CENTER
 	local glow = Ui.new("PointLight", {
 		Color = Ui.WHITE,
-		Brightness = 1.4,
+		Brightness = 0.6,
 		Range = 20,
 		Shadows = false,
 		Parent = lamp,
@@ -239,7 +239,7 @@ function KrakenPrize.play(stage: Stage)
 		local color = FishFx.color(r.id)
 		local share = (i - 1) / (#Config.Rarities - 1)
 		egg.gems(color, share > 0.25)
-		glow.Color, glow.Brightness = color, 1.4 + 2 * share
+		glow.Color, glow.Brightness = color, 0.6 + 0.8 * share
 		gain(r.income / total, color:Lerp(Ui.WHITE, 0.15), share, 0.8 + i * 0.1)
 		if i >= 5 then
 			ScreenFx.flash(color, 0.12 + 0.12 * share, 0.3)
@@ -347,7 +347,7 @@ function KrakenPrize.play(stage: Stage)
 		)
 		egg.eye(math.noise(t * 6, 3) * 1.6, math.noise(t * 6, 8) * 1.2, os.clock() - cracked < 0.16)
 		lamp.Position = at
-		glow.Brightness = 2 + 3 * k
+		glow.Brightness = 0.7 + 1.1 * k
 		stage.look(frame, 50, dt, 9)
 	end)
 	-- Сколько это денег, до раскрытия не показываем: на экране только общий икс.

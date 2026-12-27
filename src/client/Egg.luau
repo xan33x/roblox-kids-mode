@@ -4,12 +4,14 @@
 -- волны, кораллы, листья, огни глубины, лёд, лава. Круглые пятна показывают редкость и меняют
 -- цвет, пока считаются иксы (client/HaulScene). В конце скорлупа трескается светом и
 -- разлетается кубиками. Только вид: что внутри, уже решил сервер.
--- Яйцо Кракена (зона Egg.Kraken) то же, но живое: его обвивают щупальца, присоски светятся цветом
--- редкости, а спереди моргает глаз и смотрит по сторонам.
+-- Яйцо Кракена (зона Egg.Kraken) — не кубики, а своя модель (art/harbor/kraken_egg.py): кожистая
+-- скорлупа, вокруг неё щупальца, пузыри светятся цветом редкости. Глаз и веки — те же, что у
+-- большого Кракена, только меньше: он моргает и смотрит по сторонам.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local ModelInfo = require(ReplicatedStorage.Shared.ModelInfo)
+local Skins = require(ReplicatedStorage.Shared.Skins)
 local Ui = require(script.Parent.Ui)
 
 local Egg = {}
@@ -103,90 +105,44 @@ local function source(): Instance?
 	return if folder then folder:FindFirstChild("egg") else nil
 end
 
--- Точка на скорлупе: s — от низа (−1) до макушки (1), a — угол вокруг.
-local function onShell(s: number, a: number): Vector3
-	local r = HEIGHT * 0.385 * math.sqrt(math.max(0, 1 - s * s)) * (1 - 0.16 * s)
-	return Vector3.new(math.cos(a) * r, s * HEIGHT / 2, math.sin(a) * r)
-end
+-- Живое яйцо: глаз и веки ставим каждый кадр, остальное неподвижно. Места — в осях яйца.
+type Face = { eye: { Piece }, lids: { { Piece } }, turn: CFrame, gape: number }
+local EYE = CFrame.lookAt(Vector3.new(0, 0.55, -1.72), Vector3.new(0, 0.63, -2.72))
+local EYE_SIZE = 0.46 -- глаз Кракена диаметром 4 уменьшаем до глазницы яйца
 
-type Face = { pupil: { Piece }, rest: { CFrame }, lids: { BasePart }, suckers: { BasePart } }
-
--- Щупальца, присоски и глаз яйца Кракена — из тех же кубиков, что и скорлупа.
-local function dress(folder: Folder, pieces: { Piece }): Face
-	local face: Face = { pupil = {}, rest = {}, lids = {}, suckers = {} }
-	local function cube(name: string, at: CFrame, size: Vector3, color: Color3): Piece
-		local part = Ui.new("Part", { Name = name, Size = size, Color = color, Parent = folder })
-		local piece: Piece = { part = part, at = at, size = size }
-		table.insert(pieces, piece)
-		return piece
-	end
-	local ARM, ARM_LIGHT, PINK = rgb(52, 24, 92), rgb(68, 32, 114), rgb(255, 150, 196)
-	local JOINTS = 18
-	for k = 0, 3 do
-		local start = -math.pi / 2 + math.pi / 4 + k * math.pi / 2
-		local lift = if k % 2 == 0 then 1.42 else 1.16 -- две руки выше, две ниже
-		for i = 0, JOINTS + 4 do
-			local u = i / JOINTS
-			local s, a = -0.97 + lift * math.min(u, 1), start + 1.25 * u + 0.16 * math.sin(u * 8)
-			local size = 0.98 - 0.6 * math.min(u, 1.1)
-			local on = onShell(s, a)
-			local out = on.Unit
-			-- Кончик отлипает от скорлупы и закручивается наружу.
-			local free = math.max(0, u - 1) * JOINTS / 4
-			local at = on
-				+ out * (size * 0.28 + 0.75 * math.sin(free * 2.2))
-				+ Vector3.new(0, 0.7 * free * (1 - 0.6 * free), 0)
-			local frame = CFrame.lookAt(at, at + out)
-			cube("Arm", frame, Vector3.one * size, if i % 2 == 0 then ARM else ARM_LIGHT)
-			if i % 2 == 1 and i < JOINTS then
-				local wide = size * 0.46
-				local side = if i % 4 == 1 then 0.24 else -0.24
-				local sucker = cube(
-					"Sucker",
-					frame * CFrame.new(side * size, 0, -size * 0.5 - 0.03),
-					Vector3.new(wide, wide, 0.14),
-					PINK
-				)
-				table.insert(face.suckers, sucker.part)
+-- Собирает яйцо Кракена из готовых моделей. Нет их — пустое лицо и обычное яйцо.
+local function dress(folder: Folder, pieces: { Piece }): Face?
+	local function take(name: string, frame: CFrame, scale: number): { Piece }
+		local list: { Piece } = {}
+		local model = Skins.place(name, frame, folder, scale)
+		if model then
+			for _, inst in model:GetDescendants() do
+				if inst:IsA("BasePart") and inst.Transparency < 1 then
+					local piece: Piece = { part = inst, at = inst.CFrame, size = inst.Size }
+					table.insert(list, piece)
+					table.insert(pieces, piece)
+				end
 			end
+			for _, piece in list do
+				piece.part.Parent = folder
+			end
+			model:Destroy()
 		end
+		return list
 	end
-	-- Глаз: ряды кубиков складываются в круг. Зрачок — вертикальная щель, веки — такие же ряды.
-	local on = onShell(0.2, -math.pi / 2)
-	local socket = CFrame.lookAt(on, on + Vector3.new(0, 0.12, -1))
-	for row, wide in { 0.95, 1.65, 1.95, 1.65, 0.95 } do
-		local y = (3 - row) * 0.36
-		local line = Vector3.new(wide, 0.37, 0.3)
-		cube("Rim", socket * CFrame.new(0, y, -0.08), line + Vector3.new(0.42, 0.34, 0), ARM)
-		cube("Iris", socket * CFrame.new(0, y, -0.2), line, rgb(255, 176, 44))
-		local lid = cube(
-			"Lid",
-			socket * CFrame.new(0, y, -0.4),
-			line + Vector3.new(0.06, 0.01, 0),
-			if row % 2 == 0 then rgb(120, 62, 168) else rgb(104, 50, 150)
-		)
-		table.insert(face.lids, lid.part)
+	if #take("kraken_egg", CFrame.identity, 1) == 0 then
+		return nil
 	end
-	for _, one in
-		{
-			cube(
-				"Pupil",
-				socket * CFrame.new(0, 0, -0.34),
-				Vector3.new(0.46, 1.36, 0.1),
-				rgb(18, 8, 26)
-			),
-			cube(
-				"Glint",
-				socket * CFrame.new(-0.2, 0.36, -0.4),
-				Vector3.new(0.24, 0.24, 0.06),
-				WHITE
-			),
-		}
-	do
-		table.insert(face.pupil, one)
-		table.insert(face.rest, one.at)
-	end
-	return face
+	-- Глаз и веки: места — относительно глазницы, туда их и возвращает eye().
+	return {
+		eye = take("kraken_eye", CFrame.identity, EYE_SIZE),
+		lids = {
+			take("kraken_lid", CFrame.identity, EYE_SIZE),
+			take("kraken_lid", CFrame.identity, EYE_SIZE),
+		},
+		turn = CFrame.identity,
+		gape = 0,
+	}
 end
 
 function Egg.build(parent: Instance, zone: number): Egg
@@ -194,7 +150,11 @@ function Egg.build(parent: Instance, zone: number): Egg
 	local look = BIOMES[zone] or BIOMES[1]
 	local pieces: { Piece } = {}
 	local named: { [string]: BasePart } = {}
-	local origin = source()
+	local face: Face? = if zone == Egg.Kraken then dress(folder, pieces) else nil
+	for _, piece in pieces do
+		named[piece.part.Name] = piece.part
+	end
+	local origin = if face then nil else source()
 	if origin then
 		local copy = origin:Clone()
 		-- Импорт в Roblox сбивает масштаб и поворот: приводим к размеру и нулю из art/harbor/egg.py.
@@ -241,9 +201,6 @@ function Egg.build(parent: Instance, zone: number): Egg
 			part.Material = if glow then NEON else PLAIN
 		end
 	end
-	local face: Face = if zone == Egg.Kraken
-		then dress(folder, pieces)
-		else { pupil = {}, rest = {}, lids = {}, suckers = {} }
 	local parts: { BasePart } = {}
 	for _, piece in pieces do
 		local part = piece.part
@@ -251,13 +208,35 @@ function Egg.build(parent: Instance, zone: number): Egg
 		part.CanCollide = false
 		part.CanQuery = false
 		part.CanTouch = false
-		part.CastShadow = part.Name == "ShellA"
-		part.Material = PLAIN
+		part.CastShadow = part.Name == "ShellA" or part.Name == "kraken_egg"
+		if not part:FindFirstChildOfClass("SurfaceAppearance") then
+			part.Material = PLAIN
+		end
 		table.insert(parts, part)
 	end
-	for _, lid in face.lids do
-		lid.Transparency = 1
+	-- Глаз и веки стоят в глазнице; веко закрыто при нуле и открывается вокруг оси X.
+	local fitted: { { piece: Piece, own: CFrame, lid: number } } = {}
+	if face then
+		for _, piece in face.eye do
+			table.insert(fitted, { piece = piece, own = piece.at, lid = 0 })
+		end
+		for i, lid in face.lids do
+			for _, piece in lid do
+				table.insert(fitted, { piece = piece, own = piece.at, lid = i })
+			end
+		end
 	end
+	local function watch(turn: CFrame, gape: number)
+		for _, one in fitted do
+			one.piece.at = EYE
+				* turn
+				* (if one.lid > 0
+					then CFrame.Angles(0, 0, (one.lid - 1) * math.pi) * CFrame.Angles(gape, 0, 0)
+					else CFrame.identity)
+				* one.own
+		end
+	end
+	watch(CFrame.identity, 0)
 	paint("ShellA", look.shell)
 	paint("ShellB", look.shade)
 	paint("Pattern", look.pattern, look.patternGlow)
@@ -296,10 +275,6 @@ function Egg.build(parent: Instance, zone: number): Egg
 		gems = function(color: Color3, glow: boolean)
 			gemColor = color
 			paint("Gems", color, glow)
-			for _, sucker in face.suckers do
-				sucker.Color = color:Lerp(WHITE, 0.2)
-				sucker.Material = if glow then NEON else PLAIN
-			end
 		end,
 		crack = function(stage: number)
 			for i = 1, math.min(stage, 3) do
@@ -314,13 +289,14 @@ function Egg.build(parent: Instance, zone: number): Egg
 			if gone then
 				return
 			end
-			for i, piece in face.pupil do
-				piece.at = face.rest[i] * CFrame.new(-x * 0.5, y * 0.24, 0)
-				piece.part.Transparency = if closed then 1 else 0
+			if not face then
+				return
 			end
-			for _, lid in face.lids do
-				lid.Transparency = if closed then 0 else 1
-			end
+			-- Взгляд доворачивается, веки хлопают быстро, но не мгновенно.
+			local goal = CFrame.Angles(y * 0.3, -x * 0.42, 0)
+			face.turn = face.turn:Lerp(goal, 0.5)
+			face.gape += ((if closed then 0 else 0.92) - face.gape) * 0.45
+			watch(face.turn, face.gape)
 		end,
 		burst = function(power: number)
 			if gone then
@@ -332,6 +308,8 @@ function Egg.build(parent: Instance, zone: number): Egg
 			end
 			-- Кубики скорлупы, узора и пятен: разложены по поверхности яйца.
 			local tints = { look.shell, look.shell, look.shade, look.pattern, look.deco, gemColor }
+			-- У яйца Кракена скорлупа кожистая: летят плоские лоскуты, а не кубики.
+			local shape = if face then Vector3.new(1.7, 1.4, 0.4) else Vector3.one
 			local shards: { BasePart } = {}
 			local places: { Vector3 }, speeds: { Vector3 } = {}, {}
 			local spins: { Vector3 }, sizes: { number } = {}, {}
@@ -344,7 +322,7 @@ function Egg.build(parent: Instance, zone: number): Egg
 				sizes[i] = (0.16 + math.random() * 0.2) * scale
 				local shard: BasePart = Ui.new("Part", {
 					Name = "Shard",
-					Size = Vector3.one * sizes[i],
+					Size = shape * sizes[i],
 					Color = tints[which],
 					Material = if which == 6 then NEON else PLAIN,
 					Anchored = true,
@@ -379,7 +357,7 @@ function Egg.build(parent: Instance, zone: number): Egg
 						local turn = spins[i] * t
 						frames[i] = CFrame.new(places[i]) * CFrame.Angles(turn.X, turn.Y, turn.Z)
 						if t > 0.8 then
-							shard.Size = Vector3.one * sizes[i] * math.max(0.03, (1.4 - t) / 0.6)
+							shard.Size = shape * sizes[i] * math.max(0.03, (1.4 - t) / 0.6)
 						end
 					end
 					workspace:BulkMoveTo(shards, frames, Enum.BulkMoveMode.FireCFrameChanged)

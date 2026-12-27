@@ -1,6 +1,6 @@
 """Кракен под стеклом: щупальце со скелетом, голова, глаз и веко.
 
-kraken_tentacle — сетка на 12 костях Arm1…Arm12. В покое щупальце стоит прямо вдоль +Y, основание
+kraken_tentacle — сетка на 23 костях Arm1…Arm23 и трёх в завитке Tip1…Tip3. В покое щупальце стоит прямо вдоль +Y, основание
 в нуле, присоски смотрят в −Z, кончик завёрнут. Позу задаёт игра (client/Controllers/Kraken).
 Светящиеся пятна — вторая сетка KrakenTentacleGlow на тех же костях: в игре она неоновая.
 
@@ -22,11 +22,14 @@ from harborkit import HERE, MATERIALS, TO_BLENDER, Matrix, Model, Vector, flat, 
 
 TAU = math.tau
 LENGTH = 44.0
-BONES = 12
-# К кончику кости короче: там щупальце закручивается сильнее.
-_raw = [5.0 - 2.65 * i / (BONES - 1) for i in range(BONES)]
-LENS = [v * LENGTH / sum(_raw) for v in _raw]
-HEADS = [sum(LENS[:i]) for i in range(BONES + 1)]
+# Двенадцать звеньев, которыми управляет игра (client/KrakenBody); к кончику они короче. Костей
+# вдвое больше: каждое звено, кроме последнего, поделено пополам, и рука гнётся дугой, без колен.
+_raw = [5.0 - 2.65 * i / 11 for i in range(12)]
+_heads = [sum(_raw[:i]) * LENGTH / sum(_raw) for i in range(13)]
+HEADS = [v for i in range(11) for v in (_heads[i], (_heads[i] + _heads[i + 1]) / 2)] + _heads[11:]
+BONES = len(HEADS) - 1
+LENS = [HEADS[i + 1] - HEADS[i] for i in range(BONES)]
+TIPS = [_heads[11] + v for v in (2.2, 4.2, 6.2)]  # кости завитка: он разжимается и сжимается
 
 
 def smooth(a, b, x):
@@ -210,21 +213,28 @@ def rest_path(step=0.5):
         turn = 7.6 * (max(0, s - HEADS[-2] - 0.4) / (end - HEADS[-2] - 0.4)) ** 1.25
         d = Vector((0, math.cos(turn), -math.sin(turn)))
         path.append((s, p.copy(), d))
-        ds = step * (2.2 if s < 30 else 1.7 if s < HEADS[-2] else 0.8)
+        ds = step * (1.7 if s < 30 else 1.7 if s < HEADS[-2] else 0.8)
         p = p + d * ds
         s += ds
     return path
 
 
+def bone_name(i):
+    return f"Arm{i + 1}" if i < BONES else f"Tip{i - BONES + 1}"
+
+
 def bone_weights(y):
-    mids = [(HEADS[i] + HEADS[i + 1]) / 2 for i in range(BONES)]
+    """Вес костей на расстоянии y вдоль оси. Линейно между серединами: изгиб ровный по всей длине."""
+    marks = HEADS[:-1] + TIPS + [LENGTH + 6.4]
+    count = BONES + len(TIPS)
+    mids = [(marks[i] + marks[i + 1]) / 2 for i in range(count)]
     if y <= mids[0]:
         return {0: 1.0}
     if y >= mids[-1]:
-        return {BONES - 1: 1.0}
-    for i in range(BONES - 1):
+        return {count - 1: 1.0}
+    for i in range(count - 1):
         if y <= mids[i + 1]:
-            w = smooth(mids[i], mids[i + 1], y)
+            w = (y - mids[i]) / (mids[i + 1] - mids[i])
             return {i: 1 - w, i + 1: w}
 
 
@@ -296,8 +306,8 @@ class Rigged(Model):
         me = obj.data
         own = np.empty(len(me.vertices), np.float32)
         me.attributes["tint"].data.foreach_get("value", own)
-        for i in range(BONES):
-            obj.vertex_groups.new(name=f"Arm{i + 1}")
+        for i in range(BONES + len(TIPS)):
+            obj.vertex_groups.new(name=bone_name(i))
         for v in me.vertices:
             y = v.co.z if own[v.index] < -900 else float(own[v.index])
             for bone, w in bone_weights(y).items():
@@ -314,6 +324,13 @@ class Rigged(Model):
         for i in range(BONES):
             b = rig.data.edit_bones.new(f"Arm{i + 1}")
             b.head, b.tail = (0, 0, HEADS[i]), (0, 0, HEADS[i + 1])
+            b.parent = last
+            last = b
+        path = rest_path(0.05)
+        for i, s in enumerate(TIPS):
+            at = TO_BLENDER @ min(path, key=lambda q: abs(q[0] - s))[1]
+            b = rig.data.edit_bones.new(bone_name(BONES + i))
+            b.head, b.tail = at, at + Vector((0, 0, 0.6))
             b.parent = last
             last = b
         bpy.ops.object.mode_set(mode="OBJECT")
@@ -381,8 +398,8 @@ class Rigged(Model):
         me.materials.append(mat)
         o = bpy.data.objects.new("KrakenTentacleGlow", me)
         bpy.context.scene.collection.objects.link(o)
-        for i in range(BONES):
-            o.vertex_groups.new(name=f"Arm{i + 1}")
+        for i in range(BONES + len(TIPS)):
+            o.vertex_groups.new(name=bone_name(i))
         for v, y in zip(me.vertices, own):
             for bone, w in bone_weights(y).items():
                 if w > 0.004:
@@ -403,7 +420,7 @@ def kraken_tentacle():
     r = m.rng
     path = rest_path()
     cut = m.bm.verts.layers.float.new("cut")
-    seg = 14
+    seg = 18
     chunk = [2, 9, 16, 23, 30, 37, 44]
     verts, local, tints, cuts, faces = [], [], [], [], []
     rings = len(path)
@@ -423,7 +440,7 @@ def kraken_tentacle():
             side, bb = frames[-1]
             verts.append(p + (side * math.sin(a) + bb * c) * rr * shape)
             local.append((s, max(0, c), rr))
-            tints.append(Rigged.OWN if s < HEADS[-2] else LENGTH)
+            tints.append(s)
             cuts.append((1 if k == seg // 2 else 0) + (2 if i in marks else 0))
     for i in range(rings - 1):
         for k in range(seg):
@@ -447,7 +464,7 @@ def kraken_tentacle():
         t = min(1, max(0, (s - path[i][0]) / (path[i + 1][0] - path[i][0])))
         side, b = frames[i][0].lerp(frames[i + 1][0], t).normalized(), frames[i][1].lerp(frames[i + 1][1], t).normalized()
         d = path[i][2].lerp(path[i + 1][2], t).normalized()
-        return path[i][1].lerp(path[i + 1][1], t), d, side, b, radius(s), (s if s < HEADS[-2] else LENGTH)
+        return path[i][1].lerp(path[i + 1][1], t), d, side, b, radius(s), s
 
     # Присоски: крупные у основания, к кончику мельче и проще.
     s, row = 0.6, 0

@@ -251,6 +251,67 @@ def octo_weights(co):
     return {"Body": 1 - k, "Tail": k}
 
 
+JOINTS = (0.16, 0.38, 0.6, 0.8)  # где на щупальце стоят кости, доля длины
+
+
+def arm_rig(arms, base, rest):
+    """Скелет с живыми щупальцами: по четыре кости LimbK_1…4 на каждое, оси костей — как у модели.
+
+    base — кости тела, rest(co) — их веса. Кости щупалец качает client через FishModel.animate."""
+    bones = {name: one for name, one in base.items() if name != "Tail"}
+    axes = []
+    for k, (_, pts) in enumerate(arms):
+        spots = [Vector(p) for p, _ in pts]
+        run = [0.0]
+        for a, b in zip(spots, spots[1:]):
+            run.append(run[-1] + (b - a).length)
+        last = "Body"
+        for j, t in enumerate(JOINTS):
+            i = min(range(len(run)), key=lambda i: abs(run[i] - t * run[-1]))
+            name = f"Limb{k + 1}_{j + 1}"
+            bones[name] = (last, tuple(spots[i]), tuple(spots[i] + Vector((0, 0, 0.1))))
+            last = name
+        axes.append((spots, [r for _, r in pts], run))
+
+    def near(co):
+        best = (9.0, 0, 0.0, 1.0)
+        for k, (spots, radii, run) in enumerate(axes):
+            for i in range(len(spots) - 1):
+                ab = spots[i + 1] - spots[i]
+                t = max(0.0, min(1.0, (co - spots[i]).dot(ab) / ab.length_squared))
+                r = radii[i] + (radii[i + 1] - radii[i]) * t
+                far = (co - spots[i] - ab * t).length - r
+                if far < best[0]:
+                    best = (far, k, (run[i] + t * ab.length) / run[-1], r)
+        return best
+
+    def weights(co):
+        far, k, t, r = near(co)
+        hold = fishkit.smooth(0.12, 0.34, t) * (1 - fishkit.smooth(0.35, 1.1, far / r))
+        body = rest(co)
+        total = sum(body.values())
+        out = {}
+        for name, w in body.items():
+            name = "Body" if name == "Tail" else name
+            out[name] = out.get(name, 0) + w / total * (1 - hold)
+        if hold > 0.01:
+            marks = list(JOINTS) + [1.0]
+            mids = [(marks[j] + marks[j + 1]) / 2 for j in range(4)]
+            if t <= mids[0]:
+                parts = {0: 1.0}
+            elif t >= mids[3]:
+                parts = {3: 1.0}
+            else:
+                j = max(j for j in range(3) if t >= mids[j])
+                w = (t - mids[j]) / (mids[j + 1] - mids[j])
+                parts = {j: 1 - w, j + 1: w}
+            for j, w in parts.items():
+                out[f"Limb{k + 1}_{j + 1}"] = w * hold
+        return out
+
+    return bones, weights
+
+
 def stand(low=-0.4, high=0.6):
     """Скелет без хвоста — для крабов, моллюсков и великанов."""
     return {"Root": (None, (0, 0, low - 0.2), (0, 0, low)), "Body": ("Root", (0, 0, low), (0, 0, high))}

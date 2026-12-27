@@ -65,8 +65,8 @@ local STUCK = pose({ bend = -1.5708, from = 3, to = 19, turn = 3.7 })
 local STUCK_LEFT = pose({ bend = -1.5708, from = 3, to = 19, turn = -3.7 })
 local LURK = pose({ bend = -1.4, from = 4, to = 24, wiggle = 0.16, sway = 0.2, turn = 2.4 })
 local SWIM = pose({ bend = -0.25, from = 6, to = 40, wiggle = 0.34, sway = 0.3 })
-local WAVE = pose({ lean = 0.1, bend = 1.15, from = 14, to = 46, wiggle = 0.36, sway = 0.5 })
-local RAISE = pose({ lean = 0.02, bend = -0.4, from = 16, to = 40, wiggle = 0.06, sway = 0.12 })
+local WAVE = pose({ lean = 0.24, bend = 1.15, from = 14, to = 46, wiggle = 0.36, sway = 0.5 })
+local RAISE = pose({ lean = 0.26, bend = -0.3, from = 16, to = 40, wiggle = 0.06, sway = 0.12 })
 -- Изгиб растянут на половину руки: на коротком колене кожа ломается.
 local SLAM = pose({ bend = 2.2, from = 9, to = 31, tail = -0.62, tip = -0.75, sway = 0.1 })
 -- Прячет руку: вытягивает вверх и втаскивает в воду.
@@ -74,11 +74,11 @@ local DIVE = pose({ lean = -0.06, bend = -0.2, from = 10, to = 40, wiggle = 0.22
 
 -- Повадки в покое: каждая рука раз в пару секунд меняет свою, и две соседние не повторяются.
 local COIL =
-	pose({ lean = 0.1, bend = -2.3, from = 18, to = 42, tail = -1, tip = -1.3, swirl = 0.5 })
+	pose({ lean = 0.55, bend = -2.1, from = 20, to = 42, tail = -1, tip = -1.3, swirl = 0.5 })
 local COBRA =
-	pose({ lean = -0.1, bend = 1.75, from = 20, to = 34, tail = -0.9, tip = -1.1, sway = 0.2 })
+	pose({ lean = 0.12, bend = 1.6, from = 18, to = 34, tail = -0.9, tip = -1.1, sway = 0.2 })
 local DROOP = pose({ lean = 0.35, bend = 1.7, from = 10, to = 40, tail = -0.5, wiggle = 0.25 })
-local LASH = pose({ lean = 0.05, bend = 0.5, from = 8, to = 30, wiggle = 0.8, sway = 0.9 })
+local LASH = pose({ lean = 0.22, bend = 0.5, from = 8, to = 30, wiggle = 0.8, sway = 0.9 })
 local IDLES = { WAVE, COIL, COBRA, LASH, RAISE, DROOP }
 -- Ревёт: руки веером в стороны.
 local FLARE =
@@ -608,6 +608,8 @@ function Kraken.start()
 		local arm = body.arms[index]
 		parked[index] = false
 		local grip = hold[index]
+		-- Под стеклом рука тоже живая: свободное тянется, прилипшее медленно ползёт.
+		arm.flow = 0.3
 		local last = e.peel + (LENGTH - 16) / e.pull + 0.4 -- отлипло последнее звено
 		for link = 1, LINKS do
 			local s = KrakenBody.Heads[link] + KrakenBody.Lens[link] * 0.5
@@ -696,6 +698,7 @@ function Kraken.start()
 		body.light(here, 0)
 		for index, arm in body.arms do
 			parked[index] = false
+			arm.flow = 0.6
 			local a = (index - 0.5) / ARMS * math.pi * 2
 			local out = head:VectorToWorldSpace(Vector3.new(math.cos(a), 0, math.sin(a) * 0.55))
 			local axis = (-ahead + out * 0.3).Unit
@@ -767,6 +770,7 @@ function Kraken.start()
 			local index = (e.arm + i * 2 - 1) % ARMS + 1
 			parked[index] = false
 			local arm = body.arms[index]
+			arm.flow = 0.8
 			local away = 1
 				- smooth(0.3 + i * 0.7, 3.4 + i * 0.7, t) * (1 - smooth(9 + i, 12 + i, t))
 			local shape = KrakenBody.blend(LURK, LURK, 0)
@@ -959,7 +963,12 @@ function Kraken.start()
 			end
 			a = turnTo(a, strikeAt, aimed)
 			local lively = 1.35 + daze * 1.4 + rage * 0.5
-			local radius = mix(11.4, mix(8.8, 6.4, dive), rise)
+			local radius = mix(11.4, mix(10.2, 6.4, dive), rise)
+			-- Вырвался — бешено извиваются, потом спокойнее. На ударе рука собрана.
+			arm.flow = (1 - aimed)
+				* (1 - smooth(0, 0.5, dive))
+				* (1 + 0.7 * (1 - smooth(1.2, 3.6, since)))
+			local skull = if risen > 0.6 and sink < 0.2 then Kraken.face else nil
 			if prey and order then
 				local t = now - order.land
 				local grip = smooth(-0.14, 0.02, t)
@@ -967,7 +976,7 @@ function Kraken.start()
 				local frame = upright(a, 8.5, -5)
 				local start = arm.spots[LINKS]
 				body.reach(arm, frame, start:Lerp(prey, near), grip)
-				body.follow(arm, dt, taut, TOP)
+				body.follow(arm, dt, taut, TOP, skull)
 			else
 				local high, low = body.bend(arm, upright(a, radius, 0), shape, now, lively, nil)
 				local stand = mix(-14.5 + math.sin(now * 1.7 + index) * 0.8, low + lift, lying)
@@ -976,7 +985,7 @@ function Kraken.start()
 				for link = 1, LINKS do
 					arm.at[link] += shift
 				end
-				body.follow(arm, dt, taut, if dive > 0 or rise < 1 then nil else TOP)
+				body.follow(arm, dt, taut, if dive > 0 or rise < 1 then nil else TOP, skull)
 			end
 			body.place(arm, Vector3.zero)
 			body.streak(arm, streak)

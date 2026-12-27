@@ -84,4 +84,4 @@ def paint(which, p, n, colors):
     return color, height, rough
 
 
-kit.finish({"Root": (None, (0, 0, 0), (0, 0, 0.2)), "Body": ("Root", (0, 0, 0.1), (0, 0.2, 1.1)), "Tail": ("Body", (0, 0, 0.1), (0, 0, -0.7))}, weights, paint, body)
+kit.finish(*sh.arm_rig(ARMS, {"Root": (None, (0, 0, 0), (0, 0, 0.2)), "Body": ("Root", (0, 0, 0.1), (0, 0.2, 1.1)), "Tail": ("Body", (0, 0, 0.1), (0, 0, -0.7))}, weights), paint, body)

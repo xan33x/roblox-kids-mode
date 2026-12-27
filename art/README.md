@@ -55,6 +55,8 @@ local text = buffer.tostring(game:GetService("EncodingService"):Base64Encode(byt
 return `FILE {model.Name} {buffer.len(bytes)} {text}`
 ```
 
+Если моделей много, быстрее взять их из журнала Studio: печатать куски по 800 знаков, `print("RBX имя байт i n кусок.")`, а потом `python art/tools/from_log.py RBX <файл>` соберёт строки `FILE …`.
+
 Затем `python art/tools/unpack_rbxm.py <файл с выводом>`. Скрипт сверит длину и положит файл в `src/shared/FishModels/<id>.rbxm` или `src/shared/Models/<категория>/<имя>.rbxm`. Внутри только ссылки на ассеты, поэтому файл весит 5–10 КБ.
 
 Больше ничего подключать не надо. Рыбу строит `src/shared/FishModel.luau` (аквариум, рыба в руках, карточка улова), гавань — `src/shared/Skins.luau`. Нет файла — остаётся шар или набросок.
@@ -67,7 +69,7 @@ return `FILE {model.Name} {buffer.len(bytes)} {text}`
 
 ## Загруженные ассеты
 
-Модели лежат на двух аккаунтах: 12 пляжных (от `beach_ball` до `swim_ring`) и 15 монстров Кракена (от `blobfish` до `kraken_queen`, общий вид — `fish/kraken.jpg`), 5 частей самого Кракена (`kraken_titan`, `kraken_tentacle`, `kraken_eye`, `kraken_lid`, `kraken_head`) — у Vladyslav, остальные — у xan33x. В Creator Store они не выложены.
+Модели лежат на двух аккаунтах: 12 пляжных (от `beach_ball` до `swim_ring`) и 15 монстров Кракена (от `blobfish` до `kraken_queen`, общий вид — `fish/kraken.jpg`), 5 частей самого Кракена (`kraken_titan`, `kraken_tentacle`, `kraken_eye`, `kraken_lid`, `kraken_head`), его яйцо `kraken_egg` и осьминоги (`octopus`, `crystal_octopus`, `obsidian_octopus`, `dock_kraken`) — у Vladyslav, остальные — у xan33x. В Creator Store они не выложены.
 
 Меши и текстуры по умолчанию создаются с доступом Open Use: их может использовать любой, кто знает ID, и вернуть Restricted потом нельзя. Чтобы новые были закрытыми, нужно до загрузки включить Asset Privacy (Creator Dashboard → Settings → Advanced). Но тогда игре второго участника придётся отдельно выдать доступ к каждому ассету.
 
@@ -140,7 +142,7 @@ return `FILE {model.Name} {buffer.len(bytes)} {text}`
 | `crab` | 77205072249293 | `pufferfish` | 119146295246538 |
 | `seahorse` | 88287652556362 | `jellyfish` | 127341685533238 |
 | `baby_shark` | 121984430375057 | `ghost_shrimp` | 108702203210190 |
-| `dock_kraken` | 117104585509030 | `clownfish` | 82513145993940 |
+| `dock_kraken` | 138544778500218 | `clownfish` | 82513145993940 |
 | `starfish` (рыба) | 100948392597335 | `sea_turtle` | 116182790905732 |
 | `lionfish` | 81374778217217 | `manta_ray` | 135111916607827 |
 | `reef_dragon` | 120156256786335 | `rainbow_eel` | 135657367925865 |
@@ -155,21 +157,21 @@ return `FILE {model.Name} {buffer.len(bytes)} {text}`
 | `leviathan` | 101474524797921 | `ice_cod` | 93179254206522 |
 | `penguin` | 130848725445853 | `walrus` | 124119037648569 |
 | `narwhal` | 117400253957842 | `frost_shark` | 86400965517897 |
-| `ice_kraken` | 81850769308422 | `aurora_whale` | 98663204412316 |
+| `ice_kraken` | 107672345481849 | `aurora_whale` | 98663204412316 |
 | `glacier_leviathan` | 87714824146669 | `lava_eel` | 122649987664978 |
 | `magma_crab` | 133216000763678 | `obsidian_ray` | 81773726981389 |
 | `fire_angler` | 73241520532845 | `phoenix_fish` | 80886032284263 |
-| `molten_megalodon` | 90978312678976 | `volcano_kraken` | 122922687413695 |
+| `molten_megalodon` | 90978312678976 | `volcano_kraken` | 99648799233187 |
 | `rift_titan` | 122105151162119 | `anchovy` | 104523566436757 |
 | `hermit_crab` | 113843630319451 | `flounder` | 132396319712807 |
-| `sea_snail` | 70488470443982 | `octopus` | 111265577688558 |
+| `sea_snail` | 70488470443982 | `octopus` | 117998943452726 |
 | `stingray` | 109157175149841 | `parrotfish` | 93764608010065 |
 | `golden_koi` | 104144996281317 | `treasure_clam` | 127785389273865 |
 | `damselfish` | 99015408510044 | `cleaner_shrimp` | 138768988432092 |
 | `angelfish` | 139579907944996 | `sea_slug` | 83310663649731 |
 | `moray_eel` | 103294408520084 | `triggerfish` | 117859618700024 |
 | `cuttlefish` | 96804095601851 | `nautilus` | 83699215616748 |
-| `crystal_octopus` | 83998127484105 | `tadpole` | 77003207135744 |
+| `crystal_octopus` | 111686895068025 | `tadpole` | 77003207135744 |
 | `perch` | 78002051489903 | `newt` | 99593837028799 |
 | `crayfish` | 139136182091861 | `axolotl` | 132780644377406 |
 | `snapping_turtle` | 113797440598442 | `archerfish` | 71645694199635 |
@@ -186,7 +188,7 @@ return `FILE {model.Name} {buffer.len(bytes)} {text}`
 | `ember_guppy` | 75288224263539 | `ash_shrimp` | 96098316511996 |
 | `coal_urchin` | 137503128268521 | `cinder_snail` | 130561693739993 |
 | `lava_turtle` | 118597117327517 | `salamander` | 134263963216990 |
-| `blaze_barracuda` | 92527396876227 | `obsidian_octopus` | 123814950390627 |
+| `blaze_barracuda` | 92527396876227 | `obsidian_octopus` | 73663633668053 |
 | `inferno_dragon` | 92539445096145 |  |  |
 | `bucket_wooden` | 79035146215329 | `bucket_tin` | 99249009476312 |
 | `bucket_copper` | 92353226983820 | `bucket_golden` | 137399665972223 |
@@ -235,9 +237,10 @@ return `FILE {model.Name} {buffer.len(bytes)} {text}`
 | `rattlebones` | 76780801108732 | `mimic_chest` | 115493692675532 |
 | `vampire_squid` | 97490076345601 | `demon_fish` | 83681038898219 |
 | `ghost_captain` | 70867709103432 | `twin_shark` | 135439861280285 |
-| `cyclops_urchin` | 98025567903403 | `baby_kraken` | 125256386829055 |
+| `cyclops_urchin` | 98025567903403 | `baby_kraken` | 94908390151185 |
 | `shipwreck_turtle` | 84320681450489 | `abyss_angel` | 97329670973035 |
-| `kraken_queen` | 88771824296255 | `kraken_titan` | 140158974107874 |
+| `kraken_queen` | 132966339021099 | `kraken_titan` | 140158974107874 |
+| `kraken_egg` | 97927044702450 | | |
 
 Картинки интерфейса (тип `Image`), исходники — `art/ui`, скрипты лежат рядом:
 

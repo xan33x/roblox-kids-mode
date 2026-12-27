@@ -2,11 +2,13 @@
 -- Тело Кракена на клиенте: шесть рук на костях, голова и глаза с веками. Модуль только ставит их
 -- в позу; когда и в какую — решает Controllers/Kraken.
 --
--- Рука — сетка со скелетом kraken_tentacle (art/harbor/kraken.py): 12 костей Arm1…Arm12. Позу
--- задаёт цепочка углов от основания: theta — изгиб к присоскам (минус) или от них, psi — куда
+-- Рука — сетка со скелетом kraken_tentacle (art/harbor/kraken.py): 23 кости Arm1…Arm23 и три в
+-- завитке Tip1…Tip3. Управляем двенадцатью звеньями, а кости ставим на плавную кривую через них:
+-- поэтому рука гнётся дугой, без колен. Позу задаёт цепочка углов от основания: theta — изгиб к присоскам (минус) или от них, psi — куда
 -- повёрнут этот изгиб, phi — качание вбок. Из неё получаются место и поворот каждой кости.
 -- Снаружи поверх позы работают пружины (follow): звенья догоняют её от основания к кончику, поэтому
--- рука хлещет, тянется и дрожит, а не поворачивается целиком.
+-- рука хлещет, тянется и дрожит, а не поворачивается целиком. flow — сколько в ней живого движения:
+-- волны разной длины бегут от самого основания. Голову рука обтекает (around), а не протыкает.
 -- Две головы: под стеклом прежняя kraken_head, снаружи — kraken_titan с мимикой (client/KrakenHead).
 -- Шипы — три уменьшенные руки, которые в бою пробивают землю.
 
@@ -53,10 +55,15 @@ export type Pose = {
 -- Прилипание по звеньям: hold — 1 прижато к стеклу, 0 свободно; front — где рука коснулась стекла.
 export type Grip = { hold: { number }, front: number }
 
+-- Кость на кривой: в каком звене, на какой его доле; rest — её поворот в покое относительно места
+-- на прямой руке.
+type Joint = { bone: Bone, link: number, part: number, at: CFrame, rest: CFrame }
+
 export type Arm = {
 	index: number,
-	bones: { Bone },
-	rest: { CFrame }, -- поворот кости в покое относительно её места на прямой руке
+	bones: { Joint },
+	tips: { Joint }, -- кости завитка: at — сдвиг от предыдущей
+	flow: number, -- живое движение: 0 — только поза, 1 — вольно извивается
 	root: CFrame, -- неподвижная часть скелета перед Arm1
 	at: { CFrame }, -- посчитанные места костей в мире
 	skin: { SurfaceAppearance },
@@ -68,6 +75,8 @@ export type Arm = {
 	-- Пружины: где звено на самом деле и куда летит. loose — первый кадр, догонять нечего.
 	spots: { Vector3 },
 	speeds: { Vector3 },
+	curve: { Vector3 }, -- кривая через звенья: точки и направления (place)
+	ways: { Vector3 },
 	loose: boolean,
 	trail: Trail,
 }
@@ -80,7 +89,8 @@ export type Body = {
 	-- Тянется кончиком к точке; coil — на сколько последние звенья обвивают её, 0…1.
 	reach: (arm: Arm, frame: CFrame, target: Vector3, coil: number) -> (),
 	-- Пружины: звенья догоняют посчитанные места. taut — напряжена (точнее и быстрее), floor — земля.
-	follow: (arm: Arm, dt: number, taut: number, floor: number?) -> (),
+	-- head — где голова: сквозь неё руки не проходят.
+	follow: (arm: Arm, dt: number, taut: number, floor: number?, head: CFrame?) -> (),
 	streak: (arm: Arm, on: boolean) -> (), -- светящийся след за кончиком
 	bend: (
 		arm: Arm,
@@ -158,17 +168,80 @@ KrakenBody.Length = LENGTH
 KrakenBody.thick = thick
 
 -- Скелет модели: кости по именам. Пустой список — модель пришла без костей.
-local function skeleton(model: Model, frame: CFrame, scale: number): ({ Bone }, { CFrame }, CFrame)
-	local bones: { Bone }, rest: { CFrame } = {}, {}
-	for i = 1, LINKS do
-		local bone = model:FindFirstChild("Arm" .. i, true)
-		if not bone or not bone:IsA("Bone") then
-			return {}, rest, frame
+local function skeleton(model: Model, frame: CFrame, scale: number): ({ Joint }, { Joint }, CFrame)
+	local bones: { Joint }, tips: { Joint } = {}, {}
+	local last = CFrame.identity
+	for _, name in { "Arm", "Tip" } do
+		for i = 1, 40 do
+			local bone = model:FindFirstChild(name .. i, true)
+			if not bone or not bone:IsA("Bone") then
+				break
+			end
+			-- Место кости вдоль прямой руки; оси — модели, как у посчитанных звеньев.
+			local place: Vector3 = frame:PointToObjectSpace(bone.WorldPosition)
+			local spot = CFrame.new(place)
+			local joint: Joint = {
+				bone = bone,
+				link = 1,
+				part = 0,
+				at = last:ToObjectSpace(spot),
+				rest = (frame * spot):ToObjectSpace(bone.WorldCFrame),
+			}
+			last = spot
+			if name == "Tip" then
+				table.insert(tips, joint)
+				continue
+			end
+			local s = spot.Y / scale
+			for link = 1, LINKS do
+				if s >= heads[link] - 0.05 then
+					joint.link = link
+					joint.part = math.clamp((s - heads[link]) / lens[link], 0, 1)
+				end
+			end
+			if joint.part < 0.02 then
+				joint.part = 0
+			end
+			table.insert(bones, joint)
 		end
-		bones[i] = bone
-		rest[i] = (frame * CFrame.new(0, heads[i] * scale, 0)):ToObjectSpace(bone.WorldCFrame)
 	end
-	return bones, rest, bones[1].WorldCFrame * bones[1].CFrame:Inverse()
+	if #bones == 0 then
+		return bones, tips, frame
+	end
+	local first = bones[1].bone
+	return bones, tips, first.WorldCFrame * first.CFrame:Inverse()
+end
+
+-- Голова в бою: на каждой высоте — овал (полуширина, полуглубина, сдвиг назад), в осях головы.
+-- С плавниками: они торчат в стороны на высоте 8…17.
+local SKULL = {
+	{ y = -14, x = 5, z = 5, back = 1 },
+	{ y = -8, x = 8.4, z = 9.4, back = -0.4 },
+	{ y = 4, x = 8.4, z = 8.4, back = -0.4 },
+	{ y = 9, x = 10.4, z = 9.4, back = 0 },
+	{ y = 15, x = 10, z = 8.4, back = 2.4 },
+	{ y = 20, x = 5, z = 6.4, back = 6 },
+	{ y = 25, x = 1.4, z = 2.6, back = 9 },
+}
+-- Точка внутри головы — на её поверхность, вбок. fat — толщина руки.
+local function around(head: CFrame, at: Vector3, fat: number): Vector3
+	local p = head:PointToObjectSpace(at)
+	for i = 2, #SKULL do
+		local low, high = SKULL[i - 1], SKULL[i]
+		if p.Y >= low.y and p.Y < high.y then
+			local t = (p.Y - low.y) / (high.y - low.y)
+			local wide, deep = mix(low.x, high.x, t) + fat, mix(low.z, high.z, t) + fat
+			local back = mix(low.back, high.back, t)
+			local x, z = p.X / wide, (p.Z - back) / deep
+			local r = math.sqrt(x * x + z * z)
+			if r < 1 then
+				local k = 1 / math.max(r, 0.05)
+				return head * Vector3.new(p.X * k, p.Y, back + (p.Z - back) * k)
+			end
+			return at
+		end
+	end
+	return at
 end
 
 local function skins(model: Instance): { SurfaceAppearance }
@@ -188,10 +261,10 @@ function KrakenBody.build(): Body
 
 	local function newArm(index: number, scale: number): Arm
 		local model = Skins.place("kraken_tentacle", start, whole, scale)
-		local bones: { Bone }, rest: { CFrame }, root = {}, {}, start
+		local bones: { Joint }, tips: { Joint }, root = {}, {}, start
 		local shine: BasePart? = nil
 		if model then
-			bones, rest, root = skeleton(model, start, scale)
+			bones, tips, root = skeleton(model, start, scale)
 			for _, inst in model:GetDescendants() do
 				if inst:IsA("MeshPart") and inst.Name:find("Glow") then
 					local pattern = inst:FindFirstChildOfClass("SurfaceAppearance")
@@ -222,7 +295,8 @@ function KrakenBody.build(): Body
 		return {
 			index = index,
 			bones = bones,
-			rest = rest,
+			tips = tips,
+			flow = 0,
 			root = root,
 			at = table.create(LINKS, CFrame.identity),
 			skin = if model then skins(model) else {},
@@ -248,6 +322,8 @@ function KrakenBody.build(): Body
 			scale = scale,
 			spots = table.create(LINKS, Vector3.zero),
 			speeds = table.create(LINKS, Vector3.zero),
+			curve = table.create(LINKS + 1, Vector3.zero),
+			ways = table.create(LINKS + 1, Vector3.yAxis),
 			loose = true,
 			trail = Ui.new("Trail", {
 				Attachment0 = ends[1],
@@ -408,7 +484,7 @@ function KrakenBody.build(): Body
 				arm.at[i] = CFrame.fromMatrix(spots[i], ahead:Cross(-belly), ahead, -belly)
 			end
 		end,
-		follow = function(arm: Arm, dt: number, taut: number, floor: number?)
+		follow = function(arm: Arm, dt: number, taut: number, floor: number?, head: CFrame?)
 			local spots, speeds = arm.spots, arm.speeds
 			if arm.loose or (spots[1] - arm.at[1].Position).Magnitude > 40 then
 				arm.loose = false
@@ -416,16 +492,28 @@ function KrakenBody.build(): Body
 					spots[i], speeds[i] = arm.at[i].Position, Vector3.zero
 				end
 			end
+			-- Вольная рука мягче: конец лениво догоняет основание. Напряжённая бьёт точно.
+			local ease = 1 - 0.45 * math.min(1, arm.flow) * (1 - taut)
 			local rest = math.min(dt, 0.2)
 			while rest > 0 do
 				local h = math.min(rest, 1 / 90)
 				rest -= h
 				for i = 1, LINKS do
 					local soft = (i - 1) / (LINKS - 1)
-					local stiff = mix(620, 105, soft ^ 0.7) * (1 + 3.2 * taut)
+					local stiff = mix(620, 105, soft ^ 0.7) * (1 + 3.2 * taut) * ease
 					local drag = 2 * mix(0.55, 0.32 + 0.3 * taut, soft) * math.sqrt(stiff)
 					speeds[i] += ((arm.at[i].Position - spots[i]) * stiff - speeds[i] * drag) * h
 					spots[i] += speeds[i] * h
+					if head and i > 1 then
+						local out = around(head, spots[i], thick(heads[i]) * arm.scale * 0.9)
+						local off = out - spots[i]
+						if off.Magnitude > 0.001 then
+							-- Скользит по голове: выталкиваем плавно, летящее внутрь гасим.
+							spots[i] += off * math.min(1, 14 * h)
+							local n = off.Unit
+							speeds[i] -= n * math.min(0, speeds[i]:Dot(n))
+						end
+					end
 					if floor and i > 6 then
 						local low = floor + thick(heads[i]) * arm.scale * 0.8
 						if spots[i].Y < low then
@@ -484,15 +572,33 @@ function KrakenBody.build(): Body
 					+ pose.wiggle
 						* math.sin(s * 0.17 - now * 1.9 * lively + index * 1.7)
 						* smooth(4, 26, s)
+				-- Живые волны: длинная качает руку от основания, короткие бегут к кончику быстрее.
+				local flow = arm.flow
+				local beat = now * lively
+				theta += flow * (0.13 * math.sin(beat * 0.62 + index * 2.1) * smooth(0, 10, s) + 0.24 * math.sin(
+					s * 0.12 - beat * 1.05 + index * 0.9
+				) * smooth(2, 18, s) + 0.26 * math.sin(s * 0.26 - beat * 1.7 + index * 3.3) * smooth(
+					16,
+					40,
+					s
+				))
 				if grip then
 					-- Что не прилипло, свисает от места удара вниз в обе стороны.
 					theta += (if s > grip.front then -1 else 1) * (1 - grip.hold[link]) * DROOP
 				end
 				local psi = pose.turn * smooth(14, 44, s)
 				local phi = pose.swirl * smooth(16, 36, s)
-					+ pose.sway
-						* math.sin(s * 0.15 - now * 1.2 * lively + index * 2.3)
-						* smooth(6, 30, s)
+					+ pose.sway * math.sin(s * 0.15 - now * 1.2 * lively + index * 2.3) * smooth(
+						6,
+						30,
+						s
+					)
+					+ flow
+						* (0.12 * math.cos(beat * 0.51 + index * 1.3) * smooth(0, 10, s) + 0.26 * math.sin(
+							s * 0.14 - beat * 0.83 + index * 4.1
+						) * smooth(3, 20, s) + 0.2 * math.sin(
+							s * 0.3 - beat * 1.45 + index * 1.9
+						) * smooth(18, 42, s))
 				local st, ct = math.sin(theta), math.cos(theta)
 				local out = X * math.cos(psi) - Z * math.sin(psi)
 				local across = Z * math.cos(psi) + X * math.sin(psi)
@@ -510,12 +616,57 @@ function KrakenBody.build(): Body
 			return high, low
 		end,
 		place = function(arm: Arm, shift: Vector3)
+			-- Кривая через начала звеньев: касательная — среднее соседних направлений.
+			local at = arm.at
+			local spots, ways = arm.curve, arm.ways
+			for i = 1, LINKS do
+				spots[i] = at[i].Position + shift
+			end
+			spots[LINKS + 1] = spots[LINKS] + at[LINKS].YVector * lens[LINKS] * arm.scale
+			ways[1] = at[1].YVector
+			ways[LINKS + 1] = at[LINKS].YVector
+			for i = 2, LINKS do
+				local way = spots[i + 1] - spots[i - 1]
+				ways[i] = if way.Magnitude > 0.05 then way.Unit else at[i].YVector
+			end
 			-- Transform — сдвиг кости от покоя; считаем от корня к кончику.
-			local before = arm.root
-			for link, bone in arm.bones do
-				local want = (arm.at[link] + shift) * arm.rest[link]
-				bone.Transform = (before * bone.CFrame):ToObjectSpace(want)
+			local before, frame = arm.root, at[1] + shift
+			local function put(joint: Joint)
+				local want = frame * joint.rest
+				joint.bone.Transform = (before * joint.bone.CFrame):ToObjectSpace(want)
 				before = want
+			end
+			for _, joint in arm.bones do
+				local i, t = joint.link, joint.part
+				local spot, way, back = spots[i], ways[i], at[i].ZVector
+				if t > 0 then
+					local a, b = spots[i], spots[i + 1]
+					local long = (b - a).Magnitude
+					local m, n = ways[i] * long, ways[i + 1] * long
+					local t2, t3 = t * t, t * t * t
+					spot = a * (2 * t3 - 3 * t2 + 1)
+						+ m * (t3 - 2 * t2 + t)
+						+ b * (3 * t2 - 2 * t3)
+						+ n * (t3 - t2)
+					way = (a - b) * (6 * t2 - 6 * t)
+						+ m * (3 * t2 - 4 * t + 1)
+						+ n * (3 * t2 - 2 * t)
+					way = if way.Magnitude > 0.01 then way.Unit else ways[i]
+					back = back:Lerp(at[math.min(i + 1, LINKS)].ZVector, t)
+				end
+				back -= way * back:Dot(way)
+				back = if back.Magnitude > 0.05 then back.Unit else at[i].XVector
+				frame = CFrame.fromMatrix(spot, way:Cross(back), way, back)
+				put(joint)
+			end
+			-- Завиток сжимается и разжимается сам; у вольной руки сильнее.
+			local clock = os.clock()
+			for k, joint in arm.tips do
+				local open = 0.1
+					+ (0.12 + 0.26 * math.min(1, arm.flow))
+						* math.sin(clock * 1.7 + arm.index * 2.1 - k * 0.8)
+				frame = frame * joint.at * CFrame.Angles(open, 0, 0)
+				put(joint)
 			end
 		end,
 		wet = function(arm: Arm, link: number?)

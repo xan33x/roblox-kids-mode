@@ -82,4 +82,4 @@ def paint(which, p, n, colors):
     return color, height, rough
 
 
-kit.finish(sh.octo_bones(), sh.octo_weights, paint, body)
+kit.finish(*sh.arm_rig(ARMS, sh.octo_bones(), sh.octo_weights), paint, body)

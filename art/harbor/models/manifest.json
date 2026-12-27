@@ -1576,6 +1576,20 @@
   ],
   "triangles": 19850
  },
+ "kraken_egg": {
+  "category": "egg",
+  "size": [
+   6.035,
+   7.358,
+   5.562
+  ],
+  "center": [
+   0.033,
+   -0.057,
+   0.163
+  ],
+  "triangles": 22996
+ },
  "kraken_eye": {
   "category": "sea",
   "size": [
@@ -1621,16 +1635,16 @@
  "kraken_tentacle": {
   "category": "sea",
   "size": [
-   5.184,
-   45.446,
-   6.454
+   5.312,
+   45.443,
+   6.467
   ],
   "center": [
    0.0,
-   21.423,
-   0.574
+   21.422,
+   0.567
   ],
-  "triangles": 9917
+  "triangles": 10745
  },
  "kraken_titan": {
   "category": "sea",

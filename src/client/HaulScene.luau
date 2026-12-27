@@ -324,7 +324,7 @@ function HaulScene.play(stage: Stage, caught: Types.CatchResult, extra: any, sco
 	score.dress(egg)
 	local glow = Ui.new("PointLight", {
 		Color = score.color(),
-		Brightness = 1.4 + 2.4 * score.share(),
+		Brightness = 0.6 + 0.9 * score.share(),
 		Range = 16 + 10 * score.share(),
 		Shadows = false,
 		Parent = glowPart,
@@ -557,7 +557,7 @@ function HaulScene.play(stage: Stage, caught: Types.CatchResult, extra: any, sco
 			swell * (1 + math.sin(t * 24) * 0.02 * tremble + 0.07 * math.abs(bump))
 		)
 		glowPart.CFrame = CFrame.new(middle)
-		glow.Brightness = 2 + 4 * k
+		glow.Brightness = 0.7 + 1.3 * k
 		local eye, aim = shot(HANDS - 1, high + 1.5, high * 0.95, 0.36)
 		camera.CFrame = camera.CFrame:Lerp(CFrame.lookAt(eye, aim), 1 - math.exp(-9 * dt))
 		camera.FieldOfView += (FOV - camera.FieldOfView) * (1 - math.exp(-6 * dt))
