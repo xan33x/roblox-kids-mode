@@ -41,8 +41,8 @@ local function sandy(first: number, volume: number): { Take }
 	return takes
 end
 
--- Записи тихие, вторая тише первой. Громкость подобрана по замеру: с эквалайзером новые шаги
--- не громче прежних (71241544939198 при 0,075).
+-- Записи тихие, вторая тише первой. Громкость подобрана по замеру: песок и камень
+-- звучат не громче шагов по стеклу Кракена (plastic).
 local MUFFLE_HIGH = -14 -- дБ; ближе к -24 — глуше, ближе к 0 — звонче
 local MUFFLE_MID = -4
 
@@ -53,7 +53,7 @@ end
 local SURFACES: { [string]: Surface } = {
 	grass = { takes = { take(9120062994, 3.2) }, pitch = 1.1, length = 0.6 },
 	sand = {
-		takes = { softSand(138299332040168, 1), softSand(116763433481680, 1.6) },
+		takes = { softSand(138299332040168, 0.7), softSand(116763433481680, 0.87) },
 		pitch = 0.95,
 		length = 0.5, -- дальше в первой записи тишина и второй шаг
 	},
@@ -62,8 +62,8 @@ local SURFACES: { [string]: Surface } = {
 		pitch = 0.8,
 		length = 0.5,
 	},
-	wood = { takes = { take(9113637982, 0.16), take(9113638434, 0.13) }, pitch = 1.3, length = 0.5 },
-	stone = { takes = { take(9114106643, 0.3) }, pitch = 1.7, length = 0.4 },
+	wood = { takes = { take(9113637982, 0.12), take(9113638434, 0.1) }, pitch = 1.3, length = 0.5 },
+	stone = { takes = { take(9114106643, 0.11) }, pitch = 1.7, length = 0.4 },
 	water = {
 		takes = { take(9117940837, 0.32), take(9117941991, 0.32) },
 		pitch = 1.1,
