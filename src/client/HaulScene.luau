@@ -5,8 +5,8 @@
 --     (client/ClimbScene);
 --   пирс — удочка гнётся, яйцо подтягивают к кромке последними рывками;
 --   прыжок — столб воды, яйцо летит дугой с замедлением и падает в поднятые руки;
---   вылупление — яйцо растёт вместе с иксом, скорлупа трескается светом, кубики разлетаются,
---     рыба, имя, деньги. Камера отъезжает ровно настолько, чтобы улов влез в кадр целиком.
+--   вылупление — яйцо растёт вместе с иксом, стучится и трескается тем дольше, чем реже улов
+--     (client/Suspense); видно только общий икс. Кубики разлетаются — рыба, имя и лишь тогда деньги. Камера отъезжает ровно настолько, чтобы улов влез в кадр целиком.
 -- Все иксы и деньги приходят от сервера (Systems/Fishing).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -24,6 +24,7 @@ local Lure = require(script.Parent.Lure)
 local RodBend = require(script.Parent.RodBend)
 local ScreenFx = require(script.Parent.ScreenFx)
 local SeaFx = require(script.Parent.SeaFx)
+local Suspense = require(script.Parent.Suspense)
 local Types = require(ReplicatedStorage.Shared.Types)
 local Ui = require(script.Parent.Ui)
 
@@ -534,23 +535,26 @@ function HaulScene.play(stage: Stage, caught: Types.CatchResult, extra: any, sco
 	-- Икс ×1 — яйцо почти не растёт, ×1000 — вдвое, миллион — втрое. Камера отъезжает вместе с ним.
 	local power = math.clamp(math.log(math.max(1, total), 10) / 6, 0, 1)
 	local final = grown * (1.12 + 2 * power)
-	local crackTime = 1 + 0.9 * math.max(hype, power)
+	local crackTime = Suspense.seconds(caught.fish)
 	local swell = grown
+	local bump = 0 -- толчок изнутри
 	stage.view(function(dt: number)
 		local t = os.clock() - crackAt
 		local k = math.min(1, t / crackTime)
-		-- Растёт толчками, на каждую трещину; к концу дрожит всё сильнее.
-		local steps3 = math.min(3, math.floor(k * 3) + smooth((k * 3 % 1) * 2.2)) / 3
-		swell += (grown + (final - grown) * steps3 - swell) * (1 - math.exp(-12 * dt))
+		-- Растёт толчками, на каждую трещину; дрожит всё сильнее, а перед раскрытием замирает.
+		local tremble = Suspense.tremble(k)
+		bump *= math.exp(-9 * dt)
+		swell += (grown + (final - grown) * Suspense.swell(k) - swell) * (1 - math.exp(-12 * dt))
 		local high = egg.height * swell
 		local jitter = Vector3.new(math.noise(t * 30, 2), math.noise(t * 30, 9), 0)
-			* k
-			* 0.5
+			* tremble
+			* 0.45
 			* swell
 		local middle = Vector3.new(stand.X, HANDS + high / 2, stand.Z)
 		egg.place(
-			CFrame.new(middle + jitter) * CFrame.Angles(0, t * 0.9, math.sin(t * 28) * 0.07 * k),
-			swell * (1 + math.sin(t * 24) * 0.02 * k)
+			CFrame.new(middle + jitter)
+				* CFrame.Angles(0, t * 0.9, math.sin(t * 28) * 0.06 * tremble + 0.16 * bump),
+			swell * (1 + math.sin(t * 24) * 0.02 * tremble + 0.07 * math.abs(bump))
 		)
 		glowPart.CFrame = CFrame.new(middle)
 		glow.Brightness = 2 + 4 * k
@@ -558,21 +562,24 @@ function HaulScene.play(stage: Stage, caught: Types.CatchResult, extra: any, sco
 		camera.CFrame = camera.CFrame:Lerp(CFrame.lookAt(eye, aim), 1 - math.exp(-9 * dt))
 		camera.FieldOfView += (FOV - camera.FieldOfView) * (1 - math.exp(-6 * dt))
 	end)
-	for i = 1, 3 do
+	-- Сколько это денег, до раскрытия не показываем: на экране только общий икс.
+	local side = 1
+	local whole = Suspense.run(crackTime, alive, function(i)
 		egg.crack(i)
-		if i == 1 then
-			ui.count.worth(total, haul.cash) -- вот что дали иксы
-		end
 		play("tug", 0.7 + i * 0.15)
 		play("slam", 0.9 + i * 0.12)
 		ScreenFx.shake(0.15 + 0.12 * i + 0.4 * power)
 		if hype > 0.4 then
 			ScreenFx.darken(hype * i / 3, tint, 0.25)
 		end
-		task.wait(crackTime / 3)
-		if not alive() then
-			return
-		end
+	end, function(strong)
+		side = -side
+		bump = side * (0.5 + 0.5 * strong)
+		play("tug", 0.55 + 0.35 * strong)
+		ScreenFx.shake(0.06 + 0.16 * strong)
+	end)
+	if not whole then
+		return
 	end
 
 	-- 4. Раскрылось: рыба, имя, деньги.

@@ -293,7 +293,8 @@ function KrakenFight.start()
 	local barGui = Ui.screen("KrakenBar", 11)
 	barGui.IgnoreGuiInset = true
 	local health = buildBar(barGui)
-	local attack = KrakenCall.attack(Ui.screen("KrakenAttack", 4))
+	-- Ниже кнопки BACKPACK (её слой 4): нарисованный гарпун не должен закрывать её надпись.
+	local attack = KrakenCall.attack(Ui.screen("KrakenAttack", 3))
 	local pointer = KrakenCall.pointer(Ui.screen("KrakenPointer", 3))
 
 	local ping = sound("electronicpingshort.wav", 0.4, 1)
@@ -1270,7 +1271,7 @@ function KrakenFight.start()
 			and root ~= nil
 		attack.set(
 			able and t > openAt + F.Rise and away <= F.Reach,
-			if me:GetAttribute("Carrying") ~= nil then 116 else 38,
+			if me:GetAttribute("Carrying") ~= nil then 26 + 78 * Ui.scale() else 38,
 			closeAt - t
 		)
 		-- Далеко — стрелка с его мордой, рядом её сменяет кнопка.

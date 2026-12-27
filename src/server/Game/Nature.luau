@@ -1,6 +1,6 @@
 --!strict
--- Природа гавани: деревья, кусты, цветы, валуны и лианы на поляне, пляже и скалах, каменные
--- дорожки к аквариумам и водопады. Модели — art/harbor/nature.py, имена nature_*.
+-- Природа гавани: пальмы, зелень у скал, валуны, коряги и галька на песчаном берегу, деревья и лианы
+-- на скалах, водопады. Модели — art/harbor/nature.py, имена nature_*.
 -- Всё расставлено правилами по высотам Game/Bay, случайность одна и та же при каждом запуске.
 -- Нет модели — украшение просто не ставится, а водопад рисуют одни струи.
 -- Раскладку без Studio смотрели прикидкой на тех же формулах: бюджет — 350 моделей.
@@ -100,7 +100,7 @@ end
 
 -- Свободные места ------------------------------------------------------------------------
 
--- Дорожка: { x, z } через каждую секцию.
+-- Путь от ворот Кракена к двери: { x, z } через каждые STEP студов. На нём ничего не растёт.
 local routes: { { Vector2 } } = {}
 local doors: { { at: Vector2, out: Vector2 } } = {}
 
@@ -110,7 +110,7 @@ for _, deg in A.AnglesDeg do
 	table.insert(doors, { at = ray * (A.ArcRadius - A.Size.Z / 2), out = -ray })
 end
 
-local STEP = 5.8 -- длина секции дорожки
+local STEP = 5.8
 
 -- Плавная дуга от обода ворот к двери: последние студы идут прямо на вход.
 local function route(from: Vector2, bend: Vector2, to: Vector2): { Vector2 }
@@ -180,31 +180,6 @@ local function free(x: number, z: number, r: number): boolean
 		end
 	end
 	return true
-end
-
--- Дорожки ---------------------------------------------------------------------------------
-
-local function buildPaths()
-	local function lay(at: Vector2, way: Vector2, i: number)
-		-- Плиты утоплены, верх на 0,17 выше земли: ни ступеньки, ни щели. Соседние секции чуть
-		-- разной высоты, иначе на поворотах они мерцали бы.
-		local y = H.LandHeight + (if i % 2 == 0 then 0.04 else 0.015)
-		local pos = Vector3.new(at.X, y, at.Y)
-		put(
-			if i % 3 == 1 then "nature_path_b" else "nature_path",
-			CFrame.lookAt(pos, pos + Vector3.new(way.X, 0, way.Y)),
-			1,
-			false
-		)
-	end
-	for _, points in routes do
-		for i = 1, #points - 1 do
-			local a, b = points[i], points[i + 1]
-			lay((a + b) / 2, (b - a).Unit, i)
-		end
-	end
-	-- От площадки появления к заходу на пирс.
-	lay(Vector2.new(0, H.Pier.StemStart - 12.8), Vector2.yAxis, 2)
 end
 
 -- Водопады -----------------------------------------------------------------------------------
@@ -315,20 +290,17 @@ local function claim(x: number, z: number, r: number)
 	table.insert(taken, { x = x, z = z, r = r })
 end
 
--- Деревья в просветах между аквариумами: { угол, радиус, модель, масштаб, толщина ствола }.
+-- Пальмы и большие листья в просветах между аквариумами: { угол, радиус, модель, масштаб, толщина
+-- ствола }.
 local GROVE: { { any } } = {
-	{ 39, 136, "nature_tree", 0.95, 2 },
-	{ 73, 138, "nature_pine", 1, 2 },
-	{ 107, 138, "nature_tree", 1.05, 2 },
-	{ 141, 136, "nature_pine", 1.05, 2 },
-	{ 37, 126, "nature_bush_flower", 0.9, 0 },
-	{ 75, 126, "nature_bush", 1, 0 },
-	{ 105, 126, "nature_bush_flower", 0.95, 0 },
-	{ 143, 126, "nature_bush", 0.9, 0 },
-	{ 39, 112, "nature_bigleaf", 0.7, 0 },
-	{ 73, 112, "nature_bigleaf", 0.75, 0 },
-	{ 107, 112, "nature_bigleaf", 0.7, 0 },
-	{ 141, 112, "nature_bigleaf", 0.75, 0 },
+	{ 39, 137, "nature_palm_fan", 1.5, 2 },
+	{ 73, 139, "palm", 1.5, 2 },
+	{ 107, 139, "nature_palm_fan", 1.6, 2 },
+	{ 141, 137, "palm", 1.5, 2 },
+	{ 37, 124, "nature_bigleaf", 0.9, 0 },
+	{ 75, 125, "nature_fern", 1.2, 0 },
+	{ 105, 125, "nature_bigleaf", 0.95, 0 },
+	{ 143, 124, "nature_fern", 1.2, 0 },
 }
 
 local function buildGrove()
@@ -387,15 +359,13 @@ end
 
 local function buildGround()
 	local area = H.PlayArea
-	local function lawn(): (number, number)
+	local function shore(): (number, number)
 		return random(area.minX - 24, area.maxX + 24), random(area.minZ - 26, -14)
 	end
-	-- Граница песка и травы.
-	local function border(): (number, number)
-		return random(area.minX, area.maxX), random(-56, -28)
-	end
-	local function onBorder(x: number, z: number): boolean
-		return math.abs(Bay.lawn(x, z) - 1) < 4
+	-- Склон дюны перед скалой.
+	local function dune(x: number, z: number): boolean
+		local hill = Bay.hill(x, z)
+		return hill ~= nil and hill.into > -13 and hill.into < -2
 	end
 	-- Подножие скал: в шести студах от стены.
 	local function foot(x: number, z: number): boolean
@@ -415,7 +385,7 @@ local function buildGround()
 		sink = 0.7,
 		shadow = true,
 		solid = 6,
-		at = lawn,
+		at = shore,
 		fits = foot,
 	})
 	scatter({
@@ -431,39 +401,39 @@ local function buildGround()
 		end,
 		fits = foot,
 	})
+	-- У стены тропическая зелень, на дюне перед ней — редкая пляжная трава.
 	scatter({
-		list = { "nature_bush", "nature_bush_flower", "nature_bigleaf", "nature_fern" },
-		count = 22,
+		list = { "nature_bigleaf", "nature_bigleaf", "nature_fern", "nature_bush_flower" },
+		count = 20,
 		r = 3,
 		low = 0.75,
-		high = 1.15,
+		high = 1.2,
 		sink = 0.2,
-		at = lawn,
+		at = shore,
 		fits = foot,
 	})
 	scatter({
-		list = { "nature_reed", "nature_tuft", "nature_tuft", "nature_pebbles", "nature_flowers" },
-		count = 48,
-		r = 1.6,
-		low = 0.75,
+		list = { "nature_reed", "nature_reed", "nature_tuft" },
+		count = 22,
+		r = 2.4,
+		low = 0.8,
 		high = 1.25,
 		sink = 0.12,
 		tilt = 1,
-		at = border,
-		fits = onBorder,
+		at = shore,
+		fits = dune,
 	})
+	-- Мелочь по всему песку: редко, чтобы берег оставался единым.
 	scatter({
-		list = { "nature_tuft", "nature_tuft", "nature_flowers" },
-		count = 34,
-		r = 2.2,
-		low = 0.7,
-		high = 1.1,
-		sink = 0.12,
+		list = { "nature_pebbles", "starfish", "starfish" },
+		count = 14,
+		r = 6,
+		low = 0.8,
+		high = 1.2,
+		sink = 0.03,
 		tilt = 1,
-		at = lawn,
-		fits = function(x, z)
-			return Bay.lawn(x, z) > 7
-		end,
+		at = shore,
+		fits = always,
 	})
 	-- Пляж: коряги и галька у воды, пучки травы у ворот пирса.
 	scatter({
@@ -613,7 +583,6 @@ function Nature.build(parent: Instance, palms: { Vector2 })
 	for _, fall in Bay.FALLS do
 		buildFall(fall)
 	end
-	buildPaths()
 	buildGrove()
 	buildGround()
 	buildVines()

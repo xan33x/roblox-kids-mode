@@ -26,7 +26,7 @@ local K = Config.Harbor.Kraken
 local CENTER = Vector3.new(K.X, Config.Harbor.LandHeight, K.Z)
 local GRACE = 0.12 -- столько ждём запоздавший тап сверх задержки сети
 local AIM = 1.3 -- камера подлетает к бойцу, потом первый залп
-local WATCH = 30 -- столько ждём, пока боец досмотрит награду
+local WATCH = 38 -- столько ждём, пока боец досмотрит награду
 
 type Fighter = {
 	id: number,

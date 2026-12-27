@@ -44,7 +44,7 @@ function Hud.start()
 
 	-- Деньги с доходом, под ними сила и рекорд глубины. Ниже — кнопки меню (Ui.dockTile).
 	local stats = Ui.new("Frame", {
-		Position = UDim2.fromOffset(Ui.edge(gui), Ui.TOP),
+		Position = UDim2.fromOffset(Ui.edge(gui), Ui.top()),
 		Size = UDim2.fromOffset(290, Ui.STATS_HIGH),
 		BackgroundTransparency = 1,
 		Parent = gui,
@@ -53,7 +53,7 @@ function Hud.start()
 	table.insert(Ui.corners, stats)
 	gui.ClipToDeviceSafeArea = false
 	local function placeStats()
-		stats.Position = UDim2.fromOffset(Ui.edge(gui), Ui.TOP)
+		stats.Position = UDim2.fromOffset(Ui.edge(gui), Ui.top())
 	end
 	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(placeStats)
 	Ui.placed(placeStats)

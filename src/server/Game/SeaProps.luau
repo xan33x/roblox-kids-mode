@@ -746,7 +746,7 @@ function SeaProps.build(
 	local bucket = beach(-44, -16, 0.9)
 	sandBucket(f, bucket, RED)
 	solid(f, Vector3.new(1.8, 2, 1.8), bucket)
-	for _, spot in { { -22, -7, 0.6 }, { 56, -7, 2.6 } } do
+	for _, spot in { { -28, -7, 0.6 }, { 56, -7, 2.6 } } do
 		local at = beach(spot[1], spot[2], spot[3])
 		crab(f, at)
 		solid(f, Vector3.new(2.6, 1.1, 1.6), at)

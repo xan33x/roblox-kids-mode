@@ -630,86 +630,49 @@ local function orderBoard(folder: Instance, at: CFrame)
 	prompt.Parent = panel
 end
 
--- Ворота во всю ширину пирса: две огромные арки, между ними полосатый навес, гирлянды и толстые
--- тумбы, сверху флаги с рыбой. Издалека видно, куда идти.
+-- Ворота во всю ширину пирса: одна огромная арка с вывеской (владелец, 27.12.2026: раньше арок было две
+-- и название повторялось), толстые тумбы, гирлянда, сверху флаги с рыбой. Издалека видно, куда идти.
 local function gateway(folder: Instance, landY: number, deckStartZ: number, deckWidth: number)
 	local m = Instance.new("Model")
 	m.Name = "Gateway"
 	m.Parent = folder
-	local DEEP = 9 -- между арками
-	local scale = (deckWidth / 2 + 0.6) / 6.8 -- столбы набросочной арки стоят на ±6,8
-	for i = 0, 1 do
-		local at = CFrame.new(0, landY, deckStartZ - 1.5 + DEEP * i)
-		local one = arch(m, at, 12)
-		one.WorldPivot = at
-		one:ScaleTo(scale)
-	end
-	local middle = deckStartZ - 1.5 + DEEP / 2
-	local side = deckWidth / 2 + 0.6
+	local POST = 6.8 -- столбы набросочной арки стоят на ±6,8
+	local side = deckWidth / 2 + 3 -- между тумбами весь настил свободен
+	local scale = side / POST
+	local z = deckStartZ + 1
+	local at = CFrame.new(0, landY, z)
+	local one = arch(m, at, 12)
+	one.WorldPivot = at
+	one:ScaleTo(scale)
 	local high = landY + 9.8 * scale
 	local PLANKS = Enum.Material.WoodPlanks
 	for _, s in { -1, 1 } do
-		-- Тумбы: белёный камень с красным поясом, столбы арок стоят в них.
-		local x = s * (side + 0.3)
-		local base = CFrame.new(x, landY, middle)
+		-- Тумбы: белёный камень с красным поясом, столбы арки стоят в них.
+		local base = CFrame.new(s * (side + 0.2), landY, z)
 		box(
 			m,
-			base * CFrame.new(0, 1.7, 0),
-			Vector3.new(4.6, 5, DEEP + 5),
+			base * CFrame.new(0, 2, 0),
+			Vector3.new(5.6, 5.6, 8.6),
 			Color3.fromRGB(206, 198, 184),
 			Enum.Material.Limestone,
 			"Plinth"
 		)
-		box(
-			m,
-			base * CFrame.new(0, 4.5, 0),
-			Vector3.new(5.2, 0.7, DEEP + 5.6),
-			RED,
-			PLANKS,
-			"PlinthTop"
-		)
-		box(
-			m,
-			base * CFrame.new(0, -0.3, 0),
-			Vector3.new(5.2, 1.2, DEEP + 5.6),
-			OAK,
-			PLANKS,
-			"PlinthFoot"
-		)
-		-- Балка поверху связывает арки в одни ворота, под ней укосины.
-		box(
-			m,
-			CFrame.new(s * side, high, middle),
-			Vector3.new(1.5, 1.7, DEEP),
-			RED,
-			PLANKS,
-			"TopBeam"
-		)
-		for _, e in { -1, 1 } do
-			box(
-				m,
-				CFrame.new(s * side, high - 3.2, middle + e * (DEEP / 2 - 2))
-					* CFrame.Angles(e * math.rad(45), 0, 0),
-				Vector3.new(0.9, 5.4, 0.9),
-				OAK,
-				PLANKS,
-				"Brace"
-			)
-		end
+		box(m, base * CFrame.new(0, 5.1, 0), Vector3.new(6.3, 0.8, 9.3), RED, PLANKS, "PlinthTop")
+		box(m, base * CFrame.new(0, -0.3, 0), Vector3.new(6.3, 1.2, 9.3), OAK, PLANKS, "PlinthFoot")
 		-- Флаг на верхушке: рыба видна с обеих сторон.
-		local pole = CFrame.new(s * side, landY + 13.4 * scale, deckStartZ - 1.5)
-		cyl(m, pole, 9, 0.5, OAK, Enum.Material.Wood, "FlagPole")
+		local pole = CFrame.new(s * side, landY + 13.4 * scale, z)
+		cyl(m, pole, 10, 0.55, OAK, Enum.Material.Wood, "FlagPole")
 		ball(
 			m,
-			(pole * CFrame.new(0, 4.7, 0)).Position,
-			1.1,
+			(pole * CFrame.new(0, 5.2, 0)).Position,
+			1.2,
 			Color3.fromRGB(255, 205, 70),
 			"FlagKnob"
 		)
 		local cloth = box(
 			m,
-			pole * CFrame.new(s * 3, 2.4, 0),
-			Vector3.new(5.6, 3.6, 0.16),
+			pole * CFrame.new(s * 3.3, 2.7, 0),
+			Vector3.new(6.2, 4, 0.16),
 			RED,
 			Enum.Material.Fabric,
 			"Flag"
@@ -733,40 +696,18 @@ local function gateway(folder: Instance, landY: number, deckStartZ: number, deck
 			fish.Parent = gui
 		end
 	end
-	-- Навес между арками: полосы ткани провисают к середине.
-	local count = math.floor(deckWidth / 3)
-	for i = 0, count - 1 do
-		local x = -deckWidth / 2 + (i + 0.5) * deckWidth / count
-		local sag = 1 - (2 * x / deckWidth) ^ 2
-		local strip = box(
+	-- Гирлянда из цветных лампочек под аркой.
+	for k = 0, 18 do
+		local u = k / 18 * 2 - 1
+		local bulb = ball(
 			m,
-			CFrame.new(x, high + 0.9 - 1.6 * sag, middle)
-				* CFrame.Angles(0, 0, 3.2 * x / deckWidth ^ 2 * 3.2),
-			Vector3.new(deckWidth / count + 0.25, 0.25, DEEP - 1),
-			if i % 2 == 0 then RED else WHITE,
-			Enum.Material.Fabric,
-			"Canopy"
+			Vector3.new(u * (side - 2), high - 1.8 - 3 * (1 - u * u), z),
+			0.85,
+			RAINBOW[k % #RAINBOW + 1],
+			"Bulb"
 		)
-		strip.CanCollide = false
-	end
-	-- Гирлянда из цветных лампочек под каждой аркой.
-	for i = 0, 1 do
-		for k = 0, 16 do
-			local u = k / 16 * 2 - 1
-			local bulb = ball(
-				m,
-				Vector3.new(
-					u * (side - 1.5),
-					high - 1.6 - 2.6 * (1 - u * u),
-					deckStartZ - 1.5 + DEEP * i + (if i == 0 then -1.8 else 1.8)
-				),
-				0.75,
-				RAINBOW[k % #RAINBOW + 1],
-				"Bulb"
-			)
-			bulb.Material = Enum.Material.Neon
-			bulb.CastShadow = false
-		end
+		bulb.Material = Enum.Material.Neon
+		bulb.CastShadow = false
 	end
 end
 

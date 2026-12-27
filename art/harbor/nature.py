@@ -897,8 +897,8 @@ def nature_rim():
         m.bolt((math.cos(a) * 16.1, 0.06, math.sin(a) * 16.1), (0, 1, 0), 0.24 if k % 6 else 0.36, "brass")
     under_ring(m, [(17.2, -0.1), (RIM_OUT - 0.5, RIM_DROP - 0.02), (RIM_OUT, -1.2)], "n_mortar", 48)
     ring_stones(m, 17.3, 20.3, 26, rim_height, ("n_pave_grey", "n_pave_grey", "n_pave"), -0.9, 0.05, 0.0)
-    ring_stones(m, 20.3, 22.9, 32, rim_height, ("n_pave", "n_pave_grey", "n_pave_moss"), -1.0, 0.05, 0.5)
-    ring_stones(m, 22.9, RIM_OUT, 44, rim_height, ("n_pave_moss", "n_pave", "n_pave_moss"), -1.2, 0.05, 0.2, 2)
+    ring_stones(m, 20.3, 22.9, 32, rim_height, ("n_pave", "n_pave_grey", "n_pave"), -1.0, 0.05, 0.5)
+    ring_stones(m, 22.9, RIM_OUT, 44, rim_height, ("n_pave", "n_pave", "n_pave_grey"), -1.2, 0.05, 0.2, 2)
     # Восемь врезанных светильников в латунных оправах: стёкла светит игра.
     for k in range(8):
         a = (k + 0.5) / 8 * TAU

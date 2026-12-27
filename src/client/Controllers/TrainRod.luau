@@ -282,13 +282,13 @@ end
 -- Надпись над предметом: сколько опыта или денег он дал.
 local function tagOf(item: Model, text: string, color: Color3)
 	local tag = Ui.new("BillboardGui", {
-		Size = UDim2.fromOffset(200, 40),
+		Size = UDim2.fromOffset(200 * Ui.scale(), 40 * Ui.scale()),
 		StudsOffsetWorldSpace = Vector3.new(0, 2.2, 0),
 		AlwaysOnTop = true,
 		Parent = item.PrimaryPart,
 	})
 	local label = Ui.label({
-		Size = UDim2.fromScale(1, 1),
+		Size = UDim2.fromOffset(200, 40),
 		Text = text,
 		TextColor3 = color,
 		Outline = 4,
