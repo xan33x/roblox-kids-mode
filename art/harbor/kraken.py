@@ -34,37 +34,107 @@ def smooth(a, b, x):
     return t * t * (3 - 2 * t)
 
 
+def fast():
+    """Считает на видеокарте, если она есть: быстрее и компьютер меньше греется."""
+    try:
+        prefs = bpy.context.preferences.addons["cycles"].preferences
+        prefs.compute_device_type = "METAL"
+        prefs.get_devices()
+        for d in prefs.devices:
+            d.use = d.type == "METAL"
+        bpy.context.scene.cycles.device = "GPU"
+        return "GPU"
+    except (KeyError, TypeError):
+        return "CPU"
+
+
 # --- Материалы ------------------------------------------------------------------------
 
 
-def kraken_skin(n):
-    """lp = (высота, насколько брюхо 0..1, толщина руки). Спина синяя, бока фиолетовые, брюхо розовое."""
-    belly = n.axis(n.lp, 1)
-    big = n.noise(n.pos, 0.55, 5, 0.6, 0.6)
-    small = n.noise(n.pos, 3.2, 5)
-    c = n.mix(n.step(0.3, 0.7, big), rgb(16, 44, 124), rgb(42, 108, 214))
-    c = n.mix(n.math("MULTIPLY", n.step(0.5, 0.72, n.noise(n.pos, 0.85, 4)), 0.85), c, rgb(104, 46, 176))
-    along = n.axis(n.lp, 0)
-    c = n.mix(n.math("MULTIPLY", n.step(24, 46, along), 0.6), c, rgb(150, 44, 190))
-    c = n.mix(n.math("MULTIPLY", n.step(16, 0, along), 0.45), c, rgb(12, 24, 86))
-    # Леопардовые пятна: тёмное кольцо, внутри бирюза.
-    cell = n.math("ADD", n.voronoi(n.pos, 0.95), n.math("MULTIPLY", n.math("SUBTRACT", small, 0.5), 0.16))
+def warp(n, vec, scale, amp):
+    """Сдвигает координаты шумом: узоры перестают быть ровными, как с обоев."""
+    noise = n.t.nodes.new("ShaderNodeTexNoise")
+    n.put(noise.inputs["Vector"], vec)
+    noise.inputs["Scale"].default_value = scale
+    noise.inputs["Detail"].default_value = 3
+    out = None
+    for op, first, second in (("SUBTRACT", noise.outputs[1], (0.5, 0.5, 0.5)), ("SCALE", None, amp), ("ADD", None, vec)):
+        v = n.t.nodes.new("ShaderNodeVectorMath")
+        v.operation = op
+        n.put(v.inputs[0], out or first)
+        if op == "SCALE":
+            v.inputs["Scale"].default_value = second
+        else:
+            n.put(v.inputs[1], second)
+        out = v.outputs[0]
+    return out
+
+
+def chance(n, vec, scale):
+    """Случайное число 0..1, своё у каждой ячейки того же узора voronoi."""
+    v = n.t.nodes.new("ShaderNodeTexVoronoi")
+    n.put(v.inputs["Vector"], vec)
+    v.inputs["Scale"].default_value = scale
+    return n.axis(v.outputs["Color"], 0)
+
+
+def kraken_skin(n, crease=None):
+    """Мокрая кожа глубоководного зверя: крупные и мелкие ячейки, бородавки, вены, рубцы и светящиеся
+    кольца, как у синекольчатого осьминога. lp = (высота, насколько брюхо 0..1, толщина руки).
+    crease — где кожа собрана в складки (вокруг глаз и пасти), 0..1."""
+    mul, add = (lambda a, b: n.math("MULTIPLY", a, b)), (lambda a, b: n.math("ADD", a, b))
+    belly, along = n.axis(n.lp, 1), n.axis(n.lp, 0)
+    q = warp(n, n.pos, 0.6, 0.8)
+    fine = warp(n, warp(n, n.pos, 1.6, 0.4), 7.0, 0.16)
+    big, mid, grit = n.noise(q, 0.32, 4), n.noise(q, 1.2, 5, 0.6), n.noise(n.pos, 11, 4, 0.7)
     back = n.step(0.55, 0.3, belly)
-    c = n.mix(n.math("MULTIPLY", n.math("MULTIPLY", n.step(0.42, 0.33, cell), back), 0.75), c, rgb(12, 20, 74))
-    inner = n.math("MULTIPLY", n.step(0.27, 0.2, cell), back)
-    c = n.mix(n.math("MULTIPLY", inner, 0.85), c, rgb(52, 196, 224))
-    # Вены: тонкие ветвящиеся линии вдоль руки.
-    web = n.voronoi(n.scale(n.pos, (1, 1, 0.3)), 0.95, "DISTANCE_TO_EDGE")
-    vein = n.math("MULTIPLY", n.step(0.035, 0.0, web), n.step(0.75, 0.45, belly))
-    vein = n.math("MULTIPLY", vein, n.step(0.38, 0.6, n.noise(n.pos, 0.5, 3)))  # местами прячутся под кожей
-    c = n.mix(n.math("MULTIPLY", vein, 0.38), c, rgb(110, 120, 240))
-    c = n.mix(n.math("MULTIPLY", n.step(0.5, 0.78, belly), 0.95), c, n.mix(small, rgb(206, 96, 164), rgb(250, 176, 204)))
-    # Поперечные складки кожи.
-    fold = n.wave(n.pos, 0.62, 2.2, "Z")
-    c = n.mix(n.math("MULTIPLY", n.step(0.35, 0.0, fold), 0.35), c, rgb(14, 18, 70))
-    h = n.math("ADD", n.math("MULTIPLY", fold, 0.55), n.math("MULTIPLY", small, 0.3))
-    h = n.math("ADD", h, n.math("ADD", n.math("MULTIPLY", vein, 0.5), n.math("MULTIPLY", inner, 0.4)))
-    return c, n.math("ADD", 0.16, n.math("MULTIPLY", small, 0.2)), 0.0, h, 0.16
+    # Цвет: чернильно-синий, пятнами индиго и фиолетовый, на буграх лазурный отлив.
+    c = n.mix(n.step(0.36, 0.62, big), rgb(16, 24, 98), rgb(32, 84, 206))
+    c = n.mix(mul(n.step(0.5, 0.66, n.noise(q, 0.45, 4)), 0.85), c, rgb(116, 40, 190))
+    c = n.mix(mul(n.step(0.52, 0.72, mid), 0.6), c, rgb(46, 146, 236))
+    c = n.mix(mul(n.step(0.48, 0.3, mid), 0.4), c, rgb(12, 12, 66))
+    c = n.mix(mul(n.step(24, 46, along), 0.6), c, rgb(150, 44, 190))
+    c = n.mix(mul(n.step(16, 0, along), 0.35), c, rgb(8, 14, 66))
+    c = n.mix(mul(n.step(0.5, 0.78, belly), 0.92), c, n.mix(mid, rgb(178, 62, 142), rgb(250, 164, 200)))
+    # Чешуйчатые ячейки: крупные и внутри них мелкие, в щелях темно, верх светлее.
+    edge1, edge2 = n.voronoi(q, 1.25, "DISTANCE_TO_EDGE"), n.voronoi(fine, 4.6, "DISTANCE_TO_EDGE")
+    gap1, gap2 = n.step(0.075, 0.0, edge1), n.step(0.09, 0.0, edge2)
+    puff1, puff2 = n.step(0.0, 0.3, edge1), n.step(0.0, 0.26, edge2)
+    tone = chance(n, fine, 4.6)
+    c = n.mix(mul(mul(puff2, tone), 0.24), c, rgb(120, 170, 250))
+    c = n.mix(mul(n.step(0.35, 0.0, tone), 0.16), c, rgb(10, 8, 60))
+    c = n.mix(mul(gap2, 0.42), c, rgb(10, 8, 56))
+    c = n.mix(mul(gap1, 0.55), c, rgb(8, 5, 44))
+    # Бородавки местами россыпью: светлая макушка.
+    wart = mul(n.step(0.3, 0.1, n.voronoi(fine, 2.7)), n.step(0.5, 0.6, n.noise(n.pos, 0.6, 3)))
+    c = n.mix(mul(wart, 0.55), c, rgb(140, 120, 236))
+    # Кольца: тёмная клякса, в ней бирюзовое кольцо и точка. Есть не в каждой ячейке.
+    far = add(n.voronoi(q, 0.72), mul(n.math("SUBTRACT", mid, 0.5), 0.2))
+    some = mul(n.step(0.4, 0.46, chance(n, q, 0.72)), back)
+    blot = mul(n.step(0.46, 0.36, far), some)
+    ring = mul(mul(n.step(0.17, 0.215, far), n.step(0.32, 0.275, far)), some)
+    core = mul(n.step(0.09, 0.05, far), some)
+    c = n.mix(mul(blot, 0.86), c, rgb(8, 8, 46))
+    c = n.mix(mul(ring, 0.95), c, n.mix(grit, rgb(20, 156, 220), rgb(120, 250, 255)))
+    c = n.mix(mul(core, 0.8), c, rgb(110, 236, 255))
+    # Вены под кожей и старые рубцы.
+    web = n.voronoi(n.scale(q, (1, 1, 0.4)), 0.8, "DISTANCE_TO_EDGE")
+    vein = mul(mul(n.step(0.05, 0.0, web), n.step(0.5, 0.62, n.noise(n.pos, 0.42, 3))), n.math("SUBTRACT", 1.0, blot))
+    c = n.mix(mul(vein, 0.62), c, rgb(176, 52, 196))
+    cut = mul(n.step(0.012, 0.0, n.voronoi(n.scale(q, (0.9, 0.9, 0.22)), 0.62, "DISTANCE_TO_EDGE")), n.step(0.6, 0.66, n.noise(n.pos, 0.36, 2)))
+    c = n.mix(mul(cut, 0.75), c, rgb(206, 170, 226))
+    h = add(mul(puff1, 0.5), mul(puff2, 0.3))
+    h = add(h, add(mul(wart, 0.45), mul(grit, 0.07)))
+    h = add(h, add(mul(ring, 0.25), add(mul(vein, 0.35), mul(cut, -0.4))))
+    if crease is not None:
+        # Морщины идут вдоль глаз, бровей и губ: это линии равной складчатости.
+        line = n.math("SINE", add(mul(crease, 44.0), mul(mid, 5.0)))
+        deep = mul(n.step(0.2, -0.9, line), n.step(0.08, 0.4, crease))
+        c = n.mix(mul(deep, 0.6), c, rgb(8, 4, 40))
+        c = n.mix(mul(crease, 0.42), c, rgb(34, 6, 66))
+        h = add(h, mul(deep, -0.75))
+    rough = add(0.13, add(mul(mid, 0.16), mul(gap2, 0.2)))
+    return c, rough, 0.0, h, 0.2
 
 
 def kraken_sucker(n):
@@ -196,7 +266,7 @@ class Rigged(Model):
             me.materials.append(shaders[mat]["mat"])
         self.chunk_unwrap(me)
         scene.render.engine = "CYCLES"
-        scene.cycles.device = "CPU"
+        fast()
         maps = {}
         for kind, samples in (("color", 4), ("rough", 1), ("metal", 1), ("normal", 16), ("ao", 48)):
             maps[kind] = self._bake(kind, samples, shaders)
@@ -310,7 +380,7 @@ def frame(d, belly):
 
 def kraken_tentacle():
     """Рука кракена длиной 50: толстое основание, два ряда присосок, шипы на спине, ракушки, завиток."""
-    m = Rigged("sea", "kraken_tentacle", 1024, seed=121, bevel=0.03)
+    m = Rigged("sea", "kraken_tentacle", 2048, seed=121, bevel=0.03)
     m.spots = []
     r = m.rng
     path = rest_path()
@@ -454,7 +524,7 @@ def shell(m, R, mat, lat0, lat1, rows, cols, lon=TAU, start=0.0, thick=0.0, squa
 
 def kraken_eye():
     """Глаз диаметром 4: шар с радужкой и щелью, блики, мясистый валик глазницы. Смотрит в −Z."""
-    m = Model("sea", "kraken_eye", 1024, seed=122, bevel=0.01)
+    m = Model("sea", "kraken_eye", 2048, seed=122, bevel=0.01)
     shell(m, 2.0, "k_eyeball", 0.001, 2.2, 18, 28)
     # Роговица чуть выпуклая — кольцо вокруг радужки.
     ring = [Vector((math.cos(i / 26 * TAU) * 1.47, math.sin(i / 26 * TAU) * 1.47, -1.38)) for i in range(26)]
@@ -482,7 +552,7 @@ def kraken_eye():
 
 def kraken_lid():
     """Веко: половина оболочки глаза. Закрыто при нулевом повороте, открывается вокруг оси X."""
-    m = Model("sea", "kraken_lid", 512, seed=123, bevel=0.01)
+    m = Model("sea", "kraken_lid", 1024, seed=123, bevel=0.01)
     rows, cols, R = 8, 16, 2.13
     verts, faces, local = [], [], []
     for i in range(rows + 1):

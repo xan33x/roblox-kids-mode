@@ -29,6 +29,7 @@ local KrakenCall = require(script.Parent.Parent.KrakenCall)
 local KrakenFx = require(script.Parent.Parent.KrakenFx)
 local KrakenPrize = require(script.Parent.Parent.KrakenPrize)
 local KrakenRings = require(script.Parent.Parent.KrakenRings)
+local KrakenStorm = require(script.Parent.Parent.KrakenStorm)
 local KrakenStrike = require(script.Parent.Parent.KrakenStrike)
 local LuckCount = require(script.Parent.Parent.LuckCount)
 local Poses = require(script.Parent.Poses)
@@ -1028,6 +1029,29 @@ function KrakenFight.start()
 		camera.CFrame = base * hand * ScreenFx.offset(dt)
 	end
 
+	-- Камера проходит вплотную к своему бойцу: он тает, а не закрывает кадр рукой или ружьём.
+	local function veil(from: Vector3?)
+		-- nil — вернуть как было.
+		local eye: Vector3 = from or Vector3.new(0, 1e5, 0)
+		local character, root = me.Character, rootOf(me)
+		if not character or not root then
+			return
+		end
+		local function clear(inst: Instance, reach: number)
+			for _, part in inst:GetDescendants() do
+				if part:IsA("BasePart") then
+					local far = (part.Position - eye).Magnitude
+					part.LocalTransparencyModifier = math.clamp(1 - (far - reach) / 1.4, 0, 1)
+				end
+			end
+		end
+		clear(character, 2.4)
+		local fighter = crew[me]
+		if fighter then
+			clear(fighter.harpoon.model, 2.8)
+		end
+	end
+
 	local pull = 0
 	local rush = 0 -- линии скорости
 	-- Вступление: глаз в упор → рёв в камеру → облёт бойца. k — секунды с начала.
@@ -1065,6 +1089,11 @@ function KrakenFight.start()
 				CENTER + Vector3.new(0, 7, 0),
 				u * u
 			)
+			if lastKey ~= "orbit" then
+				-- Склейка под вспышку: лететь отсюда пришлось бы сквозь самого бойца.
+				base = CFrame.lookAt(eye, at)
+				ScreenFx.flash(Ui.WHITE, 0.22, 0.25)
+			end
 			look(CFrame.lookAt(eye, at), 58 + 8 * u, dt, 9, "orbit")
 		end
 	end
@@ -1134,6 +1163,9 @@ function KrakenFight.start()
 
 	local function close()
 		token += 1
+		if own then
+			veil(nil)
+		end
 		own, view, skip = nil, nil, nil
 		windup = 0
 		RunService:UnbindFromRenderStep(CAMERA_STEP)
@@ -1382,7 +1414,6 @@ function KrakenFight.start()
 		gui.Enabled = true
 		ui.cover.BackgroundTransparency = 1
 		ui.leave.Visible = true
-		ui.hint.Visible = seen < 2
 		base = workspace.CurrentCamera.CFrame
 		punch = 0
 		-- Сервер уже поставил персонажа, но новое место приходит чуть позже события.
@@ -1423,6 +1454,7 @@ function KrakenFight.start()
 			local frame = view
 			if frame then
 				frame(dt)
+				veil(workspace.CurrentCamera.CFrame.Position)
 			end
 		end)
 	end
@@ -1514,6 +1546,7 @@ function KrakenFight.start()
 		end)
 	end
 
+	local sunAt = 0
 	local wasOut = true -- вошёл в игру, когда он уже снаружи, — взрыва не было
 	local fill, ghostFill = Ui.glide(0.18), Ui.glide(0.9)
 	local shown, shownClock = false, ""
@@ -1527,6 +1560,11 @@ function KrakenFight.start()
 			blast()
 		end
 		wasOut = out
+		-- Гроза стихает, когда побеждённый уже почти под водой.
+		if not (out and beaten) then
+			sunAt = t + 3.4
+		end
+		KrakenStorm.step(out and t < sunAt, own ~= nil, dt)
 		local fight = own
 		if fight then
 			KrakenFx.air(Kraken.rage, dt)
@@ -1542,10 +1580,14 @@ function KrakenFight.start()
 				fight.volley = Rules.volley(fight.seed, fight.round)
 				fight.charge, fight.perfect = 0, true
 				seen += 1
-				ui.hint.Visible = seen < 2
 				rings.start(fight.volley, fight.seed, fight.round)
 			end
 			rings.step(t - fight.begins)
+			-- Подсказка — только пока круги на экране: в кат-сценах она лишняя.
+			local since = t - fight.begins
+			ui.hint.Visible = seen < 2
+				and since > fight.volley.notes[1] - 1.3
+				and since < fight.volley.closes
 			-- Сервер так и не ответил на залп: рука опускается сама.
 			if windup > 0 and t > windup + 0.5 then
 				windup = 0

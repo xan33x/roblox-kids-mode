@@ -256,6 +256,41 @@ local function lookAt(p: number, into: Look)
 	end
 end
 
+-- Гроза, пока Кракен снаружи: атрибут Lighting.Storm от 0 до 1 (его ведёт client/KrakenStorm).
+local STORM: { [string]: any } = {
+	bright = 1,
+	exposure = -0.02,
+	ambient = rgb(72, 86, 118),
+	outdoor = rgb(92, 112, 146),
+	shift = rgb(12, 34, 56),
+	density = 0.4,
+	haze = 2.4,
+	glare = 0,
+	air = rgb(94, 118, 146),
+	decay = rgb(46, 56, 84),
+	tint = rgb(224, 238, 255),
+	warm = 0.14,
+	water = rgb(8, 52, 80),
+	clouds = rgb(58, 66, 90),
+	low = rgb(98, 122, 146),
+	high = rgb(40, 50, 78),
+	dome = 0.9,
+	night = 0.55,
+}
+local function storm(into: Look, k: number)
+	local out = into :: any
+	for name, value in STORM do
+		local from = out[name]
+		if typeof(value) ~= "number" then
+			out[name] = from:Lerp(value, k)
+		elseif name == "night" then
+			out[name] = math.max(from, value * k)
+		else
+			out[name] = from + (value - from) * k
+		end
+	end
+end
+
 -- Лампы -------------------------------------------------------------------------------------
 
 type Lamp = { light: PointLight | SpotLight, bright: number, range: number, more: number }
@@ -577,6 +612,7 @@ function DayNight.start()
 	end
 	harbor.DescendantAdded:Connect(addMist)
 	local sunAge, toneAge, floatAge = SUN_STEP, TONE_STEP, 0
+	local lastStorm = 0
 
 	local function effect(className: string): any
 		for _, inst in Lighting:GetChildren() do
@@ -624,9 +660,15 @@ function DayNight.start()
 		toneAge += dt
 		floatAge += dt
 		local diving = Lighting:GetAttribute("Dive") == true
-		if toneAge >= TONE_STEP and not diving then
-			toneAge = 0
+		-- Гроза приходит и уходит за секунды: обновляем чаще, чтобы не было ступенек.
+		local rough = Lighting:GetAttribute("Storm")
+		local wild = if typeof(rough) == "number" then rough else 0
+		if toneAge >= (if wild ~= lastStorm then 1 / 30 else TONE_STEP) and not diving then
+			toneAge, lastStorm = 0, wild
 			lookAt(phase(), look)
+			if wild > 0 then
+				storm(look, wild)
+			end
 			tone()
 			if sunAge >= SUN_STEP then
 				sunAge = 0

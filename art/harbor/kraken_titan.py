@@ -13,6 +13,7 @@ import math
 import os
 import sys
 
+import bmesh
 import bpy
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -22,7 +23,7 @@ import numpy as np  # noqa: E402
 from mathutils.bvhtree import BVHTree  # noqa: E402
 from harborkit import HERE, MATERIALS, TO_BLENDER, Model, Vector, flat, polyp, rgb  # noqa: E402
 import kraken  # noqa: E402
-from kraken import smooth  # noqa: E402
+from kraken import fast, smooth  # noqa: E402
 
 TAU = math.tau
 BACK = TO_BLENDER.transposed()
@@ -78,14 +79,13 @@ for k in range(3):
             BONES[name] = (tuple(path[i][0]), last)
             last = name
 NAMES = list(BONES)
+# Сетка → сторона её текстуры. Лицо бывает во весь экран, ему больше всех.
+SHEETS = {"KrakenTitanFace": 4096, "KrakenTitan": 2048, "KrakenTitanParts": 2048}
 
 
 def titan_skin(n):
-    """Кожа как у щупалец, но темнее в складках (третья координата lp): вокруг глаз, бровей и пасти."""
-    c, rough, metal, h, depth = kraken.kraken_skin(n)
-    dark = n.axis(n.lp, 2)
-    c = n.mix(n.math("MULTIPLY", dark, 0.72), c, rgb(12, 6, 44))
-    return c, rough, metal, h, depth
+    """Кожа как у щупалец; третья координата lp — где она собрана в складки: у глаз, бровей и пасти."""
+    return kraken.kraken_skin(n, n.axis(n.lp, 2))
 
 
 def maw(n):
@@ -108,13 +108,21 @@ def tooth(n):
     return c, 0.18, 0.0, f, 0.03
 
 
+def scar(n):
+    """Заросший рубец: светлая натянутая кожа с поперечными стяжками."""
+    f = n.noise(n.pos, 3.0, 4)
+    band = n.step(-0.2, 0.9, n.math("SINE", n.math("ADD", n.math("MULTIPLY", n.height(), 26.0), n.math("MULTIPLY", f, 8.0))))
+    c = n.mix(f, rgb(150, 60, 130), rgb(232, 150, 186))
+    return n.mix(n.math("MULTIPLY", band, 0.5), c, rgb(112, 34, 104)), 0.22, 0.0, band, 0.06
+
+
 MATERIALS.update({
     "t_skin": titan_skin,
     "t_maw": maw,
     "t_tooth": tooth,
     "t_horn": lambda n: polyp(n, rgb(28, 18, 66), rgb(120, 236, 240), rgb(12, 8, 34), 1.7),
     "t_web": lambda n: polyp(n, rgb(66, 30, 140), rgb(236, 96, 190), rgb(30, 14, 84), 1.1),
-    "t_scar": lambda n: flat(n, rgb(236, 128, 168), 0.35),
+    "t_scar": scar,
     "t_tongue": lambda n: polyp(n, rgb(190, 40, 96), rgb(255, 120, 160), rgb(120, 16, 60), 1.6),
     "t_rust": lambda n: flat(n, rgb(120, 72, 48), 0.6, 0.6, 0.6),
 })
@@ -186,23 +194,60 @@ class Titan(Model):
         for mat in self.mats:
             shaders[mat] = self._material(mat)
             me.materials.append(shaders[mat]["mat"])
-        bpy.ops.object.mode_set(mode="EDIT")
-        bpy.ops.mesh.select_all(action="SELECT")
-        me.uv_layers.new(name="UVMap") if not me.uv_layers else None
-        bpy.ops.uv.smart_project(angle_limit=math.radians(66), island_margin=0.003, margin_method="FRACTION")
-        bpy.ops.object.mode_set(mode="OBJECT")
+        if os.environ.get("LOOK"):
+            for s in shaders.values():
+                for key, socket in (("color", "Base Color"), ("rough", "Roughness"), ("metal", "Metallic")):
+                    v = s[key]
+                    s["n"].put(s["bsdf"].inputs[socket], (v, v, v, 1) if socket == "Base Color" and isinstance(v, float) else v)
+                s["tree"].links.new(s["bsdf"].outputs[0], s["out"].inputs[0])
+            return
+        sheets = self.split(obj)
         scene.render.engine = "CYCLES"
-        scene.cycles.device = "CPU"
-        maps = {}
-        for kind, samples in (("color", 4), ("rough", 1), ("metal", 1), ("normal", 8), ("ao", 32)):
-            maps[kind] = self._bake(kind, samples, shaders)
-        maps["color"][..., :3] *= 0.32 + 0.68 * np.clip(maps["ao"][..., :1] * 1.08, 0, 1)
-        self._final(obj, maps)
-        self._double(obj)
-        me = obj.data
-        own = np.empty(len(me.vertices), np.float32)
-        me.attributes["tint"].data.foreach_get("value", own)
-        whole = [(obj, own)] + [self.plain(*x) for x in (glow, throat)]
+        name = self.name
+        for o in sheets:
+            for other in sheets:
+                other.select_set(other == o)
+            bpy.context.view_layer.objects.active = o
+            bpy.ops.object.mode_set(mode="EDIT")
+            bpy.ops.mesh.select_all(action="SELECT")
+            o.data.uv_layers.new(name="UVMap") if not o.data.uv_layers else None
+            bpy.ops.uv.smart_project(angle_limit=math.radians(66), island_margin=0.003, margin_method="FRACTION")
+            # Плотнее: острова входят друг в друга, пустого места на листе меньше.
+            bpy.ops.uv.select_all(action="SELECT")
+            bpy.ops.uv.average_islands_scale()
+            bpy.ops.uv.pack_islands(rotate=True, margin=0.002, margin_method="FRACTION", shape_method="CONCAVE")
+            bpy.ops.object.mode_set(mode="OBJECT")
+            self.tex = SHEETS[o.name]
+            print(o.name, "точек на студ:", round(self.density(o)), "граней", len(o.data.polygons), flush=True)
+        if os.environ.get("UV"):
+            sys.exit()
+        for o in sheets:
+            for other in sheets:
+                other.select_set(other == o)
+            bpy.context.view_layer.objects.active = o
+            self.name = f"{name}_{o.name[len('KrakenTitan'):].lower() or 'body'}"
+            maps, self.tex = {}, SHEETS[o.name]
+            for kind, samples in (("color", 4), ("rough", 1), ("metal", 1), ("normal", 8), ("ao", 32)):
+                fast()
+                maps[kind] = self._bake(kind, samples, shaders)
+            maps["color"][..., :3] *= 0.4 + 0.6 * np.clip(maps["ao"][..., :1] * 1.08, 0, 1)
+            self.done = getattr(self, "done", []) + [(o, maps)]
+        for o, maps in self.done:
+            self.name = f"{name}_{o.name[len('KrakenTitan'):].lower() or 'body'}"
+            self.tex = SHEETS[o.name]
+            self._final(o, maps)
+            if self.two_faces:
+                self._double(o)
+            else:
+                self.smooth_seam(o)
+        self.name = name
+        obj = sheets[0]
+        whole = []
+        for o in sheets:
+            own = np.empty(len(o.data.vertices), np.float32)
+            o.data.attributes["tint"].data.foreach_get("value", own)
+            whole.append((o, own))
+        whole += [self.plain(*x) for x in (glow, throat)]
         rig = bpy.data.objects.new("KrakenTitanRig", bpy.data.armatures.new("KrakenTitanRig"))
         scene.collection.objects.link(rig)
         for o, ids in whole:
@@ -215,7 +260,7 @@ class Titan(Model):
                 for bone, value in best:
                     if value / total > 0.01:
                         o.vertex_groups[bone].add([v.index], value / total, "REPLACE")
-            for name in ("lp", "tint"):
+            for name in ("lp", "tint", "sheet", "seam"):
                 if name in o.data.attributes:
                     o.data.attributes.remove(o.data.attributes[name])
         bpy.context.view_layer.objects.active = rig
@@ -233,9 +278,9 @@ class Titan(Model):
         bpy.ops.object.select_all(action="DESELECT")
         for o in [o for o, _ in whole] + [rig]:
             o.select_set(True)
-        path = os.path.join(HERE, "models", self.name + ".glb")
+        path = os.path.join(os.environ.get("OUT") or os.path.join(HERE, "models"), "kraken_titan.glb")
         bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", use_selection=True, export_animations=False,
-                                  export_image_format="JPEG", export_image_quality=90)
+                                  export_image_format="JPEG", export_image_quality=86)
         tris, co = {}, []
         for o, _ in whole:
             o.data.calc_loop_triangles()
@@ -251,6 +296,51 @@ class Titan(Model):
         })
         print("ГОТОВО", self.name, tris, lo, hi, os.path.getsize(path) // 1024, "КБ", flush=True)
         self.obj, self.rig = obj, rig
+
+    def split(self, obj):
+        """Режет голову на три сетки, у каждой своя текстура: лицо крупнее всех, оно бывает во весь экран."""
+        me = obj.data
+        me.name = obj.name = "Whole"
+        skins = {i for i, m in enumerate(self.mats) if m == "t_skin"}
+        near = {i for i, m in enumerate(self.mats) if m == "t_scar"}
+        own = [d.value for d in me.attributes["tint"].data]
+        kind = me.attributes.new("sheet", "INT", "FACE")
+        for p in me.polygons:
+            c = BACK @ p.center
+            front = c.z < -3.0 and -3.6 < c.y < 12.6 and abs(c.x) < 8.6
+            beard = p.material_index in skins and own[p.vertices[0]] >= 0 and c.y < -1.6
+            kind.data[p.index].value = 0 if p.material_index in near or (front and p.material_index in skins and not beard) else 1 if p.material_index in skins and not beard else 2
+        seam = me.attributes.new("seam", "FLOAT_VECTOR", "CORNER")
+        for i, n in enumerate(me.corner_normals):
+            seam.data[i].vector = n.vector
+        made = []
+        for k, name in enumerate(SHEETS):
+            part = me.copy()
+            part.name = name
+            bm = bmesh.new()
+            bm.from_mesh(part)
+            layer = bm.faces.layers.int["sheet"]
+            bmesh.ops.delete(bm, geom=[f for f in bm.faces if f[layer] != k], context="FACES")
+            bm.to_mesh(part)
+            bm.free()
+            o = bpy.data.objects.new(name, part)
+            bpy.context.scene.collection.objects.link(o)
+            made.append(o)
+        bpy.data.objects.remove(obj)
+        return made
+
+    def smooth_seam(self, o):
+        """На стыке сеток нормали те же, что у целой головы: шва не видно."""
+        o.data.normals_split_custom_set([tuple(d.vector) for d in o.data.attributes["seam"].data])
+
+    def density(self, o):
+        area = sum(p.area for p in o.data.polygons)
+        uv = o.data.uv_layers.active.data
+        used = 0
+        for p in o.data.polygons:
+            q = [uv[i].uv for i in p.loop_indices]
+            used += abs(sum(a.x * b.y - b.x * a.y for a, b in zip(q, q[1:] + q[:1]))) / 2
+        return math.sqrt(used / area) * self.tex
 
     def plain(self, name, color, verts, faces, ids):
         me = bpy.data.meshes.new(name)
@@ -301,7 +391,7 @@ def kraken_titan():
         for k in range(3):  # жилы мантии
             a = s * (0.55 + 0.5 * k)
             tubes.append([(Vector((math.sin(a) * 5.4, 9.5, 2.6 - math.cos(a) * 5.4)), 0.8), (Vector((math.sin(a) * 5.4, 14.5, 4.6 - math.cos(a) * 5.0)), 0.85), (Vector((math.sin(a) * 2.9, 19.0, 7.0 - math.cos(a) * 2.2)), 0.5)])
-    m.fuse("t_skin", blobs, tubes, 0.3, 4, 6400)
+    m.fuse("t_skin", blobs, tubes, 0.3, 4, 9000)
 
     def near(p):
         """Ближайшая точка поверхности и нормаль."""
@@ -326,9 +416,8 @@ def kraken_titan():
     dead = []
     for f in m.bm.faces:
         c = BACK @ f.calc_center_median()
-        if c.z < -3 and ((c.x / MW) ** 2 + ((c.y - MOUTH.y) / MH) ** 2) < 0.96:
+        if c.z < -3 and ((c.x / MW) ** 2 + ((c.y - MOUTH.y) / MH) ** 2) < 1.04:
             dead.append(f)
-    import bmesh
     bmesh.ops.delete(m.bm, geom=dead, context="FACES")
     for v in m.bm.verts:
         p = BACK @ v.co
@@ -404,17 +493,17 @@ def kraken_titan():
                 tip = Vector((-u * 0.32 + r.uniform(-0.1, 0.1), -up, -0.24 + r.uniform(-0.1, 0.1))).normalized()
                 w = 0.3 + 0.16 * h
                 t = m.own({("JawTop" if up > 0 else "JawLow"): 0.88, "Skull": 0.12}) if abs(u) < 0.75 else m.own(field(Vector((x, y, -7.6))))
-                m.tube([base - tip * 0.35, base + tip * h * 0.45 + Vector((0, 0, -0.1 * h)), base + tip * h * 0.8 + Vector((0, 0, -0.06 * h)), base + tip * h],
-                       [w, w * 0.72, w * 0.34, w * 0.05], "t_tooth", 6, tint=t)
+                m.tube([base - tip * 0.12, base + tip * h * 0.45 + Vector((0, 0, -0.1 * h)), base + tip * h * 0.8 + Vector((0, 0, -0.06 * h)), base + tip * h],
+                       [w * 0.86, w * 0.74, w * 0.36, w * 0.05], "t_tooth", 10, tint=t)
     # Язык.
     pts = [Vector((0, 0.1, -1.4)), Vector((0, 0.35, -3)), Vector((0, 0.3, -4.6)), Vector((0, 0.05, -6.0)), Vector((0, -0.05, -7.2)), Vector((0, 0.25, -8.3))]
     tongue = [("Tongue1", 1.0), ("Tongue1", 0.6), ("Tongue2", 0.8), ("Tongue3", 0.6), ("Tongue3", 1.0), ("Tongue3", 1.0)]
     up = {"Tongue1": "Tongue2", "Tongue2": "Tongue3", "Tongue3": "Tongue2"}
     before = len(m.bm.verts)
-    m.tube(pts, [1.25, 1.35, 1.25, 1.0, 0.65, 0.12], "t_tongue", 8, tint=0)
+    m.tube(pts, [1.25, 1.35, 1.25, 1.0, 0.65, 0.12], "t_tongue", 12, tint=0)
     m.bm.verts.ensure_lookup_table()
     for i, v in enumerate(m.bm.verts[before:]):
-        name, w = tongue[min(5, i // 8)]
+        name, w = tongue[min(5, i // 12)]
         v[m.tint] = m.own({name: w, up[name]: 1 - w} if w < 1 else {name: 1.0})
         q = BACK @ v.co
         q.y = 0.2 + (q.y - 0.2) * 0.5  # плоский
@@ -450,7 +539,7 @@ def kraken_titan():
                     m.tube([p + b * w * 0.8, p + b * w * 1.15], [w * 0.5, w * 0.36], "k_sucker", 7, tint=t)
                     m.tube([p - b * w * 0.8, p - b * w * 1.3 + d * w * 0.4, p - b * w * 1.5 + d * w * 1.0], [w * 0.34, w * 0.2, w * 0.03], "t_horn", 5, tint=t)
     # Рога: по бровям, гребень по темени, шипы по бокам мантии ----------------------------
-    def horn(p, nrm, h, w, bend, seg=7):
+    def horn(p, nrm, h, w, bend, seg=10):
         m.tube([p - nrm * w * 0.5, p + nrm * h * 0.4 + bend * h * 0.06, p + nrm * h * 0.75 + bend * h * 0.26, p + nrm * h * 0.95 + bend * h * 0.6],
                [w, w * 0.72, w * 0.4, w * 0.04], "t_horn", seg, tint=m.at(p))
 
@@ -462,7 +551,7 @@ def kraken_titan():
             horn(p, (nrm + Vector((s * 0.3, 0.6, 0))).normalized(), h, 0.3 + 0.13 * h, rise)
         for y, z, h in ((11.5, 3, 1.4), (14.2, 4.4, 1.7), (17, 6, 1.3)):
             p, nrm = m.surface((s * 20, y, z), (-s, 0, 0))
-            horn(p, nrm, h, 0.42, rise, 6)
+            horn(p, nrm, h, 0.42, rise, 9)
     for y0, h in ((12.5, 1.5), (14.8, 2.1), (17.2, 2.4), (19.4, 1.9), (21.0, 1.2)):
         p, nrm = m.surface((0, y0 + 6, -8 + (y0 - 12) * 0.9), Vector((0, -0.62, 1)))
         horn(p, nrm, h, 0.28 + 0.12 * h, rise)
@@ -504,15 +593,15 @@ def kraken_titan():
             p, nrm = near((x, y, z))
             pts.append(p + nrm * 0.02)
         before = len(m.bm.verts)
-        m.tube(pts, [0.03, 0.14, 0.2, 0.22, 0.2, 0.14, 0.03], "t_scar", 5, tint=0)
+        m.tube(pts, [0.02, 0.1, 0.17, 0.2, 0.16, 0.1, 0.02], "t_scar", 8, tint=0)
         m.bm.verts.ensure_lookup_table()
         for i, v in enumerate(m.bm.verts[before:]):
-            v[m.tint] = m.at(pts[min(6, i // 5)])
+            v[m.tint] = m.at(pts[min(6, i // 8)])
     for x, y in ((6.0, 1.2), (-5.7, -1.4), (-6.2, 6.4), (2.6, 14.2), (-3.8, 13.0), (5.4, 13.6)):
         for j in range(4):
             p, nrm = surf(x + r.uniform(-0.8, 0.8), y + r.uniform(-0.8, 0.8))
             w = r.uniform(0.25, 0.5)
-            m.tube([p - nrm * 0.1, p + nrm * w * 0.6, p + nrm * w * 1.05, p + nrm * w * 0.7], [w, w * 0.74, w * 0.46, w * 0.3], "k_barnacle", 6, tint=m.at(p))
+            m.tube([p - nrm * 0.1, p + nrm * w * 0.6, p + nrm * w * 1.05, p + nrm * w * 0.7], [w, w * 0.74, w * 0.46, w * 0.3], "k_barnacle", 9, tint=m.at(p))
     p, nrm = surf(-3.2, 14.6)
     t = m.at(p)
     way = (nrm + Vector((-0.35, 0.5, 0))).normalized()
@@ -526,16 +615,16 @@ def kraken_titan():
         up = side.cross(nrm)
         base, own = len(gv), m.at(p)
         for k, h in ((1.0, -0.15), (0.7, 0.3)):
-            for i in range(7):
-                a = i / 7 * TAU
+            for i in range(12):
+                a = i / 12 * TAU
                 gv.append(p + (side * math.cos(a) + up * math.sin(a)) * size * k + nrm * size * h)
         gv.append(p + nrm * size * 0.45)
         fs = []
-        for i in range(7):
-            j = (i + 1) % 7
-            fs += [(base + i, base + j, base + 7 + j, base + 7 + i), (base + 7 + i, base + 7 + j, base + 14)]
+        for i in range(12):
+            j = (i + 1) % 12
+            fs += [(base + i, base + j, base + 12 + j, base + 12 + i), (base + 12 + i, base + 12 + j, base + 24)]
         gf.extend(outward(gv, fs, p - nrm * size))
-        gi.extend([own] * 15)
+        gi.extend([own] * 25)
 
     for s in (-1, 1):
         for k in range(3):
@@ -586,5 +675,21 @@ def pictures(m):
             bpy.ops.render.render(write_still=True)
 
 
+def glance():
+    """LOOK=папка: быстрый взгляд на кожу без запекания и без записи модели."""
+    from harborkit import camera, studio
+    kraken_titan()
+    studio(20)
+    print("считает", fast(), flush=True)
+    scene = bpy.context.scene
+    scene.render.resolution_x, scene.render.resolution_y = 1100, 900
+    for s in (-1, 1):
+        bpy.ops.mesh.primitive_uv_sphere_add(radius=2, location=TO_BLENDER @ Vector((s * EYE.x, EYE.y, EYE.z)))
+    for name, eye, at, lens in (("near", (5, 6, -26), (0, 5.5, 0), 50), ("far", (-22, 12, -34), (0, 9, 0), 42)):
+        camera(eye, at, lens)
+        scene.render.filepath = os.path.join(os.environ["LOOK"], f"titan_{name}.jpg")
+        bpy.ops.render.render(write_still=True)
+
+
 if __name__ == "__main__":
-    pictures(kraken_titan())
+    glance() if os.environ.get("LOOK") else pictures(kraken_titan())
