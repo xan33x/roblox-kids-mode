@@ -60,6 +60,7 @@ local ROWS: { { title: string, theme: string, items: { Item } } } = {
 	},
 }
 local WIDTH, ROW = 760, 74
+local CALM = 0.8 -- секунд после SURE?: двойной тап не должен стереть прогресс
 
 local function build(remote: RemoteEvent)
 	local gui = Ui.screen("Admin", 5)
@@ -87,9 +88,13 @@ local function build(remote: RemoteEvent)
 				TextHeight = 0.46,
 				Parent = window.board,
 			})
-			local asked = 0
+			local asked = -math.huge
 			button.Activated:Connect(function()
-				if item.sure and os.clock() - asked > 3 then
+				local since = os.clock() - asked
+				if item.sure and since < CALM then
+					return
+				end
+				if item.sure and since > 3 then
 					asked = os.clock()
 					button.Text = "SURE?"
 					task.delay(3, function()
@@ -97,7 +102,7 @@ local function build(remote: RemoteEvent)
 					end)
 					return
 				end
-				asked = 0
+				asked = -math.huge
 				button.Text = item.text
 				remote:FireServer(item.id)
 				-- Кракен, время и место видны только без окна.

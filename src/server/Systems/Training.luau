@@ -216,7 +216,6 @@ local STAGE_BUILDERS: { [string]: Builder } = {
 			light.Color = tier.color
 			light.Range = 8 + 2 * tier.grade
 			light.Brightness = 0.7
-			light.Shadows = true
 			light.Parent = hole
 			local spark = Instance.new("ParticleEmitter")
 			spark.Texture = "rbxasset://textures/particles/sparkles_main.dds"

@@ -28,6 +28,7 @@ local SAND, SEA = 10.4, 11 -- насколько щиты заходят на п
 local TILE = 22 -- картинка вдоль наката; длиннее обоих щитов вместе, поэтому повтора не видно
 local LEAD = 0.17 / 2 * TILE -- пустое место в картинке перед краем волны
 local RANGE = 170 -- дальше камеры волны стоят
+local INLAND = 95 -- у аквариумов прибоя не разглядеть: там он ждёт
 local STEP = 1 / 30
 
 type Sheet = { sand: Texture, sea: Texture? }
@@ -189,7 +190,7 @@ function Surf.start()
 			return
 		end
 		local eye = camera.CFrame.Position
-		if math.abs(eye.Z - H.ShoreZ) < RANGE then
+		if math.abs(eye.Z - H.ShoreZ) < INLAND and eye.Y < 200 then -- выше — сцена погружения
 			local t = os.clock()
 			for _, patch in patches do
 				if math.abs(patch.x - eye.X) < RANGE then

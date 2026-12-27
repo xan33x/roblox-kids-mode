@@ -672,9 +672,12 @@ function Cast.start()
 	local function dim()
 		AquariumSwim.veiled = true
 		for _, other in Players:GetPlayers() do
-			local held = if other.Character then other.Character:FindFirstChild("HeldRod") else nil
-			if held then
-				for _, inst in held:GetDescendants() do
+			for _, name in { "HeldRod", "BackRod" } do -- в руке и за спиной (Controllers/Gear)
+				local rod = if other.Character then other.Character:FindFirstChild(name) else nil
+				if not rod then
+					continue
+				end
+				for _, inst in rod:GetDescendants() do
 					if
 						inst:IsA("PointLight")
 						or inst:IsA("ParticleEmitter")
