@@ -24,6 +24,8 @@ export type Harpoon = {
 	model: Model, -- ружьё и гарпун вместе
 	-- Ружьё в руках; bolt — насколько отведён затвор, 0…1.
 	hold: (at: CFrame, bolt: number) -> (),
+	-- Из-за спины ружьё достают уменьшенным: там оно короче, чем в руках.
+	scale: (k: number) -> (),
 	-- Гарпун.
 	place: (at: CFrame) -> (),
 	-- Насколько заряжен попаданиями: сердцевина светится и сыплет искрами, на ружье горят деления.
@@ -174,11 +176,9 @@ local function buildGun(parent: Instance): (Model, { BasePart }, BasePart, BaseP
 	return g.model, cells, handle, lens
 end
 
-function Harpoon.build(): Harpoon
-	local model = Ui.new("Model", { Name = "Harpoon" })
-	local gun, cells, handle, lens = buildGun(model)
-	local s = kit("Spear", model)
-	local spear = s.model
+-- Сам гарпун: древко, наконечник, оперение, сердцевина.
+local function buildSpear(parent: Instance): (Kit, BasePart)
+	local s = kit("Spear", parent)
 	-- Половина плоского наконечника: треугольник от оси вбок. turn — в какой плоскости лежит.
 	local function blade(turn: number, wide: number, long: number, z: number, back: boolean)
 		for _, side in { -1, 1 } do
@@ -203,6 +203,33 @@ function Harpoon.build(): Harpoon
 		s.add("Part", "Fin", size, turn * CFrame.new(0, 0, 1.1), ORANGE, M.SmoothPlastic)
 	end
 	local core = s.ball("Core", Harpoon.Core.Position, 0.52, CYAN, M.Neon)
+	s.model.PrimaryPart = core
+	-- Ноль гарпуна — середина древка, а не сердцевина.
+	core.PivotOffset = core.CFrame:Inverse()
+	return s, core
+end
+
+-- Ружьё с гарпуном в стволе для спины (client/BackGear): просто модель, ноль — рукоять.
+function Harpoon.display(): Model
+	local model = Ui.new("Model", { Name = "Harpoon" })
+	local gun, cells, _, lens = buildGun(model)
+	local s, core = buildSpear(model)
+	s.model:PivotTo(Harpoon.Load)
+	-- Не заряжено: огоньки едва тлеют.
+	for _, part in cells do
+		part.Material, part.Color = M.SmoothPlastic, rgb(40, 84, 100)
+	end
+	core.Material, core.Color = M.SmoothPlastic, rgb(70, 150, 170)
+	lens.Material = M.SmoothPlastic
+	model.PrimaryPart = gun.PrimaryPart
+	return model
+end
+
+function Harpoon.build(): Harpoon
+	local model = Ui.new("Model", { Name = "Harpoon" })
+	local gun, cells, handle, lens = buildGun(model)
+	local s, core = buildSpear(model)
+	local spear = s.model
 	local light = Ui.new("PointLight", {
 		Color = core.Color,
 		Range = 9,
@@ -282,9 +309,7 @@ function Harpoon.build(): Harpoon
 		Enabled = false,
 		Parent = core,
 	})
-	spear.PrimaryPart = core
-	-- Ноль гарпуна — середина древка, а не сердцевина.
-	core.PivotOffset = core.CFrame:Inverse()
+	local size = 1
 	-- Луч прицела и точка на цели.
 	local mark = Ui.new("Attachment", { Name = "HarpoonMark", Parent = workspace.Terrain })
 	local sight = Ui.new("Beam", {
@@ -311,7 +336,15 @@ function Harpoon.build(): Harpoon
 		model = model,
 		hold = function(at, bolt)
 			gun:PivotTo(at)
-			handle.CFrame = at * CFrame.new(Harpoon.Handle + Vector3.new(0, 0, Harpoon.Pull * bolt))
+			local back = Harpoon.Handle + Vector3.new(0, 0, Harpoon.Pull * bolt)
+			handle.CFrame = at * CFrame.new(back * size)
+		end,
+		scale = function(k)
+			if k ~= size then
+				size = k
+				gun:ScaleTo(k)
+				spear:ScaleTo(k)
+			end
 		end,
 		place = function(at)
 			spear:PivotTo(at)

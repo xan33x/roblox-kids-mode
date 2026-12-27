@@ -16,6 +16,7 @@ local SoundService = game:GetService("SoundService")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
+local BackGear = require(script.Parent.Parent.BackGear)
 local CatchCard = require(script.Parent.Parent.CatchCard)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Cutscene = require(script.Parent.Parent.Cutscene)
@@ -50,6 +51,7 @@ local STICK, BACK = 0.3, 0.42 -- сколько гарпун торчит в ш�
 local DEEP = 1.4 -- на сколько студов остриё уходит в шкуру
 local CALM = Color3.fromRGB(90, 230, 255) -- незаряженный гарпун
 local INTRO = 3.6 -- столько сервер даёт на вступление (AIM в Systems/Kraken)
+local DRAW_AT, DRAW = 2.4, 0.62 -- когда после ATTACK достаёт ружьё из-за спины и сколько это длится
 local RELOAD = 0.95 -- секунд на перезарядку
 
 type Own = {
@@ -78,6 +80,7 @@ type Fighter = {
 	sparkAt: number, -- когда в последний раз искрил из-под ног
 	dodged: number, -- выстрел, перед которым уже увернулся (его время)
 	stance: GunPose.State,
+	drawAt: number, -- когда тянется за ружьём
 	reloadAt: number, -- когда начал перезаряжать
 	clicked: boolean, -- затвор уже щёлкнул
 }
@@ -736,7 +739,8 @@ function KrakenFight.start()
 	local function stanceStep(player: Player, fighter: Fighter, root: BasePart, dt: number)
 		local stance, t = fighter.stance, now()
 		local gun = gunOf(player, root)
-		local toward = goal(player, 1) - gun.Position
+		-- Целится туда, куда прилетит гарпун.
+		local toward = goal(player, if fighter.blow then fighter.blow.spot else 1) - gun.Position
 		stance.aim = root.CFrame:VectorToObjectSpace(toward.Unit)
 		stance.kick *= math.exp(-8 * dt)
 		stance.reload = math.clamp((t - fighter.reloadAt) / RELOAD, 0, 1)
@@ -774,10 +778,12 @@ function KrakenFight.start()
 		local gun = gunOf(player, root)
 		local muzzle = gun * Harpoon.Muzzle
 		local reload = fighter.stance.reload
+		local size = BackGear.GunSize + (1 - BackGear.GunSize) * smooth(fighter.stance.draw)
+		harpoon.scale(size)
 		harpoon.hold(gun, GunPose.bolt(reload))
 		-- В стволе; пока перезаряжает — выдвинут и въезжает вместе с затвором.
 		local loaded = gun
-			* Harpoon.Load
+			* CFrame.new(Harpoon.Load.Position * size)
 			* CFrame.new(0, 0, -1.1 * (1 - smooth((reload - 0.28) / 0.24)))
 		if not fighter.launched then
 			local back, color = 0, CALM
@@ -795,9 +801,10 @@ function KrakenFight.start()
 				* CFrame.new(math.noise(t * 30, 1) * shiver, math.noise(t * 30, 5) * shiver, 0)
 			harpoon.place(fighter.at)
 			fighter.aura.place((fighter.at * Harpoon.Core).Position, feetOf(player), back, color)
-			-- Луч прицела, пока стоит и целится.
-			local steady = not blow and not fighter.dodge and not fighter.leap and reload >= 1
-			harpoon.laser(if steady then goal(player, 1) else nil, if mine then color else CALM)
+			-- Луч прицела зажигается перед самым выстрелом и держит ту точку, куда попадёт гарпун.
+			local sure = blow ~= nil and blow.damage > 0 and not fighter.dodge and reload >= 1
+			local spot = if sure and blow and blow.throwsAt - t < 0.55 then blow.spot else nil
+			harpoon.laser(if spot then goal(player, spot) else nil, if mine then color else CALM)
 		end
 		if not blow or (t < blow.throwsAt and not fighter.launched) then
 			return
@@ -888,6 +895,7 @@ function KrakenFight.start()
 		if fighter then
 			crew[player] = nil
 			Poses.guns[player] = nil
+			BackGear.armed[player] = nil
 			fighter.harpoon.destroy()
 			fighter.aura.destroy()
 		end
@@ -914,8 +922,15 @@ function KrakenFight.start()
 			if not fighter then
 				local at = root.CFrame * GunPose.Simple
 				local stance = GunPose.rest()
+				stance.draw = 0
+				local fight = own
+				local drawAt = if player == me and fight
+					then fight.begins - INTRO + DRAW_AT
+					else now() + DRAW_AT
+				local harpoon = Harpoon.build()
+				harpoon.model.Parent = nil
 				local fresh: Fighter = {
-					harpoon = Harpoon.build(),
+					harpoon = harpoon,
 					blow = nil,
 					launched = false,
 					landed = false,
@@ -929,13 +944,30 @@ function KrakenFight.start()
 					sparkAt = 0,
 					dodged = 0,
 					stance = stance,
-					reloadAt = now() + 0.3, -- достал ружьё — передёрнул затвор
+					drawAt = drawAt,
+					reloadAt = drawAt + DRAW + 0.1, -- достал ружьё — передёрнул затвор
 					clicked = false,
 				}
 				fresh.harpoon.charge(0, CALM)
 				crew[player] = fresh
 				fighter = fresh
 			end
+			-- Сначала ружьё за спиной: достаёт его в облёте камеры.
+			local out = now() - fighter.drawAt
+			if out < 0 then
+				continue
+			end
+			if not BackGear.armed[player] then
+				BackGear.armed[player] = true
+				fighter.harpoon.model.Parent = workspace
+				if player == me then
+					task.delay(DRAW * 0.35, function()
+						whoosh.PlaybackSpeed = 1.15
+						whoosh:Play()
+					end)
+				end
+			end
+			fighter.stance.draw = math.clamp(out / DRAW, 0, 1)
 			evade(player, fighter)
 			jump(player, fighter, dt)
 			carry(player, fighter, root, dt)

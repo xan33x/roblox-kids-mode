@@ -7,6 +7,7 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Kit = require(script.Parent.Kit)
 local Config = require(ReplicatedStorage.Shared.Config)
 
 local Bay = {}
@@ -20,14 +21,14 @@ local function rgb(r: number, g: number, b: number): Color3
 	return Color3.fromRGB(r, g, b)
 end
 
-Bay.SAND_COLOR = rgb(196, 174, 132)
+Bay.SAND_COLOR = rgb(210, 180, 142)
 Bay.DEEP_COLOR = rgb(44, 72, 80)
 
 -- Свои слоты материалов (2–22 — стандартные): красят только наш рельеф.
 local M = Enum.Material
 local SLOTS: { { any } } = {
 	{ "DRY", M.Sand, Bay.SAND_COLOR },
-	{ "WET", M.Sand, rgb(150, 126, 90) },
+	{ "WET", M.Sand, rgb(152, 124, 92) },
 	{ "SHELF", M.Sand, rgb(122, 134, 118) },
 	{ "DEEP", M.Ground, Bay.DEEP_COLOR },
 	{ "MEADOW", M.Grass, rgb(126, 166, 72) }, -- светлые пятна травы на холмах
@@ -602,7 +603,13 @@ end
 -- Домики в горах ---------------------------------------------------------------------------
 
 local function cabin(folder: Instance, at: CFrame, scale: number, glow: Color3)
-	local function piece(class: string, size: Vector3, cf: CFrame, color: Color3, material: any)
+	local function piece(
+		class: string,
+		size: Vector3,
+		cf: CFrame,
+		color: Color3,
+		material: any
+	): BasePart
 		local p = Instance.new(class :: any) :: BasePart
 		p.Anchored = true
 		p.CanCollide = false
@@ -614,6 +621,7 @@ local function cabin(folder: Instance, at: CFrame, scale: number, glow: Color3)
 		p.Color = color
 		p.Material = material
 		p.Parent = folder
+		return p
 	end
 	piece("Part", Vector3.new(9, 7, 7), CFrame.new(0, 2, 0), rgb(96, 66, 46), M.WoodPlanks)
 	for _, side in { -1, 1 } do
@@ -627,7 +635,8 @@ local function cabin(folder: Instance, at: CFrame, scale: number, glow: Color3)
 	end
 	-- Окна светятся: их видно с пляжа сквозь дымку.
 	for _, x in { -2.3, 2.3 } do
-		piece("Part", Vector3.new(2.6, 3, 0.4), CFrame.new(x, 2.4, 3.6), glow, M.Neon)
+		local pane = piece("Part", Vector3.new(2.6, 3, 0.4), CFrame.new(x, 2.4, 3.6), glow, M.Neon)
+		Kit.nightBulb(pane, rgb(74, 92, 112))
 	end
 end
 

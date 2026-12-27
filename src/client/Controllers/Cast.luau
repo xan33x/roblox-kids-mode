@@ -21,6 +21,7 @@ local UserInputService = game:GetService("UserInputService")
 local AnglerView = require(script.Parent.Parent.AnglerView)
 local AquariumSwim = require(script.Parent.AquariumSwim)
 local BodyRig = require(script.Parent.Parent.BodyRig)
+local BackGear = require(script.Parent.Parent.BackGear)
 local CastPose = require(script.Parent.Parent.CastPose)
 local ClimbScene = require(script.Parent.Parent.ClimbScene)
 local Config = require(ReplicatedStorage.Shared.Config)
@@ -475,6 +476,11 @@ local function makeDouble(character: Model, rodTier: number): Model?
 		end
 	end
 	copy.Name = "CastDouble"
+	-- Удочка из-за спины уже в руке: её достаёт client/Flourish.
+	local spare = copy:FindFirstChild("BackRod")
+	if spare then
+		spare:Destroy()
+	end
 	RodModel.hold(copy, rodTier, true) -- гибкая удочка из звеньев нужна только здесь
 	root.Anchored = true
 	local at = STAND + Vector3.new(0, hip, 0)
@@ -853,7 +859,10 @@ function Cast.start()
 					thud:Play()
 					ScreenFx.shake(0.22)
 				end,
-			})
+			}, function(): CFrame
+				local torso = BackGear.torso(copy) or copyRoot
+				return torso.CFrame * BackGear.rodSlot(torso.Size)
+			end)
 		end
 
 		local function rodTip(): Vector3

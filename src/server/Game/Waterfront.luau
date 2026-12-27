@@ -164,13 +164,14 @@ local function glow(m: Model, at: CFrame, shine: boolean?, range: number?)
 	lamp.CanQuery = false
 	lamp.CanTouch = false
 	lamp.CastShadow = false
+	Kit.nightBulb(lamp)
 	if shine ~= false then
 		local light = Instance.new("PointLight")
-		light.Color = Color3.fromRGB(255, 205, 130)
-		light.Range = range or 11
-		light.Brightness = 1.1
-		light.Shadows = false
-		Kit.nightLight(light, 1.6)
+		light.Color = Color3.fromRGB(255, 176, 96)
+		light.Range = range or 14
+		light.Brightness = 0.6
+		light.Shadows = true
+		Kit.nightLight(light)
 		light.Parent = lamp
 	end
 	lamp.Parent = m
@@ -553,8 +554,9 @@ local function kiosk(folder: Instance, at: CFrame)
 		for i = 0, 12 do
 			for _, y in { 9.32, 12.68 } do
 				local spot = at * CFrame.new(-6.9 + i * 1.15, y, -3.98)
-				local bulb = ball(m, spot.Position, 0.36, Color3.fromRGB(255, 214, 120), "Bulb")
+				local bulb = ball(m, spot.Position, 0.36, Color3.fromRGB(210, 140, 60), "Bulb")
 				bulb.Material = Enum.Material.Neon
+				Kit.nightBulb(bulb, Color3.fromRGB(236, 214, 170))
 				bulb.CastShadow = false
 				bulb.CanQuery = false
 				bulb.CanTouch = false
@@ -708,6 +710,7 @@ local function gateway(folder: Instance, landY: number, deckStartZ: number, deck
 		)
 		bulb.Material = Enum.Material.Neon
 		bulb.CastShadow = false
+		Kit.nightBulb(bulb, bulb.Color:Lerp(Color3.new(1, 1, 1), 0.12))
 	end
 end
 

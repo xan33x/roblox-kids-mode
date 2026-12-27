@@ -234,6 +234,15 @@ local function publish(player: Player, profile: Profile)
 	player:SetAttribute("Liked", HttpService:JSONEncode(profile.liked))
 end
 
+-- Начать с нуля (панель ADMIN).
+function PlayerData.reset(player: Player)
+	local entry = entries[player]
+	if entry then
+		entry.profile = fresh()
+		PlayerData.changed(player)
+	end
+end
+
 function PlayerData.changed(player: Player)
 	local profile = PlayerData.get(player)
 	if profile then

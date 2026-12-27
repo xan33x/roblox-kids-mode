@@ -57,11 +57,11 @@ local function day(at: number, clock: number): Look
 	return {
 		at = at,
 		clock = clock,
-		bright = 3,
-		exposure = 0.05,
-		ambient = rgb(48, 54, 66),
-		outdoor = rgb(112, 124, 142),
-		shift = rgb(60, 38, 14),
+		bright = 2.1,
+		exposure = -0.04,
+		ambient = rgb(40, 44, 54),
+		outdoor = rgb(104, 114, 130),
+		shift = rgb(24, 14, 4),
 		density = 0.36,
 		haze = 1.9,
 		glare = 0.35,
@@ -83,11 +83,11 @@ local function dark(at: number, clock: number): Look
 	return {
 		at = at,
 		clock = clock,
-		bright = 2.2,
-		exposure = 0.35,
-		ambient = rgb(66, 74, 118),
-		outdoor = rgb(84, 98, 158),
-		shift = rgb(20, 40, 96),
+		bright = 1.6,
+		exposure = 0.16,
+		ambient = rgb(42, 48, 80),
+		outdoor = rgb(70, 82, 134),
+		shift = rgb(16, 32, 76),
 		density = 0.3,
 		haze = 1.2,
 		glare = 0,
@@ -111,11 +111,11 @@ local LOOKS: { Look } = {
 	{ -- золотой час
 		at = 0.585,
 		clock = 17.2,
-		bright = 2.8,
-		exposure = 0.08,
-		ambient = rgb(66, 54, 62),
-		outdoor = rgb(136, 116, 126),
-		shift = rgb(96, 48, 10),
+		bright = 2.1,
+		exposure = -0.02,
+		ambient = rgb(52, 44, 50),
+		outdoor = rgb(114, 98, 106),
+		shift = rgb(56, 28, 6),
 		density = 0.38,
 		haze = 2.3,
 		glare = 0.6,
@@ -134,11 +134,11 @@ local LOOKS: { Look } = {
 	{ -- солнце у воды: розовое небо
 		at = 0.64,
 		clock = 17.85,
-		bright = 2.2,
-		exposure = 0.16,
-		ambient = rgb(76, 58, 88),
-		outdoor = rgb(134, 104, 144),
-		shift = rgb(110, 40, 30),
+		bright = 1.7,
+		exposure = 0.06,
+		ambient = rgb(58, 46, 70),
+		outdoor = rgb(106, 82, 116),
+		shift = rgb(76, 28, 22),
 		density = 0.38,
 		haze = 2.4,
 		glare = 0.5,
@@ -157,11 +157,11 @@ local LOOKS: { Look } = {
 	{ -- синие сумерки
 		at = 0.685,
 		clock = 18.9,
-		bright = 1.9,
-		exposure = 0.28,
-		ambient = rgb(68, 68, 112),
-		outdoor = rgb(98, 98, 156),
-		shift = rgb(34, 34, 90),
+		bright = 1.5,
+		exposure = 0.12,
+		ambient = rgb(48, 48, 82),
+		outdoor = rgb(76, 76, 126),
+		shift = rgb(26, 26, 68),
 		density = 0.34,
 		haze = 1.7,
 		glare = 0.1,
@@ -182,11 +182,11 @@ local LOOKS: { Look } = {
 	{ -- предрассветная синева
 		at = 0.95,
 		clock = 29.6,
-		bright = 2,
-		exposure = 0.24,
-		ambient = rgb(68, 68, 104),
-		outdoor = rgb(104, 104, 150),
-		shift = rgb(60, 40, 70),
+		bright = 1.6,
+		exposure = 0.1,
+		ambient = rgb(48, 48, 76),
+		outdoor = rgb(82, 82, 120),
+		shift = rgb(40, 28, 48),
 		density = 0.36,
 		haze = 2,
 		glare = 0.2,
@@ -205,11 +205,11 @@ local LOOKS: { Look } = {
 	{ -- розовый рассвет
 		at = 0.98,
 		clock = 30.6,
-		bright = 2.6,
-		exposure = 0.12,
-		ambient = rgb(60, 58, 74),
-		outdoor = rgb(126, 118, 138),
-		shift = rgb(90, 50, 24),
+		bright = 1.9,
+		exposure = 0,
+		ambient = rgb(48, 47, 60),
+		outdoor = rgb(106, 98, 116),
+		shift = rgb(54, 30, 14),
 		density = 0.37,
 		haze = 2.1,
 		glare = 0.4,
@@ -260,8 +260,8 @@ end
 local STORM: { [string]: any } = {
 	bright = 1,
 	exposure = -0.02,
-	ambient = rgb(72, 86, 118),
-	outdoor = rgb(92, 112, 146),
+	ambient = rgb(50, 60, 84),
+	outdoor = rgb(72, 88, 116),
 	shift = rgb(12, 34, 56),
 	density = 0.4,
 	haze = 2.4,
@@ -293,18 +293,51 @@ end
 
 -- Лампы -------------------------------------------------------------------------------------
 
-type Lamp = { light: PointLight | SpotLight, bright: number, range: number, more: number }
-local lamps: { [Instance]: Lamp } = {}
+-- Все лампы днём погашены. Лампочки и окна днём — просто стекло: Neon на солнце слепит.
+type Bulb = { part: BasePart, day: Color3, night: Color3, on: boolean? }
+local lamps: { [Instance]: { light: Light, bright: number } } = {}
+local bulbs: { [Instance]: Bulb } = {}
 
 local function addLamp(inst: Instance)
-	if inst:IsA("PointLight") or inst:IsA("SpotLight") then
-		local more = inst:GetAttribute("Night") -- во сколько раз ярче ночью
-		lamps[inst] = {
-			light = inst,
-			bright = inst.Brightness,
-			range = inst.Range,
-			more = if typeof(more) == "number" then more else 2,
+	if inst:IsA("Light") then
+		lamps[inst] = { light = inst, bright = inst.Brightness }
+	end
+end
+
+local function addBulb(inst: Instance)
+	if inst:IsA("BasePart") then
+		local pale = inst:GetAttribute("Day")
+		bulbs[inst] = {
+			part = inst,
+			day = if typeof(pale) == "Color3" then pale else inst.Color,
+			night = inst.Color,
 		}
+	end
+end
+
+local function tend(tag: string, add: (Instance) -> (), all: { [Instance]: any })
+	for _, inst in CollectionService:GetTagged(tag) do
+		add(inst)
+	end
+	CollectionService:GetInstanceAddedSignal(tag):Connect(add)
+	CollectionService:GetInstanceRemovedSignal(tag):Connect(function(inst)
+		all[inst] = nil
+	end)
+end
+
+local function lightUp(night: number)
+	local k = math.clamp((night - 0.2) / 0.6, 0, 1)
+	for _, lamp in lamps do
+		lamp.light.Brightness = lamp.bright * k
+		lamp.light.Enabled = k > 0
+	end
+	local on = k > 0.05
+	for _, bulb in bulbs do
+		if bulb.on ~= on then
+			bulb.on = on
+			bulb.part.Material = if on then Enum.Material.Neon else Enum.Material.SmoothPlastic
+			bulb.part.Color = if on then bulb.night else bulb.day
+		end
 	end
 end
 
@@ -594,13 +627,8 @@ local function phase(): number
 end
 
 function DayNight.start()
-	for _, inst in CollectionService:GetTagged("NightLight") do
-		addLamp(inst)
-	end
-	CollectionService:GetInstanceAddedSignal("NightLight"):Connect(addLamp)
-	CollectionService:GetInstanceRemovedSignal("NightLight"):Connect(function(inst)
-		lamps[inst] = nil
-	end)
+	tend("NightLight", addLamp, lamps)
+	tend("NightBulb", addBulb, bulbs)
 	buildFloaters()
 	local bugsAt, bugs = cloud("Fireflies", rgb(214, 255, 96), 0.55, { Tall = 7, Rate = 26 })
 	local seaAt, sea = cloud("SeaGlow", rgb(90, 236, 255), 0.3, { Tall = 0.4, Rate = 34 })
@@ -658,10 +686,7 @@ function DayNight.start()
 			clouds.Color = look.clouds
 		end
 		paintSky(cards, mists, look, lastStorm)
-		for _, lamp in lamps do
-			lamp.light.Brightness = lamp.bright * (1 + (lamp.more - 1) * look.night)
-			lamp.light.Range = lamp.range * (1 + 0.35 * look.night)
-		end
+		lightUp(look.night)
 	end
 
 	RunService.Heartbeat:Connect(function(dt: number)

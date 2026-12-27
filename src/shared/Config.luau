@@ -796,6 +796,8 @@ for _, fish in Fish do
 end
 
 return table.freeze({
+	-- Закрытые места для проверок: там панель ADMIN есть у каждого, кто смог зайти.
+	Admin = { TestPlaces = { 122879308872488 } },
 	AUTOSAVE_INTERVAL = 60,
 	Rarities = Rarities,
 	RarityById = RarityById,

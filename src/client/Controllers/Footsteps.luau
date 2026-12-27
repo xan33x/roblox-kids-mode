@@ -4,7 +4,9 @@
 -- пути, поэтому темп сам подходит под скорость. Слышно и чужих игроков рядом.
 -- Звуки — из бесплатной библиотеки Roblox (ProSoundEffects). Громкость выровнена по замеру:
 -- запись травы в сорок раз тише записи досок.
+-- Песок — свои записи (art/sounds/steps.py): сухой и на дне аквариума, глухой, с пузырьками.
 
+local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -17,20 +19,27 @@ local STRIDE = 5.4 -- студов между шагами
 local RANGE = 70 -- дальше камеры шагов не слышно
 local SHALLOW = Config.Harbor.WaterLevel + 0.4 -- стопа ниже — хлюпаем по воде
 
-type Take = { id: string, volume: number }
+type Take = { id: string, volume: number, from: number? } -- from — с какой секунды записи
 type Surface = { takes: { Take }, pitch: number, length: number }
 
 local function take(id: number, volume: number): Take
 	return { id = "rbxassetid://" .. id, volume = volume }
 end
 
+-- Восемь шагов подряд в одной записи, каждому 0,6 секунды: четыре сухих, потом четыре под водой.
+local function sandy(first: number, volume: number): { Take }
+	local takes: { Take } = {}
+	for i = 1, 4 do
+		takes[i] =
+			{ id = "rbxassetid://84668749441575", volume = volume, from = 0.6 * (first + i - 1) }
+	end
+	return takes
+end
+
 local SURFACES: { [string]: Surface } = {
 	grass = { takes = { take(9120062994, 3.2) }, pitch = 1.1, length = 0.6 },
-	sand = {
-		takes = { take(9114106110, 0.5), take(9114110275, 0.5), take(9114091272, 0.5) },
-		pitch = 1.25,
-		length = 0.45,
-	},
+	sand = { takes = sandy(0, 0.3), pitch = 1, length = 0.45 },
+	deep = { takes = sandy(4, 0.42), pitch = 1, length = 0.5 },
 	wood = { takes = { take(9113637982, 0.16), take(9113638434, 0.13) }, pitch = 1.3, length = 0.5 },
 	stone = { takes = { take(9114106643, 0.3) }, pitch = 1.7, length = 0.4 },
 	water = {
@@ -90,7 +99,7 @@ local function step(walker: Walker, name: string, power: number)
 	end
 	sound.Volume = pick.volume * power * rng:NextNumber(0.85, 1.1)
 	sound.PlaybackSpeed = surface.pitch * rng:NextNumber(0.92, 1.08)
-	sound.TimePosition = 0
+	sound.TimePosition = pick.from or 0
 	sound:Play()
 	-- Обрываем хвост записи, если за это время не начался следующий шаг.
 	walker.token += 1
@@ -102,8 +111,24 @@ local function step(walker: Walker, name: string, power: number)
 	end)
 end
 
+-- Внутри бака с водой любой пол звучит глухо.
+local function submerged(at: Vector3): boolean
+	for _, inst in CollectionService:GetTagged("AquariumInside") do
+		if inst:IsA("BasePart") then
+			local p, half = inst.CFrame:PointToObjectSpace(at), inst.Size / 2
+			if math.abs(p.X) < half.X and math.abs(p.Y) < half.Y and math.abs(p.Z) < half.Z then
+				return true
+			end
+		end
+	end
+	return false
+end
+
 local function surfaceOf(walker: Walker): string
 	local root, humanoid = walker.root, walker.humanoid
+	if submerged(root.Position) then
+		return "deep"
+	end
 	local foot = root.Position.Y - root.Size.Y / 2 - humanoid.HipHeight
 	if foot < SHALLOW then
 		return "water"

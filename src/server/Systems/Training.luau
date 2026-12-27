@@ -164,8 +164,9 @@ local STAGE_BUILDERS: { [string]: Builder } = {
 			if tier.grade >= 3 then
 				local light = Instance.new("PointLight")
 				light.Color = tier.color
-				light.Range = 14
-				light.Brightness = 1.1
+				light.Range = 12
+				light.Brightness = 0.5
+				Kit.nightLight(light)
 				light.Parent = top
 			end
 			dressSpot(model, base, "pond_" .. tier.grade, tier, {
@@ -206,8 +207,9 @@ local STAGE_BUILDERS: { [string]: Builder } = {
 			})
 			local light = Instance.new("PointLight")
 			light.Color = tier.color
-			light.Range = 10 + 3 * tier.grade
-			light.Brightness = 2
+			light.Range = 8 + 2 * tier.grade
+			light.Brightness = 0.7
+			light.Shadows = true
 			light.Parent = hole
 			local spark = Instance.new("ParticleEmitter")
 			spark.Texture = "rbxasset://textures/particles/sparkles_main.dds"

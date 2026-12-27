@@ -6,6 +6,7 @@
 -- Зовёт Controllers/Poses после аниматора.
 
 local BodyRig = require(script.Parent.BodyRig)
+local BackGear = require(script.Parent.BackGear)
 local Harpoon = require(script.Parent.Harpoon)
 
 local GunPose = {}
@@ -15,11 +16,12 @@ export type State = {
 	crouch: number, -- 0 стоит, 1 на колене
 	kick: number, -- отдача: 1 в миг выстрела и к нулю
 	reload: number, -- 0…1 ход перезарядки; 0 и 1 — не перезаряжает
+	draw: number, -- 0 ружьё за спиной, рука тянется к нему, 1 уже в руках
 	tuck: number, -- 1 — в воздухе или в перекате: ноги поджаты, ружьё к груди
 }
 
 function GunPose.rest(): State
-	return { aim = -Vector3.zAxis, crouch = 0, kick = 0, reload = 0, tuck = 0 }
+	return { aim = -Vector3.zAxis, crouch = 0, kick = 0, reload = 0, draw = 1, tuck = 0 }
 end
 
 -- Где ружьё у старого R6: его руки просто вытянуты вперёд (поза «gun» в Controllers/Poses).
@@ -140,18 +142,27 @@ function GunPose.solve(character: Model, state: State, ground: number): (BodyRig
 	local bolt = GunPose.bolt(state.reload)
 	local reach = smooth(0.08, 0.26, state.reload) * (1 - smooth(0.7, 0.9, state.reload))
 	local fore = Harpoon.Fore:Lerp(Harpoon.Handle + Vector3.new(0, 0, Harpoon.Pull * bolt), reach)
+	-- Достаёт из-за спины: рука уже на рукояти, ружьё дугой через плечо идёт вперёд, левая ждёт его.
+	local taken = gun
+	local over = 1 - smooth(0.32, 1, state.draw)
+	if over > 0 then
+		local torso = BackGear.torso(character)
+		local slot = chest * BackGear.gunSlot(if torso then torso.Size else Vector3.new(2, 1.9, 1))
+		local arc = math.sin(over * math.pi)
+		taken = gun:Lerp(slot, over) + Vector3.new(0.45, 0.75, 0) * arc * size
+	end
 	BodyRig.arm(
 		rig,
 		out,
 		"Right",
 		right,
 		chest,
-		gun * Harpoon.Grip,
-		aim,
-		Vector3.new(0.9, -0.9, 0.3)
+		taken * Harpoon.Grip,
+		aim:Lerp(taken.LookVector, over),
+		Vector3.new(0.9, -0.9, 0.3):Lerp(Vector3.new(1, 0.7, -0.5), over)
 	)
 	BodyRig.arm(rig, out, "Left", left, chest, gun * fore, aim, Vector3.new(-0.7, -1, 0))
-	return out, gun
+	return out, taken
 end
 
 return GunPose

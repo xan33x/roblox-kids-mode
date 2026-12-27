@@ -24,7 +24,9 @@
     },
     "Lighting": {
       "$properties": {
-        "Technology": "Future"
+        "Technology": "Future",
+        "LightingStyle": { "Enum": 0 },
+        "PrioritizeLightingQuality": true
       }
     }
   }

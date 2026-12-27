@@ -100,6 +100,27 @@ local SHAPES: { [string]: Shape } = {
 		az = 0.36,
 		fore = 0.42,
 	}),
+	-- Тянется к рукояти удочки в держателе за спиной, у правого бедра (client/BackGear).
+	reach = shape({
+		speed = 17,
+		hipY = 0.16,
+		hipT = -0.5,
+		chestP = -0.08,
+		chestT = -0.35,
+		chestR = -0.1,
+		neckP = 0.05,
+		neckT = 0.4,
+		lx = -0.5,
+		lz = -0.4,
+		rx = 0.52,
+		gx = 0.95,
+		gy = -1.6,
+		gz = 0.42,
+		ax = -0.3,
+		ay = 0.93,
+		az = 0.2,
+		solo = 0.85,
+	}),
 	-- Трюки, пока ждёт тапа (client/Flourish). Присел, удочка внизу: сейчас подбросит.
 	dip = shape({
 		speed = 15,

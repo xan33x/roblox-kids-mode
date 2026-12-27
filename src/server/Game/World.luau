@@ -37,19 +37,20 @@ end
 local function setupLighting()
 	-- С этого мига клиенты отсчитывают время суток (client/Controllers/DayNight).
 	workspace:SetAttribute("DayStart", workspace:GetServerTimeNow())
-	-- Тёплое солнце после полудня: длинные мягкие тени и блики на воде. Реалистичный стиль света
-	-- задан в default.project.json (Technology = Future): из скрипта Roblox его менять не даёт,
-	-- а LightingStyle из файла Rojo Studio 0.751 читает как Soft.
+	-- Тёплое солнце после полудня: длинные чёткие тени. Яркость и рассеянный свет подобраны так,
+	-- чтобы песок и лампы не засвечивались в белое пятно (Bloom начинается только с 2,2).
+	-- Сам стиль (LightingStyle = Realistic, PrioritizeLightingQuality) сохранён в месте и в
+	-- default.project.json: из скрипта Roblox его менять не даёт.
 	Lighting.ClockTime = 15.6
 	Lighting.GeographicLatitude = 28
-	Lighting.Brightness = 3
-	Lighting.ExposureCompensation = 0.05
-	Lighting.Ambient = rgb(48, 54, 66)
-	Lighting.OutdoorAmbient = rgb(112, 124, 142)
-	Lighting.ColorShift_Top = rgb(60, 38, 14)
-	Lighting.ShadowSoftness = 0.15
-	Lighting.EnvironmentDiffuseScale = 1
-	Lighting.EnvironmentSpecularScale = 1
+	Lighting.Brightness = 2.1
+	Lighting.ExposureCompensation = -0.04
+	Lighting.Ambient = rgb(40, 44, 54)
+	Lighting.OutdoorAmbient = rgb(104, 114, 130)
+	Lighting.ColorShift_Top = rgb(24, 14, 4)
+	Lighting.ShadowSoftness = 0.2
+	Lighting.EnvironmentDiffuseScale = 0.6
+	Lighting.EnvironmentSpecularScale = 0.7
 	Lighting.GlobalShadows = true
 	for _, child in Lighting:GetChildren() do
 		if child:GetAttribute("Harbor") then
@@ -70,7 +71,7 @@ local function setupLighting()
 		Glare = 0.35,
 		Haze = 1.9,
 	})
-	effect("BloomEffect", { Intensity = 0.5, Size = 28, Threshold = 1.6 })
+	effect("BloomEffect", { Intensity = 0.25, Size = 20, Threshold = 2.2 })
 	effect(
 		"ColorCorrectionEffect",
 		{ Saturation = 0.08, Contrast = 0.1, TintColor = rgb(255, 249, 240) }
@@ -124,20 +125,19 @@ end
 local function buildLamp(model: Model, at: Vector3)
 	local bulb = ball({
 		Name = "LampBulb",
-		Color = rgb(255, 235, 180),
+		Color = rgb(255, 196, 120),
 		Material = Enum.Material.Neon,
+		CastShadow = false, -- иначе лампочка закрывает собственный свет
 		Parent = model,
 	}, at + Vector3.new(0, 7.3, 0), 1.4)
-	Kit.nightLight(
-		Kit.create("PointLight", {
-			Color = rgb(255, 225, 170),
-			Range = 16,
-			Brightness = 1.2,
-			Shadows = false,
-			Parent = bulb,
-		}),
-		1.6
-	)
+	Kit.nightBulb(bulb)
+	Kit.nightLight(Kit.create("PointLight", {
+		Color = rgb(255, 190, 120),
+		Range = 20,
+		Brightness = 0.8,
+		Shadows = true,
+		Parent = bulb,
+	}))
 	local post = pillar({
 		Name = "LampPost",
 		Color = rgb(60, 60, 80),
@@ -166,8 +166,10 @@ local function buildCastLine(model: Model)
 			Parent = model,
 		})
 	end
-	local line = strip("CastLine", lineZ, 0.55, rgb(255, 255, 255))
-	strip("CastEdge", lineZ + 0.62, 0.6, rgb(226, 96, 14))
+	-- Днём это краска на досках, ночью линия светится, но не слепит.
+	local line = strip("CastLine", lineZ, 0.55, rgb(150, 160, 176))
+	Kit.nightBulb(line, rgb(240, 240, 236))
+	Kit.nightBulb(strip("CastEdge", lineZ + 0.62, 0.6, rgb(196, 84, 16)), rgb(214, 92, 22))
 	CollectionService:AddTag(line, "CastLine")
 	-- Стрелка над линией: видно, куда идти, даже если не умеешь читать.
 	local anchor = part({
@@ -342,13 +344,13 @@ local function buildBuoys(folder: Instance)
 				Parent = skin,
 			}, Vector3.new(x, 0.6, z), 2.4, 3)
 		end
-		ball({
+		Kit.nightBulb(ball({
 			Name = "BuoyLight",
 			Color = rgb(255, 214, 90),
 			Material = Enum.Material.Neon,
 			CanCollide = false,
 			Parent = skin,
-		}, Vector3.new(x, 5.2, z), 1.1)
+		}, Vector3.new(x, 5.2, z), 1.1))
 		skin:SetAttribute("Amp", 0.35)
 		skin:SetAttribute("Phase", i * 1.7)
 		CollectionService:AddTag(skin, "SeaBob")

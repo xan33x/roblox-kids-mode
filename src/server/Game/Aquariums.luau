@@ -729,7 +729,7 @@ function Aquariums.build(folder: Instance, index: number, center: Vector3): Type
 			Name = "DoorTrim",
 			Size = Vector3.new(0.5, A.DoorHeight, 0.8),
 			CFrame = at(sx * A.DoorWidth / 2, 1.5 + A.DoorHeight / 2, -S.Z / 2),
-			Color = rgb(34, 128, 172),
+			Color = rgb(20, 88, 120),
 			Material = Enum.Material.Neon,
 			Parent = model,
 		})
@@ -738,7 +738,7 @@ function Aquariums.build(folder: Instance, index: number, center: Vector3): Type
 		Name = "DoorTrim",
 		Size = Vector3.new(A.DoorWidth + 0.5, 0.5, 0.8),
 		CFrame = at(0, 1.5 + A.DoorHeight, -S.Z / 2),
-		Color = rgb(34, 128, 172),
+		Color = rgb(20, 88, 120),
 		Material = Enum.Material.Neon,
 		Parent = model,
 	})
@@ -802,20 +802,17 @@ function Aquariums.build(folder: Instance, index: number, center: Vector3): Type
 			Parent = model,
 		})
 	end
-	Kit.nightLight(
-		Kit.create("PointLight", {
-			Color = rgb(120, 206, 255),
-			Range = 34,
-			Brightness = 0.9,
-			Shadows = false,
-			Parent = Kit.create("Attachment", {
-				Name = "Glow",
-				Position = Vector3.new(0, S.Y / 2, 0),
-				Parent = model:FindFirstChild("Base"),
-			}),
+	Kit.nightLight(Kit.create("PointLight", {
+		Color = rgb(110, 180, 230),
+		Range = 30,
+		Brightness = 0.35,
+		Shadows = false,
+		Parent = Kit.create("Attachment", {
+			Name = "Glow",
+			Position = Vector3.new(0, S.Y / 2, 0),
+			Parent = model:FindFirstChild("Base"),
 		}),
-		3
-	)
+	}))
 
 	-- Зона «внутри» — ровно объём воды: по ней работают эффекты под водой и рассадка рыб.
 	local inside = part({

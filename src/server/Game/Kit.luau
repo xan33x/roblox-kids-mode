@@ -22,10 +22,15 @@ function Kit.create(className: string, props: { [string]: any }): any
 	return inst
 end
 
--- Лампа, которая ночью светит в more раз ярче (client/Controllers/DayNight).
-function Kit.nightLight(light: Light, more: number)
-	light:SetAttribute("Night", more)
+-- Лампа, которая горит только в темноте; Brightness — её ночная яркость (client/Controllers/DayNight).
+function Kit.nightLight(light: Light)
 	CollectionService:AddTag(light, "NightLight")
+end
+
+-- Светящаяся деталь (лампочка, окно): ночью Neon своего цвета, днём погасшее стекло.
+function Kit.nightBulb(part: BasePart, day: Color3?)
+	part:SetAttribute("Day", day or part.Color:Lerp(Color3.fromRGB(222, 214, 200), 0.45))
+	CollectionService:AddTag(part, "NightBulb")
 end
 
 function Kit.part(props: { [string]: any }): Part

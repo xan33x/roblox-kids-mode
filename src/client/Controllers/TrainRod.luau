@@ -5,7 +5,7 @@
 --     летит к игроку и превращается в силу или деньги, а поплавок падает обратно в воду
 --     (движение — client/LurePhysics).
 -- Видно у всех, кто тренируется рядом с камерой. Рывки и предметы решает сервер (Systems/Training).
--- Удочка в руке от сервера (HeldRod) на это время спрятана: гнутая живёт только здесь.
+-- На это время удочки за спиной нет (Controllers/Gear): гнутая живёт только здесь.
 
 local ContentProvider = game:GetService("ContentProvider")
 local Players = game:GetService("Players")
@@ -38,8 +38,7 @@ type Angler = {
 	rod: Model,
 	bend: RodBend.Rod,
 	lure: Lure.Lure,
-	hidden: { BasePart }, -- удочка от сервера
-	glows: { Instance },
+	tier: number, -- какая удочка
 	sweat: ParticleEmitter?,
 	dust: ParticleEmitter,
 	tugs: number, -- последний отыгранный рывок
@@ -108,12 +107,6 @@ local function drop(player: Player)
 	if a.sweat and a.sweat.Parent then
 		a.sweat.Parent:Destroy()
 	end
-	for _, part in a.hidden do
-		part.LocalTransparencyModifier = 0
-	end
-	for _, glow in a.glows do
-		(glow :: any).Enabled = true
-	end
 	a.folder:Destroy()
 	a.rod:Destroy()
 end
@@ -170,14 +163,17 @@ local function effort(character: Model, folder: Folder): (ParticleEmitter?, Part
 	return sweat, dust
 end
 
+local function tierOf(player: Player): number
+	local value = player:GetAttribute("RodEquipped")
+	return if typeof(value) == "number" then value else 1
+end
+
 local function take(player: Player, character: Model): Angler?
 	local hand = character:FindFirstChild("RightHand") or character:FindFirstChild("Right Arm")
-	local held = character:FindFirstChild("HeldRod")
-	if not (hand and hand:IsA("BasePart") and held) then
+	if not (hand and hand:IsA("BasePart")) then
 		return nil
 	end
-	local value = player:GetAttribute("RodEquipped")
-	local tier = if typeof(value) == "number" then value else 1
+	local tier = tierOf(player)
 	local rod = RodModel.build(tier, true)
 	rod.Name = "TrainRod"
 	RodModel.weld(rod, hand)
@@ -234,18 +230,6 @@ local function take(player: Player, character: Model): Angler?
 		EmissionDirection = Enum.NormalId.Top,
 		Parent = pool,
 	})
-	local hidden: { BasePart }, glows: { Instance } = {}, {}
-	for _, inst in held:GetDescendants() do
-		if inst:IsA("BasePart") then
-			table.insert(hidden, inst)
-		elseif
-			(inst:IsA("PointLight") or inst:IsA("Trail") or inst:IsA("ParticleEmitter"))
-			and (inst :: any).Enabled
-		then
-			(inst :: any).Enabled = false
-			table.insert(glows, inst)
-		end
-	end
 	bend.follow = 26 -- за рывком тела удочка идёт сразу
 	local sweat, dust = effort(character, folder)
 	local a: Angler = {
@@ -254,8 +238,7 @@ local function take(player: Player, character: Model): Angler?
 		rod = rod,
 		bend = bend,
 		lure = lure,
-		hidden = hidden,
-		glows = glows,
+		tier = tier,
 		sweat = sweat,
 		dust = dust,
 		tugs = TrainMotion.count(player),
@@ -415,17 +398,14 @@ function TrainRod.start()
 				continue
 			end
 			local character = root.Parent :: Model
-			-- Новый персонаж или сменил удочку: сервер вложил в руку другую.
-			if a and (a.character ~= character or not a.hidden[1] or not a.hidden[1].Parent) then
+			-- Новый персонаж или сменил удочку.
+			if a and (a.character ~= character or a.tier ~= tierOf(player)) then
 				drop(player)
 				a = nil
 			end
 			local angler = a or take(player, character)
 			if not angler then
 				continue
-			end
-			for _, part in angler.hidden do
-				part.LocalTransparencyModifier = 1
 			end
 			-- Удочка идёт вместе с телом: рывок вверх, потом плавно обратно к воде.
 			local lift = math.max(0, TrainMotion.pull(player))

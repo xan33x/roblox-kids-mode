@@ -1143,6 +1143,17 @@ local function dock(side: Side): Frame
 	return frame
 end
 
+-- Узкая кнопка с одной надписью под парой кнопок меню.
+function Ui.dockNote(side: Side, text: string): TextButton
+	return Ui.button({
+		Position = UDim2.fromOffset(0, TILE.Y + TILE_GAP),
+		Size = UDim2.fromOffset(DOCK_WIDTH, 40),
+		Theme = "gray",
+		Text = text,
+		Parent = dock(side),
+	})
+end
+
 -- Кнопка меню: сторона экрана и место в паре, 1 или 2. Все одного размера.
 function Ui.dockTile(side: Side, place: number, icon: string, text: string, theme: any): TextButton
 	return Ui.tile(icon, text, theme, {

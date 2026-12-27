@@ -420,6 +420,42 @@ local function step()
 	end
 end
 
+-- Для панели ADMIN (Systems/Admin): вылезть сейчас, проиграть, уйти. false — сейчас не выйдет.
+function Kraken.call(): boolean
+	if number("OpenAt") - now() < 3 then
+		return false
+	end
+	local at = now() + 3
+	gate:SetAttribute("OpenAt", at)
+	gate:SetAttribute("CloseAt", at + F.Wait)
+	return true
+end
+
+local function out(): boolean
+	return not beaten and now() > number("OpenAt") + F.Rise and now() < number("CloseAt")
+end
+
+function Kraken.defeat(): boolean
+	if not (out() and fighting) then
+		return false
+	end
+	for _, fighter in fighters do
+		fighter.dealt = math.max(fighter.dealt, F.Health)
+	end
+	health = 0
+	publish()
+	finish(true)
+	return true
+end
+
+function Kraken.dismiss(): boolean
+	if not out() then
+		return false
+	end
+	gate:SetAttribute("CloseAt", now())
+	return true
+end
+
 function Kraken.start()
 	gate = workspace:WaitForChild("Harbor"):WaitForChild("KrakenGate")
 	Remotes.KrakenJoin.OnServerEvent:Connect(onJoin)

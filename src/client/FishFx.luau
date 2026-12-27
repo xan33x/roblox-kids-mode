@@ -271,6 +271,12 @@ function FishFx.attach(model: Model, outline: boolean?, rate: number?): Handle?
 		Shadows = false,
 		Parent = body,
 	})
+	-- В аквариуме рыб десяток: их лампы складывались в белое пятно и засвечивали всё вокруг.
+	-- Там рыба светится слабо, только своим цветом на песке.
+	if not outline then
+		light.Brightness *= 0.12
+		light.Range = math.clamp(size * 1.3, 4, 10)
+	end
 	table.insert(made, light)
 	table.insert(toggles, light)
 	if outline and glow and glow.aura > 0 then

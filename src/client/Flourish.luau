@@ -35,6 +35,11 @@ local WHIRLS = 3 -- оборотов над головой
 -- Что за чем: стойка, сколько длится, где удочка.
 type Beat = { act: string, lasts: number, rod: string? }
 local LOOP: { Beat } = {
+	-- Один раз: потянулся к держателю за спиной, выхватил удочку и упёрся с ней в выпад.
+	{ act = "reach", lasts = 0.3, rod = "back" },
+	{ act = "fling", lasts = 0.36, rod = "draw" },
+	{ act = "lunge", lasts = 0.95, rod = "catch" },
+	{ act = "ready", lasts = 1.2 },
 	{ act = "dip", lasts = 0.3 },
 	{ act = "fling", lasts = 0.1 },
 	{ act = "await", lasts = 0.95, rod = "toss" },
@@ -46,18 +51,21 @@ local LOOP: { Beat } = {
 	{ act = "hold", lasts = 1.9 },
 }
 
+local ONCE = 4 -- сколько первых не повторяются
+
 local function smooth(x: number): number
 	x = math.clamp(x, 0, 1)
 	return x * x * (3 - 2 * x)
 end
 
--- double — двойник, rod — его гнущаяся удочка, tier — какая она.
+-- double — двойник, rod — его гнущаяся удочка, tier — какая она, slot — где она за спиной.
 function Flourish.new(
 	body: CastPose.State,
 	double: Model,
 	rod: RodBend.Rod,
 	tier: number,
-	sounds: Sounds
+	sounds: Sounds,
+	slot: () -> CFrame
 ): Trick
 	local root = double:FindFirstChild("HumanoidRootPart") :: BasePart
 	-- Светлая дуга за кончиком, пока удочка летит.
@@ -95,13 +103,13 @@ function Flourish.new(
 		if beat.act == "hold" then
 			throw = LATER
 		end
-		CastPose.set(body, beat.act)
-		start = rod.held()
+		CastPose.set(body, if beat.act == "ready" then "hold" else beat.act)
+		start = if beat.rod == "draw" then slot() else rod.held()
 		self.short = beat.act ~= "hold" and beat.act ~= "lunge"
 		if arc then
-			arc.Enabled = beat.rod == "toss" or beat.rod == "whirl"
+			arc.Enabled = beat.rod == "toss" or beat.rod == "whirl" or beat.rod == "draw"
 		end
-		if beat.rod == "toss" or beat.rod == "whirl" then
+		if beat.rod == "toss" or beat.rod == "whirl" or beat.rod == "draw" then
 			sounds.toss()
 		elseif beat.rod == "catch" then
 			sounds.catch()
@@ -153,7 +161,7 @@ function Flourish.new(
 			age += dt
 			local beat = LOOP[index]
 			if not beat or age >= beat.lasts then
-				begin(index % #LOOP + 1)
+				begin(if index >= #LOOP then ONCE + 1 else index + 1)
 				beat = LOOP[index]
 			end
 			local u = math.clamp(age / beat.lasts, 0, 1)
@@ -161,6 +169,12 @@ function Flourish.new(
 				rod.loose = toss(u)
 			elseif beat.rod == "whirl" then
 				rod.loose = whirl(u)
+			elseif beat.rod == "back" then
+				rod.loose = slot()
+			elseif beat.rod == "draw" then
+				-- Дугой сбоку от плеча, чтобы не пройти сквозь тело.
+				local out = root.CFrame.RightVector * 1.5 + Vector3.new(0, 0.5, 0)
+				rod.loose = start:Lerp(rod.held(), smooth(u)) + out * math.sin(u * math.pi)
 			else
 				rod.loose = nil
 			end
@@ -185,6 +199,7 @@ function Flourish.new(
 		end,
 	}
 	begin(1)
+	rod.loose = slot()
 	return self
 end
 

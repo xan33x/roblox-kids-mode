@@ -163,15 +163,16 @@ local function equip(player: Player, tier: any)
 	PlayerData.toast(player, Config.Rods[tier].name .. " equipped!", "good")
 end
 
--- Удочка в правой руке персонажа; на кончике — Attachment «RodTip» для лески (Controllers/Cast).
+-- Удочка в правой руке персонажа, пока он забрасывает; в остальное время она за спиной
+-- (client/BackGear). На кончике — Attachment «RodTip» для лески (Controllers/Cast).
 local function giveRod(player: Player)
 	local character = player.Character
 	if not character then
 		return
 	end
-	-- Обе руки держат рыбу над головой: удочки в них нет, пока рыбу не положат. В бою с Кракеном
-	-- вместо неё гарпун (client/Harpoon).
-	if player:GetAttribute("Carrying") ~= nil or player:GetAttribute("Fighting") then
+	-- Рыбу над головой держат обе руки, в бою с Кракеном в них ружьё (client/Harpoon).
+	local casting = player:GetAttribute("Casting") == true and not player:GetAttribute("Fighting")
+	if not casting or player:GetAttribute("Carrying") ~= nil then
 		local old = character:FindFirstChild("HeldRod")
 		if old then
 			old:Destroy()
@@ -189,7 +190,7 @@ function Shop.start()
 			character:WaitForChild("RightHand", 5)
 			giveRod(player)
 		end)
-		for _, key in { "RodEquipped", "Carrying", "Fighting" } do
+		for _, key in { "RodEquipped", "Carrying", "Casting", "Fighting" } do
 			player:GetAttributeChangedSignal(key):Connect(function()
 				giveRod(player)
 			end)
