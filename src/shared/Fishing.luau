@@ -33,9 +33,24 @@ function Fishing.rod(tier: number): typeof(Config.Rods[1])
 	return Config.Rods[math.clamp(tier, 1, #Config.Rods)]
 end
 
--- Сила на этом уровне.
-function Fishing.power(level: number): number
-	return level * Config.Power.PerLevel
+-- Сколько частей уровня уже набрано: 0…Steps − 1.
+local function step(level: number, xp: number): number
+	local P = Config.Power
+	return math.clamp(math.floor(xp * P.Steps / Fishing.xpFor(level) + 1e-6), 0, P.Steps - 1)
+end
+
+-- Сила на этом уровне; xp — опыт сверх него, каждая набранная часть уровня уже даёт свою силу.
+function Fishing.power(level: number, xp: number?): number
+	local P = Config.Power
+	return level * P.PerLevel + step(level, xp or 0) * P.PerLevel // P.Steps
+end
+
+-- Уровень, который видит игрок: сам уровень, сколько опыта в нём набрано и сколько нужно.
+function Fishing.rank(level: number, xp: number): (number, number, number)
+	local n = Config.Power.Steps
+	local part = Fishing.xpFor(level) / n
+	local done = step(level, xp)
+	return (level - 1) * n + done + 1, math.max(0, xp - done * part), part
 end
 
 -- Сколько опыта нужно, чтобы с уровня level перейти на следующий.

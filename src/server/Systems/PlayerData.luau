@@ -212,12 +212,19 @@ local function sanitize(raw: { [string]: any }?): Profile
 	return profile
 end
 
+-- Сила и уровень, как их видит игрок (Fishing.rank).
+local function publishLevel(player: Player, profile: Profile)
+	local shown, got, full = Fishing.rank(profile.level, profile.xp)
+	player:SetAttribute("Strength", Fishing.power(profile.level, profile.xp))
+	player:SetAttribute("Level", shown)
+	player:SetAttribute("Xp", got)
+	player:SetAttribute("XpFull", full)
+end
+
 -- Показатели для интерфейса: числа атрибутами, список рыб — JSON.
 local function publish(player: Player, profile: Profile)
 	player:SetAttribute("Money", profile.money)
-	player:SetAttribute("Strength", Fishing.power(profile.level))
-	player:SetAttribute("Level", profile.level)
-	player:SetAttribute("Xp", profile.xp)
+	publishLevel(player, profile)
 	player:SetAttribute("TrainTier", profile.trainTier)
 	player:SetAttribute("Rod", profile.rod)
 	player:SetAttribute("RodEquipped", profile.equipped)
@@ -251,26 +258,28 @@ function PlayerData.changed(player: Player)
 	end
 end
 
--- Опыт за тренировку и бой: полная шкала — новый уровень и ещё силы. Возвращает прибавку уровней.
+-- Опыт за тренировку и бой: полная шкала — новый уровень и ещё силы. Возвращает прибавку уровней,
+-- как их видит игрок.
 function PlayerData.addXp(player: Player, gain: number): number
 	local profile = PlayerData.get(player)
 	if not profile then
 		return 0
 	end
-	local before = profile.level
+	local before = Fishing.rank(profile.level, profile.xp)
+	local was = Fishing.power(profile.level, profile.xp)
 	profile.xp += gain
 	while profile.xp >= Fishing.xpFor(profile.level) do
 		profile.xp -= Fishing.xpFor(profile.level)
 		profile.level += 1
 	end
-	player:SetAttribute("Xp", profile.xp)
-	if profile.level > before then
-		player:SetAttribute("Level", profile.level)
-		player:SetAttribute("Strength", Fishing.power(profile.level))
-		local up = Fishing.power(profile.level) - Fishing.power(before)
-		PlayerData.toast(player, "LEVEL " .. profile.level .. "! +" .. up .. " POWER", "good")
+	publishLevel(player, profile)
+	local after = Fishing.rank(profile.level, profile.xp)
+	-- На тренировке уровень приходит каждые несколько секунд: его празднует сама шкала (Hud).
+	if after > before and player:GetAttribute("Training") ~= true then
+		local up = Fishing.power(profile.level, profile.xp) - was
+		PlayerData.toast(player, "LEVEL " .. after .. "! +" .. up .. " POWER", "good")
 	end
-	return profile.level - before
+	return after - before
 end
 
 -- Деньги меняются каждую секунду: отдельно от полной публикации, без JSON рыб.

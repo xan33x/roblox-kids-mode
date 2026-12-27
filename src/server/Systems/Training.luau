@@ -2,9 +2,11 @@
 -- Тренировка «Вытащи со дна» (раздел 3.6, решено 21.12.2026).
 -- У аквариума игрока — ведро, перед ним белый круг. Зашёл в круг — тянет из ведра удочкой сам (AFK):
 -- каждый цикл из места вылетает предмет и растёт сила. Место улучшают за деньги: ведро → пруд →
--- разлом, внутри грейды. Иногда появляется кнопка ×2. Удочку, леску и предмет на крючке рисует
--- клиент (Controllers/TrainRod), табло над ведром — Controllers/TrainingUi.
--- Всё считает сервер; клиент шлёт только «стоп / улучшить / ×2».
+-- разлом, внутри грейды. Опыт идёт с каждого рывка, предмет — прибавка сверху. Поймал кружок —
+-- ускорение, ловишь подряд — ×2, ×3, ×4. Хватает денег на следующее место — оно стоит рядом.
+-- Раз в 10–15 минут у всего сервера «2X TRAIN».
+-- Удочку, леску и предмет на крючке рисует клиент (Controllers/TrainRod), табло над ведром —
+-- Controllers/TrainingUi. Всё считает сервер; клиент шлёт только «стоп / улучшить / поймал».
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -23,6 +25,7 @@ local Harbor = require(script.Parent.Harbor)
 local PlayerData = require(script.Parent.PlayerData)
 
 local T = Config.Training
+local LATE = 0.35 -- нажал в последний миг: столько прощаем задержку сети
 local Training = {}
 
 type State = {
@@ -31,6 +34,9 @@ type State = {
 	boostUntil: number,
 	offerUntil: number,
 	nextOffer: number,
+	streak: number, -- сколько кружков поймал подряд, не больше #Config.Training.Streak
+	home: Types.AquariumInfo?, -- у какого аквариума стоит его следующее место
+	told: number, -- про какое следующее место уже сказали
 	tugs: number, -- рывков к текущему предмету
 	armed: boolean, -- вышел из круга после прошлого раза: следующий вход начнёт тренировку
 	spot: Vector3?, -- где стоит в круге
@@ -38,6 +44,7 @@ type State = {
 
 local states: { [Player]: State } = {}
 local shown: { [number]: string } = {} -- какой вид места стоит у аквариума (stage:grade)
+local waiting: { [number]: number } = {} -- какое следующее место стоит рядом с ним, 0 — никакого
 local rng = Random.new()
 
 local function now(): number
@@ -301,6 +308,29 @@ local function buildRing(info: Types.AquariumInfo)
 	plate.Parent = info.model
 end
 
+-- Место вырастает из земли. Невидимое (Anchor) не трогаем: по нему ставят табло.
+local function rise(model: Model, delayTime: number)
+	for _, p in model:GetDescendants() do
+		if p:IsA("BasePart") and p.Name ~= "Anchor" then
+			local target, alpha = p.CFrame, p.Transparency
+			p.CFrame = target - Vector3.new(0, 4, 0)
+			p.Transparency = 1
+			TweenService:Create(
+				p,
+				TweenInfo.new(
+					0.6,
+					Enum.EasingStyle.Back,
+					Enum.EasingDirection.Out,
+					0,
+					false,
+					delayTime
+				),
+				{ CFrame = target, Transparency = alpha }
+			):Play()
+		end
+	end
+end
+
 -- Старое место улетает вверх и гаснет, новое вырастает из земли.
 local function swap(info: Types.AquariumInfo, tier: TrainingStages.Tier, animate: boolean)
 	local old = info.model:FindFirstChild("TrainStage")
@@ -363,30 +393,47 @@ local function swap(info: Types.AquariumInfo, tier: TrainingStages.Tier, animate
 	Kit.inked(power, 3)
 
 	if animate then
-		local delayTime = if old then 0.5 else 0
-		for _, p in model:GetDescendants() do
-			if p:IsA("BasePart") and p ~= anchor then
-				local target, alpha = p.CFrame, p.Transparency
-				p.CFrame = target - Vector3.new(0, 4, 0)
-				p.Transparency = 1
-				TweenService:Create(
-					p,
-					TweenInfo.new(
-						0.6,
-						Enum.EasingStyle.Back,
-						Enum.EasingDirection.Out,
-						0,
-						false,
-						delayTime
-					),
-					{
-						CFrame = target,
-						Transparency = alpha,
-					}
-				):Play()
-			end
+		rise(model, if old then 0.5 else 0)
+	end
+	model.Parent = info.model
+end
+
+-- Следующее место, на которое уже хватает денег: стоит рядом, вполовину меньше. index 0 — убрать.
+-- Табличку с кнопкой над ним рисует Controllers/TrainingUi, только хозяину.
+local function showNext(info: Types.AquariumInfo, index: number)
+	if (waiting[info.index] or 0) == index then
+		return
+	end
+	waiting[info.index] = index
+	local old = info.model:FindFirstChild("TrainNext")
+	if old then
+		old:Destroy()
+	end
+	if index == 0 then
+		return
+	end
+	local tier, current = TrainingStages.tier(index), TrainingStages.tier(index - 1)
+	local builder = STAGE_BUILDERS[T.Stages[tier.stage].id]
+	local scale = T.NextScale[tier.stage]
+	local aside = STAGE_BUILDERS[T.Stages[current.stage].id].radius
+		+ builder.radius * scale
+		+ T.NextGap
+	local base = anchorFor(info) * CFrame.new(-aside, 0, 0.3)
+	local model = Instance.new("Model")
+	model.Name = "TrainNext"
+	builder.build(model, base, tier)
+	local anchor =
+		piece(model, { Name = "Anchor", Size = Vector3.one, CFrame = base, Transparency = 1 })
+	model.PrimaryPart = anchor
+	model:ScaleTo(scale)
+	model:PivotTo(base)
+	for _, p in model:GetDescendants() do
+		if p:IsA("BasePart") then
+			p.CanCollide = false
 		end
 	end
+	model:SetAttribute("Tier", index)
+	rise(model, 0)
 	model.Parent = info.model
 end
 
@@ -409,12 +456,34 @@ local function setOn(player: Player, state: State, on: boolean)
 		if root then
 			root.Anchored = false
 		end
-		state.offerUntil = 0
+		state.offerUntil, state.boostUntil, state.streak = 0, 0, 0
 		player:SetAttribute("TrainOffer", 0)
+		player:SetAttribute("TrainBoost", 0)
+		player:SetAttribute("TrainStreak", 0)
 	end
 end
 
-local function reward(player: Player)
+-- Идёт ли сейчас общий «2X TRAIN».
+local function rushing(): boolean
+	local untilAt = workspace:GetAttribute("TrainRush")
+	return typeof(untilAt) == "number" and now() < untilAt
+end
+
+-- Ускорение кружка: 1, 2, 3 или 4. Рывки чаще не больше чем вдвое — дальше растёт сам опыт.
+local function boostOf(state: State): number
+	return if now() < state.boostUntil then T.Streak[math.max(1, state.streak)] else 1
+end
+
+-- Опыт за один предмет вместе с рывками к нему.
+local function worth(profile: Types.Profile, state: State): number
+	local tier = TrainingStages.tier(profile.trainTier)
+	return tier.gain
+		* Fishing.rod(profile.equipped).xp
+		* math.max(1, boostOf(state) / 2)
+		* (if rushing() then 2 else 1)
+end
+
+local function reward(player: Player, state: State)
 	local profile = PlayerData.get(player)
 	local info = Harbor.aquariumOf(player)
 	if not profile or not info then
@@ -422,8 +491,8 @@ local function reward(player: Player)
 	end
 	local tier = TrainingStages.tier(profile.trainTier)
 	profile.trainLevel += 1
-	-- Опыт: место даёт базу, удочка её умножает. Полная шкала — уровень и +5 силы.
-	local gain = math.floor(tier.gain * Fishing.rod(profile.equipped).xp)
+	-- Опыт: место даёт базу, удочка её умножает. Часть уже пришла с рывками.
+	local gain = math.max(1, math.floor(worth(profile, state) * (1 - T.TugShare) + 0.5))
 	PlayerData.addXp(player, gain)
 	-- Предмет решает сервер; редко вместо него мешок с деньгами.
 	local item: string
@@ -451,10 +520,12 @@ local function tug(player: Player, state: State)
 	local tier = TrainingStages.tier(profile.trainTier)
 	local need = T.TugsPerItem[math.clamp(tier.stage, 1, #T.TugsPerItem)]
 	state.tugs += 1
-	Remotes.TrainTug:FireAllClients(player, tier.stage)
+	local gain = math.max(1, math.floor(worth(profile, state) * T.TugShare / need + 0.5))
+	PlayerData.addXp(player, gain)
+	Remotes.TrainTug:FireAllClients(player, tier.stage, gain, boostOf(state))
 	if state.tugs >= need then
 		state.tugs -= need
-		reward(player)
+		reward(player, state)
 	end
 	player:SetAttribute("TrainProgress", state.tugs / need)
 end
@@ -470,6 +541,9 @@ local function stateOf(player: Player): State
 		boostUntil = 0,
 		offerUntil = 0,
 		nextOffer = 0,
+		streak = 0,
+		home = nil,
+		told = 0,
 		tugs = 0,
 		armed = true,
 		spot = nil,
@@ -510,7 +584,7 @@ local function begin(player: Player, state: State)
 	setOn(player, state, true)
 	local t = now()
 	state.nextPull = t + 0.6 -- стартовый рывок: схватил удочку и тянет
-	state.nextOffer = t + rng:NextNumber(T.BoostEvery[1], T.BoostEvery[2])
+	state.nextOffer = t + rng:NextNumber(T.BoostFirst[1], T.BoostFirst[2])
 end
 
 -- Закончить тренировку из другой системы (Systems/Kraken): дальше персонажем управляет она.
@@ -543,6 +617,29 @@ local function upgrade(player: Player)
 	refresh(info, tier.index, true)
 end
 
+-- Хватает на следующее место — оно появляется рядом. Если игрок не у себя, один раз говорим об этом.
+local function offerNext(
+	player: Player,
+	state: State,
+	info: Types.AquariumInfo,
+	profile: Types.Profile
+)
+	local index = profile.trainTier + 1
+	if index > TrainingStages.count or profile.money < TrainingStages.tier(index).price then
+		showNext(info, 0)
+		return
+	end
+	showNext(info, index)
+	state.home = info
+	if state.told < index and not player:GetAttribute("Casting") then
+		state.told = index
+		if not inRing(player, T.Reach) then
+			local tier = TrainingStages.tier(index)
+			PlayerData.toast(player, string.upper(tier.name) .. " IS READY! TRAIN FASTER!", "good")
+		end
+	end
+end
+
 local function tick()
 	local t = now()
 	for _, player in Players:GetPlayers() do
@@ -551,6 +648,7 @@ local function tick()
 		local profile = PlayerData.get(player)
 		if info and profile then
 			refresh(info, profile.trainTier, false)
+			offerNext(player, state, info, profile)
 		end
 		if not profile then
 			continue
@@ -572,15 +670,21 @@ local function tick()
 			setOn(player, state, false)
 			continue
 		end
-		local boosted = t < state.boostUntil
+		local boosted = boostOf(state) > 1
 		if t >= state.nextPull then
 			tug(player, state)
 			state.nextPull = t + T.PullInterval / (if boosted then 2 else 1)
 		end
-		-- Кнопка ×2: появляется сама, ждёт BoostShow секунд, пропуск без штрафа.
-		if not boosted and state.offerUntil < t and t >= state.nextOffer then
+		-- Кружок появляется сам и ждёт BoostShow секунд. Не поймал — серия начинается сначала.
+		if state.offerUntil > 0 then
+			if t > state.offerUntil + LATE then
+				state.offerUntil, state.streak = 0, 0
+				state.nextOffer = t + rng:NextNumber(T.BoostEvery[1], T.BoostEvery[2])
+				player:SetAttribute("TrainStreak", 0)
+				player:SetAttribute("TrainOffer", 0)
+			end
+		elseif not boosted and t >= state.nextOffer then
 			state.offerUntil = t + T.BoostShow
-			state.nextOffer = state.offerUntil + rng:NextNumber(T.BoostEvery[1], T.BoostEvery[2])
 			player:SetAttribute("TrainOffer", state.offerUntil)
 		end
 	end
@@ -597,14 +701,21 @@ function Training.start()
 	Remotes.TrainBoost.OnServerEvent:Connect(function(player: Player)
 		local state = stateOf(player)
 		local t = now()
-		if state.on and t <= state.offerUntil then
+		if state.on and t <= state.offerUntil + LATE then
 			state.offerUntil = 0
+			state.streak = math.min(state.streak + 1, #T.Streak)
 			state.boostUntil = t + T.BoostTime
-			player:SetAttribute("TrainOffer", 0)
+			state.nextOffer = state.boostUntil + rng:NextNumber(T.BoostEvery[1], T.BoostEvery[2])
+			player:SetAttribute("TrainStreak", state.streak)
 			player:SetAttribute("TrainBoost", state.boostUntil)
+			player:SetAttribute("TrainOffer", 0)
 		end
 	end)
 	Players.PlayerRemoving:Connect(function(player: Player)
+		local state = states[player]
+		if state and state.home then
+			showNext(state.home, 0) -- его деньги ушли вместе с ним
+		end
 		states[player] = nil
 	end)
 	for _, tank in workspace:WaitForChild("Harbor"):WaitForChild("Aquariums"):GetChildren() do
@@ -617,6 +728,28 @@ function Training.start()
 		while true do
 			task.wait(0.1)
 			tick()
+		end
+	end)
+	-- Общий «2X TRAIN»: начало и конец лежат в атрибутах, отсчёт рисует Controllers/Hud.
+	task.spawn(function()
+		local R = T.Rush
+		local wait = R.First
+		while true do
+			local from = now() + wait
+			workspace:SetAttribute("TrainRushNext", from)
+			while now() < from do
+				task.wait(0.5)
+			end
+			workspace:SetAttribute("TrainRush", from + R.Time)
+			for _, player in Players:GetPlayers() do
+				if not player:GetAttribute("Casting") then
+					PlayerData.toast(player, "2X TRAIN! " .. R.Time // 60 .. " MINUTES!", "big")
+				end
+			end
+			while rushing() do
+				task.wait(0.5)
+			end
+			wait = rng:NextNumber(R.Every[1], R.Every[2])
 		end
 	end)
 end

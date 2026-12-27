@@ -36,6 +36,11 @@ function TrainingStages.tier(index: number): Tier
 	return TIERS[math.clamp(index, 1, #TIERS)]
 end
 
+-- Опыт за один рывок, если бы предмет ничего не добавлял: по нему места и сравнивают.
+function TrainingStages.rate(tier: Tier): number
+	return tier.gain / Config.Training.TugsPerItem[tier.stage]
+end
+
 -- До 23.12.2026 место росло само по уровню тренировки. Пороги — чтобы перенести старые профили.
 local OLD_LEVELS = { 0, 15, 30, 50, 75, 100, 600, 1000, 1600, 2500, 4000, 6000, 9000 }
 function TrainingStages.fromLevel(level: number): number
