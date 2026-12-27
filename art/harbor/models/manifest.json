@@ -1632,6 +1632,20 @@
   ],
   "triangles": 9917
  },
+ "kraken_titan": {
+  "category": "sea",
+  "size": [
+   26.451,
+   34.656,
+   23.74
+  ],
+  "center": [
+   0.0,
+   6.881,
+   0.824
+  ],
+  "triangles": 16564
+ },
  "life_raft": {
   "category": "sea",
   "size": [

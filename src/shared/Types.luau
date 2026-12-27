@@ -122,6 +122,8 @@ export type KrakenBlow = {
 	throwsAt: number,
 	hitsAt: number,
 	spot: number, -- куда попал, для Controllers/Kraken.spot
+	attack: string, -- от чего боец перед этим уворачивался, Config.Kraken.Attacks
+	round: number, -- какой это залп: от него зависит, каким приёмом стреляет
 }
 
 -- Чем кончился бой для одного бойца.

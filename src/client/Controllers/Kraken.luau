@@ -8,7 +8,9 @@
 --   Ноль — стекло вылетает, наружу лезут руки и голова: можно драться (Controllers/KrakenFight).
 --   Уходит: просто погружается или, если побеждён, мечется, прячет руки и уносится в водоворот.
 -- Рисуется, только когда камера рядом: с другого конца пляжа это бесплатно.
--- Тело — client/KrakenBody, вода и стекло — client/KrakenWater.
+-- Тело — client/KrakenBody, голова с мимикой — client/KrakenHead, вода и стекло — client/KrakenWater.
+-- В бою его ведёт client/KrakenActs через заказы: рукам — slam, sweep, fling, grab, шипам — spike,
+-- голове — act. Заказ говорит, где и когда; как рука туда доходит, решают позы и пружины здесь.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -16,6 +18,7 @@ local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local KrakenBody = require(script.Parent.Parent.KrakenBody)
+local KrakenHead = require(script.Parent.Parent.KrakenHead)
 local KrakenWater = require(script.Parent.Parent.KrakenWater)
 local ScreenFx = require(script.Parent.Parent.ScreenFx)
 local Ui = require(script.Parent.Parent.Ui)
@@ -69,6 +72,25 @@ local SLAM = pose({ bend = 2.2, from = 9, to = 31, tail = -0.62, tip = -0.75, sw
 -- Прячет руку: вытягивает вверх и втаскивает в воду.
 local DIVE = pose({ lean = -0.06, bend = -0.2, from = 10, to = 40, wiggle = 0.22, sway = 0.3 })
 
+-- Повадки в покое: каждая рука раз в пару секунд меняет свою, и две соседние не повторяются.
+local COIL =
+	pose({ lean = 0.1, bend = -2.3, from = 18, to = 42, tail = -1, tip = -1.3, swirl = 0.5 })
+local COBRA =
+	pose({ lean = -0.1, bend = 1.75, from = 20, to = 34, tail = -0.9, tip = -1.1, sway = 0.2 })
+local DROOP = pose({ lean = 0.35, bend = 1.7, from = 10, to = 40, tail = -0.5, wiggle = 0.25 })
+local LASH = pose({ lean = 0.05, bend = 0.5, from = 8, to = 30, wiggle = 0.8, sway = 0.9 })
+local IDLES = { WAVE, COIL, COBRA, LASH, RAISE, DROOP }
+-- Ревёт: руки веером в стороны.
+local FLARE =
+	pose({ lean = 0.3, bend = 0.65, from = 8, to = 36, tail = -0.9, tip = -1.1, sway = 0.25 })
+-- Косит: лежит вдоль земли. Замах для броска: рука закинута за голову, потом хлыстом вперёд.
+local FLAT = pose({ bend = 1.5708, from = 2, to = 12, tail = 0.05, tip = -0.6, sway = 0.08 })
+local COCK = pose({ lean = -0.3, bend = -1.5, from = 10, to = 36, tail = -0.7, tip = -0.9 })
+local FLING = pose({ lean = 0.25, bend = 1.15, from = 8, to = 30, tail = 0.25, tip = 0.2 })
+-- Шип из-под земли: прямой, крюком к Кракену.
+local SPIKE =
+	pose({ lean = 0.1, bend = 0.8, from = 20, to = 44, tail = 0.6, tip = 0.5, sway = 0.12 })
+
 -- Удар по земле за люком, по бойцу. q — насколько дальше от основания сгибается рука: ближе цель —
 -- короче бросок (подобрано по местам звеньев).
 local function smash(distance: number): Pose
@@ -115,6 +137,11 @@ end
 local function count(seconds: number): string
 	local s = math.max(0, math.ceil(seconds))
 	return string.format("%d:%02d", s // 60, s % 60)
+end
+
+-- Взмах косы: 0 до удара, 1 после, середина быстрая.
+local function smoothTurn(t: number): number
+	return smooth(-0.42, 0.42, t)
 end
 
 -- Прямая рука у края колодца: X — наружу, Y — вверх.
@@ -218,47 +245,61 @@ Kraken.out = 0 -- насколько он снаружи: 0 под водой, 1
 Kraken.face = CFrame.new(CENTER) -- где сейчас голова
 Kraken.heading = 0 -- куда он смотрит, угол вокруг люка
 
--- Куда попадает гарпун: лоб и щёки, глаза не трогаем.
-local SPOTS =
-	{ Vector3.new(0, 8.6, 1.4), Vector3.new(-6.6, 4.4, -3.6), Vector3.new(6.6, 4.4, -3.6) }
+-- Куда попадает гарпун: лоб и скулы, глаза не трогаем.
+local SPOTS = { Vector3.new(0, 11.4, -3.6), Vector3.new(-6, 3.4, -6), Vector3.new(6, 3.4, -6) }
 function Kraken.spot(index: number): Vector3
 	return Kraken.face * SPOTS[(index - 1) % #SPOTS + 1]
 end
+-- Точка головы в мире: пасть, правый и левый глаз. Для камеры и эффектов.
+function Kraken.mouth(): Vector3
+	return Kraken.face * KrakenHead.Mouth
+end
+function Kraken.eye(side: number): Vector3
+	return Kraken.face * (KrakenHead.Eye * Vector3.new(side, 1, 1))
+end
 
+Kraken.rage = 0 -- 0…1: чем меньше здоровья, тем злее
+local jolted = 0 -- удар ещё не дошёл до рук и головы
 local pain, painSpeed = 0, 0 -- отдача от удара: пружина
 local hurtAt, flashAt, flashPower = -10, -10, 0
 local flashColor = Color3.new(1, 1, 1)
-local counterAt, counterArm = -10, 1
 -- Гарпун попал: power 0…1.
 function Kraken.strike(power: number, color: Color3)
 	local clock = os.clock()
 	painSpeed = math.min(painSpeed + 8 + 22 * power, 32)
 	hurtAt = clock
+	jolted = math.max(jolted, 0.4 + 0.8 * power)
 	-- Бойцов много, а мигать чаще трёх раз в секунду нельзя.
 	if clock - flashAt > 0.45 then
 		flashAt, flashPower, flashColor = clock, 0.3 + 0.4 * power, color
 	end
-	-- Отвечает ударом, но не раньше, чем закончит прошлый.
-	if clock > counterAt + 2 then
-		counterAt = clock + 0.85
-		counterArm = if counterArm == 1 then 2 else 1
-	end
 end
 
--- Удары по бойцам: какая рука, куда и когда (время сервера) она опустится.
-type Order = { angle: number, land: number, shape: Pose }
+-- Заказы рукам. Времена — сервера. Рука замахивается с from, к land доходит до цели, к ends свободна.
+type Order = {
+	from: number,
+	land: number,
+	ends: number,
+	quick: number, -- за сколько срывается из замаха
+	early: number, -- за сколько до land уже доведена: косе надо лечь до взмаха
+	turn: (t: number) -> number, -- угол вокруг люка; t — секунды от land
+	cock: Pose,
+	shape: Pose,
+	lying: number, -- 1 — ложится на землю
+	lift: number, -- на сколько выше земли
+	hard: boolean, -- бьёт по земле: плещет, трясёт
+	-- Захват: кого держит.
+	prey: (() -> Vector3)?,
+}
 local orders: { [number]: Order } = {}
-local LIFT, REST = 0.55, 1.25 -- за сколько замахивается и через сколько после удара снова свободна
--- Бьёт рука, которой ближе. Все заняты — удара не будет: лежащая на земле рука не успеет плавно
--- подняться к новому замаху.
-function Kraken.slam(at: Vector3, land: number)
+
+-- Свободная рука, которой ближе. Все заняты — nil: лежащая на земле не успеет плавно подняться.
+local function pick(angle: number): number?
 	local t = workspace:GetServerTimeNow()
-	local off = at - CENTER
-	local angle = math.atan2(off.Z, off.X)
-	local best, least = 0, math.huge
+	local best, least = nil :: number?, math.huge
 	for i = 1, ARMS do
 		local busy = orders[i]
-		if not busy or t > busy.land + REST then
+		if not busy or t >= busy.ends - 0.15 then
 			local gap = (angle - Kraken.heading - math.rad(FAN[i]) + math.pi) % (2 * math.pi)
 			gap = math.abs(gap - math.pi)
 			if gap < least then
@@ -266,14 +307,160 @@ function Kraken.slam(at: Vector3, land: number)
 			end
 		end
 	end
-	if best > 0 then
-		orders[best] = {
-			angle = angle,
+	return best
+end
+
+local function aim(at: Vector3): (number, number)
+	local off = at - CENTER
+	return math.atan2(off.Z, off.X), Vector3.new(off.X, 0, off.Z).Magnitude
+end
+
+-- Сверху по точке. stay — сколько лежит после удара.
+function Kraken.slam(at: Vector3, land: number, stay: number?): number?
+	local angle, far = aim(at)
+	local arm = pick(angle)
+	if arm then
+		orders[arm] = {
+			from = land - 0.6,
 			land = land,
-			shape = smash(Vector3.new(off.X, 0, off.Z).Magnitude),
+			ends = land + (stay or 0.4) + 0.85,
+			quick = 0.17,
+			early = 0,
+			turn = function()
+				return angle
+			end,
+			cock = RAISE,
+			shape = smash(far),
+			lying = 1,
+			lift = 0,
+			hard = true,
 		}
 	end
+	return arm
 end
+
+-- Косит вокруг люка: в миг land проходит через at. side — с какой стороны, height — над землёй.
+function Kraken.sweep(at: Vector3, land: number, side: number, height: number): number?
+	local angle = aim(at)
+	local arm = pick(angle + side * 1.3)
+	if arm then
+		orders[arm] = {
+			from = land - 1.05,
+			land = land,
+			ends = land + 1.15,
+			quick = 0.24,
+			early = 0.3,
+			turn = function(t: number)
+				-- Разгоняется и пролетает дальше бойца.
+				return angle + side * (1.35 - 2.7 * smoothTurn(t))
+			end,
+			cock = COCK,
+			shape = FLAT,
+			lying = 1,
+			lift = height,
+			hard = false,
+		}
+	end
+	return arm
+end
+
+-- Хлыстом вперёд: в миг land кончик отпускает то, что нёс.
+function Kraken.fling(at: Vector3, land: number, side: number): number?
+	local angle = aim(at)
+	local arm = pick(angle + side)
+	if arm then
+		orders[arm] = {
+			from = land - 0.8,
+			land = land,
+			ends = land + 0.9,
+			quick = 0.2,
+			early = 0,
+			turn = function(t: number)
+				return angle + side * 0.45 * (1 - math.clamp((t + 0.3) / 0.4, 0, 1))
+			end,
+			cock = COCK,
+			shape = FLING,
+			lying = 0,
+			lift = 0,
+			hard = false,
+		}
+	end
+	return arm
+end
+
+-- Хватает: к land обвила prey() и держит до ends.
+function Kraken.grab(land: number, ends: number, prey: () -> Vector3): number?
+	local angle = aim(prey())
+	local arm = pick(angle)
+	if arm then
+		orders[arm] = {
+			from = land - 0.6,
+			land = land,
+			ends = ends,
+			quick = 0.2,
+			early = 0,
+			turn = function()
+				return angle
+			end,
+			cock = COBRA,
+			shape = COBRA,
+			lying = 0,
+			lift = 0,
+			hard = false,
+			prey = prey,
+		}
+	end
+	return arm
+end
+
+-- Где сейчас звено руки (12 — кончик).
+Kraken.tip = function(_arm: number, _link: number): Vector3
+	return CENTER
+end
+
+-- Шип пробивает землю в точке at (на поверхности) в миг land.
+type Spike = { at: Vector3, land: number }
+local spikes: { [number]: Spike } = {}
+function Kraken.spike(at: Vector3, land: number)
+	local best, oldest = 1, math.huge
+	for i = 1, 3 do
+		local age = if spikes[i] then spikes[i].land else -1
+		if age < oldest then
+			best, oldest = i, age
+		end
+	end
+	spikes[best] = { at = at, land = land }
+end
+
+-- Голова: что она делает сейчас. frame правит лицо и сдвиги, k — секунды от begins.
+export type Move = {
+	forward: number,
+	lift: number,
+	side: number,
+	pitch: number, -- плюс — кланяется вперёд
+	roll: number,
+	yaw: number,
+	flare: number, -- руки веером, 0…1
+}
+type Act = {
+	begins: number,
+	ends: number,
+	frame: (k: number, face: KrakenHead.Face, move: Move) -> (),
+}
+local act: Act? = nil
+function Kraken.act(
+	begins: number,
+	ends: number,
+	frame: (k: number, face: KrakenHead.Face, move: Move) -> ()
+)
+	act = { begins = begins, ends = ends, frame = frame }
+end
+function Kraken.calm()
+	act = nil
+end
+
+-- Куда смотрят глаза: живое место своего бойца, а не то, где он стоял.
+Kraken.watch = nil :: Vector3?
 
 -- Свой боец стоит здесь: лицо повёрнуто к нему. nil — к зрителю.
 Kraken.foe = nil :: Vector3?
@@ -334,6 +521,15 @@ function Kraken.start()
 		slammed[i] = -1
 		dived[i] = false
 	end
+	-- Куда наклонилась голова: пружины, поэтому рывок всегда с перелётом.
+	local lean: { [string]: { x: number, v: number } } = {}
+	for _, key in { "forward", "lift", "side", "pitch", "roll", "yaw", "flare" } do
+		lean[key] = { x = 0, v = 0 }
+	end
+	local spiked: { boolean } = { false, false, false }
+	Kraken.tip = function(arm: number, link: number): Vector3
+		return body.arms[arm].at[link].Position
+	end
 	local headParked = false
 	local wasOut, wasGone, gulped = false, true, false
 	local heading: number? = nil
@@ -354,6 +550,8 @@ function Kraken.start()
 			body.bend(arm, upright(0, 0, -70), STUCK, 0, 1, nil)
 			body.place(arm, Vector3.zero)
 			body.wet(arm, nil)
+			body.streak(arm, false)
+			arm.loose = true
 			for link = 1, LINKS do
 				stuck[index][link] = false
 			end
@@ -368,6 +566,9 @@ function Kraken.start()
 				body.eye(side, far, nil, 0.02, 0)
 			end
 			body.light(far.Position, 0)
+			if body.titan then
+				body.titan.park()
+			end
 		end
 	end
 
@@ -582,40 +783,38 @@ function Kraken.start()
 
 	-- Снаружи ---------------------------------------------------------------------------------------
 
-	-- Рука снаружи: круг за кругом то удар по ободу, то взмахи. Второе число — насколько лежит.
+	-- Повадка руки: через разные промежутки меняется, порядок у каждой свой.
+	local function habit(index: number, since: number): Pose
+		local period = 2.3 + (index * 0.61) % 1.4
+		local clockwise = (since + index * 1.37) / period
+		local n = math.floor(clockwise)
+		local function at(k: number): Pose
+			return IDLES[(k * 7 + index * 5 + k // 3) % #IDLES + 1]
+		end
+		return KrakenBody.blend(at(n - 1), at(n), smooth(0, 0.45, clockwise - n))
+	end
+
+	-- Рука снаружи без заказа. Боковые и задние изредка бьют по ободу. Второе число — насколько лежит.
 	local function outside(index: number, since: number): (Pose, number, number)
+		local free = habit(index, since)
 		if index <= 2 then
-			-- Передние руки висят наготове и бьют в ответ на гарпун.
-			local t = os.clock() - counterAt
-			if index ~= counterArm or t < 0 or t > 2 then
-				return KrakenBody.blend(WAVE, RAISE, 0.5 + 0.4 * math.sin(since * 1.1 + index)),
-					0,
-					-1
-			end
-			if t < 0.45 then
-				return KrakenBody.blend(WAVE, RAISE, smooth(0, 0.4, t)), 0, -1
-			end
-			local down = math.clamp((t - 0.45) / 0.18, 0, 1) ^ 2
-			local up = smooth(1.1, 1.9, t)
-			return KrakenBody.blend(KrakenBody.blend(RAISE, SLAM, down), WAVE, up),
-				down * (1 - up),
-				if t >= 0.63 then math.floor(counterAt * 10) else -1
+			return free, 0, -1
 		end
 		local clockwise = since - 0.7 - ((index * 5) % ARMS) * CYCLE / ARMS
 		local turn = math.floor(clockwise / CYCLE)
 		local t = clockwise - turn * CYCLE
-		if turn < 0 or (turn + index) % 2 == 1 then
-			return WAVE, 0, -1
+		if turn < 0 or (turn * 3 + index) % 4 ~= 1 then
+			return free, 0, -1
 		end
 		if t < 0.7 then
-			return KrakenBody.blend(WAVE, RAISE, smooth(0, 0.6, t)), 0, -1
+			return KrakenBody.blend(free, RAISE, smooth(0, 0.6, t)), 0, -1
 		end
 		if t < 1.7 then
 			local down = math.clamp((t - 0.7) / 0.2, 0, 1) ^ 2
 			return KrakenBody.blend(RAISE, SLAM, down), down, if t >= 0.9 then turn else -1
 		end
 		local up = smooth(1.7, 2.7, t)
-		return KrakenBody.blend(SLAM, WAVE, up), 1 - up, turn
+		return KrakenBody.blend(SLAM, free, up), 1 - up, turn
 	end
 
 	-- Уход: насколько рука index уже под водой и насколько утонула голова.
@@ -635,10 +834,85 @@ function Kraken.start()
 		headParked = false
 		local face = heading or 0
 		local toFace = Vector3.new(math.cos(face), 0, math.sin(face))
-		local fury = 0.5 + 0.4 * math.sin(now * 5)
+		local rage = Kraken.rage
+		local fury = 0.35 + 0.35 * rage + (0.2 + 0.1 * rage) * math.sin(now * (4 + 4 * rage))
 		-- Побеждён: сначала мечется, потом руки по одной уходят под воду, голова крутится и тонет.
 		local daze = if beaten and gone >= 0 then 1 - smooth(1.1, 1.7, gone) else 0
 		local sink = sinkOf(gone, beaten)
+
+		-- Голова и лицо: повадка в покое, поверх неё — то, что ведёт бой.
+		local risen = smooth(0.45, 2.1, since)
+		local look = KrakenHead.rest()
+		local move: Move =
+			{ forward = 0, lift = 0, side = 0, pitch = 0, roll = 0, yaw = 0, flare = 0 }
+		local slow, quick = now * 0.31, now * 0.83
+		look.jaw = 0.14 + 0.2 * math.max(0, math.noise(slow, 3)) + 0.12 * rage
+		look.brow = 0.35 + 0.35 * rage + 0.6 * math.noise(quick * 0.6, 11)
+		look.fins = 0.35 + 0.6 * math.noise(slow, 21)
+		look.tongue = math.max(0, math.noise(slow * 0.8, 31) - 0.22) * 2
+		look.throat = 0.12 + 0.3 * rage
+		look.breath = 0.12 * math.sin(now * (1.6 + rage))
+		move.side = 2.2 * math.noise(slow, 41)
+		move.forward = 1.4 * math.noise(slow, 51)
+		move.lift = 1.1 * math.sin(now * 1.25)
+		move.roll = 0.22 * math.noise(quick, 61)
+		move.yaw = 0.3 * math.noise(quick * 0.7, 71)
+		move.pitch = 0.05 + 0.16 * math.noise(quick, 81)
+		-- Вырвался: рёв на весь пляж, руки веером.
+		local roar = smooth(0.7, 1.1, since) * (1 - smooth(2.3, 2.9, since))
+		if roar > 0 then
+			look.jaw, look.throat = mix(look.jaw, 1, roar), mix(look.throat, 0.9, roar)
+			look.brow, look.fins = mix(look.brow, 1, roar), mix(look.fins, 1, roar)
+			look.shiver, look.tongue = roar, roar * 0.7
+			move.pitch, move.flare = mix(move.pitch, -0.28, roar), roar
+		end
+		local doing = act
+		if doing and gone < 0 and now >= doing.begins then
+			if now < doing.ends then
+				doing.frame(now - doing.begins, look, move)
+			else
+				act = nil
+			end
+		end
+		if gone >= 0 then
+			look.jaw, look.shiver = if beaten then 0.9 else 0.2, daze
+			look.brow, look.tongue = if beaten then -0.6 else 0.4, if beaten then 0.9 else 0
+			look.throat = 0.5 * daze
+			move.roll += math.sin(now * 17) * 0.2 * daze
+			move.yaw += math.sin(now * 13) * 0.3 * daze
+			move.pitch = if beaten then mix(-0.45, 0.2, smooth(1.2, 2.4, gone)) else 0
+			move.flare = daze * 0.6
+		end
+		look.jaw = math.max(look.jaw, math.min(1, math.abs(pain) * 0.5))
+		if dt > 0 then
+			local rest = math.min(dt, 0.2)
+			while rest > 0 do
+				local h = math.min(rest, 1 / 90)
+				rest -= h
+				for key, goal in move :: any do
+					local spring = lean[key]
+					spring.v += ((goal - spring.x) * 110 - spring.v * 11.5) * h
+					spring.x += spring.v * h
+				end
+			end
+		end
+		if jolted > 0 then
+			-- Толчок расходится по телу: мантия сплющилась, руки дёрнуло от раны.
+			if body.titan then
+				body.titan.jolt(jolted)
+			end
+			for index, arm in body.arms do
+				for link = 4, LINKS do
+					arm.speeds[link] += Vector3.new(
+						math.noise(index, 1.5, now) * 60 - toFace.X * 16,
+						18 + math.noise(index, 9.5, now) * 40,
+						math.noise(index, 5.5, now) * 60 - toFace.Z * 16
+					) * jolted * link / LINKS
+				end
+			end
+			jolted = 0
+		end
+
 		for index, arm in body.arms do
 			parked[index] = false
 			local rise = math.clamp((since - index * 0.07) / 0.8, 0, 1)
@@ -647,22 +921,34 @@ function Kraken.start()
 			local dive = diveOf(index, gone, beaten)
 			local shape, lying, landed = outside(index, since)
 			if gone >= 0 then
-				shape, lying, landed = WAVE, 0, -1
+				shape, lying, landed = LASH, 0, -1
 			end
 			local order = orders[index]
-			local aimed, strikeAt = 0, 0
-			if order and now > order.land + REST then
+			local aimed, strikeAt, lift, taut, hard, streak = 0, 0, 0, 0, false, false
+			local prey: Vector3? = nil
+			if order and (now > order.ends or gone >= 0) then
 				orders[index] = nil
-			elseif order and gone < 0 then
+			elseif order and now >= order.from then
 				local t = now - order.land
-				local down = math.clamp((t + 0.17) / 0.17, 0, 1) ^ 2
-				local up = smooth(0.4, REST, t)
-				local raised = KrakenBody.blend(shape, RAISE, smooth(-LIFT, -0.2, t))
+				local down = math.clamp((t + order.early + order.quick) / order.quick, 0, 1) ^ 2
+				local back = math.min(0.85, order.ends - order.land - 0.05)
+				local up = smooth(order.ends - order.land - back, order.ends - order.land, t)
+				local raise = smooth(order.from - order.land, -order.early - order.quick - 0.05, t)
+				local raised = KrakenBody.blend(shape, order.cock, raise)
 				shape = KrakenBody.blend(KrakenBody.blend(raised, order.shape, down), shape, up)
-				lying = down * (1 - up)
-				landed = if t >= 0 then math.floor(order.land * 10) else -1
-				aimed, strikeAt = smooth(-LIFT, -0.22, t) * (1 - up), order.angle
+				lying = order.lying * down * (1 - up)
+				lift = order.lift
+				hard = order.hard
+				landed = if t >= 0 and hard then math.floor(order.land * 10) else -1
+				aimed, strikeAt = raise * (1 - up), order.turn(t)
+				taut = down * (1 - up)
+				streak = t > -order.quick - order.early and t < 0.3
+				if order.prey and t < order.ends - order.land then
+					prey = order.prey()
+					taut = 0.35 + 0.3 * down
+				end
 			end
+			shape = KrakenBody.blend(shape, FLARE, lean.flare.x * (1 - aimed))
 			shape = KrakenBody.blend(shape, DIVE, smooth(0, 0.4, dive))
 			shape.lean += pain * 0.05
 			shape.wiggle += daze * 0.3
@@ -672,18 +958,30 @@ function Kraken.start()
 				a += (gone - 1.2) ^ 2 * 0.22 -- водоворот закручивает и руки
 			end
 			a = turnTo(a, strikeAt, aimed)
-			local lively = 1.35 + daze * 1.4
-			local radius = mix(11.4, mix(8.6, 6.4, dive), rise)
-			local high, low = body.bend(arm, upright(a, radius, 0), shape, now, lively, nil)
-			local stand = mix(-14.5 + math.sin(now * 1.7 + index) * 0.8, low, lying)
-			local base = mix(high - 6, stand, over) - dive * 52
-			local move = Vector3.new(0, base, 0)
-			for link = 1, LINKS do
-				arm.at[link] += move
+			local lively = 1.35 + daze * 1.4 + rage * 0.5
+			local radius = mix(11.4, mix(8.8, 6.4, dive), rise)
+			if prey and order then
+				local t = now - order.land
+				local grip = smooth(-0.14, 0.02, t)
+				local near = smooth(order.from - order.land, 0, t)
+				local frame = upright(a, 8.5, -5)
+				local start = arm.spots[LINKS]
+				body.reach(arm, frame, start:Lerp(prey, near), grip)
+				body.follow(arm, dt, taut, TOP)
+			else
+				local high, low = body.bend(arm, upright(a, radius, 0), shape, now, lively, nil)
+				local stand = mix(-14.5 + math.sin(now * 1.7 + index) * 0.8, low + lift, lying)
+				local base = mix(high - 6, stand, over) - dive * 52
+				local shift = Vector3.new(0, base, 0)
+				for link = 1, LINKS do
+					arm.at[link] += shift
+				end
+				body.follow(arm, dt, taut, if dive > 0 or rise < 1 then nil else TOP)
 			end
 			body.place(arm, Vector3.zero)
+			body.streak(arm, streak)
 			body.shade(arm, 1)
-			body.glow(arm, now, fury, 1)
+			body.glow(arm, now, if streak then 1 else fury, if streak then 1.3 else 1)
 			body.wet(
 				arm,
 				if rise > 0.3 and dive < 0.6 then 5 + math.floor(now * 3 + index * 2) % 7 else nil
@@ -691,11 +989,10 @@ function Kraken.start()
 			if landed >= 0 and landed ~= slammed[index] then
 				slammed[index] = landed
 				-- По бойцу бьёт мимо воды: там летят камни (client/Rubble), а плещет у обода.
-				local hard = aimed > 0.5
 				local rim = CENTER + Vector3.new(math.cos(a), 0, math.sin(a)) * 12
 				water.splash(if hard then rim else arm.at[9].Position, 1.5)
-				play(thud, (if hard then 0.42 else 0.52) + index * 0.02, if hard then 0.9 else 0.7)
-				shake(if hard then 0.8 elseif index <= 2 then 0.5 else 0.3)
+				play(thud, (if hard then 0.42 else 0.52) + index * 0.02, if hard then 0.9 else 0.5)
+				shake(if hard then 0.8 else 0.25)
 			elseif landed < 0 then
 				slammed[index] = -1
 			end
@@ -706,35 +1003,104 @@ function Kraken.start()
 			end
 		end
 
-		-- Голова: всплывает с качкой, смотрит на игрока, от удара отшатывается и жмурится.
-		local risen = smooth(0.45, 2.1, since)
-		local bounce = math.sin(math.clamp((since - 1.6) / 1.2, 0, 1) * math.pi) * 1.3
+		-- Шипы из-под земли: выстреливают, качаются и втягиваются.
+		for index, arm in body.spikes do
+			local spike = spikes[index]
+			local t = if spike then now - spike.land else -1
+			if spike and t > -0.12 and t < 1.1 and gone < 0 then
+				local out = smooth(-0.12, 0, t) * (1 - smooth(0.6, 1.05, t))
+				local toward = (CENTER - spike.at) * Vector3.new(1, 0, 1)
+				toward = if toward.Magnitude > 0.1 then toward.Unit else Vector3.xAxis
+				local frame = CFrame.fromMatrix(
+					spike.at + Vector3.new(0, mix(-20, -8.5, out), 0) - toward * 0.6,
+					toward,
+					Vector3.yAxis,
+					toward:Cross(Vector3.yAxis)
+				)
+				if t < 0 and not spiked[index] then
+					arm.loose = true
+				end
+				spiked[index] = true
+				body.bend(arm, frame, SPIKE, now, 2.4, nil)
+				body.follow(arm, dt, 0.7, nil)
+				body.place(arm, Vector3.zero)
+				body.shade(arm, 1)
+				body.glow(arm, now, 1, 1.2)
+			elseif spiked[index] then
+				spiked[index] = false
+				body.bend(arm, upright(0, 0, -70), STUCK, 0, 1, nil)
+				body.place(arm, Vector3.zero)
+			end
+		end
+
+		-- Голова: всплывает с качкой, смотрит на бойца, от удара отшатывается и жмурится.
+		local bounce = math.sin(math.clamp((since - 1.6) / 1.2, 0, 1) * math.pi) * 1.6
 		local spin = if beaten and gone > 1.6 then (gone - 1.6) ^ 2 * 0.55 else 0
-		local height = mix(-17, 4.6, risen) + bounce + math.sin(now * 1.3) * 0.45 - sink * 26
-		local head = CFrame.new(CENTER + Vector3.new(0, height, 0) - toFace * (1.2 + pain * 1.3))
-			* CFrame.lookAlong(Vector3.zero, toFace)
-			* CFrame.Angles(
-				0,
-				math.sin(now * 0.8) * 0.09 + math.sin(now * 21) * 0.13 * daze + spin,
-				math.sin(now * 1.05) * 0.05 + math.sin(now * 17) * 0.09 * daze
-			)
-			* CFrame.Angles(math.rad(-34) + pain * 0.17 + sink * 0.5, 0, 0)
-		Kraken.face = head
-		body.head(head)
-		body.shade("head", 1)
-		local eyeAt = workspace.CurrentCamera.CFrame.Position
-		local target = Kraken.foe or (eyeAt - Vector3.new(0, 2, 0))
+		local target = Kraken.watch
+			or Kraken.foe
+			or (workspace.CurrentCamera.CFrame.Position - Vector3.new(0, 2, 0))
 		local wince = math.clamp((os.clock() - hurtAt) / 0.5, 0, 1)
-		local gape = mix(0.03, 0.9, wince) * (1 - 0.9 * blinkAt(since, 3))
+		local titan = body.titan
+		local middle = Vector3.zero
+		local gape = mix(0.03, 0.95, wince) * (1 - 0.9 * blinkAt(since, 3))
 		if daze > 0 then
 			gape *= 1 - 0.92 * daze
 		end
-		local middle = Vector3.zero
-		for _, side in { -1, 1 } do
-			local at = head * Vector3.new(4.1 * side, 6.1, -3.4)
-			middle += body.eye(side, head, (target - at).Unit, gape, 0.2) / 2
+		if titan then
+			local height = mix(-36, 0, risen) + bounce + lean.lift.x - sink * 40
+			local base = CENTER + Vector3.new(0, height, 0) + toFace * (lean.forward.x - pain * 1.9)
+			local head = CFrame.lookAlong(base, toFace)
+				* CFrame.new(lean.side.x, 0, 0)
+				* CFrame.Angles(0, lean.yaw.x + spin, 0)
+				-- Кланяется от основания под водой, а не вокруг своей середины.
+				* CFrame.new(0, -9, 2)
+				* CFrame.Angles(-lean.pitch.x + pain * 0.2, 0, lean.roll.x)
+				* CFrame.new(0, 9, -2)
+			Kraken.face = head
+			titan.step(head, look, now, dt)
+			titan.glow(now, fury)
+			-- Брови опущены — щурится, подняты — глаза навыкате.
+			local brow = titan.brow()
+			gape *= 1 - 0.22 * math.clamp(brow, 0, 1)
+			local dart = Vector3.new(math.noise(now * 2.3, 5), math.noise(now * 2.3, 15), 0) * 0.22
+			for _, side in { -1, 1 } do
+				local at = head * (KrakenHead.Eye * Vector3.new(side, 1, 1))
+				local aimAt = head:PointToObjectSpace(target) - head:PointToObjectSpace(at)
+				-- Зрачок не закатывается за край глазницы.
+				local gaze = Vector3.new(
+					math.clamp(aimAt.X, -math.abs(aimAt.Z), math.abs(aimAt.Z)),
+					math.clamp(aimAt.Y, -math.abs(aimAt.Z), math.abs(aimAt.Z)),
+					-math.abs(aimAt.Z) - 0.5
+				).Unit + dart
+				middle += body.eye(
+					side,
+					head,
+					head:VectorToWorldSpace(gaze.Unit),
+					gape,
+					0.1 + 0.3 * math.clamp(-brow, 0, 1),
+					true
+				) / 2
+			end
+			body.head(CFrame.new(CENTER - Vector3.new(0, 70, 0)))
+		else
+			local height = mix(-17, 4.6, risen) + bounce + lean.lift.x - sink * 26
+			local head = CFrame.lookAlong(
+				CENTER + Vector3.new(0, height, 0) + toFace * (lean.forward.x - 1.2 - pain * 1.3),
+				toFace
+			) * CFrame.Angles(0, lean.yaw.x + spin, lean.roll.x) * CFrame.Angles(
+				math.rad(-34) - lean.pitch.x + pain * 0.17,
+				0,
+				0
+			)
+			Kraken.face = head
+			body.head(head)
+			for _, side in { -1, 1 } do
+				local at = head * Vector3.new(4.1 * side, 6.1, -3.4)
+				middle += body.eye(side, head, (target - at).Unit, gape, 0.2) / 2
+			end
 		end
-		body.light(middle + toFace * 3, 1.2 * gape)
+		body.shade("head", 1)
+		body.light(middle + toFace * 3, 1.2 * gape + 1.5 * look.throat)
 		Kraken.out = risen * (1 - sink)
 		-- Захлопнул воду за собой: столб брызг и волна по ободу.
 		if sink > 0.72 and not gulped then
@@ -808,7 +1174,19 @@ function Kraken.start()
 			event = nil
 			body.silhouette(false)
 			local since, gone = now - openAt, now - closeAt
+			local most, left2 = gate:GetAttribute("MaxHealth"), gate:GetAttribute("Health")
+			Kraken.rage = if typeof(most) == "number"
+					and typeof(left2) == "number"
+					and most > 0
+				then 1 - math.clamp(left2 / most, 0, 1)
+				else 0
 			if not wasOut then
+				table.clear(orders)
+				table.clear(spikes)
+				act = nil
+				for _, arm in body.arms do
+					arm.loose = true
+				end
 				-- Застал его уже уходящим: что ушло под воду раньше, второй раз не плещет.
 				for i = 1, ARMS do
 					dived[i] = diveOf(i, gone, beaten) > 0.45

@@ -25,7 +25,7 @@ local F = Config.Kraken
 local K = Config.Harbor.Kraken
 local CENTER = Vector3.new(K.X, Config.Harbor.LandHeight, K.Z)
 local GRACE = 0.12 -- столько ждём запоздавший тап сверх задержки сети
-local AIM = 1.3 -- камера подлетает к бойцу, потом первый залп
+local AIM = 3.6 -- вступление: Кракен ревёт, камера облетает его, потом первый залп
 local WATCH = 30 -- столько ждём, пока боец досмотрит награду
 
 type Fighter = {
@@ -242,7 +242,11 @@ end
 -- узнать и начнут его уводить.
 local function hold(hitsAt: number)
 	local close = number("CloseAt")
-	if hitsAt > close and close - now() > 0.25 and hitsAt <= deadline + F.Throw + F.Fly then
+	if
+		hitsAt > close
+		and close - now() > 0.25
+		and hitsAt <= deadline + KrakenFight.Longest + F.Fly
+	then
 		gate:SetAttribute("CloseAt", hitsAt + 0.1)
 	end
 end
@@ -270,6 +274,8 @@ local function throw(player: Player, fighter: Fighter)
 			throwsAt = fighter.startsAt + volley.throws,
 			hitsAt = fighter.startsAt + volley.hits,
 			spot = rng:NextInteger(1, 3),
+			attack = volley.attack,
+			round = fighter.round,
 		}
 		Remotes.KrakenHit:FireAllClients(player, blow)
 		if damage > 0 then

@@ -1,6 +1,6 @@
 --!strict
--- Удар по Кракену (Controllers/KrakenFight): прыжок бойца с сальто, заряд перед броском, камера вслед
--- за гарпуном и само попадание — молнии, волна по воде, столбы брызг, осколки. Только вид: сколько
+-- Удар по Кракену (Controllers/KrakenFight): восемь разных выстрелов бойца, заряд перед броском, камера
+-- вслед за гарпуном и само попадание — молнии, волна по воде, столбы брызг, осколки. Только вид: сколько
 -- снял удар и попал ли он, решает сервер.
 
 local Debris = game:GetService("Debris")
@@ -17,12 +17,19 @@ local TEXTURES = "rbxasset://textures/particles/"
 local INK = Color3.fromRGB(58, 18, 66)
 local HIDE = Color3.fromRGB(128, 44, 110) -- клочья шкуры
 
-local RISE, HANG, FALL = 0.34, 0.14, 0.6 -- взлёт, зависание после попадания, сальто назад
-KrakenStrike.Lands = HANG + FALL -- через сколько после попадания боец снова на ногах
+local RISE, HANG, FALL = 0.34, 0.14, 0.6 -- взлёт, зависание после попадания, возвращение
+-- Крит: верёвка тянет бойца к голове, удар ногами, сальто домой.
+local ZIP = { pull = 0.08, kick = 0.4, home = 1.1 }
+KrakenStrike.Kick = ZIP.kick
+KrakenStrike.Stick = 0.5 -- столько гарпун торчит при рывке по верёвке
 
 local function smooth(t: number): number
 	t = math.clamp(t, 0, 1)
 	return t * t * (3 - 2 * t)
+end
+
+local function mix(a: number, b: number, k: number): number
+	return a + (b - a) * k
 end
 
 local function flatLook(at: CFrame): Vector3
@@ -53,71 +60,188 @@ local ghost = KrakenStrike.ghost
 -- Прыжок -------------------------------------------------------------------------------------------
 
 export type Leap = {
-	home: CFrame, -- откуда прыгнул и куда вернётся
+	home: CFrame, -- где его место: сюда вернётся
+	start: CFrame, -- откуда стреляет: после уворота он бывает и не дома, и в воздухе
 	begins: number,
 	throws: number,
 	hits: number,
 	power: number, -- 0…1: чем точнее залп, тем выше
-	style: number, -- 1 с замаха, 2 с винтом, 3 с сальто вперёд
+	style: string,
+	hand: number, -- ±1: в какую сторону крутится
+	mark: Vector3, -- куда бьёт ногами
+	kicked: boolean,
 }
+
+local STYLES = { "wind", "slide", "twist", "orbit", "front", "cannon" }
+
+-- Чем ответить: из захвата — в упор, крит — рывок по верёвке, остальные чередуются.
+function KrakenStrike.style(attack: string, round: number, crit: boolean): string
+	if attack == "grab" then
+		return "free"
+	elseif crit then
+		return "zip"
+	end
+	return STYLES[(round - 1) % #STYLES + 1]
+end
 
 function KrakenStrike.leap(
 	home: CFrame,
+	start: CFrame,
 	t: number,
 	throws: number,
 	hits: number,
 	power: number,
-	style: number
+	style: string,
+	hand: number
 ): Leap
 	-- Удар пришёл с опозданием — взлетает быстрее, но не рывком.
 	local begins = math.max(throws - RISE, t)
 	return {
 		home = home,
+		start = start,
 		begins = begins,
 		throws = math.max(throws, begins + 0.12),
 		hits = hits,
 		power = power,
 		style = style,
+		hand = hand,
+		mark = Vector3.zero,
+		kicked = false,
 	}
 end
 
--- Где боец в этот миг; второе — уже приземлился.
-function KrakenStrike.pose(leap: Leap, t: number): (CFrame, boolean)
-	local top, ahead = 3.5 + 6 * leap.power, 2 + 4 * leap.power
+-- Где боец в этот миг, насколько сжат в комок, насколько присел; последнее — уже приземлился.
+function KrakenStrike.pose(leap: Leap, t: number): (CFrame, number, number, boolean)
+	local home, start = leap.home.Position, leap.start.Position
+	local turn = leap.home.Rotation
 	local out = flatLook(leap.home)
+	local side = out:Cross(Vector3.yAxis) * leap.hand
+	local rise = Vector3.yAxis
+	local style, power = leap.style, leap.power
 	local up = math.clamp((t - leap.begins) / (leap.throws - leap.begins), 0, 1)
-	local down = math.clamp((t - leap.hits - HANG) / FALL, 0, 1)
-	local high = top * (1 - (1 - up) ^ 2) * (1 - down ^ 2)
-	local forth = ahead * smooth(up) * (1 - smooth(down))
-	-- Замах назад, на броске всем телом вперёд, после попадания — сальто назад.
-	local fling = smooth((t - leap.throws + 0.05) / 0.14)
+	local since = t - leap.throws
+	local after = t - leap.hits
+	local down = math.clamp((after - HANG) / FALL, 0, 1)
+	-- Замах назад, на выстреле всем телом вперёд.
+	local fling = smooth((since + 0.05) / 0.14)
+	local ball = math.clamp(math.min(5 * down, 4 * (1 - down)), 0, 1)
+
+	if style == "slide" then
+		-- На коленях под самую морду, выстрел снизу вверх; назад — длинным сальто.
+		local far = start + out * 7
+		if down <= 0 then
+			local u = math.clamp((t - leap.begins) / (leap.hits - leap.begins), 0, 1)
+			local lean = math.min(1, up * 3)
+			return CFrame.new(start:Lerp(far, 1 - (1 - u) ^ 2) - rise * 0.5 * lean)
+				* turn
+				* CFrame.Angles(0.5 * lean - 0.12 * fling, 0, 0),
+				0,
+				1,
+				false
+		end
+		return CFrame.new(far:Lerp(home, down) + rise * 5.5 * 4 * down * (1 - down))
+			* turn
+			* CFrame.Angles(math.pi * 2 * smooth(down), 0, 0),
+			ball,
+			0.5,
+			down >= 1
+	elseif style == "cannon" then
+		-- Врос в землю; отдача тащит назад по песку, потом перекат обратно.
+		local back = home - out * (2 + 3.5 * power)
+		local at = start:Lerp(home, smooth(up))
+		if since > 0 then
+			at = home:Lerp(back, 1 - (1 - math.clamp(since / 0.45, 0, 1)) ^ 2.4)
+		end
+		if down > 0 then
+			at = back:Lerp(home, smooth(down)) - rise * 1.2 * math.sin(down * math.pi)
+			return CFrame.new(at) * turn * CFrame.Angles(-math.pi * 2 * smooth(down), 0, 0),
+				ball,
+				0.8,
+				down >= 1
+		end
+		local kick = math.exp(-5 * math.max(0, since)) * (if since > 0 then 1 else 0)
+		return CFrame.new(at) * turn * CFrame.Angles(0.3 * kick, 0, 0), 0, 1 - 0.3 * kick, false
+	elseif style == "orbit" then
+		-- Боком по дуге с двойным винтом, стреляет на лету.
+		local u = math.clamp((t - leap.begins) / (leap.hits + HANG - leap.begins), 0, 1)
+		local far = home + side * 7 + out * 2
+		if down <= 0 then
+			return CFrame.new(
+				start:Lerp(far, smooth(u)) + rise * (3 + 3 * power) * math.sin(u * math.pi * 0.62)
+			) * turn * CFrame.Angles(0, -leap.hand * math.pi * 2 * (1 - smooth(up)), 0) * CFrame.Angles(
+				0,
+				0,
+				-leap.hand * 0.55 * math.sin(u * math.pi)
+			),
+				0.25,
+				0.2,
+				false
+		end
+		local top = far + rise * (3 + 3 * power) * math.sin(math.pi * 0.62)
+		return CFrame.new(top:Lerp(home, smooth(down)) + rise * 2 * 4 * down * (1 - down))
+			* turn
+			* CFrame.Angles(0, 0, leap.hand * math.pi * 2 * smooth(down)),
+			ball,
+			0.4,
+			down >= 1
+	end
+
+	local top, ahead = 3.5 + 6 * power, 2 + 4 * power
+	local peak = home + out * ahead + rise * top
+	if style == "free" then
+		-- Уже в воздухе: зависает и бьёт сверху в упор.
+		peak = start + rise * 1.2
+	end
+	if style == "zip" and after > ZIP.pull then
+		local mark = leap.mark - out * 2.2
+		if after < ZIP.kick then
+			-- Верёвка тащит ногами вперёд.
+			local u = ((after - ZIP.pull) / (ZIP.kick - ZIP.pull)) ^ 1.8
+			return CFrame.new(peak:Lerp(mark, u) + rise * 2 * 4 * u * (1 - u))
+				* turn
+				* CFrame.Angles(mix(-0.45, 1.05, smooth(u * 1.3)), 0, 0),
+				0.35 * (1 - u),
+				0,
+				false
+		end
+		local u = math.clamp((after - ZIP.kick) / (ZIP.home - ZIP.kick), 0, 1)
+		return CFrame.new(mark:Lerp(home, u) + rise * 7 * 4 * u * (1 - u)) * turn * CFrame.Angles(
+			1.05 * (1 - smooth(u * 3)) + math.pi * 4 * smooth(u),
+			0,
+			0
+		),
+			math.clamp(math.min(6 * u, 6 * (1 - u)), 0, 1),
+			0.4,
+			u >= 1
+	end
+	if style == "zip" then
+		down = 0
+	end
 	local pitch = 0.5 * smooth(up) - 0.95 * fling
 	pitch += (0.45 + math.pi * 2) * smooth(down * 1.08)
 	local twist = 0
-	if leap.style == 2 then
-		twist = math.pi * 2 * (smooth(up) - 1)
-	elseif leap.style == 3 then
+	if style == "twist" then
+		twist = leap.hand * math.pi * 2 * (smooth(up) - 1)
+	elseif style == "front" or style == "zip" then
 		pitch -= math.pi * 2 * (smooth(up) - 1)
 	end
-	local at = leap.home.Position + out * forth + Vector3.new(0, high, 0)
-	return CFrame.new(at) * leap.home.Rotation * CFrame.Angles(0, twist, 0) * CFrame.Angles(
-		pitch,
-		0,
-		0
-	),
+	local at = start:Lerp(peak, smooth(up))
+	at = Vector3.new(at.X, start.Y + (peak.Y - start.Y) * (1 - (1 - up) ^ 2), at.Z)
+	if down > 0 then
+		local along = peak:Lerp(home, smooth(down))
+		at = Vector3.new(along.X, home.Y + (peak.Y - home.Y) * (1 - down ^ 2), along.Z)
+	end
+	-- Пока гарпун летит, боец чуть плывёт вверх: миг невесомости.
+	at += rise * 0.8 * math.clamp(since / 0.5, 0, 1) * (1 - down)
+	return CFrame.new(at) * turn * CFrame.Angles(0, twist, 0) * CFrame.Angles(pitch, 0, 0),
+		if down > 0
+			then math.clamp(math.min(5 * down + 0.3, 4 * (1 - down)), 0, 1)
+			else 0.3 * smooth(up),
+		0.2,
 		down >= 1
 end
 
--- Насколько боец сжат в комок: чуть на взлёте, целиком в сальто назад.
-function KrakenStrike.tuck(leap: Leap, t: number): number
-	local down = (t - leap.hits - HANG) / FALL
-	if down > 0 then
-		return math.clamp(math.min(5 * down + 0.3, 4 * (1 - down)), 0, 1)
-	end
-	return 0.3 * smooth((t - leap.begins) / (leap.throws - leap.begins))
-end
-
--- Камера: снизу на замахе, вслед за гарпуном в полёте, облёт раненого Кракена. nil — пора за плечо.
+-- Камера: замах, вслед за гарпуном или навстречу ему, облёт раненого Кракена. nil — пора за плечо.
 -- harpoon — где гарпун; head — голова Кракена. Возвращает кадр, угол обзора и как быстро к нему идти.
 function KrakenStrike.shot(
 	leap: Leap,
@@ -126,20 +250,45 @@ function KrakenStrike.shot(
 	head: Vector3
 ): (CFrame?, number, number)
 	local toward = flatLook(leap.home)
-	local side = toward:Cross(Vector3.yAxis) * (if leap.style == 2 then -1 else 1)
-	local feet = leap.home.Position
+	local side = toward:Cross(Vector3.yAxis) * leap.hand
+	local body = KrakenStrike.pose(leap, t).Position
+	local style = leap.style
+	local up = Vector3.yAxis
 	if t < leap.throws then
-		local eye = feet - toward * 7 + side * 3.4 + Vector3.new(0, -1.2, 0)
-		return CFrame.lookAt(eye, head:Lerp(feet + Vector3.new(0, 7, 0), 0.45)), 66, 9
+		local u = math.clamp((t - leap.begins) / (leap.throws - leap.begins), 0, 1)
+		if style == "slide" then
+			return CFrame.lookAt(body - toward * 6 + side * 4 - up * 1.6, body:Lerp(head, 0.55)),
+				80,
+				9
+		elseif style == "cannon" then
+			-- Наезд на ствол сбоку.
+			return CFrame.lookAt(
+				body + side * (5.5 - u) + toward * 1.5 + up * 0.8,
+				body + toward * 2.5 + up * 0.8
+			),
+				58 - 8 * u,
+				10
+		elseif style == "free" then
+			return CFrame.lookAt(body - toward * 7 + side * 4 + up * 1.5, body:Lerp(head, 0.6)),
+				72,
+				9
+		end
+		local eye = body * Vector3.new(1, 0, 1) + up * (leap.home.Y - 1.2) - toward * 7 + side * 3.4
+		return CFrame.lookAt(eye, head:Lerp(body + up * 3, 0.45)), 66, 9
 	end
 	if t < leap.hits then
 		local u = (t - leap.throws) / math.max(0.05, leap.hits - leap.throws)
+		if style == "orbit" or style == "cannon" then
+			-- Сбоку: гарпун, верёвка и обе фигуры в одном кадре.
+			local eye = harpoon.Position + side * 11 - toward * 4 + up * 1.5
+			return CFrame.lookAt(eye, harpoon.Position + toward * (2 + 3 * u) + up), 72, 11
+		end
 		local along = harpoon.LookVector
-		local eye = harpoon.Position - along * (7 + 2.5 * u) + side * 2.2 + Vector3.new(0, 1.7, 0)
+		local eye = harpoon.Position - along * (7 + 2.5 * u) + side * 2.2 + up * 1.7
 		return CFrame.lookAt(eye, harpoon.Position + along * 9) * CFrame.Angles(
 			0,
 			0,
-			side:Dot(toward:Cross(Vector3.yAxis)) * 0.2 * math.sin(u * math.pi)
+			leap.hand * 0.2 * math.sin(u * math.pi)
 		),
 			78 + 14 * u,
 			16
@@ -150,11 +299,21 @@ function KrakenStrike.shot(
 	if since < freeze then
 		return nil, 0, 0
 	end
+	if style == "zip" then
+		if since < ZIP.kick then
+			return CFrame.lookAt(body - toward * 7 + side * 3 + up * 2, head), 88, 12
+		elseif since < 0.98 then
+			local eye = body:Lerp(head, 0.25) + side * 17 - toward * 9 + up * 2
+			return CFrame.lookAt(eye, body:Lerp(head, 0.35)), 68, 7
+		end
+		return nil, 0, 1
+	end
 	if since < 0.75 then
-		local turn = CFrame.Angles(0, (if leap.style == 2 then -1 else 1) * (0.5 + 0.35 * since), 0)
-		local out = turn * -toward
-		local eye = CENTER + out * (23 + 4 * since) + Vector3.new(0, 7.5 + 2 * since, 0)
-		return CFrame.lookAt(eye, head + Vector3.new(0, 1.5, 0)), 64, 9
+		local far = if style == "slide" or style == "free" then 20 else 25
+		local high = if style == "slide" then 2.5 else 7.5
+		local turn = CFrame.Angles(0, -leap.hand * (0.5 + 0.35 * since), 0)
+		local eye = CENTER + turn * -toward * (far + 5 * since) + up * (high + 3 * since)
+		return CFrame.lookAt(eye, head + up * 1.5), 64, 9
 	end
 	return nil, 0, 1
 end
@@ -274,7 +433,7 @@ end
 -- Попадание ----------------------------------------------------------------------------------------
 
 -- Молния из точки: ломаная из тонких светящихся палочек, быстро гаснет.
-local function bolt(from: Vector3, to: Vector3, color: Color3, thick: number)
+function KrakenStrike.bolt(from: Vector3, to: Vector3, color: Color3, thick: number)
 	local pieces = 5
 	local last = from
 	local across = (to - from).Magnitude * 0.16
@@ -414,7 +573,12 @@ function KrakenStrike.impact(
 	local bright = color:Lerp(Ui.WHITE, 0.45)
 	for _ = 1, math.floor(2 + 4 * power) do
 		local wild = Vector3.new(math.random() - 0.5, math.random() - 0.3, math.random() - 0.5)
-		bolt(at, at + (wild.Unit + out * 0.5) * (6 + 8 * power), bright, 0.3 + 0.2 * power)
+		KrakenStrike.bolt(
+			at,
+			at + (wild.Unit + out * 0.5) * (6 + 8 * power),
+			bright,
+			0.3 + 0.2 * power
+		)
 	end
 	-- Волна по всей воде люка и столбы брызг по кругу.
 	local water = ghost({ Size = Vector3.new(1, 0.1, 1), Position = CENTER, Transparency = 1 })

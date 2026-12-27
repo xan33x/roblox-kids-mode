@@ -19,7 +19,37 @@ export type Volley = {
 	throws: number, -- гарпун вылетает из руки
 	hits: number, -- и попадает
 	length: number, -- начинается следующий залп
+	attack: string, -- чем Кракен отвечает, Config.Kraken.Attacks
 }
+
+-- Самая долгая атака: дольше этого гарпун после последнего круга не вылетит.
+KrakenFight.Longest = 0
+for _, attack in F.Attacks do
+	KrakenFight.Longest = math.max(KrakenFight.Longest, attack.time)
+end
+
+-- Колода атак: за круг выходят все, у каждого круга свой порядок, на стыке не повторяются.
+local function deck(seed: number, turn: number): { number }
+	local rng = Random.new(seed * 31 + turn)
+	local cards = {}
+	for i = 1, #F.Attacks do
+		cards[i] = i
+	end
+	rng:Shuffle(cards)
+	return cards
+end
+
+local function attackOf(seed: number, round: number): { id: string, time: number }
+	local turn, place = (round - 1) // #F.Attacks, (round - 1) % #F.Attacks + 1
+	local cards = deck(seed, turn)
+	if turn > 0 then
+		local before = deck(seed, turn - 1)
+		if before[#before] == cards[1] then
+			cards[1], cards[2] = cards[2], cards[1]
+		end
+	end
+	return F.Attacks[cards[place]]
+end
 
 function KrakenFight.volley(seed: number, round: number): Volley
 	local rng = Random.new(seed * 97 + round)
@@ -34,13 +64,15 @@ function KrakenFight.volley(seed: number, round: number): Volley
 		at += gap * (if i == quick then 0.75 elseif i == quick + 1 and quick > 0 then 1.25 else 1)
 	end
 	local last = notes[count]
-	local throws = last + F.Throw
+	local attack = attackOf(seed, round)
+	local throws = last + attack.time
 	return {
 		notes = notes,
 		closes = last + F.Grades[#F.Grades].window,
 		throws = throws,
 		hits = throws + F.Fly,
 		length = throws + F.Fly + F.Rest,
+		attack = attack.id,
 	}
 end
 

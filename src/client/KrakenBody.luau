@@ -5,10 +5,15 @@
 -- Рука — сетка со скелетом kraken_tentacle (art/harbor/kraken.py): 12 костей Arm1…Arm12. Позу
 -- задаёт цепочка углов от основания: theta — изгиб к присоскам (минус) или от них, psi — куда
 -- повёрнут этот изгиб, phi — качание вбок. Из неё получаются место и поворот каждой кости.
+-- Снаружи поверх позы работают пружины (follow): звенья догоняют её от основания к кончику, поэтому
+-- рука хлещет, тянется и дрожит, а не поворачивается целиком.
+-- Две головы: под стеклом прежняя kraken_head, снаружи — kraken_titan с мимикой (client/KrakenHead).
+-- Шипы — три уменьшенные руки, которые в бою пробивают землю.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local KrakenHead = require(script.Parent.KrakenHead)
 local Skins = require(ReplicatedStorage.Shared.Skins)
 local Ui = require(script.Parent.Ui)
 
@@ -27,6 +32,7 @@ KrakenBody.EyeRest = Vector3.new(0, 0.86, -0.5).Unit -- куда он смотр
 
 KrakenBody.Arms = ARMS
 KrakenBody.Links = LINKS
+local SPIKES, SPIKE_SIZE = 3, 0.42
 
 -- Поза: наклон основания, главный изгиб на отрезке from…to, поправка у конца, рябь, качание вбок,
 -- turn — на сколько рука закручена спиралью, если лежит плашмя.
@@ -57,11 +63,24 @@ export type Arm = {
 	drip: BasePart,
 	drops: ParticleEmitter,
 	shade: number, -- последний поставленный оттенок
+	scale: number,
+	-- Пружины: где звено на самом деле и куда летит. loose — первый кадр, догонять нечего.
+	spots: { Vector3 },
+	speeds: { Vector3 },
+	loose: boolean,
+	trail: Trail,
 }
 
 export type Body = {
 	model: Model,
 	arms: { Arm },
+	spikes: { Arm },
+	titan: KrakenHead.Head?, -- голова с мимикой: только снаружи
+	-- Тянется кончиком к точке; coil — на сколько последние звенья обвивают её, 0…1.
+	reach: (arm: Arm, frame: CFrame, target: Vector3, coil: number) -> (),
+	-- Пружины: звенья догоняют посчитанные места. taut — напряжена (точнее и быстрее), floor — земля.
+	follow: (arm: Arm, dt: number, taut: number, floor: number?) -> (),
+	streak: (arm: Arm, on: boolean) -> (), -- светящийся след за кончиком
 	bend: (
 		arm: Arm,
 		frame: CFrame,
@@ -73,7 +92,14 @@ export type Body = {
 	place: (arm: Arm, shift: Vector3) -> (),
 	wet: (arm: Arm, link: number?) -> (),
 	head: (at: CFrame) -> (),
-	eye: (side: number, head: CFrame, look: Vector3?, gape: number, bulge: number) -> Vector3,
+	eye: (
+		side: number,
+		head: CFrame,
+		look: Vector3?,
+		gape: number,
+		bulge: number,
+		titan: boolean?
+	) -> Vector3,
 	shade: (what: Arm | "head", clear: number) -> (),
 	silhouette: (on: boolean) -> (),
 	glow: (arm: Arm, now: number, fury: number, bright: number) -> (),
@@ -131,7 +157,7 @@ KrakenBody.Length = LENGTH
 KrakenBody.thick = thick
 
 -- Скелет модели: кости по именам. Пустой список — модель пришла без костей.
-local function skeleton(model: Model, frame: CFrame): ({ Bone }, { CFrame }, CFrame)
+local function skeleton(model: Model, frame: CFrame, scale: number): ({ Bone }, { CFrame }, CFrame)
 	local bones: { Bone }, rest: { CFrame } = {}, {}
 	for i = 1, LINKS do
 		local bone = model:FindFirstChild("Arm" .. i, true)
@@ -139,7 +165,7 @@ local function skeleton(model: Model, frame: CFrame): ({ Bone }, { CFrame }, CFr
 			return {}, rest, frame
 		end
 		bones[i] = bone
-		rest[i] = (frame * CFrame.new(0, heads[i], 0)):ToObjectSpace(bone.WorldCFrame)
+		rest[i] = (frame * CFrame.new(0, heads[i] * scale, 0)):ToObjectSpace(bone.WorldCFrame)
 	end
 	return bones, rest, bones[1].WorldCFrame * bones[1].CFrame:Inverse()
 end
@@ -159,13 +185,12 @@ function KrakenBody.build(): Body
 	whole.Name = "KrakenView"
 	local start = CFrame.new(Config.Harbor.Kraken.X, TOP - 60, Config.Harbor.Kraken.Z)
 
-	local arms: { Arm } = {}
-	for index = 1, ARMS do
-		local model = Skins.place("kraken_tentacle", start, whole)
+	local function newArm(index: number, scale: number): Arm
+		local model = Skins.place("kraken_tentacle", start, whole, scale)
 		local bones: { Bone }, rest: { CFrame }, root = {}, {}, start
 		local shine: BasePart? = nil
 		if model then
-			bones, rest, root = skeleton(model, start)
+			bones, rest, root = skeleton(model, start, scale)
 			for _, inst in model:GetDescendants() do
 				if inst:IsA("MeshPart") and inst.Name:find("Glow") then
 					local pattern = inst:FindFirstChildOfClass("SurfaceAppearance")
@@ -189,7 +214,11 @@ function KrakenBody.build(): Body
 			CanTouch = false,
 			Parent = whole,
 		})
-		arms[index] = {
+		local ends = {}
+		for i = 1, 2 do
+			ends[i] = Ui.new("Attachment", { Parent = drip })
+		end
+		return {
 			index = index,
 			bones = bones,
 			rest = rest,
@@ -215,8 +244,34 @@ function KrakenBody.build(): Body
 				Parent = drip,
 			}),
 			shade = -1,
+			scale = scale,
+			spots = table.create(LINKS, Vector3.zero),
+			speeds = table.create(LINKS, Vector3.zero),
+			loose = true,
+			trail = Ui.new("Trail", {
+				Attachment0 = ends[1],
+				Attachment1 = ends[2],
+				Color = ColorSequence.new(Color3.fromRGB(190, 250, 255), CALM),
+				Transparency = NumberSequence.new(0.35, 1),
+				WidthScale = NumberSequence.new(1, 0.2),
+				LightEmission = 0.8,
+				LightInfluence = 0,
+				Lifetime = 0.22,
+				MinLength = 0.2,
+				FaceCamera = false,
+				Enabled = false,
+				Parent = drip,
+			}),
 		}
 	end
+	local arms: { Arm }, spikes: { Arm } = {}, {}
+	for index = 1, ARMS do
+		arms[index] = newArm(index, 1)
+	end
+	for index = 1, SPIKES do
+		spikes[index] = newArm(ARMS + index, SPIKE_SIZE)
+	end
+	local titan = KrakenHead.build(whole)
 
 	-- Голова смотрит вверх и вперёд; глаза с веками вставлены в неё.
 	local function limb(name: string): (((CFrame) -> ())?, Model?)
@@ -311,6 +366,99 @@ function KrakenBody.build(): Body
 	local body: Body = {
 		model = whole,
 		arms = arms,
+		spikes = spikes,
+		titan = titan,
+		reach = function(arm: Arm, frame: CFrame, target: Vector3, coil: number)
+			-- Первые звенья тянутся (FABRIK), последние обвивают цель кольцом.
+			local wrap = math.floor(coil * 5 + 0.5)
+			local last = LINKS - wrap
+			local points = arm.spots -- начинаем с того, как рука лежит сейчас: изгиб не прыгает
+			local spots: { Vector3 } = table.clone(points)
+			spots[last + 1] = target
+			local base = frame.Position
+			for _ = 1, 4 do
+				spots[last + 1] = target
+				for i = last, 1, -1 do
+					local off = spots[i] - spots[i + 1]
+					-- Тянет середину вверх: рука нависает дугой, а не ползёт по земле.
+					off += Vector3.new(0, 0.9, 0)
+					spots[i] = spots[i + 1] + off.Unit * lens[i] * arm.scale
+				end
+				spots[1] = base
+				for i = 1, last do
+					local off = spots[i + 1] - spots[i]
+					spots[i + 1] = spots[i] + off.Unit * lens[i] * arm.scale
+				end
+			end
+			local far = spots[last + 1]
+			local before = far - spots[last]
+			local a = math.atan2(-before.Z, -before.X)
+			for i = last + 1, LINKS + 1 do
+				local k = i - last - 1
+				a += if k > 0 then 1.35 else 0
+				spots[i] = far:Lerp(target, coil)
+					+ Vector3.new(math.cos(a) * 2.1, 0.75 * k - 1.2, math.sin(a) * 2.1) * coil
+			end
+			for i = 1, LINKS do
+				local ahead = (spots[i + 1] - spots[i]).Unit
+				local belly = if i > last - 1 then (target - spots[i]) else -frame.XVector
+				belly -= ahead * belly:Dot(ahead)
+				belly = if belly.Magnitude > 0.05 then belly.Unit else frame.ZVector
+				arm.at[i] = CFrame.fromMatrix(spots[i], ahead:Cross(-belly), ahead, -belly)
+			end
+		end,
+		follow = function(arm: Arm, dt: number, taut: number, floor: number?)
+			local spots, speeds = arm.spots, arm.speeds
+			if arm.loose or (spots[1] - arm.at[1].Position).Magnitude > 40 then
+				arm.loose = false
+				for i = 1, LINKS do
+					spots[i], speeds[i] = arm.at[i].Position, Vector3.zero
+				end
+			end
+			local rest = math.min(dt, 0.2)
+			while rest > 0 do
+				local h = math.min(rest, 1 / 90)
+				rest -= h
+				for i = 1, LINKS do
+					local soft = (i - 1) / (LINKS - 1)
+					local stiff = mix(620, 105, soft ^ 0.7) * (1 + 3.2 * taut)
+					local drag = 2 * mix(0.55, 0.32 + 0.3 * taut, soft) * math.sqrt(stiff)
+					speeds[i] += ((arm.at[i].Position - spots[i]) * stiff - speeds[i] * drag) * h
+					spots[i] += speeds[i] * h
+					if floor and i > 6 then
+						local low = floor + thick(heads[i]) * arm.scale * 0.8
+						if spots[i].Y < low then
+							spots[i] = Vector3.new(spots[i].X, low, spots[i].Z)
+							speeds[i] *= Vector3.new(0.6, -0.25, 0.6)
+						end
+					end
+				end
+			end
+			for i = 1, LINKS do
+				local goal = arm.at[i]
+				local ahead = goal.YVector
+				if i < LINKS then
+					local off = spots[i + 1] - spots[i]
+					ahead = if off.Magnitude > 0.05 then off.Unit else ahead
+				else
+					ahead = (ahead + arm.at[i - 1].YVector * 0.6).Unit
+				end
+				local back = goal.ZVector - ahead * goal.ZVector:Dot(ahead)
+				back = if back.Magnitude > 0.05 then back.Unit else goal.XVector
+				arm.at[i] = CFrame.fromMatrix(spots[i], ahead:Cross(back), ahead, back)
+			end
+		end,
+		streak = function(arm: Arm, on: boolean)
+			local trail = arm.trail
+			if on then
+				local a, b = trail.Attachment0, trail.Attachment1
+				if a and b then
+					a.WorldPosition = arm.at[9].Position
+					b.WorldPosition = arm.at[LINKS].Position
+				end
+			end
+			trail.Enabled = on
+		end,
 		-- Считает места звеньев. frame: X — наружу, туда смотрят присоски прямой руки; Y — вдоль
 		-- руки. Возвращает, на сколько её можно поднять, чтобы не пробить стекло, и на сколько —
 		-- чтобы конец лёг на обод.
@@ -352,11 +500,11 @@ function KrakenBody.build(): Body
 				local belly = out * ct - Y * st
 				arm.at[link] = CFrame.fromMatrix(p, ahead:Cross(-belly), ahead, -belly)
 				local fat = thick(heads[link])
-				high = math.min(high, GLASS_BOTTOM - fat - p.Y)
+				high = math.min(high, GLASS_BOTTOM - fat * arm.scale - p.Y)
 				if link >= 8 then
-					low = math.max(low, TOP + 0.15 + fat - p.Y)
+					low = math.max(low, TOP + 0.15 + fat * arm.scale - p.Y)
 				end
-				p += ahead * lens[link]
+				p += ahead * lens[link] * arm.scale
 			end
 			return high, low
 		end,
@@ -387,15 +535,19 @@ function KrakenBody.build(): Body
 			head: CFrame,
 			look: Vector3?,
 			gape: number,
-			bulge: number
+			bulge: number,
+			huge: boolean?
 		): Vector3
 			local eye = eyes[side]
-			local rest = head:VectorToWorldSpace(KrakenBody.EyeRest)
-			local at = head * Vector3.new(EYE.X * side, EYE.Y, EYE.Z) + rest * bulge
+			local socket = if huge then KrakenHead.Eye else EYE
+			local rest = head:VectorToWorldSpace(
+				if huge then KrakenHead.Look * Vector3.new(side, 1, 1) else KrakenBody.EyeRest
+			)
+			local at = head * Vector3.new(socket.X * side, socket.Y, socket.Z) + rest * bulge
 			local aim = if look then rest + look * 1.15 else rest
-			local up = head.LookVector
+			local up = if huge then head.UpVector else head.LookVector
 			if math.abs(up:Dot(aim.Unit)) > 0.98 then
-				up = head.UpVector
+				up = head.RightVector
 			end
 			local frame = CFrame.lookAlong(at, aim, up)
 			if eye.move then
