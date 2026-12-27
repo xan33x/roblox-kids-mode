@@ -1147,8 +1147,8 @@ local ModelInfo: { [string]: Info } = {
 	},
 	den_collar = {
 		category = "nature",
-		size = Vector3.new(8.7, 1.209, 8.7),
-		center = Vector3.new(4.35, -0.195, 4.35),
+		size = Vector3.new(8.7, 1.213, 8.7),
+		center = Vector3.new(4.35, -0.193, 4.35),
 	},
 	den_petal = {
 		category = "nature",

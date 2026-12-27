@@ -9,15 +9,18 @@ local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local StarterPlayer = game:GetService("StarterPlayer")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local FishModel = require(ReplicatedStorage.Shared.FishModel)
 local Fishing = require(ReplicatedStorage.Shared.Fishing)
 local Types = require(ReplicatedStorage.Shared.Types)
 local Remotes = require(script.Parent.Parent.Game.Remotes)
+local Carry = require(script.Parent.Carry)
 local Harbor = require(script.Parent.Harbor)
 local Kraken = require(script.Parent.Kraken)
 local PlayerData = require(script.Parent.PlayerData)
+local Training = require(script.Parent.Training)
 
 local Admin = {}
 
@@ -32,14 +35,17 @@ local function isAdmin(player: Player): boolean
 end
 
 local function busy(player: Player): boolean
-	return player:GetAttribute("Casting") == true or player:GetAttribute("Training") == true
+	return player:GetAttribute("Casting") == true or player:GetAttribute("Fighting") == true
 end
 
-local function teleport(player: Player, at: Vector3, look: Vector3)
+local function teleport(player: Player, at: Vector3, look: Vector3): boolean
 	local character = player.Character
-	if character and not busy(player) then
-		character:PivotTo(CFrame.lookAt(at, Vector3.new(look.X, at.Y, look.Z)))
+	if not character or busy(player) then
+		return false
 	end
+	Training.stop(player) -- на тренировке персонаж закреплён
+	character:PivotTo(CFrame.lookAt(at, Vector3.new(look.X, at.Y, look.Z)))
+	return true
 end
 
 local function catch(id: string): Types.CaughtFish
@@ -90,10 +96,15 @@ local COMMANDS: { [string]: Command } = {
 		return "Money!"
 	end,
 	level = function(player, profile)
-		profile.level += 10
-		profile.xp = 0
+		-- Игрок видит мелкие уровни (Fishing.rank): десять мелких — это два крупных.
+		local part = profile.xp / Fishing.xpFor(profile.level)
+		profile.level += math.ceil(10 / Config.Power.Steps)
+		profile.xp = math.min(
+			math.ceil(part * Fishing.xpFor(profile.level)),
+			Fishing.xpFor(profile.level) - 1
+		)
 		PlayerData.changed(player)
-		return "Level " .. profile.level
+		return "Level " .. Fishing.rank(profile.level, profile.xp)
 	end,
 	rods = function(player, profile)
 		profile.rod = #Config.Rods
@@ -123,20 +134,20 @@ local COMMANDS: { [string]: Command } = {
 		return "Aquarium is empty"
 	end,
 	hatch = function(player)
-		teleport(player, Vector3.new(K.X, LAND, K.Z + K.Radius + 12), Vector3.new(K.X, 0, K.Z))
-		return "Hatch"
+		local at = Vector3.new(K.X, LAND, K.Z + K.Radius + 12)
+		return if teleport(player, at, Vector3.new(K.X, 0, K.Z)) then "Hatch" else nil
 	end,
 	pier = function(player)
-		teleport(player, Vector3.new(0, LAND + 2, -4), Vector3.new(0, 0, 60))
-		return "Pier"
+		local at = Vector3.new(0, LAND + 2, -4)
+		return if teleport(player, at, Vector3.new(0, 0, 60)) then "Pier" else nil
 	end,
 	tank = function(player)
 		local info = Harbor.aquariumOf(player)
 		if not info then
 			return nil
 		end
-		teleport(player, info.spawn.Position, info.spawn.Position + info.spawn.LookVector * 10)
-		return "My aquarium"
+		local at = info.spawn.Position
+		return if teleport(player, at, at + info.spawn.LookVector * 10) then "My aquarium" else nil
 	end,
 	speed = function(player)
 		local character = player.Character
@@ -144,10 +155,17 @@ local COMMANDS: { [string]: Command } = {
 		if not humanoid then
 			return nil
 		end
-		humanoid.WalkSpeed = if humanoid.WalkSpeed > 30 then 16 else 60
+		humanoid.WalkSpeed = if humanoid.WalkSpeed > 30
+			then StarterPlayer.CharacterWalkSpeed
+			else 60
 		return "Speed " .. humanoid.WalkSpeed
 	end,
-	reset = function(player)
+	reset = function(player, profile)
+		if busy(player) then
+			return nil
+		end
+		Training.stop(player)
+		Carry.clear(player, profile) -- иначе рыба останется над головой
 		PlayerData.reset(player)
 		return "Progress reset"
 	end,

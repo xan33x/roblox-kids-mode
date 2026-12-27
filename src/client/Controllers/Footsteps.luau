@@ -5,11 +5,14 @@
 -- Звуки — из бесплатной библиотеки Roblox (ProSoundEffects). Громкость выровнена по замеру:
 -- запись травы в сорок раз тише записи досок.
 -- Песок — свои записи (art/sounds/steps.py): сухой и на дне аквариума, глухой, с пузырьками.
+-- Они лежат на одном аккаунте, и игре другого владельца Roblox их не даёт: шаги были бы немыми.
+-- Поэтому сначала звучит библиотека, а свои записи включаются, только если загрузились.
 
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local SoundService = game:GetService("SoundService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 
@@ -26,20 +29,28 @@ local function take(id: number, volume: number): Take
 	return { id = "rbxassetid://" .. id, volume = volume }
 end
 
+local OWN = "rbxassetid://71241544939198"
 -- Восемь шагов подряд в одной записи, каждому 0,6 секунды: четыре сухих, потом четыре под водой.
 local function sandy(first: number, volume: number): { Take }
 	local takes: { Take } = {}
 	for i = 1, 4 do
-		takes[i] =
-			{ id = "rbxassetid://71241544939198", volume = volume, from = 0.6 * (first + i - 1) }
+		takes[i] = { id = OWN, volume = volume, from = 0.6 * (first + i - 1) }
 	end
 	return takes
 end
 
 local SURFACES: { [string]: Surface } = {
 	grass = { takes = { take(9120062994, 3.2) }, pitch = 1.1, length = 0.6 },
-	sand = { takes = sandy(0, 0.075), pitch = 1, length = 0.45 },
-	deep = { takes = sandy(4, 0.16), pitch = 1, length = 0.5 },
+	sand = {
+		takes = { take(9114106110, 0.13), take(9114110275, 0.13), take(9114091272, 0.13) },
+		pitch = 1.25,
+		length = 0.45,
+	},
+	deep = {
+		takes = { take(9114106110, 0.19), take(9114110275, 0.19), take(9114091272, 0.19) },
+		pitch = 0.8,
+		length = 0.5,
+	},
 	wood = { takes = { take(9113637982, 0.16), take(9113638434, 0.13) }, pitch = 1.3, length = 0.5 },
 	stone = { takes = { take(9114106643, 0.3) }, pitch = 1.7, length = 0.4 },
 	water = {
@@ -171,7 +182,25 @@ local function follow(character: Model)
 	end)
 end
 
+-- Свои записи доступны — берём их. PreloadAsync тут врёт: говорит Success и для звука, которого
+-- игре не дают. Верим только IsLoaded.
+local function tryOwn()
+	local probe = Instance.new("Sound")
+	probe.SoundId = OWN
+	probe.Parent = SoundService
+	local since = os.clock()
+	while not probe.IsLoaded and os.clock() - since < 30 do
+		task.wait(0.5)
+	end
+	if probe.IsLoaded and probe.TimeLength > 0 then
+		SURFACES.sand = { takes = sandy(0, 0.075), pitch = 1, length = 0.45 }
+		SURFACES.deep = { takes = sandy(4, 0.16), pitch = 1, length = 0.5 }
+	end
+	probe:Destroy()
+end
+
 function Footsteps.start()
+	task.spawn(tryOwn)
 	local function join(player: Player)
 		player.CharacterAdded:Connect(follow)
 		player.CharacterRemoving:Connect(function(character)

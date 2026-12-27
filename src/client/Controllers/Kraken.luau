@@ -17,6 +17,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local EpicSound = require(script.Parent.Parent.EpicSound)
 local KrakenBody = require(script.Parent.Parent.KrakenBody)
 local KrakenHead = require(script.Parent.Parent.KrakenHead)
 local KrakenWater = require(script.Parent.Parent.KrakenWater)
@@ -475,37 +476,17 @@ function Kraken.start()
 	local clock = clockGui:WaitForChild("Time") :: TextLabel
 	local player = Players.LocalPlayer
 	local body = KrakenBody.build()
-	-- Свои звуки люка (art/sounds/epic.py): лепесток едет и встаёт, замок вкручивается и садится.
-	-- Соседние лепестки едут внахлёст, поэтому голосов несколько.
-	local clanks: { Sound } = {}
-	for i = 1, 4 do
-		clanks[i] = Ui.new("Sound", {
-			SoundId = "rbxassetid://111128777744778",
-			RollOffMode = Enum.RollOffMode.Linear,
-			RollOffMinDistance = 14,
-			RollOffMaxDistance = 130,
-			Parent = glass,
-		})
-	end
-	local turns = 0
+	EpicSound.warm()
+	-- Соседние лепестки едут внахлёст, у каждого свой голос.
 	local water = KrakenWater.build(gate, function(index: number)
 		if player:GetAttribute("Casting") then
 			return
 		end
-		turns += 1
-		local mine = turns
-		local lock = index == 9
-		local sound = clanks[index % #clanks + 1]
-		sound.TimePosition = if lock then 2.4 else 0
-		sound.Volume = if lock then 0.6 else 0.3
-		sound.PlaybackSpeed = if lock then 1 else 0.96 + 0.012 * index
-		sound:Play()
-		-- Дальше на той же записи чужие куски: обрываем.
-		task.delay(if lock then 2.3 else 1.4, function()
-			if lock or turns < mine + #clanks then
-				sound:Stop()
-			end
-		end)
+		if index == 9 then
+			EpicSound.play("lock", 0.6, 1, glass)
+		else
+			EpicSound.play("petal", 0.3, 0.96 + 0.012 * index, glass)
+		end
 	end)
 	Kraken.splash = water.splash
 

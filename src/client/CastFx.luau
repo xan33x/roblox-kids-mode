@@ -4,10 +4,10 @@
 -- звездой и бьёт в неё столбом. Цвет — от кубиков удачи, сила — от того, как точно тапнули.
 -- Только вид: всё лежит в одной папке и пропадает вместе со сценой.
 
-local SoundService = game:GetService("SoundService")
 local TweenService = game:GetService("TweenService")
 
 local Config = require(game:GetService("ReplicatedStorage").Shared.Config)
+local EpicSound = require(script.Parent.EpicSound)
 local KrakenFx = require(script.Parent.KrakenFx)
 local ScreenFx = require(script.Parent.ScreenFx)
 local SeaFx = require(script.Parent.SeaFx)
@@ -31,9 +31,6 @@ export type Fx = {
 	destroy: () -> (),
 }
 
--- Свои звуки, art/sounds/epic.py: куски по 2,4 секунды.
-local SOUNDS = "rbxassetid://111128777744778"
-local SLOT = 2.4
 local TEXTURES = "rbxasset://textures/particles/"
 local SPARK = TEXTURES .. "sparkles_main.dds"
 local SMOKE = TEXTURES .. "smoke_main.dds"
@@ -73,19 +70,8 @@ function CastFx.new(look: Look): Fx
 	end
 
 	local sounds: { Sound } = {}
-	local function play(slot: number, volume: number, speed: number)
-		local sound: Sound = Ui.new("Sound", {
-			SoundId = SOUNDS,
-			Volume = volume,
-			PlaybackSpeed = speed,
-			TimePosition = slot * SLOT,
-			Parent = SoundService,
-		})
-		table.insert(sounds, sound)
-		sound:Play()
-		task.delay((SLOT - 0.04) / speed, function()
-			sound:Destroy()
-		end)
+	local function play(name: string, volume: number, speed: number)
+		table.insert(sounds, EpicSound.play(name, volume, speed))
 	end
 
 	-- Ядро силы: сияние, лучи и свет. Сидит на кончике удочки, потом летит с поплавком.
@@ -188,11 +174,12 @@ function CastFx.new(look: Look): Fx
 		Attachment1 = near,
 		Lifetime = 0.34,
 		MinLength = 0.05,
-		LightEmission = 0.7,
+		LightEmission = 0.6,
 		LightInfluence = 0,
-		Brightness = 2,
-		Color = ColorSequence.new(Ui.WHITE, color),
-		Transparency = keys({ { 0, 0.15 }, { 0.5, 0.55 }, { 1, 1 } }),
+		Brightness = 1.2,
+		WidthScale = keys({ { 0, 0.85 }, { 1, 0.1 } }),
+		Color = ColorSequence.new(pale, color),
+		Transparency = keys({ { 0, 0.4 }, { 0.4, 0.7 }, { 1, 1 } }),
 		Enabled = false,
 		Parent = whip,
 	})
@@ -290,7 +277,7 @@ function CastFx.new(look: Look): Fx
 		charge = function(u: number)
 			if not sung then
 				sung = true
-				play(2, 0.55, 1.3 / Config.Cast.WindUp)
+				play("charge", 0.55, 1.3 / Config.Cast.WindUp)
 				KrakenFx.ring(look.stand + Vector3.new(0, 0.15, 0), 11, color, 0.7)
 			end
 			local at = look.tip()
@@ -307,7 +294,7 @@ function CastFx.new(look: Look): Fx
 		release = function()
 			ScreenFx.rumble(0)
 			inward.Rate = 0
-			play(3, 0.75, 1)
+			play("whip", 0.75, 1)
 			arc.Enabled = true
 			local feet = look.stand + Vector3.new(0, 0.2, 0)
 			KrakenFx.ring(feet, 20 + 14 * power, color, 0.55)
@@ -355,7 +342,7 @@ function CastFx.new(look: Look): Fx
 		end,
 		land = function(at: Vector3)
 			local spot = Vector3.new(at.X, WATER + 0.5, at.Z)
-			play(4, 0.8, 1)
+			play("boom", 0.8, 1)
 			tail.Rate, embers.Rate = 0, 0
 			board.Enabled = false
 			for _, ribbon in ribbons do
@@ -370,7 +357,7 @@ function CastFx.new(look: Look): Fx
 			mast.Position = spot - Vector3.new(0, 1, 0)
 			local low = Ui.new("Attachment", { Parent = mast })
 			local high = Ui.new("Attachment", { Position = Vector3.new(0, 46, 0), Parent = mast })
-			for i, wide in { 7, 2.6 } do
+			for i, wide in { 5.2, 3, 1.1 } do
 				local beam = Ui.new("Beam", {
 					Attachment0 = low,
 					Attachment1 = high,
@@ -379,11 +366,12 @@ function CastFx.new(look: Look): Fx
 					Width1 = wide * 0.7,
 					LightEmission = 0.8,
 					LightInfluence = 0,
-					Texture = SMOKE,
-					TextureLength = 30,
-					TextureSpeed = -2,
-					Color = ColorSequence.new(if i == 1 then color else pale),
-					Transparency = keys({ { 0, 0.1 }, { 0.35, 0.45 }, { 1, 1 } }),
+					Color = ColorSequence.new(if i == 3 then Ui.WHITE else color),
+					Transparency = keys(
+						if i == 3
+							then { { 0, 0 }, { 0.5, 0.3 }, { 1, 1 } }
+							else { { 0, 0.55 }, { 0.5, 0.75 }, { 1, 1 } }
+					),
 					Parent = mast,
 				})
 				TweenService:Create(beam, TweenInfo.new(0.7, Enum.EasingStyle.Quad), {

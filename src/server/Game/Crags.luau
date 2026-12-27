@@ -45,6 +45,8 @@ local LOOSE: { { number | string } } = {
 	{ 46, 146, "lagoon_rocks", 0.6, 10, 1.6 },
 }
 
+local FAR = 200 -- z, дальше которого берег только видно
+
 -- Гнездо чаек на полке правого берега, над пещерой (высота полки замерена в Studio).
 local NEST, NEST_SCALE = CFrame.new(-137.2, 19.1, 49.4) * CFrame.Angles(0, 0.6, 0), 1.2
 -- Куда садится птица: на край и внутрь, к яйцам.
@@ -65,7 +67,8 @@ local function nest(folder: Instance)
 	Kit.body(folder, NEST * CFrame.new(0, 0.7, 0), Vector3.new(5, 1.4, 5))
 end
 
-local function place(folder: Instance, name: string, frame: CFrame, scale: number)
+-- far — дальний берег: туда не дойти, поэтому ни столкновений, ни теней (их рисует и телефон).
+local function place(folder: Instance, name: string, frame: CFrame, scale: number, far: boolean?)
 	local model = Skins.place(name, frame, folder, scale)
 	if not model then
 		return
@@ -73,9 +76,9 @@ local function place(folder: Instance, name: string, frame: CFrame, scale: numbe
 	for _, inst in model:GetDescendants() do
 		if inst:IsA("BasePart") then
 			-- Столкновения по форме скалы: в неё нельзя войти.
-			inst.CanCollide = true
-			inst.CanQuery = true
-			inst.CastShadow = true
+			inst.CanCollide = not far
+			inst.CanQuery = not far
+			inst.CastShadow = not far
 		end
 	end
 end
@@ -128,7 +131,8 @@ function Crags.build(folder: Instance): { Vector3 }
 		local scale: number = spot[4]
 		local frame = wall(spot[1], spot[2], 17 * scale)
 		if frame then
-			place(folder, spot[3], frame * CFrame.new(0, spot[6], spot[5]), scale)
+			local far = frame.Z > FAR
+			place(folder, spot[3], frame * CFrame.new(0, spot[6], spot[5]), scale, far)
 			for _, x in { -15, 0, 15 } do
 				local at = frame * Vector3.new(x * scale, 0, 0)
 				table.insert(taken, Vector3.new(at.X, at.Z, 9 * scale))

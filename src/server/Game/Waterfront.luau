@@ -170,7 +170,7 @@ local function glow(m: Model, at: CFrame, shine: boolean?, range: number?)
 		light.Color = Color3.fromRGB(255, 176, 96)
 		light.Range = range or 14
 		light.Brightness = 0.6
-		light.Shadows = true
+		light.Shadows = false -- тени дают только два фонаря у линии заброса (World, buildLamp)
 		Kit.nightLight(light)
 		light.Parent = lamp
 	end

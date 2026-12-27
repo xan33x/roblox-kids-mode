@@ -122,7 +122,8 @@ end
 
 -- Пирс --------------------------------------------------------------------------------
 
-local function buildLamp(model: Model, at: Vector3)
+-- shadows — тени от фонаря: дорогие, поэтому только у двух, что стоят у линии заброса.
+local function buildLamp(model: Model, at: Vector3, shadows: boolean?)
 	local bulb = ball({
 		Name = "LampBulb",
 		Color = rgb(255, 196, 120),
@@ -135,7 +136,7 @@ local function buildLamp(model: Model, at: Vector3)
 		Color = rgb(255, 190, 120),
 		Range = 20,
 		Brightness = 0.8,
-		Shadows = true,
+		Shadows = shadows == true,
 		Parent = bulb,
 	}))
 	local post = pillar({
@@ -315,7 +316,11 @@ local function buildPier(folder: Instance)
 				Skins.hide(rail)
 			end
 		end
-		buildLamp(model, Vector3.new(side * (P.StemWidth / 2 - 1.2), P.DeckHeight, front - 1.4))
+		buildLamp(
+			model,
+			Vector3.new(side * (P.StemWidth / 2 - 1.2), P.DeckHeight, front - 1.4),
+			true
+		)
 		buildLamp(model, Vector3.new(side * (P.StemWidth / 2 - 1.2), P.DeckHeight, 4))
 	end
 	for k, x in { -12, -4, 4, 12 } do
@@ -376,9 +381,10 @@ local function buildPalm(folder: Instance, base: Vector3, lean: number, name: st
 		turn = -math.pi / 2 + (if lean > 0 then 0.45 else -0.45) -- к воде и чуть к середине
 	end
 	local frame = CFrame.new(base) * CFrame.Angles(0, turn, 0)
-	-- Твёрдые и ствол, и листья: сквозь крону не пройти.
+	-- Твёрдые и ствол, и листья: сквозь крону не пройти. У веерной твёрдый только ствол: её листья
+	-- висят на высоте головы, и игрок упирался бы в них посреди пляжа.
 	local skin = Skins.place(name, frame, folder) or Skins.place("palm", frame, folder)
-	if skin then
+	if skin and name ~= "nature_palm_fan" then
 		Skins.solid(skin)
 	end
 	if name == "nature_palm_lean" and skin then

@@ -69,7 +69,7 @@ return `FILE {model.Name} {buffer.len(bytes)} {text}`
 
 ## Загруженные ассеты
 
-Модели лежат на двух аккаунтах: 12 пляжных (от `beach_ball` до `swim_ring`) и 15 монстров Кракена (от `blobfish` до `kraken_queen`, общий вид — `fish/kraken.jpg`), 5 частей самого Кракена (`kraken_titan`, `kraken_tentacle`, `kraken_eye`, `kraken_lid`, `kraken_head`), его яйцо `kraken_egg` и осьминоги (`octopus`, `crystal_octopus`, `obsidian_octopus`, `dock_kraken`), скалы лагуны (`lagoon_*`), гнездо, краб по частям (`crab_*`), новые `parasol` и `night_sky` и картинки камня и прибоя — у Vladyslav, остальные — у xan33x. В Creator Store они не выложены.
+Модели лежат на двух аккаунтах: 12 пляжных (от `beach_ball` до `swim_ring`) и 15 монстров Кракена (от `blobfish` до `kraken_queen`, общий вид — `fish/kraken.jpg`), 5 частей самого Кракена (`kraken_titan`, `kraken_tentacle`, `kraken_eye`, `kraken_lid`, `kraken_head`), его яйцо `kraken_egg` и осьминоги (`octopus`, `crystal_octopus`, `obsidian_octopus`, `dock_kraken`), скалы лагуны (`lagoon_*`), люк и камни Кракена (`den_*`), гнездо, краб по частям (`crab_*`), новые `parasol` и `night_sky` и картинки камня и прибоя — у Vladyslav, остальные — у xan33x. В Creator Store они не выложены.
 
 Меши и текстуры по умолчанию создаются с доступом Open Use: их может использовать любой, кто знает ID, и вернуть Restricted потом нельзя. Чтобы новые были закрытыми, нужно до загрузки включить Asset Privacy (Creator Dashboard → Settings → Advanced). Но тогда игре второго участника придётся отдельно выдать доступ к каждому ассету.
 
@@ -245,7 +245,10 @@ return `FILE {model.Name} {buffer.len(bytes)} {text}`
 | `lagoon_falls` | 120076350928582 | `lagoon_stack` | 94900762842370 |
 | `lagoon_rocks` | 96088992441650 | `crab_body` | 119828033714323 |
 | `crab_claw` | 108559828125221 | `crab_pincer` | 124719141257402 |
-| `crab_leg` | 131416388500944 | | |
+| `crab_leg` | 131416388500944 | `lagoon_arch_a` | 88134918423244 |
+| `lagoon_arch_b` | 81597987271229 | `den_rim` | 134750036652302 |
+| `den_collar` | 110523221059069 | `den_petal` | 76965326985984 |
+| `den_lock` | 116213286146412 | | |
 
 Картинки интерфейса (тип `Image`), исходники — `art/ui`, скрипты лежат рядом:
 
@@ -275,12 +278,18 @@ return `FILE {model.Name} {buffer.len(bytes)} {text}`
 | `harbor/textures/foam_line.png` | 121894995637580 | пена у стенок |
 | `harbor/textures/bubble.png` | 94665391104274 | пузырёк |
 | `harbor/textures/cliff_*.png` | 114274774623746 (color), 83121469635971 (normal), 87990488167529 (rough) | камень скал, `SeaCliff` в `default.project.json` |
-| `harbor/textures/wetrock_*.png` | 126137132135240, 109038870332008, 88327100099808 | мокрый камень, `SeaWetRock` |
+| `harbor/textures/cliff_wall.png` | 86784848737661 | стены и берега, `SeaWall` |
+| `harbor/textures/wetrock_wall.png` | 118829965193041 | мокрый низ стен, `SeaWetWall` |
+| `harbor/textures/wetrock_*.png` | 126137132135240, 109038870332008, 88327100099808 | мокрый камень; в игре его заменил `wetrock_wall` |
 | `harbor/textures/surf_a…c.png` | 110423420062330, 112454009653838, 120045266765360 | волны на песке, `Controllers/Surf` |
 | `harbor/textures/wet_sand.png` | 138499288663595 | мокрый песок |
 | `harbor/textures/crab_track.png` | 79106077282953 | следы краба |
 | `harbor/textures/white.png` | 90908749637972 | маска свечения фонарика: вся бумага светится |
 
-Скалы лагуны (`harbor/lagoon.py`) без своей текстуры: в Studio им ставят `Material = Rock` и `MaterialVariant = "SeaCliff"`, а тени в щелях, мох и мокрый низ лежат в цветах вершин. Столкновения у них, у валунов и пальм — `PreciseConvexDecomposition`. У `night_sky` в Studio задан `EmissiveMaskContent`: из скрипта его менять нельзя. Пляжные детали — `harbor/details.py`, картинки прибоя — `harbor/shore.py`.
+Скалы лагуны (`harbor/lagoon.py`) без своей текстуры: в Studio им ставят `Material = Rock` и `MaterialVariant = "SeaCliff"`, а тени в щелях, мох и мокрый низ лежат в цветах вершин. Столкновения у них, у валунов и пальм — `PreciseConvexDecomposition`. У `night_sky` в Studio задан `EmissiveMaskContent`: из скрипта его менять нельзя. Пляжные детали — `harbor/details.py`, картинки прибоя — `harbor/shore.py`. Арка собрана из двух половин.
+
+Камни вокруг люка, у места появления, лепестки и замок люка — `harbor/rim.py` (`den_*`): каждый камень с трещинами, мхом и надутым песком, цвет песка снят с пляжа. Модели `nature_rim` и `nature_collar` они заменили.
+
+Свои звуки: шаги по песку — `sounds/steps.py`, 71241544939198; люк Кракена и заброс — `sounds/epic.py`, 111128777744778. Они открыты только играм Vladyslav: в чужой игре `Footsteps` и `client/EpicSound` сами берут похожие из бесплатной библиотеки.
 
 Место каждого значка на листе — `ui/icons3d.json`, в игре — `ICONS` в `src/client/Ui.luau`. Имя модели `weed_mat` фильтр Roblox скрыл решётками: на сайте оно не видно, на игру это не влияет.

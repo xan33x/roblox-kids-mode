@@ -125,6 +125,7 @@ local function attach(model: Model, torso: BasePart)
 		if part:IsA("BasePart") then
 			part.CanCollide, part.CanQuery, part.CanTouch = false, false, false
 			part.Massless = true
+			part.CastShadow = false -- полсотни мелких деталей на игрока
 			part.CFrame = torso.CFrame * part.CFrame
 			part.Anchored = false
 			Ui.new("WeldConstraint", { Part0 = torso, Part1 = part, Parent = part })

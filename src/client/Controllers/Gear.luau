@@ -25,12 +25,23 @@ local function drop(player: Player)
 	end
 end
 
-local function step(player: Player, eye: Vector3)
+-- Возвращает true, если пришлось собирать заново: это дорого, за шаг собираем одного.
+local function step(player: Player, eye: Vector3, build: boolean): boolean
 	local character = player.Character
 	local torso = if character then BackGear.torso(character) else nil
-	if not (character and torso) or (torso.Position - eye).Magnitude > RANGE then
+	if not (character and torso) then
 		drop(player)
-		return
+		return false
+	end
+	if (torso.Position - eye).Magnitude > RANGE then
+		-- Далеко — прячем, а не ломаем: на забросе камера улетает от пирса и сразу возвращается.
+		local far = worn[player]
+		if far then
+			for _, model in far.gear :: { [string]: Model } do
+				model.Parent = nil
+			end
+		end
+		return false
 	end
 	local value = player:GetAttribute("RodEquipped")
 	local tier = if typeof(value) == "number" then value else 1
@@ -40,7 +51,11 @@ local function step(player: Player, eye: Vector3)
 		drop(player)
 		one = nil
 	end
+	local fresh = one == nil
 	if not one then
+		if not build then
+			return false
+		end
 		one = {
 			torso = torso,
 			size = torso.Size,
@@ -55,12 +70,21 @@ local function step(player: Player, eye: Vector3)
 	local function show(model: Model, on: boolean)
 		local parent = if on then character else nil
 		if model.Parent ~= parent then
+			if on then
+				-- Пока модели не было, чужая катсцена могла кончиться и оставить её невидимой.
+				for _, part in model:GetDescendants() do
+					if part:IsA("BasePart") then
+						part.LocalTransparencyModifier = 0
+					end
+				end
+			end
 			model.Parent = parent
 		end
 	end
 	show(gear.holster, true)
 	show(gear.rod, not inHand)
 	show(gear.gun, not BackGear.armed[player])
+	return fresh
 end
 
 function Gear.start()
@@ -71,8 +95,9 @@ function Gear.start()
 	while true do
 		local camera = workspace.CurrentCamera
 		if camera then
+			local built = false
 			for _, player in Players:GetPlayers() do
-				step(player, camera.CFrame.Position)
+				built = step(player, camera.CFrame.Position, not built) or built
 			end
 		end
 		task.wait(STEP)

@@ -208,6 +208,18 @@ local function buildUi(gui: ScreenGui)
 		Parent = gui,
 	})
 	Ui.scaled(leave)
+	-- Только у админа (Systems/Admin): обычная панель в бою спрятана, а посмотреть награду надо.
+	local win = Ui.button({
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -16, 0, 74),
+		Size = UDim2.fromOffset(150, 48),
+		Theme = "purple",
+		Text = "WIN",
+		Visible = false,
+		ZIndex = 26,
+		Parent = gui,
+	})
+	Ui.scaled(win)
 	-- Круги подряд без промаха.
 	local combo, comboText = Ui.pill("flame", {
 		AnchorPoint = Vector2.new(0, 1),
@@ -282,6 +294,7 @@ local function buildUi(gui: ScreenGui)
 	local score = holder(Vector2.new(760, 150), Vector2.new(0.5, 1), UDim2.new(0.5, 0, 0.91, -6), 6)
 	return {
 		leave = leave,
+		win = win,
 		combo = combo,
 		comboText = comboText,
 		comboPop = comboPop,
@@ -901,8 +914,18 @@ function KrakenFight.start()
 		end
 	end
 
+	-- С какого времени боец в бою. Кто при нас ещё не дрался и начал — достаёт ружьё, а кто дрался
+	-- до нашего прихода, стоит уже с ружьём.
+	local calm: { [Player]: boolean } = {}
+	local joined: { [Player]: number } = {}
+
 	local function crewStep(dt: number)
 		for _, player in Players:GetPlayers() do
+			if player:GetAttribute("Fighting") ~= true then
+				calm[player], joined[player] = true, nil
+			elseif not joined[player] then
+				joined[player] = if calm[player] then now() else now() - 60
+			end
 			local root = rootOf(player)
 			local armed = player:GetAttribute("Fighting") == true
 				and player:GetAttribute("CastPose") ~= "cheer"
@@ -926,7 +949,7 @@ function KrakenFight.start()
 				local fight = own
 				local drawAt = if player == me and fight
 					then fight.begins - INTRO + DRAW_AT
-					else now() + DRAW_AT
+					else (joined[player] or now()) + DRAW_AT
 				local harpoon = Harpoon.build()
 				harpoon.model.Parent = nil
 				local fresh: Fighter = {
@@ -946,7 +969,7 @@ function KrakenFight.start()
 					stance = stance,
 					drawAt = drawAt,
 					reloadAt = drawAt + DRAW + 0.1, -- достал ружьё — передёрнул затвор
-					clicked = false,
+					clicked = now() > drawAt + DRAW + RELOAD, -- давно перезарядил
 				}
 				fresh.harpoon.charge(0, CALM)
 				crew[player] = fresh
@@ -984,6 +1007,11 @@ function KrakenFight.start()
 		for player in crew do
 			if not player.Parent then
 				drop(player)
+			end
+		end
+		for player in calm do
+			if not player.Parent then
+				calm[player], joined[player] = nil, nil
 			end
 		end
 	end
@@ -1218,7 +1246,7 @@ function KrakenFight.start()
 		Kraken.calm()
 		Kraken.foe, Kraken.watch = nil, nil
 		letterbox(0, 0.2)
-		for _, element in { ui.leave, ui.combo, ui.hint, ui.big, ui.small } do
+		for _, element in { ui.leave, ui.win, ui.combo, ui.hint, ui.big, ui.small } do
 			element.Visible = false
 		end
 		ui.card.hide()
@@ -1383,7 +1411,7 @@ function KrakenFight.start()
 		rings.clear()
 		windup = 0
 		Kraken.watch = nil
-		for _, element in { ui.leave, ui.combo, ui.hint } do
+		for _, element in { ui.leave, ui.win, ui.combo, ui.hint } do
 			element.Visible = false
 		end
 		if not prize.won then
@@ -1451,6 +1479,7 @@ function KrakenFight.start()
 		gui.Enabled = true
 		ui.cover.BackgroundTransparency = 1
 		ui.leave.Visible = true
+		ui.win.Visible = me:GetAttribute("Admin") == true
 		base = workspace.CurrentCamera.CFrame
 		punch = 0
 		-- Сервер уже поставил персонажа, но новое место приходит чуть позже события.
@@ -1516,6 +1545,9 @@ function KrakenFight.start()
 		end
 	end)
 	me.CharacterAdded:Connect(close)
+	ui.win.Activated:Connect(function()
+		remote("Admin"):FireServer("krakenWin")
+	end)
 	ui.leave.Activated:Connect(function()
 		local fight = own
 		if fight and not fight.over then
