@@ -21,12 +21,15 @@ export type State = {
 	tugged: number, -- сколько секунд назад дёрнул
 	crank: number, -- угол ручки катушки
 	impact: number, -- поймал яйцо: присел под весом
+	blow: number, -- удар, который ещё не дошёл до ног: приседает не за один кадр
+	calm: number, -- насколько заметно переминается с ноги на ногу
 	aim: Vector3?, -- куда на самом деле смотрит удочка; nil — как в стойке
 }
 
 -- hip* — таз (y — присел, z — к воде меньше нуля), chest* и neck* — наклоны (+ назад и влево),
 -- l*, r* — ступни (x, z, поворот, высота, носок), g* — хват от плеч, a* — куда смотрит удочка,
--- fore — где на ней левая рука, reel — левая крутит катушку, up — руки над головой.
+-- fore — где на ней левая рука, reel — левая крутит катушку, up — руки над головой,
+-- solo — удочку держит одна правая, левая отведена для равновесия.
 local REST: Shape = {
 	speed = 6,
 	hipX = 0,
@@ -58,6 +61,7 @@ local REST: Shape = {
 	fore = 0.5,
 	reel = 0,
 	up = 0,
+	solo = 0,
 }
 
 local function shape(change: Shape): Shape
@@ -95,6 +99,85 @@ local SHAPES: { [string]: Shape } = {
 		ay = 0.86,
 		az = 0.36,
 		fore = 0.42,
+	}),
+	-- Трюки, пока ждёт тапа (client/Flourish). Присел, удочка внизу: сейчас подбросит.
+	dip = shape({
+		speed = 15,
+		hipY = 0.62,
+		hipZ = 0.1,
+		hipP = -0.12,
+		chestP = -0.34,
+		neckP = 0.16,
+		lx = -0.55,
+		lz = -0.35,
+		rx = 0.6,
+		rz = 0.4,
+		gx = 0.42,
+		gy = -1.35,
+		gz = -0.72,
+		ax = 0.3,
+		ay = 0.9,
+		az = -0.3,
+	}),
+	-- Выбросил руку вверх и провожает удочку взглядом.
+	fling = shape({
+		speed = 24,
+		hipY = -0.02,
+		hipP = 0.06,
+		chestP = 0.2,
+		chestT = 0.1,
+		neckP = 0.5,
+		lx = -0.5,
+		rx = 0.52,
+		gx = 0.45,
+		gy = 1.6,
+		gz = -0.3,
+		ax = 0.2,
+		ay = 0.97,
+		az = -0.1,
+		solo = 1,
+	}),
+	-- Удочка в небе: голова вверх, рука ждёт её у плеча.
+	await = shape({
+		speed = 9,
+		hipY = 0.2,
+		chestP = 0.14,
+		neckP = 0.62,
+		lx = -0.55,
+		rx = 0.56,
+		gx = 0.5,
+		gy = 0.35,
+		gz = -0.85,
+		ax = 0.4,
+		ay = 0.88,
+		az = -0.25,
+		solo = 0.8,
+	}),
+	-- Поймал и упёрся в глубокий выпад, удочка наперевес к воде.
+	lunge = shape({
+		speed = 19,
+		hipY = 0.86,
+		hipZ = -0.1,
+		hipT = -0.5,
+		chestP = -0.1,
+		chestT = -0.15,
+		neckP = 0.05,
+		neckT = 0.75,
+		lx = -0.5,
+		lz = -1.15,
+		lt = 0.1,
+		rx = 0.6,
+		rz = 0.95,
+		rt = -0.8,
+		ry = 0.14,
+		rp = -0.6,
+		gx = 0.25,
+		gy = -0.55,
+		gz = -0.95,
+		ax = 0.62,
+		ay = 0.62,
+		az = -0.48,
+		fore = 0.75,
 	}),
 	-- Замах: передняя нога в воздухе, весь вес сзади, удочка далеко за спиной.
 	wind = shape({
@@ -225,6 +308,8 @@ function CastPose.new(): State
 		tugged = 100,
 		crank = 0,
 		impact = 0,
+		blow = 0,
+		calm = 1,
 		aim = nil,
 	}
 end
@@ -250,6 +335,11 @@ function CastPose.catch(state: State)
 	state.impact = 1
 end
 
+-- Поймал что-то полегче: присел меньше.
+function CastPose.thud(state: State, power: number)
+	state.blow = power
+end
+
 -- Куда смотрит удочка в этой стойке, в системе корня.
 function CastPose.rod(state: State): Vector3
 	local n = state.now
@@ -267,7 +357,11 @@ function CastPose.step(state: State, dt: number)
 	for key, value in goal do
 		state.now[key] += (value - state.now[key]) * k
 	end
-	state.impact *= math.exp(-3.4 * dt)
+	local hit = state.blow * (1 - math.exp(-34 * dt))
+	state.blow -= hit
+	state.impact = state.impact * math.exp(-3.4 * dt) + hit
+	local still = if state.act == "hold" or state.act == "charge" then 1 else 0.35
+	state.calm += (still - state.calm) * (1 - math.exp(-5 * dt))
 	-- Рывок: резко на себя, потом плавно отпускает — и тут же подматывает катушкой.
 	local want = 0
 	if state.act == "haul" then
@@ -292,9 +386,8 @@ function CastPose.solve(character: Model, state: State, ground: number): BodyRig
 	local thigh = rig.RightKnee.c0.Position - rig.RightHip.c1.Position
 	local shin = rig.RightAnkle.c0.Position - rig.RightKnee.c1.Position
 	local size = (thigh.Magnitude + shin.Magnitude) / 1.53
-	local calm = if state.act == "hold" or state.act == "charge" then 1 else 0.35
 	local breathe = math.sin(t * 2.1) * 0.025
-	local rock = math.sin(t * 1.15) * 0.09 * calm
+	local rock = math.sin(t * 1.15) * 0.09 * state.calm
 	local strain = math.sin(t * 44) * 0.022 * pull
 	local sag = 0.55 * state.impact
 
@@ -366,6 +459,11 @@ function CastPose.solve(character: Model, state: State, ground: number): BodyRig
 	local other = (grip + aim * n.fore * size):Lerp(grip + turned * round, reel)
 	local high = shoulders + Vector3.new(0, 1.9 - 0.5 * state.impact, -0.12) * size
 	local wide = Vector3.new(0.52 * size, 0, 0)
+	-- Свободная левая: в стороне и чуть впереди, ладонью вниз.
+	local spare = shoulders + Vector3.new(-1.75, -0.95, -0.45) * size
+	-- Отводит её дугой перед собой: по прямой ладонь прошла бы сквозь плечо и вывернула руку.
+	local bow = 4 * n.solo * (1 - n.solo)
+	other = other:Lerp(spare, n.solo) + Vector3.new(-0.2, -0.45, -1.1) * bow * size
 	local line = aim:Lerp(Vector3.yAxis, n.up)
 	line = if line.Magnitude > 0.05 then line.Unit else Vector3.yAxis
 	BodyRig.arm(
@@ -385,7 +483,7 @@ function CastPose.solve(character: Model, state: State, ground: number): BodyRig
 		left,
 		chest,
 		other:Lerp(high - wide, n.up),
-		line,
+		line:Lerp(Vector3.new(-0.6, -0.6, -0.5), n.solo).Unit,
 		Vector3.new(-0.55, -1, 0.2)
 	)
 	return out

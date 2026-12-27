@@ -686,12 +686,15 @@ function RodModel.build(tier: number, bendable: boolean?): Model
 	return model
 end
 
+-- Где ноль удочки в системе кисти.
+function RodModel.grip(hand: BasePart): CFrame
+	return CFrame.new(0, -hand.Size.Y / 2, 0) * CFrame.Angles(math.rad(-14), 0, 0)
+end
+
 -- Вложить удочку рукоятью в кулак hand. Рука поднята вперёд (client/Poses, поза rod), удилище
 -- смотрит от игрока вперёд и вверх.
 function RodModel.weld(rod: Model, hand: BasePart)
-	rod:PivotTo(
-		hand.CFrame * CFrame.new(0, -hand.Size.Y / 2, 0) * CFrame.Angles(math.rad(-14), 0, 0)
-	)
+	rod:PivotTo(hand.CFrame * RodModel.grip(hand))
 	for _, part in rod:GetChildren() do
 		if part:IsA("BasePart") then
 			local weld = Instance.new("WeldConstraint")

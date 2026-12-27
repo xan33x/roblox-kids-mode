@@ -34,6 +34,7 @@ local HaulScene = require(script.Parent.Parent.HaulScene)
 local LuckCount = require(script.Parent.Parent.LuckCount)
 local Lure = require(script.Parent.Parent.Lure)
 local Poses = require(script.Parent.Poses)
+local Flourish = require(script.Parent.Parent.Flourish)
 local RodBend = require(script.Parent.Parent.RodBend)
 local RodModel = require(ReplicatedStorage.Shared.RodModel)
 local ScreenFx = require(script.Parent.Parent.ScreenFx)
@@ -517,6 +518,8 @@ function Cast.start()
 	local plunge = sound("impact_water.mp3", 0.9, 0.85)
 	local ping = sound("electronicpingshort.wav", 0.6, 1)
 	local boom = sound("bass.wav", 0.8, 0.9)
+	-- Трюки с удочкой повторяются по кругу, поэтому тише.
+	local flick, thud = sound("swoosh.wav", 0.4, 1.15), sound("bass.wav", 0.4, 1.7)
 	local pulse = sound("clickfast.wav", 0.35, 0.7)
 
 	-- Состояние ----------------------------------------------------------------------------
@@ -839,6 +842,20 @@ function Cast.start()
 		})
 		line = cord
 
+		-- Пока ждём тапа, рыбак подбрасывает и крутит удочку (только всем телом: R6 просто ждёт).
+		local trick: Flourish.Trick? = nil
+		if rod and whole then
+			trick = Flourish.new(body, copy, rod, hookTier, {
+				toss = function()
+					flick:Play()
+				end,
+				catch = function()
+					thud:Play()
+					ScreenFx.shake(0.22)
+				end,
+			})
+		end
+
 		local function rodTip(): Vector3
 			return if tip then tip.WorldPosition else STAND + Vector3.new(0, 9, 1)
 		end
@@ -891,6 +908,12 @@ function Cast.start()
 				dim()
 			end
 			CastPose.step(body, dt)
+			if trick then
+				if not alive() then
+					trick.stop() -- нажал CANCEL: за чёрным экраном трюков быть не должно
+				end
+				trick.step(dt)
+			end
 			if rod then
 				if steering and whole then
 					rod.aim = copyRoot.CFrame:VectorToWorldSpace(CastPose.rod(body))
@@ -931,6 +954,9 @@ function Cast.start()
 			ping:Play()
 			ui.tapText.Visible = false
 			ui.cancel.Visible = false
+			if trick then
+				trick.stop()
+			end
 		end
 		local markAt = 0 -- высота маркера на полосе
 		local markGoal: number? = nil
@@ -947,12 +973,19 @@ function Cast.start()
 			end
 			ui.tapScale.Scale = 1 + 0.06 * math.sin(t * 7)
 			ui.tapHand.Rotation = -10 + 12 * math.sin(t * 7)
-			hook.hang(rodTip(), 3.5, NEAR, dt)
-			-- Камера медленно ходит полукругом: ждать не скучно.
+			hook.hang(rodTip(), if trick and trick.short then 0.7 else 3.5, NEAR, dt)
+			-- Камера медленно ходит полукругом: ждать не скучно. Удочка взлетела — опускается и
+			-- смотрит за ней вверх.
 			local a = math.sin(t * 0.35) * 0.35
 			local eye = chest
 				+ Vector3.new(math.sin(a) * 12.5, 1 + math.sin(t * 0.5) * 0.5, math.cos(a) * 12.5)
-			camTo(CFrame.lookAt(eye, chest + Vector3.new(0.6, 0.5, 0)), dt, 5)
+			local target = chest + Vector3.new(0.6, 0.5, 0)
+			if trick then
+				local up = trick.watch
+				eye += Vector3.new(0, -2.6, -1.2) * up
+				target = target:Lerp(trick.focus, 0.62 * up)
+			end
+			camTo(CFrame.lookAt(eye, target), dt, 5 + 4 * (if trick then trick.watch else 0))
 		end
 		while alive() and not result do
 			task.wait()
@@ -961,6 +994,9 @@ function Cast.start()
 			return
 		end
 		tapped = nil
+		if trick then
+			trick.stop()
+		end
 		local caught = result :: Types.CatchResult
 		task.spawn(DiveScene.prepare, caught.zone)
 		local more = extra
