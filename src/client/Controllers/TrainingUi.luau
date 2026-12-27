@@ -1,8 +1,11 @@
 --!strict
 -- Тренировка «Вытащи со дна» на экране хозяина места (раздел 3.6).
---   * табло прямо над ведром: что это за место, сколько опыта даёт предмет, шкала до предмета
---     и кнопка улучшения за деньги; чужие места показывают только имя (Systems/Training);
---   * круглая кнопка ×2: кольцо вокруг неё — сколько осталось нажать, а потом сколько действует;
+--   * табло прямо над ведром: что это за место, сколько опыта даёт рывок, шкала до предмета и цена
+--     следующего места; чужие места показывают только имя (Systems/Training);
+--   * хватает денег — следующее место само стоит рядом, кнопка покупки переезжает к нему;
+--   * кружок выпрыгивает из ведра: ×2, поймал следующий — ×3, потом ×4, пропустил — снова ×2.
+--     Кольцо вокруг него — сколько осталось поймать, а потом сколько действует;
+--   * круги TRAIN золотые, пока у всего сервера «2X TRAIN»;
 --   * STOP и уход с места.
 -- Тянет игрок сам, нажимать для этого ничего не нужно. Удочку рисует Controllers/TrainRod.
 -- Решает всё сервер; отсюда уходят только «стоп», «улучшить» и нажатие ×2.
@@ -16,12 +19,26 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Fishing = require(ReplicatedStorage.Shared.Fishing)
 local Format = require(ReplicatedStorage.Shared.Format)
 local TrainingStages = require(ReplicatedStorage.Shared.TrainingStages)
+local TrainNumbers = require(script.Parent.TrainNumbers)
 local Ui = require(script.Parent.Parent.Ui)
 
 local TrainingUi = {}
 
 local T = Config.Training
-local BOARD = Vector2.new(300, 152)
+local BOARD = Vector2.new(330, 110)
+local SHORT = 70 -- высота табло, когда следующее место уже стоит рядом и цена на нём
+local SIGN = Vector2.new(206, 138) -- табличка над ним
+-- Куда выпрыгивает кружок, доли экрана. Только слева от игрока: справа ведро, табло и кнопка покупки,
+-- рядом с ней легко купить, не желая того.
+local SPOTS = {
+	Vector2.new(0.36, 0.42),
+	Vector2.new(0.3, 0.58),
+	Vector2.new(0.33, 0.68),
+	Vector2.new(0.27, 0.4),
+}
+local CALM = 1.2 -- секунд после покупки, пока новую табличку не видно
+local JUMP = 0.45 -- секунд летит из ведра до места
+local GOLD = Color3.fromRGB(255, 204, 40)
 local SHOW = 34 -- ближе этого к ведру табло видно
 local TICKS = 32 -- чёрточек в кольце вокруг ×2
 
@@ -135,7 +152,7 @@ function TrainingUi.start()
 	Ui.corner(tail, 3)
 	local title = Ui.label({
 		Position = UDim2.fromOffset(13, 8),
-		Size = UDim2.fromOffset(172, 25),
+		Size = UDim2.fromOffset(192, 25),
 		TextXAlignment = Enum.TextXAlignment.Left,
 		Outline = 3,
 		ZIndex = 3,
@@ -145,7 +162,7 @@ function TrainingUi.start()
 	local _, power = Ui.pill("power", {
 		AnchorPoint = Vector2.new(1, 0),
 		Position = UDim2.new(1, -10, 0, 7),
-		Size = UDim2.fromOffset(94, 27),
+		Size = UDim2.fromOffset(106, 27),
 		ZIndex = 3,
 		Parent = panel,
 	})
@@ -156,26 +173,66 @@ function TrainingUi.start()
 		ZIndex = 2,
 		Parent = panel,
 	}, Color3.fromRGB(255, 176, 30))
-	local upgradeButton = Ui.button({
+	-- Копит на следующее место: что это и сколько стоит. Кнопка покупки — у самого места (showSign).
+	local nextText = Ui.label({
+		Position = UDim2.fromOffset(12, 66),
+		Size = UDim2.fromOffset(BOARD.X - 24, 21),
+		TextColor3 = Color3.fromRGB(196, 206, 216),
+		Outline = 3,
+		ZIndex = 3,
+		Parent = panel,
+	})
+
+	-- Табличка над следующим местом: имя, во сколько раз больше опыта, кнопка с ценой. Лежит на
+	-- экране и ходит за местом: у пруда и разлома оно у самого края, а кнопка должна быть видна вся.
+	local signBox = Ui.inset({
 		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -10),
-		Size = UDim2.fromOffset(BOARD.X - 22, 60),
+		Size = UDim2.fromOffset(SIGN.X, SIGN.Y),
+		Visible = false,
+		Parent = gui,
+	})
+	Ui.scaled(signBox)
+	local signName = Ui.label({
+		Position = UDim2.fromOffset(8, 7),
+		Size = UDim2.fromOffset(SIGN.X - 16, 24),
+		Outline = 3,
+		ZIndex = 3,
+		Parent = signBox,
+	})
+	Ui.extrude(signName, Ui.INK, 3)
+	local signTimes = Ui.label({
+		Position = UDim2.fromOffset(8, 31),
+		Size = UDim2.fromOffset(SIGN.X - 16, 38),
+		TextColor3 = Ui.ACCENT,
+		Outline = 4,
+		ZIndex = 3,
+		Parent = signBox,
+	})
+	Ui.extrude(signTimes, Ui.INK, 3)
+	local buyButton = Ui.button({
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 0, 1, -8),
+		Size = UDim2.fromOffset(178, 50),
 		Theme = "cash",
 		Glossy = true,
 		Icon = "upgrade",
 		Text = "",
-		TextHeight = 0.8,
+		TextHeight = 0.62,
 		ZIndex = 3,
-		Parent = panel,
+		Parent = signBox,
 	})
-	upgradeButton.Activated:Connect(function()
+	-- После покупки на том же месте сразу появляется следующее: второй тап купил бы и его. Поэтому
+	-- табличка на миг прячется.
+	local signTier, signAt = 0, 0
+	buyButton.Activated:Connect(function()
+		signAt = os.clock() + CALM
 		TrainUpgrade:FireServer()
 	end)
 
-	-- ×2: круглая кнопка с кольцом-таймером.
+	-- Кружок-ускорение: круглая кнопка с кольцом-таймером.
 	local boost = Ui.new("Frame", {
-		AnchorPoint = Vector2.new(1, 0.5),
-		Position = UDim2.new(1, -26, 0.46, 0),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(SPOTS[1].X, SPOTS[1].Y),
 		Size = UDim2.fromOffset(168, 168),
 		BackgroundTransparency = 1,
 		Visible = false,
@@ -246,13 +303,43 @@ function TrainingUi.start()
 	})
 	Ui.extrude(times, Color3.fromRGB(38, 4, 66), 4)
 	Ui.springy(boostButton)
-	boostButton.Activated:Connect(function()
+	-- Под кружком невидимая подушка больше него, и пропадает она чуть позже. На телефоне здесь зона
+	-- джойстика: промах на пару миллиметров или на миг позже сдвинул бы игрока и кончил тренировку.
+	local cushion: TextButton = Ui.new("TextButton", {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Size = UDim2.fromOffset(210, 210),
+		BackgroundTransparency = 1,
+		AutoButtonColor = false,
+		Text = "",
+		Visible = false,
+		ZIndex = 0,
+		Parent = gui,
+	})
+	Ui.scaled(cushion)
+	local cushionAt = 0
+	local function catch()
 		if num(player:GetAttribute("TrainOffer")) > workspace:GetServerTimeNow() then
 			TrainBoost:FireServer()
 		end
-	end)
-	local OFFER = Ui.theme(Color3.fromRGB(176, 70, 255)).face
-	local ACTIVE = Ui.theme(Color3.fromRGB(70, 214, 60)).face
+	end
+	boostButton.Activated:Connect(catch)
+	cushion.Activated:Connect(catch)
+	-- Свой цвет у каждой ступени серии: фиолетовый, оранжевый, красный.
+	local FACES: { any } = {}
+	for i, count in T.Streak do
+		FACES[i] = Ui.theme(TrainNumbers.tint(count):Lerp(Ui.INK, 0.12)).face
+	end
+	-- Пропустил: серая надпись там, где был кружок.
+	local missed = Ui.label({
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Size = UDim2.fromOffset(260, 40),
+		TextColor3 = Color3.fromRGB(196, 204, 214),
+		Outline = 4,
+		Visible = false,
+		Parent = gui,
+	})
+	Ui.scaled(missed)
+	local missedAt = 0
 
 	-- Сервер закрепил игрока в круге. Сдвинул джойстик заново или прыгнул — уходит. Тот, с которым
 	-- он вбежал в круг, не считается, пока его не отпустят; держит две секунды — тоже уходит.
@@ -287,13 +374,156 @@ function TrainingUi.start()
 		end
 	end)
 
-	local offering = false -- какой вид у ×2 сейчас
-	local function paintBoost(offer: boolean)
-		offering = offer
-		paint.Color = if offer then OFFER else ACTIVE
+	local painted, bright = 0, false -- какая ступень и зовёт ли нажать
+	local function paintBoost(rung: number, offer: boolean)
+		if painted == rung and bright == offer then
+			return
+		end
+		painted, bright = rung, offer
+		paint.Color = FACES[rung]
 		rays.Visible = offer
+		times.Text = "×" .. T.Streak[rung]
 	end
-	paintBoost(true)
+
+	-- Кружок выпрыгивает из ведра на своё место; какое — каждый раз другое.
+	local place, jumpAt, jumpFrom = 1, 0, SPOTS[1]
+	local lastOffer, lastStreak = 0, 0
+	player:GetAttributeChangedSignal("TrainOffer"):Connect(function()
+		local offer = num(player:GetAttribute("TrainOffer"))
+		local streak = num(player:GetAttribute("TrainStreak"))
+		if offer > 0 then
+			place = place % #SPOTS + 1
+			jumpAt, jumpFrom = os.clock(), SPOTS[place]
+			local _, anchor = stageOf(player:GetAttribute("Aquarium"))
+			local camera = workspace.CurrentCamera
+			local area = gui.AbsoluteSize
+			if anchor and camera and area.X > 0 then
+				local at = camera:WorldToScreenPoint(anchor.Position + Vector3.new(0, 2.4, 0))
+				if at.Z > 0 then
+					jumpFrom = Vector2.new(at.X / area.X, at.Y / area.Y)
+				end
+			end
+		elseif
+			lastOffer > 0
+			and streak == 0
+			and player:GetAttribute("Training") == true
+			and num(player:GetAttribute("TrainBoost")) < workspace:GetServerTimeNow()
+		then
+			missed.Text = if lastStreak > 0 then "STREAK LOST!" else "MISSED!"
+			missed.Position = UDim2.fromScale(SPOTS[place].X, SPOTS[place].Y)
+			missed.Visible = true
+			missedAt = os.clock()
+		end
+		lastOffer = offer
+	end)
+	player:GetAttributeChangedSignal("TrainStreak"):Connect(function()
+		local streak = num(player:GetAttribute("TrainStreak"))
+		if streak > 0 then
+			lastStreak = streak
+		else
+			-- Надпись «STREAK LOST» ещё спросит, была ли серия.
+			task.defer(function()
+				lastStreak = 0
+			end)
+		end
+	end)
+
+	-- Поймал. По TrainStreak этого не услышать: на ×4 она больше не меняется.
+	player:GetAttributeChangedSignal("TrainBoost"):Connect(function()
+		if num(player:GetAttribute("TrainBoost")) > workspace:GetServerTimeNow() then
+			Ui.sound("buy")
+		end
+	end)
+
+	-- Общий «2X TRAIN»: белые круги у всех ведер становятся золотыми.
+	local golden, gildAt = false, 0
+	local function gild(on: boolean)
+		golden = on
+		local harbor = workspace:FindFirstChild("Harbor")
+		local tanks = if harbor then harbor:FindFirstChild("Aquariums") else nil
+		if not tanks then
+			return
+		end
+		local color = if on then GOLD else Ui.WHITE
+		for _, tank in tanks:GetChildren() do
+			local plate = tank:FindFirstChild("TrainRing")
+			for _, inst in if plate then plate:GetDescendants() else {} do
+				if inst:IsA("UIStroke") and inst.Parent and inst.Parent:IsA("Frame") then
+					inst.Color = color
+				elseif inst:IsA("Frame") then
+					inst.BackgroundColor3 = color
+				end
+			end
+		end
+	end
+
+	-- Во сколько раз быстрее качает место after.
+	local function timesOf(tier: TrainingStages.Tier, after: TrainingStages.Tier): string
+		return string.format("×%.2g XP", TrainingStages.rate(after) / TrainingStages.rate(tier))
+	end
+
+	local function showSign(near: boolean, stage: Model?, root: Instance?)
+		local model = if stage and stage.Parent
+			then stage.Parent:FindFirstChild("TrainNext")
+			else nil
+		local anchor = if model then model:FindFirstChild("Anchor") else nil
+		-- Купить можно, только пока игрок рядом с кругом: дальше сервер не продаст.
+		local circle = if stage
+			then stage:GetPivot() * Vector3.new(0, 0, -T.Ahead)
+			else Vector3.zero
+		local on = near
+			and model ~= nil
+			and anchor ~= nil
+			and anchor:IsA("BasePart")
+			and root ~= nil
+			and root:IsA("BasePart")
+			and ((root.Position - circle) * Vector3.new(1, 0, 1)).Magnitude < T.Reach - 1
+		local camera = workspace.CurrentCamera
+		if not (on and model and anchor and anchor:IsA("BasePart") and camera) then
+			signBox.Visible = false
+			return
+		end
+		local bucket = model:FindFirstChild("Bucket")
+		local height = if bucket then num(bucket:GetAttribute("Height")) else 2.4
+		local scale = T.NextScale[TrainingStages.tier(num(model:GetAttribute("Tier"))).stage]
+		local at =
+			camera:WorldToScreenPoint(anchor.Position + Vector3.new(0, height * scale + 0.6, 0))
+		local offered = num(model:GetAttribute("Tier"))
+		if offered ~= signTier then
+			if signTier > 0 then
+				signAt = math.max(signAt, os.clock() + CALM)
+			end
+			signTier = offered
+		end
+		signBox.Visible = at.Z > 0 and os.clock() > signAt
+		if not signBox.Visible then
+			return
+		end
+		local k, area = Ui.scale(), gui.AbsoluteSize
+		local half = SIGN.X * k / 2
+		local x = math.clamp(at.X, half + 8, math.max(half + 8, area.X - half - 12))
+		local y = at.Y
+		-- Не накрывает табло над ведром…
+		local hub = board.Adornee
+		if board.Enabled and hub and hub:IsA("BasePart") then
+			local low = camera:WorldToScreenPoint(hub.Position + board.StudsOffsetWorldSpace)
+			if low.Z > 0 and x - half < low.X + BOARD.X * k / 2 + 6 then
+				y = math.max(y, low.Y + (SIGN.Y + 14) * k)
+			end
+		end
+		-- …и кнопку STOP.
+		y = math.clamp(y, SIGN.Y * k + 8, math.max(SIGN.Y * k + 8, area.Y - 100 - 46 * k))
+		signBox.Position = UDim2.fromOffset(x, y)
+		local after = TrainingStages.tier(num(model:GetAttribute("Tier")))
+		local tier = TrainingStages.tier(num(player:GetAttribute("TrainTier")))
+		signName.Text = string.upper(after.name)
+		signName.TextColor3 = after.color:Lerp(Ui.WHITE, 0.45)
+		signTimes.Text = timesOf(tier, after)
+		local price = "$" .. Format.big(after.price)
+		if buyButton.Text ~= price then
+			buyButton.Text = price
+		end
+	end
 
 	-- Шкала предмета тоже едет плавно: дошла до конца — начинает сначала, а не отползает назад.
 	local glide = Ui.glide(0.4)
@@ -334,7 +564,14 @@ function TrainingUi.start()
 			title.Text = string.upper(tier.name)
 			title.TextColor3 = tier.color:Lerp(Ui.WHITE, 0.45)
 			local boosted = Fishing.rod(num(player:GetAttribute("RodEquipped"))).xp
-			power.Text = "+" .. Format.big(tier.gain * boosted) .. " XP"
+				* (if golden then 2 else 1)
+			-- Столько же, сколько вылетает над водой на каждый рывок (Systems/Training).
+			power.Text = "+"
+				.. Format.big(
+					math.max(1, math.floor(TrainingStages.rate(tier) * T.TugShare * boosted + 0.5))
+				)
+				.. " XP"
+			power.TextColor3 = if golden then GOLD else Ui.ACCENT
 			-- Шкала — рывки до следующего предмета (сервер шлёт долю в TrainProgress).
 			local progress = math.clamp(num(player:GetAttribute("TrainProgress")), 0, 1)
 			local fresh = lastTier ~= tier.index
@@ -345,43 +582,61 @@ function TrainingUi.start()
 			end
 			lastProgress, lastTier = progress, tier.index
 			bar.set(glide(items + progress, dt, fresh) % 1)
-			local text, look = "MAX!", "gray"
+			-- Не хватает денег — на табло серая цена. Хватает — она на кнопке у самого следующего места.
+			local text = "MAX LEVEL"
+			local ready = stage.Parent and stage.Parent:FindFirstChild("TrainNext") ~= nil
 			if tier.index < TrainingStages.count then
 				local after = TrainingStages.tier(tier.index + 1)
-				text = "UPGRADE $"
-					.. Format.big(after.price)
-					.. "\n"
-					.. after.name
-					.. " +"
-					.. Format.big(after.gain * boosted)
-				look = if num(player:GetAttribute("Money")) >= after.price then "cash" else "gray"
+				text = "NEXT $" .. Format.big(after.price) .. "   " .. timesOf(tier, after)
 			end
-			if upgradeButton.Text ~= text then
-				upgradeButton.Text = text
+			if nextText.Text ~= text then
+				nextText.Text = text
 			end
-			if upgradeButton:GetAttribute("Look") ~= look then
-				upgradeButton:SetAttribute("Look", look)
-				Ui.paint(upgradeButton, look)
+			if nextText.Visible == ready then
+				nextText.Visible = not ready
+				panel.Size = UDim2.fromOffset(BOARD.X, if ready then SHORT else BOARD.Y - 14)
+				panel.Position = UDim2.fromOffset(0, if ready then BOARD.Y - 14 - SHORT else 0)
 			end
 		end
+		showSign(near, stage, root)
 
 		local t = workspace:GetServerTimeNow()
 		local offer = num(player:GetAttribute("TrainOffer")) - t
 		local active = num(player:GetAttribute("TrainBoost")) - t
 		boost.Visible = training and (offer > 0 or active > 0)
 		if boost.Visible then
-			if offering ~= (active <= 0) then
-				paintBoost(active <= 0)
-			end
+			local streak = num(player:GetAttribute("TrainStreak"))
+			local spot = SPOTS[place]
 			if active > 0 then
-				setRing(active / T.BoostTime, Color3.fromRGB(120, 255, 70))
-				times.Text = math.ceil(active) .. "s"
-				boostScale.Scale = Ui.scale() * 0.86
+				paintBoost(math.clamp(streak, 1, #T.Streak), false)
+				setRing(active / T.BoostTime, TrainNumbers.tint(T.Streak[painted]))
+				boostScale.Scale = Ui.scale() * 0.8
+				boost.Position = UDim2.fromScale(spot.X, spot.Y)
 			else
+				paintBoost(math.clamp(streak + 1, 1, #T.Streak), true)
 				setRing(offer / T.BoostShow, Ui.ACCENT)
-				times.Text = "×2"
-				boostScale.Scale = Ui.scale() * (1 + 0.07 * math.sin(t * 8))
+				local u = math.clamp((os.clock() - jumpAt) / JUMP, 0, 1)
+				local at = jumpFrom:Lerp(spot, 1 - (1 - u) ^ 2)
+				boost.Position = UDim2.fromScale(at.X, at.Y - 0.16 * math.sin(u * math.pi))
+				boostScale.Scale = Ui.scale() * (0.3 + 0.7 * u) * (1 + 0.07 * math.sin(t * 8) * u)
 			end
+		end
+		if boost.Visible then
+			cushionAt = os.clock() + 0.7
+			cushion.Position = boost.Position
+		end
+		cushion.Visible = training and os.clock() < cushionAt
+		if missed.Visible then
+			local u = (os.clock() - missedAt) / 0.9
+			missed.Position =
+				UDim2.fromScale(SPOTS[place].X, SPOTS[place].Y - 0.05 * math.min(u, 1))
+			missed.Visible = u < 1 and training
+		end
+		local rushing = t < num(workspace:GetAttribute("TrainRush"))
+		-- Во время события красим снова и снова: круг мог появиться у игрока позже начала.
+		if rushing ~= golden or (golden and os.clock() > gildAt) then
+			gildAt = os.clock() + 2
+			gild(rushing)
 		end
 	end)
 end

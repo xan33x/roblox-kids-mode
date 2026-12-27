@@ -206,6 +206,9 @@ function Ui.new(className: string, props: { [string]: any }): any
 	return inst
 end
 
+-- Куда лететь наградам: Controllers/Hud кладёт сюда счётчики, остальные берут.
+Ui.anchors = {} :: { [string]: GuiObject }
+
 -- Экран и масштаб ----------------------------------------------------------------------------
 
 function Ui.screen(name: string, order: number?): ScreenGui
@@ -390,6 +393,7 @@ local SOUNDS: { [string]: { any } } = {
 	open = { "rbxassetid://109359226723492", 0.55, 1 },
 	close = { "rbxassetid://117813075686953", 0.4, 0.82 },
 	buy = { "rbxassetid://1319346243", 0.5, 1 },
+	level = { "rbxasset://sounds/electronicpingshort.wav", 0.4, 1.35 },
 }
 local made: { [string]: Sound } = {}
 

@@ -13,13 +13,11 @@ local TweenService = game:GetService("TweenService")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Fishing = require(ReplicatedStorage.Shared.Fishing)
 local Format = require(ReplicatedStorage.Shared.Format)
-local TrainingStages = require(ReplicatedStorage.Shared.TrainingStages)
 local Ui = require(script.Parent.Parent.Ui)
 
 local Hud = {}
 
 local GOAL = Color3.fromRGB(38, 184, 246) -- полоса «до следующего биома»
-local XP = Color3.fromRGB(96, 222, 70) -- она же на тренировке: опыт до уровня
 
 local function attr(player: Player, name: string, default: number): number
 	local value = player:GetAttribute(name)
@@ -92,7 +90,7 @@ function Hud.start()
 		Parent = purse,
 	})
 	Ui.extrude(income, Ui.INK)
-	local _, strength = Ui.pill("dumbbell", {
+	local strengthPill, strength = Ui.pill("dumbbell", {
 		Position = UDim2.fromOffset(2, 63),
 		Size = UDim2.fromOffset(92, 29),
 		Parent = stats,
@@ -103,8 +101,12 @@ function Hud.start()
 		Parent = stats,
 	})
 
+	Ui.new("UIScale", { Name = "Pop", Parent = strengthPill })
+	Ui.anchors.power = strengthPill -- сюда влетает мускул за новый уровень (Controllers/LevelBar)
+
 	-- Полоса сверху по центру: сколько силы накачано и сколько нужно до биома, которого крючок
-	-- ещё не достаёт. На тренировке — уровень и опыт до следующего (25.12.2026).
+	-- ещё не достаёт. На тренировке тоже она (27.12.2026): видно, ради чего качаешься. Уровень и опыт
+	-- — в своей шкале внизу (Controllers/LevelBar).
 	local goal = Ui.bar({
 		AnchorPoint = Vector2.new(0.5, 0),
 		Position = UDim2.new(0.5, 0, 0, 14),
@@ -121,8 +123,7 @@ function Hud.start()
 		Parent = goal.frame,
 	})
 	Ui.extrude(goalText, Ui.INK, 3)
-	-- Всё в одной полосе (владелец, 25.12.2026). Слева — следующий биом, справа — сила и сколько её
-	-- нужно; на тренировке слева уровень, справа опыт.
+	-- Слева — следующий биом, справа — сила и сколько её нужно.
 	local rightText = Ui.label({
 		AnchorPoint = Vector2.new(1, 0.5),
 		Position = UDim2.new(1, -46, 0.5, -1),
@@ -163,20 +164,21 @@ function Hud.start()
 			rightText.Size = UDim2.new(1 - left, -54, 0.52, 0)
 		end
 	end
+	-- Под ней — отсчёт общего «2X TRAIN» (Systems/Training).
+	local rush, rushText = Ui.pill("bolt", {
+		Size = UDim2.fromOffset(190, 30),
+		Visible = false,
+		Parent = gui,
+	})
+	Ui.scaled(rush)
+	table.insert(Ui.underWindow, rush)
 	-- У самого верхнего края, вровень с кнопками Roblox; не помещается по центру — правее них.
-	-- На тренировке — внизу: наверху висит табло ведра.
 	local function placeGoal()
 		local k, width = Ui.scale(), gui.AbsoluteSize.X
 		if width <= 0 then
 			return
 		end
 		local frame = goal.frame
-		if player:GetAttribute("Training") == true then
-			frame.AnchorPoint = Vector2.new(0.5, 1)
-			frame.Position = UDim2.new(0.5, 0, 1, -20)
-			frame.Size = UDim2.fromOffset(430, 44)
-			return
-		end
 		-- Координаты экрана начинаются под полосой Roblox, поэтому поднимаемся на её высоту.
 		local bar = GuiService:GetGuiInset().Y
 		local y = math.max((bar - 44 * k) / 2, 10 * k) - bar
@@ -190,20 +192,19 @@ function Hud.start()
 			frame.Position = UDim2.fromOffset(from, y)
 			frame.Size = UDim2.fromOffset(math.clamp((width - from - 30) / k, 180, 430), 44)
 		end
+		rush.AnchorPoint = frame.AnchorPoint
+		rush.Position = frame.Position + UDim2.fromOffset(0, 44 * k + 10)
 	end
 	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(placeGoal)
 	GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(placeGoal)
-	player:GetAttributeChangedSignal("Training"):Connect(placeGoal)
 	Ui.placed(placeGoal)
 
-	-- Заливка едет плавно (Ui.glide). На тренировке считаем в уровнях: 2.4 — это 40 % третьего
-	-- отрезка, поэтому на новом уровне полоса доезжает до конца и начинает сначала.
+	-- Заливка едет плавно (Ui.glide).
 	local glide = Ui.glide(0.7)
 	local mode, share, tint = "", 0, GOAL
-	local shownMode, shownAt = "", 0
+	local shownMode = ""
 
 	local lastMoney = attr(player, "Money", 0)
-	local calling = false -- открылся биом, где ещё не был
 	local function refresh()
 		local now = attr(player, "Money", 0)
 		money.Text = "$" .. Format.big(now)
@@ -227,10 +228,7 @@ function Hud.start()
 		local nextZone = Config.Zones[open + 1]
 		-- Выбрал биом помельче в индексе: полоса напоминает, где он сейчас ловит.
 		local here = Config.Zones[attr(player, "FishZone", 0)]
-		local training = player:GetAttribute("Training") == true
-		if training then
-			mode, tint = "train", XP -- надписи и долю ведёт кадр ниже
-		elseif here then
+		if here then
 			mode, share, tint = "here", 1, here.water
 			goalText.Text = "FISHING: " .. string.upper(here.name)
 		elseif nextZone then
@@ -247,26 +245,19 @@ function Hud.start()
 		if fresh then
 			goalText.Text = string.upper(Config.Zones[open].name) .. " OPEN! CAST!"
 		end
-		calling = fresh
-		-- На тренировке заливка зелёная, зелёные буквы на ней терялись бы.
-		goalText.TextColor3 = if not fresh then Ui.WHITE elseif training then Ui.ACCENT else Ui.GOOD
-		-- Рука на конце — там, где числа силы или опыта; якорь — где только надпись.
-		local numbers = training or (here == nil and nextZone ~= nil and not fresh)
+		goalText.TextColor3 = if fresh then Ui.GOOD else Ui.WHITE
+		-- Рука на конце — там, где числа силы; якорь — где только надпись.
+		local numbers = here == nil and nextZone ~= nil and not fresh
 		anchorBadge.Visible, powerBadge.Visible = not numbers, numbers
-		if not training then
-			split(if numbers then 0.64 else nil)
-		end
+		split(if numbers then 0.64 else nil)
 	end
 	for _, name in
 		{
 			"Money",
 			"Income",
 			"Strength",
-			"Level",
-			"Xp",
 			"BestDepth",
 			"BestZone",
-			"Training",
 			"FishZone",
 		}
 	do
@@ -277,33 +268,23 @@ function Hud.start()
 	RunService.RenderStepped:Connect(function(dt)
 		local snap = mode ~= shownMode
 		shownMode = mode
-		if mode ~= "train" then
-			goal.set(glide(share, dt, snap), tint)
-			return
+		goal.set(glide(share, dt, snap), tint)
+		-- «2X TRAIN»: последняя минута до него и пока он идёт.
+		local t = workspace:GetServerTimeNow()
+		local ends = tonumber(workspace:GetAttribute("TrainRush")) or 0
+		local starts = tonumber(workspace:GetAttribute("TrainRushNext")) or 0
+		local on = t < ends
+		rush.Visible = goal.frame.Visible
+			and (on or (starts > t and starts - t < Config.Training.Rush.Soon))
+		if rush.Visible then
+			local left = math.ceil((if on then ends else starts) - t)
+			rushText.Text = string.format(
+				if on then "2X TRAIN  %d:%02d" else "2X TRAIN IN  %d:%02d",
+				left // 60,
+				left % 60
+			)
+			rushText.TextColor3 = if on then Ui.ACCENT else Ui.WHITE
 		end
-		-- Каждый рывок уже двигает полосу на свою часть предмета, а не только сам предмет.
-		local level = attr(player, "Level", 1)
-		local gain = TrainingStages.tier(attr(player, "TrainTier", 1)).gain
-			* Fishing.rod(attr(player, "RodEquipped", 1)).xp
-		local got = attr(player, "Xp", 0) + gain * attr(player, "TrainProgress", 0)
-		local target = level + math.min(got / Fishing.xpFor(level), 0.995)
-		-- Назад полоса не ползёт; прыжок через несколько уровней не крутит её много раз.
-		if not snap then
-			target = math.max(target, shownAt)
-			if target - shownAt > 2 then
-				snap = true
-			end
-		end
-		shownAt = glide(target, dt, snap)
-		local shown = math.floor(shownAt)
-		local part = shownAt - shown
-		goal.set(part, tint)
-		-- Открылся новый биом: полоса по очереди то зовёт забросить, то показывает уровень.
-		local call = calling and os.clock() % 6 < 2.5
-		split(if call then nil else 0.42)
-		leftText.Text = "LEVEL " .. shown
-		local full = Fishing.xpFor(shown)
-		rightText.Text = Format.big(math.floor(part * full)) .. " / " .. Format.big(full) .. " XP"
 	end)
 
 	-- Крупные надписи от сервера: поверх окон, а если окно открыто — у нижнего края.
