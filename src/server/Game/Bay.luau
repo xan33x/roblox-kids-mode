@@ -25,7 +25,8 @@ Bay.SAND_COLOR = rgb(210, 180, 142)
 Bay.DEEP_COLOR = rgb(44, 72, 80)
 
 -- Свои слоты материалов (2–22 — стандартные): красят только наш рельеф. Четвёртое — свой камень
--- из MaterialService (default.project.json, текстуры — art/harbor/lagoon.py).
+-- из MaterialService (default.project.json, текстуры — art/harbor/lagoon.py). Цвет породы весь здесь,
+-- картинка только светлее и темнее: пока телефон её не загрузил, скала каменная, а не белая.
 local M = Enum.Material
 local SLOTS: { { any } } = {
 	{ "DRY", M.Sand, Bay.SAND_COLOR },
@@ -33,12 +34,12 @@ local SLOTS: { { any } } = {
 	{ "SHELF", M.Sand, rgb(122, 134, 118) },
 	{ "DEEP", M.Ground, Bay.DEEP_COLOR },
 	{ "MEADOW", M.Grass, rgb(126, 166, 72) }, -- светлые пятна травы на холмах
-	{ "CHALK", M.Rock, rgb(236, 230, 218), "SeaCliff" },
-	{ "CREAM", M.Rock, rgb(231, 224, 210), "SeaCliff" },
-	{ "OCHRE", M.Rock, rgb(224, 213, 194), "SeaCliff" },
-	{ "FLINT", M.Rock, rgb(210, 205, 196), "SeaCliff" },
-	{ "ALGAE", M.Slate, rgb(190, 200, 180), "SeaWetRock" },
-	{ "CAVE", M.Slate, rgb(150, 140, 128), "SeaWetRock" }, -- темноту даёт тень,
+	{ "CHALK", M.Rock, rgb(204, 192, 170), "SeaWall" },
+	{ "CREAM", M.Rock, rgb(200, 186, 160), "SeaWall" },
+	{ "OCHRE", M.Rock, rgb(192, 174, 144), "SeaWall" },
+	{ "FLINT", M.Rock, rgb(178, 172, 158), "SeaWall" },
+	{ "ALGAE", M.Slate, rgb(80, 87, 68), "SeaWetWall" },
+	{ "CAVE", M.Slate, rgb(66, 62, 52), "SeaWetWall" }, -- темноту даёт тень,
 	{ "TURF", M.Grass, rgb(104, 150, 62) },
 	{ "SNOW", M.Snow, rgb(238, 244, 252) },
 	{ "GRANITE", M.Rock, rgb(142, 154, 178) },
@@ -286,8 +287,10 @@ local function filled(height: number, bottom: number): number
 	return math.clamp((height - Bay.TERRAIN_LIFT - bottom) / CELL, 0, 1)
 end
 
--- Арка: гребень от правой скалы в воду с проёмом; рядом отдельно стоит игла.
-local ARCH_FROM, ARCH_DIR, ARCH_LONG = Vector2.new(118, 128), Vector2.new(-0.96, 0.28).Unit, 66
+-- Арка: гребень от правой скалы в воду с проёмом; рядом отдельно стоит игла. Рельеф здесь — тонкая
+-- сердцевина, снаружи её одевает лепная скала (Game/Crags).
+local ARCH_FROM, ARCH_DIR, ARCH_LONG = Vector2.new(118, 128), Vector2.new(-0.96, 0.28).Unit, 62
+Bay.ARCH = { from = ARCH_FROM, dir = ARCH_DIR }
 local NEEDLE = Vector2.new(34, 158)
 Bay.NEEDLE = NEEDLE
 
@@ -297,10 +300,10 @@ local function archSolid(x: number, y: number, z: number): number
 	local along = rel:Dot(ARCH_DIR)
 	local across = math.abs(rel.X * ARCH_DIR.Y - rel.Y * ARCH_DIR.X)
 	if along > -14 and along < ARCH_LONG and across < 16 then
-		local top = 58 - along * 0.16 + math.noise(x / 17, z / 17, 1.1) * 7
-		local half = 8.5 - y * 0.03 + math.noise(x / 9, y / 9, z / 9) * 3
+		local top = 53 - along * 0.18 + math.noise(x / 17, z / 17, 1.1) * 7
+		local half = 5.5 - y * 0.03 + math.noise(x / 9, y / 9, z / 9)
 		-- Проём: высокий полукруг ближе к концу гребня.
-		local u, v = (along - 39) / 14, y / 33
+		local u, v = (along - 39) / 17.5, y / 37
 		local hole = if y > -40 then math.sqrt(u * u + math.max(0, v) ^ 2) - 1 else 1
 		local solid =
 			math.min((half - across) / 3, (top - y) / 3, (ARCH_LONG - along) / 3, hole * 5)

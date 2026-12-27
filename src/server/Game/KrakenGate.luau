@@ -2,8 +2,9 @@
 -- Ворота Кракена (раздел 3.7 дизайн-документа): круглый люк из толстого стекла в полу между
 -- пирсом и аквариумами. Под стеклом мутная тёмная вода: здесь стенки и дно, а слои мути, ил,
 -- конденсат, самого Кракена и бой рисует клиент (client/KrakenWater, Controllers/Kraken).
--- Время, здоровье и награды ведёт Systems/Kraken. Колодец в рельефе вырезает Game/Bay. Обод —
--- одна модель nature_rim (art/harbor/nature.py): у стекла вровень с ним, наружу пологий скат.
+-- Время, здоровье и награды ведёт Systems/Kraken. Колодец в рельефе вырезает Game/Bay. Модели —
+-- art/harbor/rim.py: обод из четырёх четвертей den_rim (у стекла вровень с ним, наружу пологий
+-- скат под песок), восемь лепестков den_petal и замок den_lock. Лепестки двигает клиент.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -75,7 +76,11 @@ function KrakenGate.build(folder: Instance): Model
 
 	-- Обод. По нему ходят, поэтому детали складываются в гладкий конус: полка вровень со стеклом
 	-- и скат на 0,35 ниже земли. С моделью детали невидимы, без неё это и есть обод.
-	local skin = Skins.place("nature_rim", CFrame.new(K.X, top, K.Z), model)
+	local skin: Model? = nil
+	for i = 0, 3 do
+		local at = CFrame.new(K.X, top, K.Z) * CFrame.Angles(0, -i * math.pi / 2, 0)
+		skin = Skins.place("den_rim", at, model)
+	end
 	local flat, out, drop = K.Radius + 2.3, K.Radius + 9.6, 0.65
 	local slope = math.atan(drop / (out - flat))
 	local long = (out - flat) / math.cos(slope)
@@ -132,14 +137,10 @@ function KrakenGate.build(folder: Instance): Model
 		})
 	end
 
-	-- Стекло: по нему ходят. Не Material.Glass: сквозь него не видно прозрачного, а муть под
-	-- стеклом — это прозрачные слои.
+	-- По люку ходят по этому невидимому кругу, а само стекло — в лепестках.
 	disc(model, top, 0.8, K.Radius, {
 		Name = "Glass",
-		Color = rgb(150, 214, 222),
-		Material = M.SmoothPlastic,
-		Transparency = 0.86,
-		Reflectance = 0.1,
+		Transparency = 1,
 		CastShadow = false,
 	})
 	-- Пока Кракен снаружи, внутрь люка не войти (включает Systems/Kraken).
@@ -151,81 +152,62 @@ function KrakenGate.build(folder: Instance): Model
 		CanTouch = false,
 		CastShadow = false,
 	})
-	-- Крышка люка: шесть стальных балок с латунными кантами сходятся к замку. При прорыве клиент
-	-- разбрасывает их вместе со стеклом, поэтому всё лежит в Hatch.
+	-- Крышка люка: восемь лепестков со стеклом сходятся к замку. Лепесток — модель, его ось — +X от
+	-- середины люка. При прорыве клиент их разбрасывает, а потом по одному выдвигает из-под обода.
 	local hatch = Instance.new("Folder")
 	hatch.Name = "Hatch"
 	hatch.Parent = model
-	local navy, gold = rgb(36, 54, 108), rgb(222, 170, 62)
-	local function plate(name: string, frame: CFrame, size: Vector3, color: Color3): BasePart
-		return part(hatch, {
-			Name = name,
-			Size = size,
-			CFrame = frame,
-			Color = color,
-			Material = M.Metal,
-			CanCollide = false,
-			CanQuery = false,
-			CastShadow = false,
-		})
-	end
-	local function cap(
-		name: string,
-		up: number,
-		tall: number,
-		radius: number,
-		color: Color3
-	): BasePart
-		local lid = plate(
-			name,
-			CFrame.new(K.X, top + up - tall / 2, K.Z) * CFrame.Angles(0, 0, math.pi / 2),
-			Vector3.new(tall, radius * 2, radius * 2),
-			color
-		) :: Part
-		lid.Shape = Enum.PartType.Cylinder
-		return lid
-	end
-	local inner, outer = 2.3, K.Radius + 0.4
-	for i = 1, 6 do
-		local beam = center
-			* CFrame.Angles(0, math.rad(i * 60), 0)
-			* CFrame.new(0, top, (inner + outer) / 2)
-		plate("Beam", beam * CFrame.new(0, 0.12, 0), Vector3.new(0.9, 0.3, outer - inner), navy)
+	local heart = CFrame.new(K.X, top, K.Z)
+	local petals = 8
+	local half = math.pi / petals
+	local reach = K.Radius * math.cos(half)
+	local wide = K.Radius * math.sin(half)
+	for i = 1, petals do
+		local frame = heart * CFrame.Angles(0, -(i - 0.5) / petals * math.pi * 2, 0)
+		local petal = Instance.new("Model")
+		petal.Name = "Petal" .. i
+		petal:SetAttribute("Frame", frame)
+		Skins.place("den_petal", frame * CFrame.new(0, -0.02, 0), petal)
+		-- Два клина стекла. Не Material.Glass: сквозь него не видно прозрачного, а муть под
+		-- стеклом — это прозрачные слои.
 		for _, side in { -1, 1 } do
-			plate(
-				"Edge",
-				beam * CFrame.new(side * 0.52, 0.14, 0),
-				Vector3.new(0.18, 0.38, outer - inner),
-				gold
-			)
+			local pane = Instance.new("WedgePart")
+			pane.Name = "Pane"
+			pane.Anchored = true
+			pane.CanCollide = false
+			pane.CanQuery = false
+			pane.CanTouch = false
+			pane.CastShadow = false
+			pane.Size = Vector3.new(0.05, wide, reach)
+			pane.CFrame = frame
+				* CFrame.fromMatrix(
+					Vector3.new(reach / 2, -0.14, side * wide / 2),
+					Vector3.new(0, side, 0),
+					Vector3.new(0, 0, side),
+					Vector3.xAxis
+				)
+			pane.Color = rgb(150, 214, 222)
+			pane.Material = M.SmoothPlastic
+			pane.Transparency = 0.86
+			pane.Reflectance = 0.1
+			pane.Parent = petal
 		end
-		for k = -1, 1 do
-			local bolt = plate(
-				"Bolt",
-				beam * CFrame.new(0, 0.3, k * 4.2) * CFrame.Angles(0, 0, math.pi / 2),
-				Vector3.new(0.22, 0.5, 0.5),
-				gold
-			) :: Part
-			bolt.Shape = Enum.PartType.Cylinder
-		end
+		petal.Parent = hatch
 	end
-	cap("Lock", 0.42, 0.5, 2.9, gold)
-	cap("Lock", 0.52, 0.5, 2.45, navy)
-	cap("Lock", 0.64, 0.5, 1.5, gold)
+	local lock = Instance.new("Model")
+	lock.Name = "Lock"
+	lock:SetAttribute("Frame", heart)
+	Skins.place("den_lock", heart * CFrame.new(0, 0.12, 0), lock)
 	-- Лампа замка: спокойно — бирюзовая, перед прорывом краснеет (Controllers/Kraken).
-	cap("LockLamp", 0.72, 0.5, 1.12, rgb(90, 230, 255)).Material = M.Neon
-	for i = 1, 6 do
-		local bolt = plate(
-			"Bolt",
-			center
-				* CFrame.Angles(0, math.rad(i * 60 + 30), 0)
-				* CFrame.new(0, top + 0.56, 1.98)
-				* CFrame.Angles(0, 0, math.pi / 2),
-			Vector3.new(0.2, 0.42, 0.42),
-			gold
-		) :: Part
-		bolt.Shape = Enum.PartType.Cylinder
-	end
+	disc(lock, top + 0.38, 0.3, 1.27, {
+		Name = "LockLamp",
+		Color = rgb(90, 230, 255),
+		Material = M.Neon,
+		CanCollide = false,
+		CanQuery = false,
+		CastShadow = false,
+	})
+	lock.Parent = hatch
 
 	-- Таймер над люком: виден с пирса и от аквариумов.
 	local anchor = part(model, {

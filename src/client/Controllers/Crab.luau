@@ -1,6 +1,8 @@
 --!strict
 -- Крабы на пляже, только на клиенте. Ходят боком, перебирают ногами, стоят и щёлкают клешнями; от
 -- игрока убегают с поднятыми клешнями. На песке остаётся цепочка следов: у воды её быстро смывает.
+-- Рывков нет нигде: разгон, торможение у цели, поворот и клешни ведут пружины, позы плавно
+-- переходят одна в другую, а кадр считается каждый раз, когда рисуется экран.
 -- Части — art/harbor/details.py: корпус, клешня, её верхний палец (он же плечо) и нога.
 
 local Players = game:GetService("Players")
@@ -15,7 +17,7 @@ local Crab = {}
 
 local TRACK = "rbxassetid://79106077282953" -- art/harbor/shore.py, crab_track
 local RANGE = 140 -- дальше камеры стоят
-local STEP = 1 / 30
+local SNAP = 0.62 -- секунд длится один щелчок
 local WALK, RUN = 2.6, 8.5 -- студов в секунду
 local SCARE = 8
 local STRIDE = 1.25 -- длина одного отпечатка
@@ -29,6 +31,7 @@ local HOMES = {
 	{ 49, 68, -10, -4.5, 1 },
 }
 
+type Spring = { at: number, speed: number }
 type Piece = { part: BasePart, offset: CFrame }
 type Track = { part: Part, decal: Decal, age: number, life: number }
 type Walker = {
@@ -42,8 +45,13 @@ type Walker = {
 	speed: number,
 	wait: number,
 	gait: number, -- фаза шага
-	alarm: number, -- 0 — спокоен, 1 — клешни вверх
+	alarm: number, -- 0 — спокоен, 1 — напуган
 	snap: number, -- до следующего щелчка
+	clicks: number, -- сколько щелчков в нынешней серии осталось
+	spin: number, -- скорость поворота, радиан в секунду
+	raise: Spring, -- клешни подняты
+	fear: Spring, -- тот же испуг, но плавный: по нему ставится поза
+	arm: { Spring }, -- медленное покачивание каждой руки
 	since: number, -- студов от прошлого следа
 	body: Piece,
 	legs: { Piece },
@@ -56,6 +64,21 @@ type Walker = {
 
 local rng = Random.new()
 local moved: { BasePart }, frames: { CFrame } = {}, {}
+
+-- Пружина без раскачки: плавно трогается и плавно встаёт. rate — насколько быстро догоняет.
+local function pull(spring: Spring, goal: number, rate: number, dt: number): number
+	local e = math.exp(-rate * dt)
+	local gap = spring.at - goal
+	local push = (spring.speed + rate * gap) * dt
+	spring.speed = (spring.speed - rate * push) * e
+	spring.at = goal + (gap + push) * e
+	return spring.at
+end
+
+local function ease(x: number): number
+	x = math.clamp(x, 0, 1)
+	return x * x * (3 - 2 * x)
+end
 
 -- Деталь модели и её место от нулевой точки. stretch растягивает: из пальца выходит плечо.
 local function piece(name: string, scale: number, folder: Folder, stretch: Vector3?): Piece?
@@ -141,6 +164,11 @@ local function make(home: { number }, folder: Folder): Walker?
 		gait = 0,
 		alarm = 0,
 		snap = 1,
+		clicks = 1,
+		spin = 0,
+		raise = { at = 0, speed = 0 },
+		fear = { at = 0, speed = 0 },
+		arm = { { at = 0, speed = 0 }, { at = 0, speed = 0 } },
 		since = 0,
 		body = body,
 		legs = legs,
@@ -194,19 +222,32 @@ local function think(crab: Walker, near: Vector3?, dt: number)
 	end
 	crab.alarm = math.max(crab.alarm - dt * 0.4, 0)
 	local way = Vector3.new(crab.goalX - crab.x, 0, crab.goalZ - crab.z)
+	local left = way.Magnitude
+	local want = 0
 	if crab.wait > 0 then
 		crab.wait -= dt
-		crab.speed *= math.exp(-10 * dt)
 		if crab.wait <= 0 then
 			plan(crab, nil)
 		end
-	elseif way.Magnitude < 0.15 then
+	elseif left < 0.12 then
 		crab.wait = if crab.alarm > 0.5 then 0.3 else rng:NextNumber(1.2, 5)
 	else
-		local want = if crab.alarm > 0.3 then RUN else WALK
-		crab.speed += (want - crab.speed) * math.min(dt * 6, 1)
+		-- Идёт боком: смотрит поперёк хода, из двух сторон — на ту, что ближе.
+		local side = math.atan2(-way.X, -way.Z) + math.pi / 2
+		local turn = (side - crab.yaw + math.pi / 2) % math.pi - math.pi / 2
+		crab.spin += (math.clamp(turn * 7, -5, 5) - crab.spin) * (1 - math.exp(-12 * dt))
+		-- Перед целью тормозит заранее, а пока поворачивается — не спешит.
+		want = math.min(if crab.alarm > 0.3 then RUN else WALK, 0.25 + left * 2.6)
+			* (1 - 0.75 * math.min(math.abs(turn), 1))
+	end
+	if want == 0 then
+		crab.spin *= math.exp(-10 * dt)
+	end
+	crab.yaw += crab.spin * dt
+	crab.speed += (want - crab.speed) * (1 - math.exp(-(if want > crab.speed then 5 else 9) * dt))
+	if left > 0.01 and crab.speed > 0.01 then
 		local dir = way.Unit
-		local go = math.min(crab.speed * dt, way.Magnitude)
+		local go = math.min(crab.speed * dt, left)
 		crab.x += dir.X * go
 		crab.z += dir.Z * go
 		crab.gait += go * 4.2 / crab.scale
@@ -215,20 +256,27 @@ local function think(crab: Walker, near: Vector3?, dt: number)
 			crab.since = 0
 			stamp(crab, dir)
 		end
-		-- Идёт боком: смотрит поперёк хода, из двух сторон — на ту, что ближе.
-		local side = math.atan2(-dir.X, -dir.Z) + math.pi / 2
-		local turn = (side - crab.yaw + math.pi / 2) % math.pi - math.pi / 2
-		crab.yaw += turn * math.min(dt * 7, 1)
 	end
+	-- Щёлкает сериями по одному-три раза; напуган — без остановки.
 	crab.snap -= dt
-	if crab.snap < -0.5 then
-		crab.snap = if crab.alarm > 0.3 then 0.1 else rng:NextNumber(0.4, 3)
+	if crab.snap < -SNAP then
+		crab.clicks -= 1
+		if crab.alarm > 0.3 then
+			crab.snap = 0
+		elseif crab.clicks > 0 then
+			crab.snap = 0.12
+		else
+			crab.clicks = rng:NextInteger(1, 3)
+			crab.snap = rng:NextNumber(1.4, 4)
+		end
 	end
 end
 
-local function pose(crab: Walker, t: number)
+local function pose(crab: Walker, t: number, dt: number)
 	local k = crab.scale
-	local moving = math.clamp(crab.speed / WALK, 0, 1)
+	local moving = ease(crab.speed / WALK)
+	local fear = pull(crab.fear, crab.alarm, 9, dt)
+	local raise = pull(crab.raise, math.max(crab.alarm, if crab.snap < 0.5 then 0.4 else 0), 7, dt)
 	local up = Vector3.new(0, 1, Beach.SLOPE).Unit
 	local ground = CFrame.new(crab.x, Beach.height(crab.z), crab.z)
 		* CFrame.fromAxisAngle(Vector3.xAxis, math.asin(up.Z))
@@ -236,14 +284,15 @@ local function pose(crab: Walker, t: number)
 	local bob = 0.05 * math.sin(crab.gait * 2) * moving + 0.025 * math.sin(t * 2.2)
 	local body = ground
 		* CFrame.new(0, (bob - 0.08) * k, 0)
-		* CFrame.Angles(-0.12 * crab.alarm, 0, 0.04 * math.sin(crab.gait) * moving)
+		* CFrame.Angles(-0.12 * fear, 0, 0.04 * math.sin(crab.gait) * moving)
 	set(crab.body, body)
 	for i, leg in crab.legs do
 		local side = if i <= 4 then 1 else -1
 		local row = (i - 1) % 4 -- от передней к задней
 		-- Соседние ноги и противоположные стороны — в разной фазе.
 		local phase = crab.gait + (row % 2) * math.pi + (if side > 0 then 0 else math.pi)
-		local lift = math.max(math.sin(phase), 0) * 0.32 * moving
+		-- Квадрат синуса: нога отрывается и ложится мягко, без излома.
+		local lift = math.max(math.sin(phase), 0) ^ 2 * 0.36 * moving
 		local reach = math.cos(phase) * 0.13 * moving
 		local hip = body
 			* CFrame.new(side * (0.66 + reach) * k, 0.52 * k, (-0.2 + row * 0.2) * k)
@@ -252,12 +301,17 @@ local function pose(crab: Walker, t: number)
 			* CFrame.Angles(0, 0, lift)
 		set(leg, hip)
 	end
-	-- Щелчок: палец быстро раскрывается и захлопывается.
-	local click = if crab.snap < 0 then math.abs(math.sin(crab.snap * 4 * math.pi)) else 0
-	local raise = math.max(crab.alarm, if crab.snap < 0.25 then 0.35 else 0)
+	-- Щелчок: палец не спеша раскрывается, захлопывается быстрее и чуть замирает закрытым.
+	local click = 0
+	if crab.snap < 0 then
+		local x = -crab.snap / SNAP
+		click = if x < 0.55 then ease(x / 0.55) else 1 - ease((x - 0.55) / 0.25)
+	end
 	for i, claw in crab.claws do
 		local side = if i == 1 then 1 else -1
-		local sway = math.sin(t * 1.7 + i * 2.1) * 0.09
+		-- Две волны разной длины: качание не повторяется. На бегу клешни чуть отстают от тела.
+		local drift = math.sin(t * 1.3 + i * 2.1) * 0.06 + math.sin(t * 0.7 + i * 4.3) * 0.05
+		local sway = pull(crab.arm[i], drift - side * crab.spin * 0.03 - 0.08 * moving, 6, dt)
 		local shoulder = body
 			* CFrame.new(side * 0.72 * k, 0.6 * k, -0.34 * k)
 			* CFrame.Angles(0.35 + raise * 0.5 + sway, -side * 0.95, 0)
@@ -270,7 +324,7 @@ local function pose(crab: Walker, t: number)
 			crab.pincers[i],
 			wrist
 				* CFrame.new(0, 0.16 * k, -0.5 * k)
-				* CFrame.Angles(0.12 + click * 0.6 + crab.alarm * 0.3, 0, 0)
+				* CFrame.Angles(0.12 + click * 0.55 + fear * 0.3, 0, 0)
 		)
 	end
 end
@@ -287,15 +341,12 @@ function Crab.start()
 	end
 	folder.Parent = workspace
 
-	local since = 0
-	RunService.Heartbeat:Connect(function(dt: number)
-		since += dt
+	RunService.PreRender:Connect(function(dt: number)
 		local camera = workspace.CurrentCamera
-		if since < STEP or not camera then
+		if not camera then
 			return
 		end
-		local step, t = math.min(since, 0.1), os.clock()
-		since = 0
+		local step, t = math.min(dt, 0.1), os.clock()
 		table.clear(moved)
 		table.clear(frames)
 		local eye = camera.CFrame.Position
@@ -313,7 +364,7 @@ function Crab.start()
 				end
 			end
 			think(crab, near, step)
-			pose(crab, t)
+			pose(crab, t, step)
 			for _, track in crab.tracks do
 				if track.life > 0 then
 					track.age += step

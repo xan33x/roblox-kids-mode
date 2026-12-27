@@ -512,7 +512,10 @@ local function buildSpawn(folder: Instance)
 	if Skins.place("spawn_plaza", frame, folder) then
 		Skins.hide(floor)
 	end
-	local collar = Skins.place("nature_collar", frame, folder)
+	local collar: Model? = nil
+	for i = 0, 3 do
+		collar = Skins.place("den_collar", frame * CFrame.Angles(0, -i * math.pi / 2, 0), folder)
+	end
 	local slope = math.atan((high - low) / (outer - inner))
 	local long = (outer - inner) / math.cos(slope)
 	local sides = 24

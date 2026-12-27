@@ -1,6 +1,6 @@
 --!strict
 -- Лепные скалы лагуны поверх рельефа: стены с пластами и трещинами, морская игла, валуны у воды.
--- Модели — art/harbor/lagoon.py (lagoon_*). Рельеф за ними красит тот же камень SeaCliff, поэтому
+-- Модели — art/harbor/lagoon.py (lagoon_*). Рельеф за ними красит такой же камень (SeaWall), поэтому
 -- стыка не видно. Место каждой стены считается по формулам Game/Bay: в момент постройки
 -- рельеф ещё не отвечает на лучи.
 
@@ -26,6 +26,7 @@ local WALLS: { { any } } = {
 	-- Левый берег: до арки и за ней.
 	{ Vector2.new(60, 24), Vector2.new(1, 0), "lagoon_cliff_b", 0.95, -4, 0 },
 	{ Vector2.new(60, 84), Vector2.new(1, 0), "lagoon_cliff_a", 0.9, -4, 0 },
+	{ Vector2.new(60, 108), Vector2.new(1, 0), "lagoon_cliff_b", 1, -4, 0 },
 	-- Дальний берег: его видно с пирса прямо за заливом.
 	{ Vector2.new(-10, 300), Vector2.new(-0.75, 0.66), "lagoon_cliff_a", 1.15, -4, 0 },
 	{ Vector2.new(20, 330), Vector2.new(0.42, 0.9), "lagoon_cliff_a", 1.2, -4, 0 },
@@ -140,6 +141,13 @@ function Crags.build(folder: Instance): { Vector3 }
 		local frame = CFrame.new(x, WATER - (spot[6] :: number), z)
 			* CFrame.Angles(0, math.rad(spot[5] :: number), 0)
 		place(folder, spot[3] :: string, frame, scale)
+	end
+	-- Арка из двух половин: x модели — вдоль гребня от берега, середина в 33 студах от его начала.
+	local dir = Vector3.new(Bay.ARCH.dir.X, 0, Bay.ARCH.dir.Y)
+	local mid = Vector3.new(Bay.ARCH.from.X, WATER, Bay.ARCH.from.Y) + dir * 33
+	local arch = CFrame.fromMatrix(mid, dir, Vector3.yAxis)
+	for _, half in { "lagoon_arch_a", "lagoon_arch_b" } do
+		place(folder, half, arch, 1)
 	end
 	-- Скала ближнего водопада: y = 0 модели — кромка.
 	local fall = Bay.FALLS[1]

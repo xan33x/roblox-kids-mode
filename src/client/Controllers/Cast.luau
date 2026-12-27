@@ -22,6 +22,7 @@ local AnglerView = require(script.Parent.Parent.AnglerView)
 local AquariumSwim = require(script.Parent.AquariumSwim)
 local BodyRig = require(script.Parent.Parent.BodyRig)
 local BackGear = require(script.Parent.Parent.BackGear)
+local CastFx = require(script.Parent.Parent.CastFx)
 local CastPose = require(script.Parent.Parent.CastPose)
 local ClimbScene = require(script.Parent.Parent.ClimbScene)
 local Config = require(ReplicatedStorage.Shared.Config)
@@ -39,7 +40,6 @@ local Flourish = require(script.Parent.Parent.Flourish)
 local RodBend = require(script.Parent.Parent.RodBend)
 local RodModel = require(ReplicatedStorage.Shared.RodModel)
 local ScreenFx = require(script.Parent.Parent.ScreenFx)
-local SeaFx = require(script.Parent.Parent.SeaFx)
 local Types = require(ReplicatedStorage.Shared.Types)
 local Ui = require(script.Parent.Parent.Ui)
 
@@ -561,6 +561,7 @@ function Cast.start()
 	local roll: DiceScene.Scene? = nil
 	local sky: Attachment? = nil
 	local view: ((dt: number) -> ())? = nil -- кадр текущей сцены: крючок и камера
+	local effects: CastFx.Fx? = nil -- красота заброса
 	local window: AnglerView.View? = nil -- рыбак в углу, пока яйцо поднимается
 	local holding = false -- палец на экране
 
@@ -728,6 +729,10 @@ function Cast.start()
 		if window then
 			window.destroy()
 			window = nil
+		end
+		if effects then
+			effects.destroy()
+			effects = nil
 		end
 		if line then
 			line:Destroy()
@@ -1113,47 +1118,78 @@ function Cast.start()
 			Parent = core,
 		})
 
-		-- 3. Замах: шаг, вес назад, удочка далеко за спиной. Камера уходит вбок: замах виден целиком.
+		-- 3. Замах: шаг, вес назад, удочка далеко за спиной. Сила собирается на кончике, камера снизу,
+		-- со стороны моря, наезжает на рыбака.
 		act("wind")
 		ui.luck.hide()
 		if rod then
 			rod.kick(9)
 		end
+		local glow = rolled.color
+		local _, vivid = glow:ToHSV()
+		if vivid < 0.25 then
+			glow = RodModel.palette(hookTier).glow
+		end
+		local fancy = CastFx.new({
+			color = glow,
+			power = if caught.timing == "perfect"
+				then 1
+				elseif caught.timing == "great" then 0.8
+				else 0.6,
+			stand = STAND,
+			tip = rodTip,
+			grip = function()
+				return copyRoot.Position + Vector3.new(0, 1, 0)
+			end,
+		})
+		effects = fancy
 		local SIDE = Vector3.new(11, 1.2, 4.5)
 		local windAt = os.clock()
+		ScreenFx.darken(0.55, glow, C.WindUp)
 		view = function(dt: number)
-			local t = (os.clock() - windAt) / C.WindUp
+			local t = math.min((os.clock() - windAt) / C.WindUp, 1)
 			hook.hang(rodTip(), 2.2, NEAR, dt)
+			fancy.charge(t)
+			local eye = chest + SIDE:Lerp(Vector3.new(6.6, -1.7, 6.4), smooth(t * 1.15))
 			camTo(
-				CFrame.lookAt(chest + SIDE, chest + Vector3.new(0, 0.9, 0.6 - 1.4 * t)),
+				CFrame.lookAt(eye, chest + Vector3.new(0, 1.2 + 0.7 * t, 0.4 - 1.6 * t))
+					* CFrame.Angles(0, 0, -0.09 * t),
 				dt,
-				4 + 5 * t
+				5 + 5 * t
 			)
-			camera.FieldOfView += (60 - camera.FieldOfView) * (1 - math.exp(-6 * dt))
+			-- Взгляд сужается: сейчас ударит.
+			camera.FieldOfView += (62 - 12 * t - camera.FieldOfView) * (1 - math.exp(-7 * dt))
 		end
 		task.wait(C.WindUp)
 		if not alive() then
 			return
 		end
 
-		-- 4. Бросок: хлёсткий шаг вперёд, поплавок срывается с кончика, камера догоняет его и летит
-		-- за ним до самой воды.
+		-- 4. Бросок: хлёсткий шаг вперёд, поплавок срывается с кончика кометой, камера догоняет его
+		-- и летит за ним до самой воды.
 		act("throw")
 		if rod then
 			rod.kick(-24) -- хлыст: удочка отгибается назад и распрямляется
 		end
+		fancy.release()
+		ScreenFx.darken(0, glow, 0.25)
+		if ScreenFx.spaced() then
+			ScreenFx.flash(glow:Lerp(Ui.WHITE, 0.5), 0.4, 0.3)
+		end
 		whoosh:Play()
-		ScreenFx.shake(0.35)
+		ScreenFx.shake(0.8)
 		local LET = 0.13 -- доля полёта, когда поплавок ещё на удочке
 		local start: Vector3? = nil -- оттуда, где он сорвался
 		local hung = HOVER
 		local flyAt = os.clock()
+		local glinted = false
 		view = function(dt: number)
 			local t = math.clamp((os.clock() - flyAt) / C.Flight, 0, 1)
 			local b = smooth((t - 0.17) / 0.2)
 			if t < LET then
 				hook.hang(rodTip(), 1.6, NEAR, dt)
 				hung = core.Position
+				fancy.fly(hung, 0, dt)
 			else
 				if not start then
 					start = core.Position
@@ -1167,44 +1203,75 @@ function Cast.start()
 					CFrame.new(hung) * CFrame.Angles(-u * math.pi * 4, u * math.pi * 2, 0),
 					NEAR + (1 - NEAR) * u
 				)
+				fancy.fly(hung, u, dt)
 				if t > 0.5 then
 					act("watch")
 				end
+				if w > 0.9 and not glinted then
+					glinted = true
+					fancy.glint(HOVER)
+				end
 			end
 			local side = CFrame.lookAt(chest + SIDE, chest + Vector3.new(0, 1.4, 2.4))
+			local sway = math.sin(t * 5) * (1 - t)
 			local chase = CFrame.lookAt(
-				hung + Vector3.new(1.6 * (1 - t), 2.6 + t, -9 - 2 * t),
+				hung + Vector3.new(1.6 * (1 - t) + 3 * sway, 2.6 + t, -9 - 2 * t),
 				hung + Vector3.new(0, -0.5, 6)
-			)
+			) * CFrame.Angles(0, 0, 0.2 * sway)
 			camTo(side:Lerp(chase, b), dt, 9 + 13 * t)
-			camera.FieldOfView = 60 + 24 * math.sin(math.clamp((t - 0.1) / 0.9, 0, 1) * math.pi)
+			-- Рывок: угол обзора распахивается и плавно возвращается.
+			local wide = math.clamp((t - 0.06) / 0.94, 0, 1)
+			camera.FieldOfView = 58 + 36 * math.sin(math.sqrt(wide) * math.pi)
 		end
 		task.wait(C.Flight)
 		if not alive() then
 			return
 		end
 
-		-- 5. Нырок.
+		-- 5. Нырок: поплавок бьёт в воду, встаёт столб брызг и света.
 		local dropAt = os.clock()
 		local dropped = hung
+		local hit = false
 		view = function(dt: number)
 			local t = (os.clock() - dropAt) / 0.26
-			local at = dropped:Lerp(LAND - Vector3.new(0, 2, 0), t * t)
+			local at = dropped:Lerp(LAND - Vector3.new(0, 2, 0), math.min(t * t, 1))
 			hook.place(CFrame.new(at), 1)
-			camTo(CFrame.lookAt(at + Vector3.new(0, 4.5, -10), at + Vector3.new(0, 0, 3)), dt, 10)
+			if not hit then
+				fancy.fly(at, 1, dt)
+			end
+			-- После удара камера чуть отлетает: столб виден целиком.
+			local back = if hit then 6 else 0
+			local level = math.max(at.Y, 0)
+			camTo(
+				CFrame.lookAt(
+					Vector3.new(at.X, level + 4.5 + back * 0.3, at.Z - 10 - back),
+					Vector3.new(at.X, level + back * 0.8, at.Z + 3)
+				),
+				dt,
+				10
+			)
+			camera.FieldOfView += (66 - camera.FieldOfView) * (1 - math.exp(-9 * dt))
 		end
 		task.wait(0.22)
 		if not alive() then
 			return
 		end
-		SeaFx.splash(LAND, 2)
+		hit = true
+		fancy.land(LAND)
 		plunge:Play()
+		ScreenFx.shake(1.2)
+		task.wait(0.34)
+		if not alive() then
+			return
+		end
 		ui.cover.BackgroundColor3 = Color3.fromRGB(214, 244, 255)
 		fade(ui.cover, 0, 0.16)
 		task.wait(0.2)
 		if not alive() then
 			return
 		end
+		fancy.destroy()
+		effects = nil
 
 		-- 6. Погружение.
 		charm:Destroy()

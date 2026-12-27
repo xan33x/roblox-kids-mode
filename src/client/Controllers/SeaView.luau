@@ -2,7 +2,9 @@
 -- Вид моря на клиенте:
 --   под водой и внутри аквариума — синий тон, мягкая даль и взвесь в воде;
 --   в море вода ещё и густая: дальше пары десятков студов всё тонет в синеве, а чем глубже, тем
---     темнее.
+--     темнее;
+--   у самого берега камера не ныряет, а скользит над водой: воды там по колено, и Roblox в клетке,
+--     где песка почти столько же, сколько воды, подводный вид не включает — море пропадало.
 
 local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -25,6 +27,27 @@ local OCEAN, TANK = 1, 0.4
 -- пирса вода прозрачная, а нырнул — густая. Над «Голубой дырой» чуть чище, чтобы видеть её дно.
 local MURK = { reef = 0.06, hole = 0.17 }
 local SHALLOW, ABYSS = Color3.fromRGB(12, 104, 136), Color3.fromRGB(8, 78, 118)
+
+-- Полоса мели, студов от кромки: до SHOAL камера держится над водой, до DEEPER её отпускает.
+local SHOAL, DEEPER, ABOVE = 11.5, 15, 0.5
+
+local function skim(camera: Camera)
+	local eye = camera.CFrame.Position
+	local out = eye.Z - H.ShoreZ
+	if camera.CameraType ~= Enum.CameraType.Custom or out < -1 or out > DEEPER then
+		return
+	end
+	local free = math.clamp((out - SHOAL) / (DEEPER - SHOAL), 0, 1)
+	local floor = H.WaterLevel + ABOVE - 3.5 * free
+	if eye.Y >= floor then
+		return
+	end
+	local at = Vector3.new(eye.X, floor, eye.Z)
+	local focus = camera.Focus.Position
+	camera.CFrame = if (focus - at).Magnitude > 1.5
+		then CFrame.lookAt(at, focus)
+		else camera.CFrame.Rotation + at
+end
 
 local function inside(part: BasePart, point: Vector3): boolean
 	local p = part.CFrame:PointToObjectSpace(point)
@@ -112,7 +135,15 @@ function SeaView.start()
 		terrain.WaterTransparency = MURK.reef + (MURK.hole - MURK.reef) * over
 	end
 
-	RunService.RenderStepped:Connect(function(dt: number)
+	-- Сразу после камеры Roblox: остальные эффекты этого кадра видят уже поправленное место.
+	RunService:BindToRenderStep("SeaSkim", Enum.RenderPriority.Camera.Value + 1, function()
+		local camera = workspace.CurrentCamera
+		if camera then
+			skim(camera)
+		end
+	end)
+
+	RunService.PreRender:Connect(function(dt: number)
 		local camera = workspace.CurrentCamera
 		if not camera then
 			return

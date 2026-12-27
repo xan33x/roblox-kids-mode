@@ -42,11 +42,22 @@
           "MaterialPattern": "Organic"
         }
       },
-      "SeaWetRock": {
+      "SeaWall": {
+        "$className": "MaterialVariant",
+        "$properties": {
+          "BaseMaterial": "Rock",
+          "ColorMap": "rbxassetid://86784848737661",
+          "NormalMap": "rbxassetid://83121469635971",
+          "RoughnessMap": "rbxassetid://87990488167529",
+          "StudsPerTile": 18,
+          "MaterialPattern": "Organic"
+        }
+      },
+      "SeaWetWall": {
         "$className": "MaterialVariant",
         "$properties": {
           "BaseMaterial": "Slate",
-          "ColorMap": "rbxassetid://126137132135240",
+          "ColorMap": "rbxassetid://118829965193041",
           "NormalMap": "rbxassetid://109038870332008",
           "RoughnessMap": "rbxassetid://88327100099808",
           "StudsPerTile": 14,

@@ -2,8 +2,9 @@
 -- Вода под воротами Кракена и само стекло. Мутная вода — стопка прозрачных кругов цвета мути:
 -- чем глубже предмет, тем больше кругов над ним и тем хуже его видно. По ним плывут клубы ила.
 -- На стекле — плоский экран (SurfaceGui): запотевшие края, капли, следы присосок, дыхание.
--- Когда Кракен снаружи — осколки, пена, всплески, водоворот. Кто и когда — решает
--- Controllers/Kraken, здесь только рисование. Всё на клиенте.
+-- Когда Кракен снаружи — осколки, пена, всплески, водоворот. Ушёл — люк закрывается: лепестки по
+-- кругу, один за другим, выезжают из-под обода, потом снизу вкручивается замок.
+-- Кто и когда — решает Controllers/Kraken, здесь только рисование. Всё на клиенте.
 
 local Debris = game:GetService("Debris")
 local Lighting = game:GetService("Lighting")
@@ -16,6 +17,7 @@ local Ui = require(script.Parent.Ui)
 local KrakenWater = {}
 
 local K = Config.Harbor.Kraken
+local F = Config.Kraken
 local TOP = Config.Harbor.LandHeight + 0.35
 local CENTER = Vector3.new(K.X, TOP, K.Z)
 local GLASS = -0.85 -- низ стекла, от TOP
@@ -27,6 +29,10 @@ local FX = "rbxassetid://78942174966084" -- art/ui/fx.png: сияние, кол�
 local LAYERS = { 1, 1.8, 2.7, 3.7, 4.9, 6.3, 8, 10, 12.4 } -- глубина кругов мути
 local MURK = 0.2 -- какую долю света съедает студ воды
 local PANE = 30 -- сторона плоского экрана на стекле, студов
+-- Люк закрывается: через сколько секунд трогается следующий лепесток, сколько едет, откуда и на
+-- какой глубине. Замок идёт следом и вкручивается.
+local NEXT, SLIDE, AWAY, UNDER = 0.36, 0.95, 15.8, 1.05
+local SCREW, TURNS, WELL = 0.9, 1.25, 2.8
 local PRINT_LIFE = 7 -- сколько секунд виден след присоски
 
 local function rgb(r: number, g: number, b: number): Color3
@@ -42,7 +48,7 @@ local CALM_GLOW, FURY_GLOW = rgb(30, 100, 94), rgb(140, 40, 40)
 -- свет из глубины.
 export type Mood = {
 	anger: number,
-	open: number,
+	open: number, -- 1 — открыт, 0 — закрыт, между ними закрывается
 	churn: number,
 	whirl: number,
 	ink: number,
@@ -70,15 +76,17 @@ local function keys(points: { { number } }): NumberSequence
 	return NumberSequence.new(list)
 end
 
-function KrakenWater.build(gate: Model): Water
+type Leaf =
+	{ frame: CFrame, parts: { BasePart }, rest: { CFrame }, landed: boolean, shown: boolean }
+
+-- seal(i) — лепесток i поехал на место; после восьми — замок (9).
+function KrakenWater.build(gate: Model, seal: (index: number) -> ()): Water
 	local root = Instance.new("Folder")
 	root.Name = "KrakenWater"
 	local rng = Random.new(8)
-	local glass = gate:WaitForChild("Glass") :: BasePart
-	local glassWas = glass.Transparency
 	local floor = gate:WaitForChild("WellFloor") :: BasePart
 	local walls: { BasePart } = {}
-	local hatch: { BasePart } = {} -- балки и замок: исчезают вместе со стеклом
+	local leaves: { Leaf } = {} -- восемь лепестков и замок
 	local lamp: BasePart? = nil
 	for _, inst in gate:GetChildren() do
 		if inst:IsA("BasePart") then
@@ -88,12 +96,34 @@ function KrakenWater.build(gate: Model): Water
 		end
 	end
 
-	for _, inst in gate:WaitForChild("Hatch"):GetChildren() do
-		if inst:IsA("BasePart") then
-			table.insert(hatch, inst)
-			if inst.Name == "LockLamp" then
-				lamp = inst
+	local hatch = gate:WaitForChild("Hatch")
+	for i = 1, 9 do
+		local model = hatch:WaitForChild(if i < 9 then "Petal" .. i else "Lock")
+		local leaf: Leaf = {
+			frame = model:GetAttribute("Frame") :: CFrame,
+			parts = {},
+			rest = {},
+			landed = true,
+			shown = true,
+		}
+		for _, inst in model:GetDescendants() do
+			if inst:IsA("BasePart") then
+				local rest = leaf.frame:ToObjectSpace(inst.CFrame)
+				table.insert(leaf.parts, inst)
+				table.insert(leaf.rest, rest)
+				if inst.Name == "LockLamp" then
+					lamp = inst
+				end
 			end
+		end
+		leaves[i] = leaf
+	end
+	-- Светильник напротив каждого лепестка.
+	local lamps: { [number]: BasePart } = {}
+	for _, inst in gate:GetChildren() do
+		if inst.Name == "RimLamp" and inst:IsA("BasePart") then
+			local out = inst.Position - CENTER
+			lamps[math.floor(math.atan2(out.Z, out.X) / math.pi * 4 + 8) % 8 + 1] = inst
 		end
 	end
 
@@ -373,6 +403,133 @@ function KrakenWater.build(gate: Model): Water
 		arms[i] = { part = part, foam = foam(3, 1, { Rate = 0, Parent = part }) }
 	end
 
+	-- Люк ------------------------------------------------------------------------------------
+
+	local dust: ParticleEmitter = Ui.new("ParticleEmitter", {
+		Texture = SMOKE,
+		Enabled = false,
+		Color = ColorSequence.new(rgb(214, 190, 150)),
+		LightInfluence = 0.9,
+		EmissionDirection = Enum.NormalId.Top,
+		SpreadAngle = Vector2.new(70, 70),
+		Speed = NumberRange.new(3, 9),
+		Drag = 3,
+		Acceleration = Vector3.new(0, -5, 0),
+		Lifetime = NumberRange.new(0.5, 1.1),
+		Rotation = NumberRange.new(0, 360),
+		Size = keys({ { 0, 0.6 }, { 1, 2.6 } }),
+		Transparency = keys({ { 0, 0.5 }, { 0.5, 0.75 }, { 1, 1 } }),
+	})
+	local sparks: ParticleEmitter = Ui.new("ParticleEmitter", {
+		Texture = SPARK,
+		Enabled = false,
+		Color = ColorSequence.new(rgb(255, 236, 170), rgb(255, 150, 60)),
+		LightEmission = 1,
+		EmissionDirection = Enum.NormalId.Top,
+		SpreadAngle = Vector2.new(65, 65),
+		Speed = NumberRange.new(8, 22),
+		Acceleration = Vector3.new(0, -46, 0),
+		Lifetime = NumberRange.new(0.25, 0.6),
+		Size = NumberSequence.new(0.34, 0),
+	})
+	local LIT, ALERT = rgb(90, 230, 255), rgb(255, 70, 50)
+	local flashes: { number } = table.create(8, -9)
+
+	-- Пыль и искры у края каждого лепестка и вокруг замка: у каждого места свои, иначе все частицы
+	-- кадра вылетают из последнего.
+	type Vent = { dust: ParticleEmitter, sparks: ParticleEmitter }
+	local vents: { Vent } = {}
+	for i = 1, 16 do
+		local a = ((i - 1) % 8 + 0.5) / 8 * math.pi * 2
+		local radius = if i <= 8 then K.Radius - 0.1 else 3.1
+		local mouth = Ui.new("Attachment", { Name = "HatchVent", Parent = workspace.Terrain })
+		mouth.WorldPosition = CENTER + Vector3.new(math.cos(a) * radius, 0.15, math.sin(a) * radius)
+		local vent = { dust = dust:Clone(), sparks = sparks:Clone() }
+		vent.dust.Parent, vent.sparks.Parent = mouth, mouth
+		vents[i] = vent
+	end
+	local function grit(i: number, sandy: number, fire: number)
+		vents[i].dust:Emit(sandy)
+		vents[i].sparks:Emit(fire)
+	end
+
+	local function show(leaf: Leaf, on: boolean)
+		if leaf.shown ~= on then
+			leaf.shown = on
+			for _, part in leaf.parts do
+				part.LocalTransparencyModifier = if on then 0 else 1
+			end
+		end
+	end
+
+	local function put(leaf: Leaf, move: CFrame)
+		local frames: { CFrame } = {}
+		for n, rest in leaf.rest do
+			frames[n] = leaf.frame * move * rest
+		end
+		workspace:BulkMoveTo(leaf.parts, frames, Enum.BulkMoveMode.FireCFrameChanged)
+	end
+
+	-- t — секунд с начала закрывания. Меньше нуля — люк открыт.
+	local function close(t: number)
+		for i, leaf in leaves do
+			local at = t - (i - 1) * NEXT - (if i == 9 then SLIDE - NEXT else 0)
+			local long = if i == 9 then SCREW else SLIDE
+			local x = at / long
+			if x <= 0 then
+				leaf.landed = false
+				show(leaf, false)
+				continue
+			end
+			if leaf.landed then
+				continue
+			end
+			if not leaf.shown then
+				show(leaf, true)
+				seal(i)
+			end
+			x = math.min(x, 1)
+			if i == 9 then
+				-- Поднимается, прокручиваясь, проскакивает чуть выше и с силой садится.
+				local up = math.min(x / 0.8, 1)
+				up = up * up * (3 - 2 * up)
+				local over = 0.55 * math.sin(math.clamp((x - 0.45) / 0.55, 0, 1) * math.pi)
+				put(
+					leaf,
+					CFrame.new(0, -WELL * (1 - up) + over, 0)
+						* CFrame.Angles(0, (1 - up) * TURNS * math.pi * 2, 0)
+				)
+			else
+				-- Едет низко, под ободом, у середины тормозит и поднимается вровень.
+				local far = math.max(1 - x / 0.86, 0) ^ 2.2
+				local low = 1 - math.clamp((x - 0.72) / 0.28, 0, 1)
+				put(leaf, CFrame.new(AWAY * far, -UNDER * low * low * (3 - 2 * low), 0))
+			end
+			if x >= 1 then
+				leaf.landed = true
+				put(leaf, CFrame.identity)
+				if i < 9 then
+					flashes[i] = os.clock()
+					grit(i, 10, 9)
+				else
+					for k = 1, 8 do
+						grit(k, 7, 0)
+						grit(k + 8, 3, 6)
+					end
+				end
+			end
+		end
+	end
+
+	-- Лампы: пока люк открыт — красные, встал лепесток — его лампа вспыхнула и снова бирюзовая.
+	local function shine()
+		for i, one in lamps do
+			local since = os.clock() - (flashes[i] or -9)
+			local color = if leaves[i] and leaves[i].landed then LIT else ALERT
+			one.Color = color:Lerp(Color3.new(1, 1, 1), 0.85 * math.max(1 - since / 0.5, 0))
+		end
+	end
+
 	local lastInk = 0
 	local wasOpen = false
 	local cursor = 0
@@ -413,15 +570,14 @@ function KrakenWater.build(gate: Model): Water
 			end
 		end
 
-		-- Стекло и створки: их нет, пока Кракен снаружи.
-		local open = mood.open > 0.5
+		-- Люк: его нет, пока Кракен снаружи, потом он закрывается.
+		local open = mood.open > 0
+		if open or wasOpen then
+			close(if open and mood.open >= 1 then -1 else (1 - mood.open) * F.Close)
+			shine()
+		end
 		if open ~= wasOpen then
 			wasOpen = open
-			glass.Transparency = if open then 1 else glassWas
-			glass.Reflectance = if open then 0 else 0.1
-			for _, part in hatch do
-				part.LocalTransparencyModifier = if open then 1 else 0
-			end
 			canvas.Enabled = not open
 			cracks.clear()
 		end
@@ -554,10 +710,13 @@ function KrakenWater.build(gate: Model): Water
 				)
 				Debris:AddItem(part, 2.6)
 			end
-			for _, part in hatch do
-				if part.Name == "Beam" or part.Name == "Lock" then
-					local out = (part.Position - CENTER) * Vector3.new(1, 0, 1)
-					fling(part:Clone(), if out.Magnitude > 1 then out.Unit else Vector3.zAxis, 1.1)
+			for i, leaf in leaves do
+				for n, part in leaf.parts do
+					if part.Name ~= "Pane" then
+						local copy = part:Clone()
+						copy.CFrame = leaf.frame * leaf.rest[n]
+						fling(copy, if i < 9 then leaf.frame.XVector else Vector3.zAxis, 1.1)
+					end
 				end
 			end
 			for i = 1, 22 do

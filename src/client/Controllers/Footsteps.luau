@@ -31,19 +31,19 @@ local function sandy(first: number, volume: number): { Take }
 	local takes: { Take } = {}
 	for i = 1, 4 do
 		takes[i] =
-			{ id = "rbxassetid://84668749441575", volume = volume, from = 0.6 * (first + i - 1) }
+			{ id = "rbxassetid://71241544939198", volume = volume, from = 0.6 * (first + i - 1) }
 	end
 	return takes
 end
 
 local SURFACES: { [string]: Surface } = {
 	grass = { takes = { take(9120062994, 3.2) }, pitch = 1.1, length = 0.6 },
-	sand = { takes = sandy(0, 0.3), pitch = 1, length = 0.45 },
-	deep = { takes = sandy(4, 0.42), pitch = 1, length = 0.5 },
+	sand = { takes = sandy(0, 0.075), pitch = 1, length = 0.45 },
+	deep = { takes = sandy(4, 0.16), pitch = 1, length = 0.5 },
 	wood = { takes = { take(9113637982, 0.16), take(9113638434, 0.13) }, pitch = 1.3, length = 0.5 },
 	stone = { takes = { take(9114106643, 0.3) }, pitch = 1.7, length = 0.4 },
 	water = {
-		takes = { take(9117940837, 0.9), take(9117941991, 0.9) },
+		takes = { take(9117940837, 0.32), take(9117941991, 0.32) },
 		pitch = 1.1,
 		length = 0.9,
 	},

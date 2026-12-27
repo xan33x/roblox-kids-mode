@@ -3134,5 +3134,83 @@
    0.744
   ],
   "triangles": 5360
+ },
+ "lagoon_arch_a": {
+  "category": "lagoon",
+  "size": [
+   38.897,
+   71.493,
+   37.928
+  ],
+  "center": [
+   -25.559,
+   27.613,
+   -0.472
+  ]
+ },
+ "lagoon_arch_b": {
+  "category": "lagoon",
+  "size": [
+   47.628,
+   65.331,
+   32.414
+  ],
+  "center": [
+   15.865,
+   24.531,
+   -0.339
+  ]
+ },
+ "den_rim": {
+  "category": "nature",
+  "size": [
+   25.4,
+   1.888,
+   25.4
+  ],
+  "center": [
+   12.7,
+   -0.756,
+   12.7
+  ]
+ },
+ "den_collar": {
+  "category": "nature",
+  "size": [
+   8.7,
+   1.213,
+   8.7
+  ],
+  "center": [
+   4.35,
+   -0.193,
+   4.35
+  ]
+ },
+ "den_petal": {
+  "category": "nature",
+  "size": [
+   12.871,
+   0.566,
+   11.266
+  ],
+  "center": [
+   8.283,
+   -0.137,
+   0.0
+  ]
+ },
+ "den_lock": {
+  "category": "nature",
+  "size": [
+   6.16,
+   0.94,
+   6.16
+  ],
+  "center": [
+   0.0,
+   -0.03,
+   0.0
+  ]
  }
 }

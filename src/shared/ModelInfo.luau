@@ -1130,6 +1130,36 @@ local ModelInfo: { [string]: Info } = {
 		size = Vector3.new(9.664, 14.378, 34.627),
 		center = Vector3.new(0, 5.589, 0.744),
 	},
+	lagoon_arch_a = {
+		category = "lagoon",
+		size = Vector3.new(38.897, 71.493, 37.928),
+		center = Vector3.new(-25.559, 27.613, -0.472),
+	},
+	lagoon_arch_b = {
+		category = "lagoon",
+		size = Vector3.new(47.628, 65.331, 32.414),
+		center = Vector3.new(15.865, 24.531, -0.339),
+	},
+	den_rim = {
+		category = "nature",
+		size = Vector3.new(25.4, 1.888, 25.4),
+		center = Vector3.new(12.7, -0.756, 12.7),
+	},
+	den_collar = {
+		category = "nature",
+		size = Vector3.new(8.7, 1.209, 8.7),
+		center = Vector3.new(4.35, -0.195, 4.35),
+	},
+	den_petal = {
+		category = "nature",
+		size = Vector3.new(12.871, 0.566, 11.266),
+		center = Vector3.new(8.283, -0.137, 0),
+	},
+	den_lock = {
+		category = "nature",
+		size = Vector3.new(6.16, 0.94, 6.16),
+		center = Vector3.new(0, -0.03, 0),
+	},
 }
 
 return ModelInfo

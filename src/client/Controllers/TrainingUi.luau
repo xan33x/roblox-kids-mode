@@ -435,7 +435,7 @@ function TrainingUi.start()
 		end
 	end)
 
-	-- Общий «2X TRAIN»: белые круги у всех ведер становятся золотыми.
+	-- Круг TRAIN виден только у своего аквариума. Общий «2X TRAIN» красит его в золото.
 	local golden, gildAt = false, 0
 	local function gild(on: boolean)
 		golden = on
@@ -445,10 +445,16 @@ function TrainingUi.start()
 			return
 		end
 		local color = if on then GOLD else Ui.WHITE
+		local mine = "Aquarium" .. tostring(player:GetAttribute("Aquarium"))
 		for _, tank in tanks:GetChildren() do
 			local plate = tank:FindFirstChild("TrainRing")
+			local own = tank.Name == mine
 			for _, inst in if plate then plate:GetDescendants() else {} do
-				if inst:IsA("UIStroke") and inst.Parent and inst.Parent:IsA("Frame") then
+				if inst:IsA("SurfaceGui") then
+					inst.Enabled = own
+				elseif not own then
+					continue
+				elseif inst:IsA("UIStroke") and inst.Parent and inst.Parent:IsA("Frame") then
 					inst.Color = color
 				elseif inst:IsA("Frame") then
 					inst.BackgroundColor3 = color
@@ -456,6 +462,9 @@ function TrainingUi.start()
 			end
 		end
 	end
+	player:GetAttributeChangedSignal("Aquarium"):Connect(function()
+		gildAt = 0
+	end)
 
 	-- Во сколько раз быстрее качает место after.
 	local function timesOf(tier: TrainingStages.Tier, after: TrainingStages.Tier): string
@@ -633,9 +642,9 @@ function TrainingUi.start()
 			missed.Visible = u < 1 and training
 		end
 		local rushing = t < num(workspace:GetAttribute("TrainRush"))
-		-- Во время события красим снова и снова: круг мог появиться у игрока позже начала.
-		if rushing ~= golden or (golden and os.clock() > gildAt) then
-			gildAt = os.clock() + 2
+		-- Проверяем снова и снова: круг мог появиться у игрока позже.
+		if rushing ~= golden or os.clock() > gildAt then
+			gildAt = os.clock() + 1
 			gild(rushing)
 		end
 	end)

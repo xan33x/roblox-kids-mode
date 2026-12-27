@@ -508,7 +508,7 @@ function Kraken.start()
 		if not beaten and fighting then
 			finish(false)
 		end
-		task.wait(if beaten then F.Flee else F.Leave)
+		task.wait((if beaten then F.Flee else F.Leave) + F.Close)
 		fence(false)
 		wait = F.Period
 	end

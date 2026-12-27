@@ -196,7 +196,7 @@ class Rock:
         self.obj.modifiers.clear()
         self.obj.data = new
 
-    def finish(self, tris=19000, wet=4.0, water=0.0, moss=0.55, cut=None, view=(0.5, 0.25, -1.3)):
+    def finish(self, tris=19000, wet=4.0, water=0.0, moss=0.55, cut=None, view=(0.5, 0.25, -1.3), halves=None):
         o = self.obj
         if cut:  # спина и низ никому не видны
             bm = bmesh.new()
@@ -260,20 +260,40 @@ class Rock:
         rgba = np.ones((n, 4), np.float32)
         rgba[:, :3] = np.clip(c * shade[:, None], 0, 1)
         layer.data.foreach_set("color", rgba.ravel())
-        out = os.path.join(HERE, "models", self.name + ".glb")
-        bpy.ops.export_scene.gltf(filepath=out, export_format="GLB", use_selection=True, export_vertex_color="ACTIVE", export_materials="PLACEHOLDER", export_yup=True)
+        # Больше 20 тысяч треугольников в одну сетку Roblox не берёт: большую скалу режем по x.
+        for part, side in (("", 0),) if halves is None else (("_a", -1), ("_b", 1)):
+            one = o
+            if side:
+                one = o.copy()
+                one.data = me.copy()
+                scene.collection.objects.link(one)
+                bm = bmesh.new()
+                bm.from_mesh(one.data)
+                bmesh.ops.delete(bm, geom=[f for f in bm.faces if (f.calc_center_median().x - halves) * side < 0], context="FACES")
+                bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VERTS")
+                bm.to_mesh(one.data)
+                bm.free()
+            bpy.ops.object.select_all(action="DESELECT")
+            one.select_set(True)
+            bpy.context.view_layer.objects.active = one
+            out = os.path.join(HERE, "models", self.name + part + ".glb")
+            bpy.ops.export_scene.gltf(filepath=out, export_format="GLB", use_selection=True, export_vertex_color="ACTIVE", export_materials="PLACEHOLDER", export_yup=True)
+            lo = [min((BACK @ v.co)[i] for v in one.data.vertices) for i in range(3)]
+            hi = [max((BACK @ v.co)[i] for v in one.data.vertices) for i in range(3)]
+            self.note(self.name + part, lo, hi)
+            print("ROCK", self.name + part, len(one.data.polygons), [round(x, 1) for x in lo], [round(x, 1) for x in hi])
+            if side:
+                bpy.data.objects.remove(one)
         lo = [min((BACK @ v.co)[i] for v in me.vertices) for i in range(3)]
         hi = [max((BACK @ v.co)[i] for v in me.vertices) for i in range(3)]
-        self.note(lo, hi)
-        print("ROCK", self.name, len(me.polygons), [round(x, 1) for x in lo], [round(x, 1) for x in hi])
         self.picture(m, lo, hi, view)
 
-    def note(self, lo, hi):
+    def note(self, name, lo, hi):
         """Размер и центр — в общий список моделей (sync.py)."""
         path = os.path.join(HERE, "models", "manifest.json")
         with open(path) as f:
             data = json.load(f)
-        data[self.name] = {
+        data[name] = {
             "category": "lagoon",
             "size": [round(b - a, 3) for a, b in zip(lo, hi)],
             "center": [round((a + b) / 2, 3) for a, b in zip(lo, hi)],
@@ -294,7 +314,8 @@ class Rock:
             t.links.new(pos.outputs["Position"], size.inputs[0])
             tex, nrm = t.nodes.new("ShaderNodeTexImage"), t.nodes.new("ShaderNodeTexImage")
             tex.image = bpy.data.images.load(skin)
-            nrm.image = bpy.data.images.load(skin.replace("color", "height"))
+            high = skin.replace("color", "height")  # остаётся после texture(), в репозитории его нет
+            nrm.image = bpy.data.images.load(high if os.path.exists(high) else skin)
             for one in (tex, nrm):
                 one.projection, one.projection_blend = "BOX", 0.3
                 t.links.new(size.outputs[0], one.inputs[0])
@@ -377,6 +398,36 @@ def lagoon_stack():
     m.block((-9, -2, -8), (8, 9, 8), 1.2)
     m.sculpt()
     m.finish(cut=lambda p, d: p.y < -8.5)
+
+
+def lagoon_arch():
+    """Арка у левого берега. x — вдоль гребня от берега в воду (0 — середина), лица с обеих сторон.
+    Размеры — как у archSolid в Game/Bay: проём с центром x = 6, шириной 27 и высотой 33."""
+    m = Rock("lagoon_arch", 59, dip=0.06)
+    r = m.rng
+
+    def pile(x0, x1, low, top, deep):
+        y = low
+        while y < top - 1:
+            h = min(r.uniform(8, 14), top - y + 1)
+            w = (x1 - x0) * r.uniform(0.96, 1.12)
+            m.block(((x0 + x1) / 2 + r.uniform(-1, 1), y + h / 2, r.uniform(-1.4, 1.4)), (w, h * 1.15, deep * r.uniform(0.92, 1.15)), r.uniform(-0.08, 0.08), r.uniform(-0.06, 0.06), 0.14)
+            y += h * 0.92
+
+    pile(-41, -26, -10, 60, 24)
+    pile(-29, -8, -10, 58, 21)
+    pile(20, 33, -10, 50, 19)
+    pile(24, 36, -10, 26, 22)
+    # Свод: клинья сходятся над проёмом, снизу он круглый.
+    for i in range(9):
+        a = math.pi * (i + 0.5) / 9
+        m.block((6 - math.cos(a) * 18.5, 14 + math.sin(a) * 24.5, r.uniform(-1, 1)), (13, 11, 19 * r.uniform(0.92, 1.1)), 0, math.pi / 2 - a, 0.16)
+    for x, y, w in ((-6, 49, 17), (7, 48, 18), (19, 45, 15)):
+        m.block((x, y, r.uniform(-1, 1)), (w, 15, 18 * r.uniform(0.95, 1.1)), 0.05, r.uniform(-0.08, 0.04))
+    for x, z, s in ((-20, -13, 9), (-12, 12, 8), (27, -12, 8), (33, 10, 9), (-30, 14, 8), (18, -9, 5)):
+        m.block((x, -1.5, z), (s, s, s), x)
+    m.sculpt(voxel=0.5, bite=0.9)
+    m.finish(tris=35500, wet=5, moss=0.75, cut=lambda p, d: p.y < -8, halves=-7.0)
 
 
 def lagoon_rocks():
@@ -496,6 +547,23 @@ def cliff():
         return h, c * 1.12, 0.88 - 0.1 * h
 
     texture("cliff", make)
+
+
+def wall():
+    """Те же камни для рельефа: сам цвет — в краске рельефа (Game/Bay), а картинка лишь светлее и
+    темнее вокруг единицы. Пока она не загрузилась, стена остаётся каменной, а не белой."""
+    for name, keep in (("cliff", 0.74), ("wetrock", 0.62)):
+        img = bpy.data.images.load(os.path.join(HERE, "textures", name + "_color.png"))
+        img.colorspace_settings.name = "Non-Color"
+        w, h = img.size
+        a = np.empty(w * h * 4, np.float32)
+        img.pixels.foreach_get(a)
+        a = a.reshape(h, w, 4)[::-1, :, :3].astype(np.float64)
+        mean = a.reshape(-1, 3).mean(0)
+        rel = a / mean
+        out = np.clip(keep * (1 + (rel - 1) * 1.25), 0.05, 1)
+        save(name + "_wall", out)
+        print("WALL", name, (mean * 255).round(), "tint", (mean / keep * 255).round(), "clipped", float((out >= 1).mean()))
 
 
 def wetrock():

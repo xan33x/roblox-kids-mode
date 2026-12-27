@@ -473,10 +473,41 @@ function Kraken.start()
 	local glass = gate:WaitForChild("Glass") :: BasePart
 	local clockGui = gate:WaitForChild("Clock"):WaitForChild("ClockGui") :: BillboardGui
 	local clock = clockGui:WaitForChild("Time") :: TextLabel
-	local body = KrakenBody.build()
-	local water = KrakenWater.build(gate)
-	Kraken.splash = water.splash
 	local player = Players.LocalPlayer
+	local body = KrakenBody.build()
+	-- Свои звуки люка (art/sounds/epic.py): лепесток едет и встаёт, замок вкручивается и садится.
+	-- Соседние лепестки едут внахлёст, поэтому голосов несколько.
+	local clanks: { Sound } = {}
+	for i = 1, 4 do
+		clanks[i] = Ui.new("Sound", {
+			SoundId = "rbxassetid://111128777744778",
+			RollOffMode = Enum.RollOffMode.Linear,
+			RollOffMinDistance = 14,
+			RollOffMaxDistance = 130,
+			Parent = glass,
+		})
+	end
+	local turns = 0
+	local water = KrakenWater.build(gate, function(index: number)
+		if player:GetAttribute("Casting") then
+			return
+		end
+		turns += 1
+		local mine = turns
+		local lock = index == 9
+		local sound = clanks[index % #clanks + 1]
+		sound.TimePosition = if lock then 2.4 else 0
+		sound.Volume = if lock then 0.6 else 0.3
+		sound.PlaybackSpeed = if lock then 1 else 0.96 + 0.012 * index
+		sound:Play()
+		-- Дальше на той же записи чужие куски: обрываем.
+		task.delay(if lock then 2.3 else 1.4, function()
+			if lock or turns < mine + #clanks then
+				sound:Stop()
+			end
+		end)
+	end)
+	Kraken.splash = water.splash
 
 	-- Удар — мягкий короткий звук (полсекунды при такой скорости), эквалайзер убирает верх: глухо,
 	-- без треска. В катсцене заброса Кракен молчит: её звуки важнее.
@@ -1141,7 +1172,8 @@ function Kraken.start()
 		local now = workspace:GetServerTimeNow()
 		local left = openAt - now
 		local beaten = gate:GetAttribute("Beaten") == true
-		local ends = closeAt + (if beaten then F.Flee else F.Leave)
+		local gulp = if beaten then F.Flee else F.Leave -- столько он уходит под воду
+		local ends = closeAt + gulp + F.Close
 		local out = left <= 0 and now < ends
 		local text = if out
 			then (if now < closeAt
@@ -1224,7 +1256,7 @@ function Kraken.start()
 			heading = if heading then turnTo(heading, want, 1 - math.exp(-3.2 * dt)) else want
 			Kraken.heading = heading :: number
 			surfaced(now, since, gone, beaten, dt)
-			mood.open = if gone > (if beaten then F.Flee else F.Leave) - 0.5 then 0 else 1
+			mood.open = 1 - math.clamp((gone - gulp + 0.6) / F.Close, 0, 1)
 			mood.churn = 0.35
 				+ 0.65 * (1 - smooth(1, 3, since))
 				+ (if gone > 0 then 0.6 * (1 - smooth(4, 6.5, gone)) else 0)
@@ -1240,9 +1272,8 @@ function Kraken.start()
 		else
 			Kraken.out = 0
 			if not wasGone then
-				-- Створки закрылись: стекло снова на месте, запотело изнутри.
+				-- Люк закрыт: стекло снова на месте, запотело изнутри.
 				wasGone = true
-				play(thud, 0.4, 0.6)
 				water.slap(CENTER, 1.6)
 				for i = 1, ARMS do
 					park(i)
