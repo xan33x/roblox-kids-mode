@@ -1,7 +1,7 @@
 --!strict
 -- Пухлые облака: модели nature_cloud_a…c (art/harbor/nature.py) медленно плывут над заливом
 -- и за скалами. Только на клиенте, теней не дают. Перед солнцем облако тает, чтобы не закрыть
--- его блики; в грозу Кракена тают все. Нет моделей — остаются обычные облака неба (Game/World, setupLighting).
+-- его блики; в грозу Кракена все темнеют и густеют. Нет моделей — остаются обычные облака неба (Game/World, setupLighting).
 
 local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -16,6 +16,7 @@ local EDGE = 620 -- за этим краем облако появляется �
 local FADE = 130 -- на таком пути у края тает и проявляется
 local WIND = 2.2 -- студов в секунду
 local SUN = math.rad(9) -- просвет вокруг солнца
+local GLOOM = Color3.fromRGB(92, 102, 128) -- цвет туч
 
 -- { модель, x, высота, z, масштаб, поворот }. Ширина модели около 15 (у третьей 10).
 local SKY: { { any } } = {
@@ -45,6 +46,7 @@ type Cloud = {
 	z: number,
 	wide: number,
 	speed: number,
+	skin: SurfaceAppearance?,
 	shown: number,
 }
 
@@ -72,6 +74,7 @@ function Clouds.start()
 					y = item[3],
 					z = item[4],
 					wide = inst.Size.Magnitude / 2,
+					skin = inst:FindFirstChildOfClass("SurfaceAppearance"),
 					speed = WIND * (0.75 + (i * 5 % 7) / 12),
 					shown = -1,
 				})
@@ -90,6 +93,9 @@ function Clouds.start()
 		frames[i] = CFrame.identity
 	end
 	local since = STEP
+	local high = workspace.Terrain:FindFirstChildOfClass("Clouds")
+	local cover, dense = if high then high.Cover else 0, if high then high.Density else 0
+	local gloom = -1
 	RunService.Heartbeat:Connect(function(dt: number)
 		since += dt
 		if since < STEP then
@@ -97,7 +103,22 @@ function Clouds.start()
 		end
 		local eye, sun = workspace.CurrentCamera.CFrame.Position, Lighting:GetSunDirection()
 		local storm = Lighting:GetAttribute("Storm")
-		local calm = 1 - (if typeof(storm) == "number" then storm else 0)
+		local wild = if typeof(storm) == "number" then storm else 0
+		if math.abs(wild - gloom) > 0.02 or (wild == 0 and gloom ~= 0) then
+			gloom = wild
+			if high then
+				high.Cover = cover + (0.86 - cover) * wild
+				high.Density = dense + (0.8 - dense) * wild
+			end
+			for _, cloud in clouds do
+				local color = Color3.new(1, 1, 1):Lerp(GLOOM, wild)
+				if cloud.skin then
+					cloud.skin.Color = color
+				else
+					cloud.part.Color = color
+				end
+			end
+		end
 		for i, cloud in clouds do
 			cloud.x += cloud.speed * since
 			if cloud.x > EDGE then
@@ -110,8 +131,8 @@ function Clouds.start()
 			local apart = math.acos(math.clamp(way:Dot(sun) / far, -1, 1))
 			local reach = SUN + math.atan(cloud.wide / far)
 			local shown = smooth((EDGE - math.abs(cloud.x)) / FADE)
-				* smooth((apart - reach) / SUN + 0.4)
-				* calm
+				-- Солнца за тучами нет, расступаться не перед чем.
+				* math.max(wild, smooth((apart - reach) / SUN + 0.4))
 			if math.abs(shown - cloud.shown) > 0.01 then
 				cloud.shown = shown
 				cloud.part.Transparency = 1 - shown

@@ -147,6 +147,15 @@ local CAVES = {
 	{ -10, 7, 372, 20, 12, 18 },
 }
 
+-- Засыпка: порода за лепными скалами (Game/Crags) и в щелях между ними. Скалы — тонкие скорлупки,
+-- и в пустоту за ними проваливался игрок. Каждая функция отвечает, до какой высоты сыпать в точке
+-- (x, z); nil — не сыпать.
+export type Fill = (x: number, z: number) -> number?
+local fills: { Fill } = {}
+
+-- Полка под гнездо чаек: ровный камень до верха, над ним вырез в стене.
+Bay.NEST = { minX = -140, maxX = -132, minZ = 44, maxZ = 56, top = 20, low = 12, clear = 36 }
+
 -- Слои породы: { толщина, цвет, насколько слой утоплен в стену }. Мягкие утоплены, твёрдые торчат.
 local LAYERS = {
 	{ 10, SLOT.CHALK, -0.8 },
@@ -558,6 +567,50 @@ local function bayColumn(
 	return z > -12 and ground < H.LandHeight - 0.2
 end
 
+-- Засыпка и полка гнезда поверх залива.
+local function shoreColumn(
+	x: number,
+	z: number,
+	low: number,
+	count: number,
+	solids: { number },
+	slots: { number }
+): boolean
+	local wet = bayColumn(x, z, low, count, solids, slots)
+	local pile = -math.huge
+	for _, fill in fills do
+		pile = math.max(pile, fill(x, z) or pile)
+	end
+	if pile > low then
+		local rock = rockSlots(x, z)
+		for yi = 1, count do
+			local bottom = low + (yi - 1) * CELL
+			local fill = filled(pile, bottom)
+			if fill <= 0 then
+				break
+			end
+			if fill > solids[yi] then
+				local y = bottom + CELL / 2
+				solids[yi] = fill
+				slots[yi] = if y > 9 and y > pile - 5 then SLOT.TURF else (rock(y))
+			end
+		end
+	end
+	local N = Bay.NEST
+	if x > N.minX and x < N.maxX and z > N.minZ and z < N.maxZ then
+		for yi = 1, count do
+			local bottom = low + (yi - 1) * CELL
+			if bottom >= N.top and bottom < N.clear then
+				solids[yi] = 0
+			elseif bottom >= N.low and bottom < N.top then
+				solids[yi] = 1
+				slots[yi] = SLOT.TURF
+			end
+		end
+	end
+	return wet
+end
+
 -- Арка и игла поверх залива.
 local function archColumn(
 	x: number,
@@ -567,7 +620,7 @@ local function archColumn(
 	solids: { number },
 	slots: { number }
 ): boolean
-	local wet = bayColumn(x, z, low, count, solids, slots)
+	local wet = shoreColumn(x, z, low, count, solids, slots)
 	local rock = rockSlots(x, z)
 	for yi = 1, count do
 		local y = low + (yi - 0.5) * CELL
@@ -715,13 +768,14 @@ local function buildMist(folder: Instance)
 	end
 end
 
-function Bay.build(folder: Instance)
+function Bay.build(folder: Instance, banks: { Fill })
+	fills = banks
 	local terrain = workspace.Terrain
 	for i, slot in SLOTS do
 		terrain:SetMaterialSlot(22 + i, slot[2], slot[4] or "", slot[3])
 	end
 	local B = H.Bay
-	write(Vector3.new(B.minX, -36, -260), Vector3.new(180, 108, 260), bayColumn)
+	write(Vector3.new(B.minX, -36, -260), Vector3.new(180, 108, 260), shoreColumn)
 	write(Vector3.new(180, -36, -260), Vector3.new(280, 108, 260), bayColumn)
 	write(Vector3.new(B.minX, -36, 260), Vector3.new(B.maxX, 108, 532), bayColumn)
 	write(Vector3.new(280, -36, 176), Vector3.new(B.maxX, 108, 260), bayColumn)

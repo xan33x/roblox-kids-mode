@@ -257,7 +257,7 @@ local function dressAquarium(model: Model, at: Place)
 		if string.match(item.name, "^tank_") then
 			tint(decor, rgb(206, 203, 194)) -- у них под собой свой песок
 		end
-		-- Издалека мелочь не видна: клиент её прячет (Controllers/AquariumFx).
+		-- Мелочь: издалека клиент снимает с неё тень (Controllers/AquariumFx).
 		if item.radius < 4 then
 			decor:SetAttribute("Small", true)
 		end

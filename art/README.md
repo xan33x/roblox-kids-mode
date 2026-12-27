@@ -240,9 +240,10 @@ return `FILE {model.Name} {buffer.len(bytes)} {text}`
 | `cyclops_urchin` | 98025567903403 | `baby_kraken` | 94908390151185 |
 | `shipwreck_turtle` | 84320681450489 | `abyss_angel` | 97329670973035 |
 | `kraken_queen` | 132966339021099 | `kraken_titan` | 140158974107874 |
+| `mine_sign` | 111560762921957 | `sea_mine` | 108480012265497 |
 | `kraken_egg` | 97927044702450 | `bird_nest` | 101350570136255 |
-| `lagoon_cliff_a` | 95059055162147 | `lagoon_cliff_b` | 95474854189692 |
-| `lagoon_falls` | 120076350928582 | `lagoon_stack` | 94900762842370 |
+| `lagoon_cliff_a` | 79224280589767 | `lagoon_cliff_b` | 72405815839029 |
+| `lagoon_falls` | 100058882836789 | `lagoon_stack` | 94900762842370 |
 | `lagoon_rocks` | 96088992441650 | `crab_body` | 119828033714323 |
 | `crab_claw` | 108559828125221 | `crab_pincer` | 124719141257402 |
 | `crab_leg` | 131416388500944 | `lagoon_arch_a` | 88134918423244 |
@@ -286,7 +287,7 @@ return `FILE {model.Name} {buffer.len(bytes)} {text}`
 | `harbor/textures/crab_track.png` | 79106077282953 | следы краба |
 | `harbor/textures/white.png` | 90908749637972 | маска свечения фонарика: вся бумага светится |
 
-Скалы лагуны (`harbor/lagoon.py`) без своей текстуры: в Studio им ставят `Material = Rock` и `MaterialVariant = "SeaCliff"`, а тени в щелях, мох и мокрый низ лежат в цветах вершин. Столкновения у них, у валунов и пальм — `PreciseConvexDecomposition`. У `night_sky` в Studio задан `EmissiveMaskContent`: из скрипта его менять нельзя. Пляжные детали — `harbor/details.py`, картинки прибоя — `harbor/shore.py`. Арка собрана из двух половин.
+Скалы лагуны (`harbor/lagoon.py`) без своей текстуры: в Studio им ставят `Material = Rock` и `MaterialVariant = "SeaCliff"`, а тени в щелях, мох и мокрый низ лежат в цветах вершин. Столкновения у них — `PreciseConvexDecomposition`, у валунов — `Hull`; у пальм твёрдый только ствол, его ставит код. У `night_sky` в Studio задан `EmissiveMaskContent`: из скрипта его менять нельзя. Пляжные детали — `harbor/details.py`, картинки прибоя — `harbor/shore.py`. Арка собрана из двух половин.
 
 Камни вокруг люка, у места появления, лепестки и замок люка — `harbor/rim.py` (`den_*`): каждый камень с трещинами, мхом и надутым песком, цвет песка снят с пляжа. Модели `nature_rim` и `nature_collar` они заменили.
 

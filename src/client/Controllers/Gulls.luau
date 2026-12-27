@@ -1,6 +1,7 @@
 --!strict
 -- Птицы над пирсом: чайки и пеликаны. Машут, планируют, кренятся в поворотах, ныряют за рыбой,
 -- садятся на столбики (тег BirdPerch) и взлетают, когда рядом игрок. Только на клиенте.
+-- Скалы и берег облетают: смотрят вперёд сферой (rocky) и сворачивают к открытой воде.
 -- Модели — art/harbor/creatures.py: корпус, крыло, кисть крыла и сидящая птица. Нет кисти —
 -- крыло целиком, нет моделей вовсе — простые фигуры, такие птицы только летают.
 
@@ -18,6 +19,9 @@ local Gulls = {}
 local RANGE = 420 -- дальше камеры птиц не двигаем
 local SCARE = 13 -- ближе игрока сидящая птица не терпит
 local WATER = Config.Harbor.WaterLevel
+local OPEN = Vector3.new(0, 26, 56) -- середина залива: отсюда до скал далеко
+local GIRTH, AHEAD = 2.2, 26 -- радиус птицы с крыльями и насколько вперёд она смотрит
+local LOOK = 0.15 -- секунд между взглядами
 local FLIP = CFrame.Angles(0, 0, math.pi) -- левое крыло — это правое, повёрнутое вокруг оси полёта
 
 type Kind = {
@@ -82,6 +86,8 @@ type Bird = {
 	flapping: number, -- сколько ещё секунд машет (меньше нуля — планирует)
 	fold: number, -- крылья отведены назад: нырок
 	glance: number, -- куда повёрнута сидящая птица
+	look: number, -- через сколько снова смотреть вперёд
+	dodge: number, -- куда сворачивает от скалы: −1, 0 или 1
 }
 
 local function move(limb: Limb, frame: CFrame)
@@ -155,11 +161,29 @@ local function heading(bird: Bird): Vector3
 	return Vector3.new(-math.sin(bird.yaw) * flat, math.sin(bird.pitch), -math.cos(bird.yaw) * flat)
 end
 
+-- Скалы и рельеф. Стены мира невидимы, и птицам они не мешают, поэтому список — только камни.
+local rocks = RaycastParams.new()
+rocks.FilterType = Enum.RaycastFilterType.Include
+rocks.IgnoreWater = true
+local crags: { Instance } = { workspace.Terrain }
+
+local function rocky(from: Vector3, to: Vector3): boolean
+	local way = to - from
+	return way.Magnitude > 0.1 and workspace:Spherecast(from, GIRTH, way, rocks) ~= nil
+end
+
 -- Новая цель над заливом; ниже 13 студов не летают: там пирс, лодки и люди.
 local function wander(bird: Bird)
 	bird.mode = "cruise"
-	bird.goal =
-		Vector3.new(rng:NextNumber(-95, 95), rng:NextNumber(14, 40), rng:NextNumber(10, 120))
+	bird.goal = OPEN
+	for _ = 1, 8 do
+		local goal =
+			Vector3.new(rng:NextNumber(-84, 84), rng:NextNumber(14, 40), rng:NextNumber(10, 116))
+		if not rocky(bird.at, goal) then
+			bird.goal = goal
+			break
+		end
+	end
 	bird.timer = rng:NextNumber(5, 11)
 end
 
@@ -238,12 +262,24 @@ function Gulls.start()
 				flapping = rng:NextNumber(-2, 2),
 				fold = 0,
 				glance = 0,
+				look = rng:NextNumber(0, LOOK),
+				dodge = 0,
 			}
 			show(bird, false, folder)
 			wander(bird)
 			table.insert(birds, bird)
 		end
 	end
+
+	local function addCrag(inst: Instance)
+		table.insert(crags, inst)
+		rocks.FilterDescendantsInstances = crags
+	end
+	rocks.FilterDescendantsInstances = crags
+	for _, inst in CollectionService:GetTagged("Crag") do
+		addCrag(inst)
+	end
+	CollectionService:GetInstanceAddedSignal("Crag"):Connect(addCrag)
 
 	-- Столбики: список обновляется сам, когда мир догружается.
 	local perches: { BasePart } = {}
@@ -320,6 +356,12 @@ function Gulls.start()
 				spot.Z > 36
 				and math.abs(spot.X) < 105
 				and (spot * Vector3.new(1, 0, 1) - hook).Magnitude > 22
+				-- После нырка птица уходит вперёд и вверх: там тоже должно быть чисто.
+				and not rocky(bird.at, Vector3.new(spot.X, WATER + 4, spot.Z))
+				and not rocky(
+					Vector3.new(spot.X, WATER + 4, spot.Z),
+					Vector3.new(spot.X, WATER + 18, spot.Z) + ahead.Unit * 34
+				)
 			then
 				local water = Vector3.new(spot.X, WATER + 0.6, spot.Z)
 				bird.mode = "dive"
@@ -332,32 +374,54 @@ function Gulls.start()
 				local spot = perch.Position
 				local ahead = (spot - bird.at) * Vector3.new(1, 0, 1)
 				ahead = if ahead.Magnitude > 1 then ahead.Unit else Vector3.zAxis
-				bird.mode, bird.perch = "land", perch
-				bird.leg = leg(
-					bird,
-					spot + Vector3.new(0, 5, 0) - ahead * 9,
-					spot + Vector3.new(0, 0.5, 0),
-					kind.speed * 0.85
-				)
-				return
+				if perch:GetAttribute("Nest") then
+					-- К гнезду — только со стороны воды: сзади и сбоку скала.
+					ahead = ((spot - OPEN) * Vector3.new(1, 0, 1)).Unit
+				end
+				local gate = spot + Vector3.new(0, 6, 0) - ahead * 10
+				if not rocky(bird.at, gate) and not rocky(gate, spot + Vector3.new(0, 3.4, 0)) then
+					bird.mode, bird.perch = "land", perch
+					bird.leg = leg(bird, gate, spot + Vector3.new(0, 0.5, 0), kind.speed * 0.85)
+					return
+				end
 			end
 		end
 		wander(bird)
 	end
 
-	local function takeOff(bird: Bird)
-		local perch = bird.perch
-		local away = Vector3.zAxis
-		if perch then
-			-- От ближайшего игрока и в сторону моря.
-			for _, one in people do
-				local gap = (perch.Position - one) * Vector3.new(1, 0, 1)
-				if gap.Magnitude < SCARE * 1.5 and gap.Magnitude > 0.5 then
-					away = (gap.Unit + Vector3.zAxis * 0.6).Unit
+	-- Куда взлетать: от игрока и к открытой воде, но туда, где весь подъём свободен от скал.
+	local function escape(from: Vector3): Vector3
+		local sea = (OPEN - from) * Vector3.new(1, 0, 1)
+		sea = if sea.Magnitude > 1 then sea.Unit else Vector3.zAxis
+		local fear = Vector3.zero
+		for _, one in people do
+			local gap = (from - one) * Vector3.new(1, 0, 1)
+			if gap.Magnitude < SCARE * 1.5 and gap.Magnitude > 0.5 then
+				fear = gap.Unit
+			end
+		end
+		local best, bestScore = sea, -math.huge
+		for i = 0, 15 do
+			local a = i / 16 * 2 * math.pi
+			local way = Vector3.new(math.cos(a), 0, math.sin(a))
+			local score = way:Dot(sea) + way:Dot(fear) * 0.8
+			if score > bestScore then
+				local low = from + Vector3.new(0, 3, 0)
+				local high = from + way * 24 + Vector3.new(0, 13, 0)
+				if not rocky(low, high) and not rocky(high, high + way * 30) then
+					best, bestScore = way, score
 				end
 			end
+		end
+		return best
+	end
+
+	local function takeOff(bird: Bird)
+		local perch = bird.perch
+		if perch then
 			bird.at = perch.Position + Vector3.new(0, 0.6, 0)
 		end
+		local away = escape(bird.at)
 		bird.perch = nil
 		bird.yaw, bird.pitch = math.atan2(-away.X, -away.Z), 0.7
 		bird.mode = "climb"
@@ -422,7 +486,24 @@ function Gulls.start()
 			return
 		end
 		local turn = angle(math.atan2(-way.X, -way.Z) - bird.yaw)
-		bird.turning = ease(bird.turning, math.clamp(turn * 1.1, -0.95, 0.95), 2.2, dt)
+		bird.look -= dt
+		if bird.look < 0 then
+			bird.look = LOOK
+			local flat = heading(bird) * Vector3.new(1, 0, 1)
+			if not rocky(bird.at, bird.at + flat.Unit * AHEAD) then
+				bird.dodge = 0
+			elseif bird.dodge == 0 then
+				-- Скала впереди: дальше летим к середине залива, туда и поворот.
+				bird.goal, bird.timer = OPEN, 6
+				local home = OPEN - bird.at
+				bird.dodge = if angle(math.atan2(-home.X, -home.Z) - bird.yaw) > 0 then 1 else -1
+			end
+		end
+		if bird.dodge ~= 0 then
+			bird.turning = ease(bird.turning, bird.dodge * 1.9, 6, dt)
+		else
+			bird.turning = ease(bird.turning, math.clamp(turn * 1.1, -0.95, 0.95), 2.2, dt)
+		end
 		bird.yaw += bird.turning * dt
 		local rise = math.clamp(way.Y / math.max(8, way.Magnitude) * 1.2, -0.34, 0.34)
 		bird.pitch = ease(bird.pitch, rise, 1.6, dt)

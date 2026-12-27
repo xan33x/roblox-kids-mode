@@ -4,9 +4,10 @@
 -- пути, поэтому темп сам подходит под скорость. Слышно и чужих игроков рядом.
 -- Звуки — из бесплатной библиотеки Roblox (ProSoundEffects). Громкость выровнена по замеру:
 -- запись травы в сорок раз тише записи досок.
--- Песок — свои записи (art/sounds/steps.py): сухой и на дне аквариума, глухой, с пузырьками.
--- Они лежат на одном аккаунте, и игре другого владельца Roblox их не даёт: шаги были бы немыми.
--- Поэтому сначала звучит библиотека, а свои записи включаются, только если загрузились.
+-- Сухой песок — Sand_Step1 и Sand_Step2 из Creator Store (автор Denav00), верха срезает эквалайзер.
+-- Своя запись (art/sounds/steps.py) осталась только для дна аквариума: глухая, с пузырьками.
+-- Она лежит на одном аккаунте, и игре другого владельца Roblox даёт её, только если открыт доступ.
+-- Поэтому сначала звучит библиотека, а своя запись включается, только если загрузилась.
 
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
@@ -22,7 +23,8 @@ local STRIDE = 5.4 -- студов между шагами
 local RANGE = 70 -- дальше камеры шагов не слышно
 local SHALLOW = Config.Harbor.WaterLevel + 0.4 -- стопа ниже — хлюпаем по воде
 
-type Take = { id: string, volume: number, from: number? } -- from — с какой секунды записи
+-- from — с какой секунды записи; muffle — срезать верха.
+type Take = { id: string, volume: number, from: number?, muffle: boolean? }
 type Surface = { takes: { Take }, pitch: number, length: number }
 
 local function take(id: number, volume: number): Take
@@ -39,12 +41,21 @@ local function sandy(first: number, volume: number): { Take }
 	return takes
 end
 
+-- Записи тихие, вторая тише первой. Громкость подобрана по замеру: с эквалайзером новые шаги
+-- не громче прежних (71241544939198 при 0,075).
+local MUFFLE_HIGH = -14 -- дБ; ближе к -24 — глуше, ближе к 0 — звонче
+local MUFFLE_MID = -4
+
+local function softSand(id: number, volume: number): Take
+	return { id = "rbxassetid://" .. id, volume = volume, muffle = true }
+end
+
 local SURFACES: { [string]: Surface } = {
 	grass = { takes = { take(9120062994, 3.2) }, pitch = 1.1, length = 0.6 },
 	sand = {
-		takes = { take(9114106110, 0.13), take(9114110275, 0.13), take(9114091272, 0.13) },
-		pitch = 1.25,
-		length = 0.45,
+		takes = { softSand(138299332040168, 1), softSand(116763433481680, 1.6) },
+		pitch = 0.95,
+		length = 0.5, -- дальше в первой записи тишина и второй шаг
 	},
 	deep = {
 		takes = { take(9114106110, 0.19), take(9114110275, 0.19), take(9114091272, 0.19) },
@@ -106,6 +117,14 @@ local function step(walker: Walker, name: string, power: number)
 		sound.RollOffMinDistance = 12
 		sound.RollOffMaxDistance = RANGE
 		sound.Parent = walker.root
+		if pick.muffle then
+			local eq = Instance.new("EqualizerSoundEffect")
+			eq.Name = "Muffle"
+			eq.HighGain = MUFFLE_HIGH
+			eq.MidGain = MUFFLE_MID
+			eq.LowGain = 0
+			eq.Parent = sound
+		end
 		walker.sounds[pick.id] = sound
 	end
 	sound.Volume = pick.volume * power * rng:NextNumber(0.85, 1.1)
@@ -182,7 +201,7 @@ local function follow(character: Model)
 	end)
 end
 
--- Свои записи доступны — берём их. PreloadAsync тут врёт: говорит Success и для звука, которого
+-- Своя запись дна доступна — берём её. PreloadAsync тут врёт: говорит Success и для звука, которого
 -- игре не дают. Верим только IsLoaded.
 local function tryOwn()
 	local probe = Instance.new("Sound")
@@ -193,7 +212,6 @@ local function tryOwn()
 		task.wait(0.5)
 	end
 	if probe.IsLoaded and probe.TimeLength > 0 then
-		SURFACES.sand = { takes = sandy(0, 0.075), pitch = 1, length = 0.45 }
 		SURFACES.deep = { takes = sandy(4, 0.16), pitch = 1, length = 0.5 }
 	end
 	probe:Destroy()

@@ -31,6 +31,7 @@ local KrakenFx = require(script.Parent.Parent.KrakenFx)
 local KrakenPrize = require(script.Parent.Parent.KrakenPrize)
 local KrakenRings = require(script.Parent.Parent.KrakenRings)
 local KrakenStorm = require(script.Parent.Parent.KrakenStorm)
+local KrakenVoice = require(script.Parent.Parent.KrakenVoice)
 local KrakenStrike = require(script.Parent.Parent.KrakenStrike)
 local LuckCount = require(script.Parent.Parent.LuckCount)
 local Poses = require(script.Parent.Poses)
@@ -337,15 +338,16 @@ function KrakenFight.start()
 	local whoosh = sound("swoosh.wav", 0.55, 1)
 	local thump = sound("action_jump_land.mp3", 0.7, 0.6)
 	local squish = sound("splat.wav", 0.3, 0.8)
-	local boom = sound("bass.wav", 0.55, 1)
+	local boom = sound("bass.wav", 0.35, 1)
 	local plunge = sound("impact_water.mp3", 0.35, 0.9)
 	local win = sound("victory.wav", 0.5, 1)
-	local shot = sound("impact_explosion_03.mp3", 0.3, 1.9)
-	local crush = sound("impact_explosion_03.mp3", 0.4, 0.8)
+	-- Взрывы приглушены: без верхов и вдвое тише, иначе режут уши.
+	local shot = sound("impact_explosion_03.mp3", 0.2, 1.9)
+	local crush = sound("impact_explosion_03.mp3", 0.2, 0.8)
+	for _, one in { shot, crush } do
+		Ui.new("EqualizerSoundEffect", { HighGain = -16, MidGain = -3, LowGain = 0, Parent = one })
+	end
 	local clack = sound("clickfast.wav", 0.5, 0.6)
-
-	local roarLow = sound("impact_explosion_03.mp3", 0.5, 0.34)
-	local roarHigh = sound("bass.wav", 0.6, 0.55)
 
 	-- Что слышит и чувствует свой боец в атаке (client/KrakenActs).
 	local punch = 0 -- рывок угла обзора
@@ -373,8 +375,7 @@ function KrakenFight.start()
 			play(whoosh, 0.42)
 			punch = 5
 		elseif kind == "roar" then
-			play(roarLow, 0.34)
-			play(roarHigh, 0.55)
+			KrakenVoice.play("roar", power)
 			ScreenFx.shake(1.4 * power)
 			punch = -9 * power
 			ScreenFx.rumble(0.55 * power)
@@ -1633,7 +1634,7 @@ function KrakenFight.start()
 		if not (out and beaten) then
 			sunAt = t + 3.4
 		end
-		KrakenStorm.step(out and t < sunAt, own ~= nil, dt)
+		KrakenStorm.step(out and t < sunAt, openAt - t, own ~= nil, dt)
 		local fight = own
 		if fight then
 			KrakenFx.air(Kraken.rage, dt)

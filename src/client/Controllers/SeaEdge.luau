@@ -1,7 +1,8 @@
 --!strict
 -- Край моря, куда можно доплыть (Config.Harbor.PlayArea.maxZ): дальше заминировано. Стена там
--- невидимая, а понятно это по виду: на воде верёвка с поплавками и знаки, на дне щиты с миной, за
--- ними на цепях висят сами мины и мигают. Подплыл — подсказка на экране.
+-- невидимая, а понятно это по виду: на воде верёвка с поплавками, на дне щиты с миной, за ними на
+-- цепях висят сами мины и мигают. Подплыл — подсказка на экране. Знаков над водой нет: их убрал
+-- владелец. Модели щита и мины — art/harbor/mines.py; нет моделей — остаются наброски.
 -- Всё только у клиента и только пока камера рядом. Риф и водоросли за краем ставит Game/Reef.
 
 local Players = game:GetService("Players")
@@ -10,6 +11,7 @@ local RunService = game:GetService("RunService")
 
 local AquariumSwim = require(script.Parent.AquariumSwim)
 local Config = require(ReplicatedStorage.Shared.Config)
+local Skins = require(ReplicatedStorage.Shared.Skins)
 local SwimHint = require(script.Parent.Parent.SwimHint)
 local Ui = require(script.Parent.Parent.Ui)
 
@@ -80,19 +82,8 @@ type Mine = {
 	lit: boolean,
 }
 
-local function mine(folder: Instance, spot: Vector3, phase: number): Mine
-	local at = Vector3.new(spot.X, WATER - spot.Y, spot.Z)
-	local model = Ui.new("Model", { Name = "Mine", Parent = folder })
-	local size = 4.4
-	local ball = piece(model, {
-		Name = "Ball",
-		Shape = Enum.PartType.Ball,
-		Size = Vector3.one * size,
-		Position = at,
-		Color = IRON,
-		Material = M.Metal,
-	})
-	model.PrimaryPart = ball
+-- Рога и поясок: набросок, пока нет модели.
+local function sketchMine(model: Model, at: Vector3, size: number)
 	rod(model, at - Vector3.new(0, 0.28, 0), at + Vector3.new(0, 0.28, 0), size + 0.18, {
 		Color = RUST,
 		Material = M.CorrodedMetal,
@@ -107,6 +98,26 @@ local function mine(folder: Instance, spot: Vector3, phase: number): Mine
 			Color = if i % 2 == 0 then RED else IRON:Lerp(Color3.new(1, 1, 1), 0.25),
 			Material = M.Metal,
 		})
+	end
+end
+
+local function mine(folder: Instance, spot: Vector3, phase: number): Mine
+	local at = Vector3.new(spot.X, WATER - spot.Y, spot.Z)
+	local model = Ui.new("Model", { Name = "Mine", Parent = folder })
+	local size = 4.4
+	local ball = piece(model, {
+		Name = "Ball",
+		Shape = Enum.PartType.Ball,
+		Size = Vector3.one * size,
+		Position = at,
+		Color = IRON,
+		Material = M.Metal,
+	})
+	model.PrimaryPart = ball
+	if Skins.place("sea_mine", CFrame.new(at), model) then
+		ball.Transparency = 1
+	else
+		sketchMine(model, at, size)
 	end
 	local lamp = piece(model, {
 		Name = "Lamp",
@@ -224,6 +235,16 @@ local function board(folder: Instance, at: CFrame, wide: number)
 	})
 end
 
+-- Где тут на самом деле песок: у щитов дно выше, чем у самого края.
+local function ground(x: number, z: number): number
+	local rule = RaycastParams.new()
+	rule.FilterType = Enum.RaycastFilterType.Include
+	rule.FilterDescendantsInstances = { workspace.Terrain }
+	rule.IgnoreWater = true
+	local hit = workspace:Raycast(Vector3.new(x, WATER - 4, z), Vector3.new(0, -40, 0), rule)
+	return if hit then hit.Position.Y else FLOOR
+end
+
 local function build(folder: Folder): { Mine }
 	-- Верёвка с поплавками на воде.
 	local z = EDGE - 1.5
@@ -243,30 +264,18 @@ local function build(folder: Folder): { Mine }
 			Material = M.SmoothPlastic,
 		})
 	end
-	-- Знаки на бочках у верёвки.
-	for _, x in { -60, -20, 24, 64 } do
-		rod(folder, Vector3.new(x, WATER - 1, z - 1), Vector3.new(x, WATER + 1.1, z - 1), 3, {
-			Name = "Barrel",
-			Color = RED,
-			Material = M.SmoothPlastic,
-		})
-		rod(folder, Vector3.new(x, WATER + 1, z - 1), Vector3.new(x, WATER + 3, z - 1), 0.4, {
-			Name = "Post",
-			Color = INK,
-			Material = M.Metal,
-		})
-		board(folder, CFrame.new(x, WATER + 4.6, z - 1), 6.4)
-	end
 	-- Щиты на дне: их видит тот, кто плывёт вдоль рифа.
 	for i, x in H.MineSigns.x do
-		local base = CFrame.new(x, FLOOR + 11, H.MineSigns.z)
+		local base = CFrame.new(x, ground(x, H.MineSigns.z) + 10.6, H.MineSigns.z)
 			* CFrame.Angles(0, 0, (i % 3 - 1) * 0.07)
-		for _, side in { -2.6, 2.6 } do
-			local top, low =
-				base * Vector3.new(side, 1.6, 0.4), base * Vector3.new(side, -11.5, 0.4)
-			rod(folder, low, top, 0.55, { Name = "Post", Color = WOOD, Material = M.Wood })
+		if not Skins.place("mine_sign", base * CFrame.new(0, -11, 0), folder) then
+			for _, side in { -2.6, 2.6 } do
+				local top, low =
+					base * Vector3.new(side, 1.6, 0.4), base * Vector3.new(side, -11.5, 0.4)
+				rod(folder, low, top, 0.55, { Name = "Post", Color = WOOD, Material = M.Wood })
+			end
+			board(folder, base, 7)
 		end
-		board(folder, base, 7)
 		Ui.new("PointLight", {
 			Color = rgb(255, 226, 150),
 			Range = 14,

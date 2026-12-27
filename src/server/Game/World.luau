@@ -15,6 +15,7 @@ local Skins = require(ReplicatedStorage.Shared.Skins)
 local Types = require(ReplicatedStorage.Shared.Types)
 
 local Bay = require(script.Parent.Bay)
+local Crags = require(script.Parent.Crags)
 local KrakenGate = require(script.Parent.KrakenGate)
 local Nature = require(script.Parent.Nature)
 local SeaProps = require(script.Parent.SeaProps)
@@ -381,12 +382,9 @@ local function buildPalm(folder: Instance, base: Vector3, lean: number, name: st
 		turn = -math.pi / 2 + (if lean > 0 then 0.45 else -0.45) -- к воде и чуть к середине
 	end
 	local frame = CFrame.new(base) * CFrame.Angles(0, turn, 0)
-	-- Твёрдые и ствол, и листья: сквозь крону не пройти. У веерной твёрдый только ствол: её листья
-	-- висят на высоте головы, и игрок упирался бы в них посреди пляжа.
+	-- Твёрдый только ствол. Сама модель сталкивается коробкой по габариту кроны (14×18×14): к
+	-- пальме было не подойти.
 	local skin = Skins.place(name, frame, folder) or Skins.place("palm", frame, folder)
-	if skin and name ~= "nature_palm_fan" then
-		Skins.solid(skin)
-	end
 	if name == "nature_palm_lean" and skin then
 		-- Ствол дугой к воде: твёрдый по всей длине (nature.py, nature_palm_lean).
 		local function path(t: number): Vector3
@@ -549,7 +547,7 @@ end
 function World.build(): { Types.AquariumInfo }
 	local folder: Folder = Kit.create("Folder", { Name = "Harbor", Parent = workspace })
 	setupLighting()
-	Bay.build(folder)
+	Bay.build(folder, Crags.fills()) -- стены Crags считаются по формулам, рельеф им не нужен
 	buildWaterBehindGlass()
 	buildPier(folder)
 	Waterfront.build(folder, H.LandHeight, H.Pier.StemStart, H.Pier.StemWidth)

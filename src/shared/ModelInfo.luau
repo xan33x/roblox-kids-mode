@@ -175,6 +175,26 @@ local ModelInfo: { [string]: Info } = {
 		size = Vector3.new(4.687, 2.682, 4.58),
 		center = Vector3.new(0, 1.349, 0.16),
 	},
+	den_collar = {
+		category = "nature",
+		size = Vector3.new(8.7, 1.213, 8.7),
+		center = Vector3.new(4.35, -0.193, 4.35),
+	},
+	den_lock = {
+		category = "nature",
+		size = Vector3.new(6.16, 0.94, 6.16),
+		center = Vector3.new(0, -0.03, 0),
+	},
+	den_petal = {
+		category = "nature",
+		size = Vector3.new(12.871, 0.566, 11.266),
+		center = Vector3.new(8.283, -0.137, 0),
+	},
+	den_rim = {
+		category = "nature",
+		size = Vector3.new(25.4, 1.888, 25.4),
+		center = Vector3.new(12.7, -0.756, 12.7),
+	},
 	die_gold = {
 		category = "dice",
 		size = Vector3.new(2, 2, 2),
@@ -625,20 +645,30 @@ local ModelInfo: { [string]: Info } = {
 		size = Vector3.new(26.451, 34.652, 23.716),
 		center = Vector3.new(0, 6.885, 0.812),
 	},
+	lagoon_arch_a = {
+		category = "lagoon",
+		size = Vector3.new(38.897, 71.493, 37.928),
+		center = Vector3.new(-25.559, 27.613, -0.472),
+	},
+	lagoon_arch_b = {
+		category = "lagoon",
+		size = Vector3.new(47.628, 65.331, 32.414),
+		center = Vector3.new(15.865, 24.531, -0.339),
+	},
 	lagoon_cliff_a = {
 		category = "lagoon",
-		size = Vector3.new(52.175, 58.904, 23.588),
-		center = Vector3.new(0.634, 17.711, -4.078),
+		size = Vector3.new(52.249, 58.881, 24.56),
+		center = Vector3.new(0.597, 17.7, -3.578),
 	},
 	lagoon_cliff_b = {
 		category = "lagoon",
-		size = Vector3.new(48.346, 41.678, 23.801),
-		center = Vector3.new(0.034, 8.373, -4.374),
+		size = Vector3.new(48.346, 41.677, 25.387),
+		center = Vector3.new(0.034, 8.373, -3.581),
 	},
 	lagoon_falls = {
 		category = "lagoon",
-		size = Vector3.new(60.952, 66.953, 31.234),
-		center = Vector3.new(2.046, -24.682, -8.274),
+		size = Vector3.new(60.952, 66.976, 32.879),
+		center = Vector3.new(2.046, -24.688, -7.451),
 	},
 	lagoon_rocks = {
 		category = "lagoon",
@@ -679,6 +709,11 @@ local ModelInfo: { [string]: Info } = {
 		category = "harbor",
 		size = Vector3.new(3.667, 7.625, 2.122),
 		center = Vector3.new(-0.127, 3.792, 0.121),
+	},
+	mine_sign = {
+		category = "sea",
+		size = Vector3.new(7.98, 16.305, 2.41),
+		center = Vector3.new(0, 6.721, 0.438),
 	},
 	mooring_posts = {
 		category = "sea",
@@ -1055,6 +1090,11 @@ local ModelInfo: { [string]: Info } = {
 		size = Vector3.new(7.654, 4.483, 1.901),
 		center = Vector3.new(0.349, 2.242, 0.016),
 	},
+	sea_mine = {
+		category = "sea",
+		size = Vector3.new(5.581, 5.306, 5.692),
+		center = Vector3.new(0, -0.207, 0),
+	},
 	spawn_plaza = {
 		category = "beach",
 		size = Vector3.new(10.6, 1.13, 10.6),
@@ -1129,36 +1169,6 @@ local ModelInfo: { [string]: Info } = {
 		category = "sea",
 		size = Vector3.new(9.664, 14.378, 34.627),
 		center = Vector3.new(0, 5.589, 0.744),
-	},
-	lagoon_arch_a = {
-		category = "lagoon",
-		size = Vector3.new(38.897, 71.493, 37.928),
-		center = Vector3.new(-25.559, 27.613, -0.472),
-	},
-	lagoon_arch_b = {
-		category = "lagoon",
-		size = Vector3.new(47.628, 65.331, 32.414),
-		center = Vector3.new(15.865, 24.531, -0.339),
-	},
-	den_rim = {
-		category = "nature",
-		size = Vector3.new(25.4, 1.888, 25.4),
-		center = Vector3.new(12.7, -0.756, 12.7),
-	},
-	den_collar = {
-		category = "nature",
-		size = Vector3.new(8.7, 1.213, 8.7),
-		center = Vector3.new(4.35, -0.193, 4.35),
-	},
-	den_petal = {
-		category = "nature",
-		size = Vector3.new(12.871, 0.566, 11.266),
-		center = Vector3.new(8.283, -0.137, 0),
-	},
-	den_lock = {
-		category = "nature",
-		size = Vector3.new(6.16, 0.94, 6.16),
-		center = Vector3.new(0, -0.03, 0),
 	},
 }
 

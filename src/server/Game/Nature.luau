@@ -234,8 +234,7 @@ local function buildGrove()
 		local trunk = item[5] > 0
 		local model = put(item[3], frame, item[4], true)
 		if model and trunk then
-			Skins.solid(model)
-			block(frame.Position, 9, item[5])
+			block(frame.Position, 9, item[5]) -- твёрдый только ствол, см. World.buildPalm
 		end
 		claim(x, z, if trunk then 4 else 2.5)
 	end

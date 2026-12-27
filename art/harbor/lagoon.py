@@ -354,33 +354,37 @@ class Rock:
         bpy.ops.render.render(write_still=True)
 
 
-def behind(limit):
-    return lambda p, d: p.z > limit and d.z > -0.2
+def behind(limit, lid):
+    """Спину срезаем только внизу, где за ней порода (Bay, засыпка). Верх закрыт со всех сторон: на
+    уступ за скалой можно залезть, и оттуда была видна изнанка."""
+    return lambda p, d: p.z > limit and d.z > -0.2 and p.y < lid(p.x) - 11
 
 
 def lagoon_cliff_a():
     """Стена 46×46 с двумя выступами и нишей."""
     m = Rock("lagoon_cliff_a", 3)
     front = lambda x: 4.5 + 3.5 * math.sin(x * 0.19 + 1.0)
-    m.columns(-23, 22, -9, lambda x: 40 + 5 * math.sin(x * 0.16), front, count=7)
+    lid = lambda x: 40 + 5 * math.sin(x * 0.16)
+    m.columns(-23, 22, -9, lid, front, count=7)
     m.block((-12, 13, -5), (12, 5, 9), 0.1)
     m.block((9, 25, -3), (13, 4, 9), -0.15)
     for x, s in ((-19, 6), (-3, 8), (6, 5), (17, 7)):
         m.block((x, -1, -10), (s, s * 1.1, s), x)
     m.sculpt()
-    m.finish(cut=behind(2.5))
+    m.finish(tris=19600, cut=behind(2.5, lid))
 
 
 def lagoon_cliff_b():
     """Невысокая широкая стена с нависающей полкой."""
     m = Rock("lagoon_cliff_b", 11, dip=-0.1)
-    m.columns(-20, 19, -9, lambda x: 24 + 4 * math.sin(x * 0.24 + 2), lambda x: 3.5 + 3 * math.cos(x * 0.23), count=5)
+    lid = lambda x: 24 + 4 * math.sin(x * 0.24 + 2)
+    m.columns(-20, 19, -9, lid, lambda x: 3.5 + 3 * math.cos(x * 0.23), count=5)
     m.block((-4, 21, -5), (24, 6, 11), 0.05)
     m.block((13, 12, -5), (11, 5, 9), -0.2)
     for x, s in ((-16, 8), (-7, 5), (3, 7), (14, 9)):
         m.block((x, -1.5, -9), (s, s, s), x)
     m.sculpt()
-    m.finish(tris=17000, cut=behind(2.5))
+    m.finish(tris=18500, cut=behind(2.5, lid))
 
 
 def lagoon_stack():
@@ -454,7 +458,7 @@ def lagoon_falls():
     for x, z, s in ((-14, -14, 8), (-3, -17, 5), (3.5, -19, 6), (17, -15, 9), (-20, -10, 7), (12, -21, 4)):
         m.block((x, -53, z), (s, s, s), x)
     m.sculpt(bite=0.85)
-    m.finish(tris=19800, wet=7, water=-52, moss=0.7, cut=lambda p, d: (p.z > 3.5 and d.z > -0.2) or p.y < -58)
+    m.finish(tris=19800, wet=7, water=-52, moss=0.7, cut=lambda p, d: (p.z > 3.5 and d.z > -0.2 and p.y < -14) or p.y < -58)
 
 
 def save(name, a):

@@ -16,7 +16,9 @@ local AquariumFx = {}
 
 local RAYS = 6
 local TANK_RANGE = 130 -- от камеры до середины бака
-local DETAIL_RANGE = 68 -- дальше мелкие украшения прячем: в пяти баках это сотни тысяч треугольников
+-- Дальше мелкие украшения не бросают тень: в пяти баках это сотни тысяч треугольников. Сами
+-- украшения не прячем: видно, как они пропадают, когда отходишь.
+local SHADE_RANGE = 68
 local WAVE_RANGE = 80 -- волны на костях видно только вблизи
 local SWAY_RANGE = 90
 local STEP = 1 / 30 -- тридцати кадров достаточно для медленного движения
@@ -42,7 +44,7 @@ type Tank = {
 	drifts: { Drift },
 	waves: { Wave },
 	small: { BasePart }, -- мелкие украшения дна
-	detailed: boolean,
+	shaded: boolean,
 	seen: boolean, -- собраны ли картинки, волны и украшения: бак приходит с сервера по частям
 	on: boolean,
 }
@@ -164,7 +166,7 @@ local function survey(tank: Tank)
 	for _, inst in model:GetChildren() do
 		if inst:GetAttribute("Small") then
 			for _, piece in inst:GetDescendants() do
-				if piece:IsA("BasePart") then
+				if piece:IsA("BasePart") and piece.CastShadow then
 					table.insert(tank.small, piece)
 				end
 			end
@@ -235,7 +237,7 @@ function AquariumFx.start()
 				drifts = {},
 				waves = {},
 				small = {},
-				detailed = true,
+				shaded = true,
 				seen = false,
 				on = false,
 			}
@@ -310,10 +312,10 @@ function AquariumFx.start()
 			if near ~= tank.on then
 				switch(tank, near)
 			end
-			if tank.seen and (away < DETAIL_RANGE) ~= tank.detailed then
-				tank.detailed = not tank.detailed
+			if tank.seen and (away < SHADE_RANGE) ~= tank.shaded then
+				tank.shaded = not tank.shaded
 				for _, piece in tank.small do
-					piece.LocalTransparencyModifier = if tank.detailed then 0 else 1
+					piece.CastShadow = tank.shaded
 				end
 			end
 			if not tank.seen and t > READY then

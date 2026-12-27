@@ -20,6 +20,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local EpicSound = require(script.Parent.Parent.EpicSound)
 local KrakenBody = require(script.Parent.Parent.KrakenBody)
 local KrakenHead = require(script.Parent.Parent.KrakenHead)
+local KrakenVoice = require(script.Parent.Parent.KrakenVoice)
 local KrakenWater = require(script.Parent.Parent.KrakenWater)
 local ScreenFx = require(script.Parent.Parent.ScreenFx)
 local Ui = require(script.Parent.Parent.Ui)
@@ -264,10 +265,14 @@ local jolted = 0 -- удар ещё не дошёл до рук и головы
 local pain, painSpeed = 0, 0 -- отдача от удара: пружина
 local hurtAt, flashAt, flashPower = -10, -10, 0
 local flashColor = Color3.new(1, 1, 1)
+local voiceAt: BasePart? = nil -- откуда слышен его голос: стекло люка
 -- Гарпун попал: power 0…1.
 function Kraken.strike(power: number, color: Color3)
 	local clock = os.clock()
 	painSpeed = math.min(painSpeed + 8 + 22 * power, 32)
+	if clock - hurtAt > 1.1 then
+		KrakenVoice.play("hurt", 0.6 + 0.4 * power, voiceAt)
+	end
 	hurtAt = clock
 	jolted = math.max(jolted, 0.4 + 0.8 * power)
 	-- Бойцов много, а мигать чаще трёх раз в секунду нельзя.
@@ -477,6 +482,16 @@ function Kraken.start()
 	local player = Players.LocalPlayer
 	local body = KrakenBody.build()
 	EpicSound.warm()
+	KrakenVoice.warm()
+	voiceAt = glass
+	-- В катсцене заброса Кракен молчит: её звуки важнее.
+	local function voice(name: string, power: number)
+		if not player:GetAttribute("Casting") or player:GetAttribute("Fighting") then
+			KrakenVoice.play(name, power, glass)
+		end
+	end
+	local moaned = false -- побеждённый уже простонал
+	local growlAt = 0 -- когда снова заворчит
 	-- Соседние лепестки едут внахлёст, у каждого свой голос.
 	local water = KrakenWater.build(gate, function(index: number)
 		if player:GetAttribute("Casting") then
@@ -1216,7 +1231,10 @@ function Kraken.start()
 				gulped = sinkOf(gone, beaten) > 0.72
 				heading = nil
 				pain, painSpeed = 0, 0
+				moaned, growlAt = gone > 1, now + 9
 				if since < 1.5 then
+					-- Пасть раскрывается через 0,7 секунды после взрыва.
+					task.delay(math.max(0, 0.65 - since), voice, "rise", 1)
 					play(burstSound, 0.7, 0.2)
 					water.shatter()
 					water.splash(CENTER, 4.2)
@@ -1237,6 +1255,13 @@ function Kraken.start()
 			heading = if heading then turnTo(heading, want, 1 - math.exp(-3.2 * dt)) else want
 			Kraken.heading = heading :: number
 			surfaced(now, since, gone, beaten, dt)
+			if gone > 0.3 and not moaned then
+				moaned = true
+				voice(if beaten then "beaten" else "idle", 1)
+			elseif gone < 0 and most == 0 and now > growlAt then
+				growlAt = now + rng:NextNumber(9, 14)
+				voice("idle", 0.8)
+			end
 			mood.open = 1 - math.clamp((gone - gulp + 0.6) / F.Close, 0, 1)
 			mood.churn = 0.35
 				+ 0.65 * (1 - smooth(1, 3, since))

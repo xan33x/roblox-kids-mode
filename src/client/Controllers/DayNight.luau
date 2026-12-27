@@ -294,7 +294,15 @@ end
 -- Лампы -------------------------------------------------------------------------------------
 
 -- Все лампы днём погашены. Лампочки и окна днём — просто стекло: Neon на солнце слепит.
-type Bulb = { part: BasePart, day: Color3, night: Color3, on: boolean? }
+-- ember — стекло, которое только начало светиться; late — насколько позже других зажигается (0..1).
+type Bulb = {
+	part: BasePart,
+	day: Color3,
+	ember: Color3,
+	night: Color3,
+	late: number,
+	lit: number?,
+}
 local lamps: { [Instance]: { light: Light, bright: number } } = {}
 local bulbs: { [Instance]: Bulb } = {}
 
@@ -307,10 +315,15 @@ end
 local function addBulb(inst: Instance)
 	if inst:IsA("BasePart") then
 		local pale = inst:GetAttribute("Day")
+		local at = inst.Position
+		-- Ночной цвет чуть теплее и бледнее исходного: чистый жёлтый Neon на закате отдавал зеленью.
+		local night = inst.Color:Lerp(Color3.fromRGB(255, 206, 150), 0.25)
 		bulbs[inst] = {
 			part = inst,
 			day = if typeof(pale) == "Color3" then pale else inst.Color,
-			night = inst.Color,
+			ember = night:Lerp(Color3.fromRGB(120, 62, 34), 0.5),
+			night = night,
+			late = (at.X * 0.137 + at.Z * 0.211) % 1,
 		}
 	end
 end
@@ -325,18 +338,28 @@ local function tend(tag: string, add: (Instance) -> (), all: { [Instance]: any }
 	end)
 end
 
-local function lightUp(night: number)
+-- wild — сила грозы: в тучах фонари горят и днём.
+local function lightUp(night: number, wild: number)
 	local k = math.clamp((night - 0.2) / 0.6, 0, 1)
 	for _, lamp in lamps do
 		lamp.light.Brightness = lamp.bright * k
 		lamp.light.Enabled = k > 0
 	end
-	local on = k > 0.05
+	-- Раньше все лампочки разом вспыхивали в полную силу ещё на светлом закате: ядовито-жёлтые пятна,
+	-- а света вокруг нет. Теперь они загораются почти вместе, с лёгким разнобоем, и разгораются со светом:
+	-- сначала теплеет стекло, потом оно начинает светиться и доходит до ночного цвета.
 	for _, bulb in bulbs do
-		if bulb.on ~= on then
-			bulb.on = on
-			bulb.part.Material = if on then Enum.Material.Neon else Enum.Material.SmoothPlastic
-			bulb.part.Color = if on then bulb.night else bulb.day
+		local own = math.clamp((night - 0.24 - bulb.late * 0.05) / 0.4, 0, 1)
+		own = math.max(own, math.clamp((wild - bulb.late * 0.05) / 0.7, 0, 1))
+		own = math.floor(own * 40 + 0.5) / 40 -- цвет меняем ступенями: у каждой лампочки это запись в деталь
+		if bulb.lit ~= own then
+			bulb.lit = own
+			bulb.part.Material = if own > 0.3
+				then Enum.Material.Neon
+				else Enum.Material.SmoothPlastic
+			bulb.part.Color = if own <= 0.3
+				then bulb.day:Lerp(bulb.ember, own / 0.3)
+				else bulb.ember:Lerp(bulb.night, (own - 0.3) / 0.7)
 		end
 	end
 end
@@ -733,7 +756,7 @@ function DayNight.start()
 			clouds.Color = look.clouds
 		end
 		paintSky(cards, mists, look, lastStorm)
-		lightUp(look.night)
+		lightUp(look.night, lastStorm)
 	end
 
 	RunService.Heartbeat:Connect(function(dt: number)
