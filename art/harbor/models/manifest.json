@@ -237,6 +237,20 @@
   ],
   "triangles": 2360
  },
+ "bird_gull": {
+  "category": "harbor",
+  "size": [
+   5.194,
+   4.96,
+   2.438
+  ],
+  "center": [
+   0.0,
+   1.8,
+   -0.006
+  ],
+  "triangles": 9344
+ },
  "bird_nest": {
   "category": "nature",
   "size": [
@@ -250,6 +264,20 @@
    -0.01
   ],
   "triangles": 15472
+ },
+ "bird_pelican": {
+  "category": "harbor",
+  "size": [
+   7.355,
+   5.28,
+   4.334
+  ],
+  "center": [
+   0.0,
+   1.769,
+   -0.633
+  ],
+  "triangles": 10658
  },
  "blimp_prop": {
   "category": "sea",

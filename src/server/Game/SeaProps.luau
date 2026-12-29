@@ -151,12 +151,8 @@ local function sail(m: Model, route: Route)
 end
 
 -- Невидимая площадка для птицы: ноги встанут на её середину.
-local function perch(m: Instance, at: CFrame)
-	local spot = p(m, "B", Vector3.new(0.4, 0.1, 0.4), at, WHITE)
-	spot.Name = "Perch"
-	spot.Transparency = 1
-	spot.CastShadow = false
-	CollectionService:AddTag(spot, "BirdPerch")
+local function perch(m: Instance, at: CFrame, group: string?)
+	Kit.perch(m, at, group or "posts")
 end
 
 local function yaw(): CFrame
@@ -287,7 +283,7 @@ local function buoy(f: Instance, at: CFrame)
 	local m = model(f, "Buoy", "SeaBob", 0.35)
 	if skinned(m, "buoy", at, 0.75) then
 		p(m, "S", Vector3.one * 0.9, at * CFrame.new(0, 3.9, 0), YELLOW, M.Neon)
-		perch(m, at * CFrame.new(0, 4.6, 0))
+		perch(m, at * CFrame.new(0, 4.58, 0), "buoys")
 		return
 	end
 	p(
@@ -733,9 +729,9 @@ function SeaProps.build(
 		local at = CFrame.new(spot[1], 0.02, spot[2]) * CFrame.Angles(0, i * 1.9, 0)
 		small(f, "weed_mat", at, 0.07, 0.85 + (i % 3) * 0.2)
 	end
-	-- Сваи пирса спереди и сбоку: на них тоже садятся птицы. Верх сваи — y = 3.4 (Game/World).
-	for _, spot in { { -12, 26.45 }, { 12, 26.45 }, { -18.45, 15 }, { 18.45, 15 } } do
-		perch(f, CFrame.new(spot[1], 3.42, spot[2]))
+	-- Сваи пирса у воды: на них тоже садятся птицы (у боковых мешают перила). Верх — y = 3.4 (Game/World).
+	for _, x in { -12, -4, 4, 12 } do
+		perch(f, CFrame.new(x, 3.42, 26.45))
 	end
 
 	firm(f) -- всё, до чего можно доплыть, твёрдое

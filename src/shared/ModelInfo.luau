@@ -90,10 +90,20 @@ local ModelInfo: { [string]: Info } = {
 		size = Vector3.new(3.054, 1.747, 2.085),
 		center = Vector3.new(0, 0.881, -0.076),
 	},
+	bird_gull = {
+		category = "harbor",
+		size = Vector3.new(5.194, 4.96, 2.438),
+		center = Vector3.new(0, 1.8, -0.006),
+	},
 	bird_nest = {
 		category = "nature",
 		size = Vector3.new(6.594, 2.185, 6.44),
 		center = Vector3.new(0.149, 0.788, -0.01),
+	},
+	bird_pelican = {
+		category = "harbor",
+		size = Vector3.new(7.355, 5.28, 4.334),
+		center = Vector3.new(0, 1.769, -0.633),
 	},
 	blimp_prop = {
 		category = "sea",

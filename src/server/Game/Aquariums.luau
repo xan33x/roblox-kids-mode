@@ -208,6 +208,13 @@ local function dressAquarium(model: Model, at: Place)
 				if side == 1 or y > 2 then
 					Skins.place("aquarium_rim_long", at(0, y, side * S.Z / 2), model)
 				end
+				if y > 2 then
+					-- Края аквариума: сюда садятся птицы.
+					Kit.perch(model, at(side * S.X / 2, y + 0.59, side * 5), "tanks", true)
+					for _, x in { -17, -6, 7, 18 } do
+						Kit.perch(model, at(x, y + 0.59, side * S.Z / 2), "tanks", true)
+					end
+				end
 			end
 		end
 	end

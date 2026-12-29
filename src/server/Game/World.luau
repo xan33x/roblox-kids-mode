@@ -150,6 +150,7 @@ local function buildLamp(model: Model, at: Vector3, shadows: boolean?)
 	}, at + Vector3.new(0, 3.5, 0), 7, 0.5)
 	if Skins.place("pier_lamp", CFrame.new(at), model) then
 		Skins.hide(post)
+		Kit.perch(model, CFrame.new(at + Vector3.new(0, 9.08, 0)), "lamps")
 	end
 end
 
@@ -342,6 +343,9 @@ local function buildBuoys(folder: Instance)
 		local at0 = CFrame.new(x, 0, z) * CFrame.Angles(0, i * 1.3, 0)
 		local placed = Skins.place("buoy", at0, folder)
 		local skin: Model = placed or Kit.create("Model", { Name = "Buoy", Parent = folder })
+		if placed then
+			Kit.perch(placed, at0 * CFrame.new(0, 6.1, 0), "buoys")
+		end
 		Kit.body(folder, at0 * CFrame.new(0, 0.6, 0), Vector3.new(3, 3, 3))
 		if not placed then
 			pillar({

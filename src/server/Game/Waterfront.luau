@@ -418,6 +418,12 @@ local function wideKiosk(m: Model, at: CFrame): boolean
 		skin:Destroy()
 		return false
 	end
+	-- Крыша (скат поднимается к вывеске) и верх вывески, измерены по модели.
+	for _, spot in { { -6.5, 2.4 }, { 0, 3.2 }, { 6.5, 1.8 } } do
+		local x, z = spot[1], spot[2]
+		Kit.perch(m, at * CFrame.new(x, 9.85 - 0.163 * z, z), "shop", true)
+	end
+	Kit.perch(m, at * CFrame.new(0, 12.91, -3.45), "shop")
 	return true
 end
 
@@ -596,6 +602,7 @@ local function orderBoard(folder: Instance, at: CFrame)
 	)
 	local skin = Skins.place("order_board", at, m)
 	if skin then
+		Kit.perch(m, at * CFrame.new(0, 9.26, 0), "board", true)
 		Skins.hide(panel)
 		local paper = Color3.fromRGB(255, 244, 214)
 		local looks: { [string]: { any } } = {
@@ -647,6 +654,10 @@ local function gateway(folder: Instance, landY: number, deckStartZ: number, deck
 	one.WorldPivot = at
 	one:ScaleTo(scale)
 	local high = landY + 9.8 * scale
+	-- Верх вывески: любимое место птиц. Высота и ровный участок измерены по модели арки.
+	for _, x in { -5.6, -3.4, -1.2, 1.2, 3.4 } do
+		Kit.perch(m, at * CFrame.new(x * scale, 14.63 * scale, 0), "sign", true)
+	end
 	local PLANKS = Enum.Material.WoodPlanks
 	for _, s in { -1, 1 } do
 		-- Тумбы: белёный камень с красным поясом, столбы арки стоят в них.
@@ -671,6 +682,7 @@ local function gateway(folder: Instance, landY: number, deckStartZ: number, deck
 			Color3.fromRGB(255, 205, 70),
 			"FlagKnob"
 		)
+		Kit.perch(m, pole * CFrame.new(0, 5.78, 0), "flags")
 		local cloth = box(
 			m,
 			pole * CFrame.new(s * 3.3, 2.7, 0),

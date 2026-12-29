@@ -46,6 +46,9 @@ local LOOSE: { { number | string } } = {
 	{ 46, 146, "lagoon_rocks", 0.6, 10, 1.6 },
 }
 
+-- Макушка одинокой скалы, измерена по модели: туда садятся птицы.
+local STACK_TOP = Vector3.new(1, 61.5, -2)
+
 local FAR = 200 -- z, дальше которого берег только видно
 
 -- Щели, куда можно было заплыть и застрять: { x, z, радиус по x, радиус по z, высота посередине }.
@@ -63,12 +66,8 @@ local function nest(folder: Instance)
 		return
 	end
 	for _, spot in NEST_SPOTS do
-		local perch =
-			Kit.body(folder, NEST * CFrame.new(spot * NEST_SCALE), Vector3.new(0.4, 0.1, 0.4))
-		perch.Name = "NestPerch"
-		perch.CanCollide = false
+		local perch = Kit.perch(folder, NEST * CFrame.new(spot * NEST_SCALE), "nest")
 		perch:SetAttribute("Nest", true)
-		CollectionService:AddTag(perch, "BirdPerch")
 	end
 	Kit.body(folder, NEST * CFrame.new(0, 0.7, 0), Vector3.new(5, 1.4, 5))
 end
@@ -214,6 +213,9 @@ function Crags.build(folder: Instance): { Vector3 }
 		local frame = CFrame.new(x, WATER - (spot[6] :: number), z)
 			* CFrame.Angles(0, math.rad(spot[5] :: number), 0)
 		place(folder, spot[3] :: string, frame, scale)
+		if spot[3] == "lagoon_stack" then
+			Kit.perch(folder, frame * CFrame.new(STACK_TOP * scale), "rocks", true)
+		end
 	end
 	-- Арка из двух половин: x модели — вдоль гребня от берега, середина в 33 студах от его начала.
 	local dir = Vector3.new(Bay.ARCH.dir.X, 0, Bay.ARCH.dir.Y)

@@ -75,6 +75,18 @@ function Kit.body(parent: Instance, at: CFrame, size: Vector3): Part
 	})
 end
 
+-- Место, куда садятся птицы (client/Controllers/Gulls): лапы встанут на середину at.
+-- group — вид места: птица сперва выбирает его, потом само место. big — уместится и пеликан.
+function Kit.perch(parent: Instance, at: CFrame, group: string, big: boolean?): Part
+	local spot = Kit.body(parent, at, Vector3.new(0.4, 0.1, 0.4))
+	spot.Name = "Perch"
+	spot.CanCollide = false
+	spot:SetAttribute("Group", group)
+	spot:SetAttribute("Big", big == true)
+	CollectionService:AddTag(spot, "BirdPerch")
+	return spot
+end
+
 -- Тело по габаритам модели name, поставленной в frame; fill — какую их долю она занимает.
 function Kit.bodyOf(
 	name: string,
