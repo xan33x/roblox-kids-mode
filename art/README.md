@@ -198,6 +198,10 @@ return `FILE {model.Name} {buffer.len(bytes)} {text}`
 | `rod_storm` | 84528868276063 | `rod_frost` | 92886488394018 |
 | `rod_magma` | 82974061406661 | `rod_phantom` | 85421270031259 |
 | `rod_abyss` | 70720931517627 | `rod_kraken` | 140351035977896 |
+| `heli_body` | 132891547744949 | `heli_hub` | 140591894603378 |
+| `heli_blade` | 87203337564105 | `heli_tail` | 126396908634118 |
+| `heli_disc` | 80377650255600 | `helistation` | 94886754261354 |
+| `burrow_ridge` | 80323705204179 | `burrow_hole` | 130103122759111 |
 | `rod_poseidon` | 139209828615380 | `item_banana_peel` | 83659689208226 |
 | `item_barrel` | 81517224233456 | `item_broken_sunglasses` | 90308656786354 |
 | `item_captain_hat` | 99000154013700 | `item_car_tire` | 105144096578464 |
@@ -316,3 +320,7 @@ return `FILE {model.Name} {buffer.len(bytes)} {text}`
 Свои звуки: шаги по песку — `sounds/steps.py`, 71241544939198; люк Кракена и заброс — `sounds/epic.py`, 111128777744778. Они открыты играм Vladyslav и закрытой игре (27.12.2026): в любой другой `Footsteps` и `client/EpicSound` сами берут похожие из бесплатной библиотеки.
 
 Место каждого значка на листе — `ui/icons3d.json`, в игре — `ICONS` в `src/client/Ui.luau`. Имя модели `weed_mat` фильтр Roblox скрыл решётками: на сайте оно не видно, на игру это не влияет.
+
+Кадры огненного взрыва (`art/harbor/blast.py`, картинки, для `src/client/KrakenBlast.luau`): `blast_1` 127210276757658, `blast_2` 95029434914495, `blast_3` 131175598313137, `blast_4` 108673065821211, `blast_small` 136597374882237. Лист больше 1024² Roblox ужимает сам, поэтому крупный взрыв разложен на четыре.
+
+Старый вертолёт (`helicopter`, `helicopter_rotor`, `helicopter_tail_rotor`) с 29.12.2026 в игре не стоит, его заменил `heli_*`. Исходники и рендеры остались в `art/harbor`.

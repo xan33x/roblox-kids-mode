@@ -55,28 +55,37 @@ local function draw(seed: number, round: number, count: number): number
 	return cards[place]
 end
 
-local function attackOf(seed: number, round: number): { id: string, time: number }
-	return F.Attacks[draw(seed, round, #F.Attacks)]
-end
-
 local function ammoOf(seed: number, round: number): string
 	return F.Ammo[draw(seed + 5e5, round, #F.Ammo)]
 end
 
--- Сцена заряжания: раз в первых двух залпах точно и, если повезёт, ещё раз через один. Из щупальца
--- (grab) боец стреляет с лёту, а у маяка есть своя сцена — их, если можно, пропускаем.
+-- Из щупальца (grab) боец стреляет с лёту, без сцены заряжания, а маяк её пропускать не может:
+-- вместо grab ему достаётся следующая атака.
+local function attackOf(seed: number, round: number): { id: string, time: number }
+	local index = draw(seed, round, #F.Attacks)
+	if F.Attacks[index].id == "grab" and ammoOf(seed, round) == "tracker" then
+		index = index % #F.Attacks + 1
+	end
+	return F.Attacks[index]
+end
+
+-- Сцена заряжания: у маяка — всегда (за ней сразу его сцена с лучом); у остальных — раз в первых двух
+-- залпах точно и, если повезёт, ещё раз через один. После grab её не бывает.
 local function loads(seed: number, round: number): boolean
+	if ammoOf(seed, round) == "tracker" then
+		return true
+	end
 	local rng = Random.new(seed * 13 + 7)
 	local first = rng:NextInteger(1, 2)
 	local other = 3 - first
-	local function good(at: number, strict: boolean): boolean
-		return attackOf(seed, at).id ~= "grab" and not (strict and ammoOf(seed, at) == "tracker")
+	local function good(at: number): boolean
+		return attackOf(seed, at).id ~= "grab"
 	end
-	if not good(first, true) and (good(other, true) or not good(first, false)) then
+	-- Маяк в первых двух залпах уже показал сцену: второй подряд не надо.
+	if ammoOf(seed, other) == "tracker" or not good(first) then
 		first = other
 	end
-	return round == first
-		or round == first + 2 and rng:NextNumber() < F.LoadTwice and good(round, true)
+	return good(round) and (round == first or round == first + 2 and rng:NextNumber() < F.LoadTwice)
 end
 
 function KrakenFight.volley(seed: number, round: number): Volley

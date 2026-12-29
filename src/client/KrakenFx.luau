@@ -154,6 +154,21 @@ function KrakenFx.blast(at: Vector3, power: number, color: Color3)
 	KrakenFx.bubble(at, 7 * power, 0.35)
 end
 
+-- Вспышка света, которая плавно гаснет.
+function KrakenFx.glow(at: Vector3, color: Color3, range: number, bright: number, seconds: number)
+	local holder = ghost({ Size = Vector3.one * 0.2, Position = at, Transparency = 1 })
+	local light = Ui.new("PointLight", {
+		Color = color,
+		Range = range,
+		Brightness = bright,
+		Shadows = false,
+		Parent = holder,
+	})
+	local fade = TweenInfo.new(seconds, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+	TweenService:Create(light, fade, { Brightness = 0 }):Play()
+	keep(holder, seconds)
+end
+
 -- Рёв: волны из пасти одна за другой и расходящийся воздух. aim — куда ревёт.
 function KrakenFx.roar(mouth: () -> Vector3, aim: Vector3, begins: number, ends: number)
 	local next = begins
@@ -366,35 +381,6 @@ function KrakenFx.rock(
 			KrakenFx.sparks(to, Vector3.yAxis, 24, HOT, 44)
 			onLand()
 		end)
-	end)
-end
-
--- Под землёй что-то ползёт: бугры встают один за другим от from к to.
-function KrakenFx.burrow(from: Vector3, to: Vector3, begins: number, ends: number, color: Color3)
-	local count, done = 9, 0
-	run(function(t)
-		while done < count and t >= begins + (ends - begins) * done / count do
-			done += 1
-			local at = from:Lerp(to, done / count)
-			for i = 1, 2 do
-				local size = 1 + math.random() * 1.3
-				local spot = at + Vector3.new(math.random() - 0.5, 0, math.random() - 0.5) * 2.4
-				local clod = ghost({
-					Size = Vector3.new(size, size * 0.8, size),
-					CFrame = CFrame.new(spot - Vector3.new(0, 1.2, 0))
-						* CFrame.Angles(math.random() * 0.8, math.random() * 6, math.random() * 0.8),
-					Color = color:Lerp(Color3.fromRGB(74, 56, 44), math.random() * 0.6),
-					Material = if i == 1 then Enum.Material.Ground else Enum.Material.Slate,
-				})
-				local info =
-					TweenInfo.new(0.13, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, 0, true, 0)
-				TweenService:Create(clod, info, { CFrame = clod.CFrame + Vector3.new(0, 1.9, 0) })
-					:Play()
-				keep(clod, 0.3)
-			end
-			KrakenFx.puff(at + Vector3.new(0, 0.5, 0), 2, Color3.fromRGB(196, 178, 150), 1.7, 7)
-		end
-		return done < count
 	end)
 end
 

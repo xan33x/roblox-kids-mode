@@ -8,7 +8,7 @@
 --   собачка на каяке, мяч;
 --   далеко (z 150–900): яхты, контейнеровоз, пиратский корабль, гидроциклы с ездоками,
 --   спасательный плот, торчащее крыло затонувшего самолёта;
---   в небе: вертолёт, гидросамолёт с флагами и дирижабль-рыба.
+--   в небе: гидросамолёт с флагами и дирижабль-рыба. Вертолёт живёт на станции (Game/HeliStation).
 -- Двигает всё клиент (Controllers/SeaProps) по тегам: SeaBob — качается на месте, SeaRoute — ходит
 -- по кругу, SeaTrail — флаг на его следу, SeaSpin — винт, SeaBlink — мигающий огонь.
 -- BirdPerch — сюда садятся птицы (Controllers/Gulls).
@@ -594,26 +594,6 @@ local function sunkenWing(f: Instance, at: CFrame)
 	p(m, "C", Vector3.new(4, 3, 3), at * CFrame.new(2, 0.5, -2), c(90, 90, 95), M.CorrodedMetal)
 end
 
-local function helicopter(f: Instance, route: Route)
-	local m = model(f, "Helicopter")
-	local at = CFrame.new(route.center)
-	anchor(m, at)
-	if not skinned(m, "helicopter", at) then
-		p(m, "S", Vector3.new(6, 5, 9), at, RED)
-		p(m, "B", Vector3.new(1, 1, 10), at * CFrame.new(0, 0.8, 9), RED)
-		p(m, "B", Vector3.new(0.3, 3, 1.4), at * CFrame.new(0, 2, 13.5), RED)
-		for _, x in { -2.2, 2.2 } do
-			p(m, "B", Vector3.new(0.3, 0.3, 8), at * CFrame.new(x, -3.4, 0), BLACK)
-		end
-	end
-	-- На скорости лопасти сливаются в круг: крутим медленнее настоящего, чтобы не рябило.
-	spinner(m, "helicopter_rotor", at * CFrame.new(0, 3.3, 0.6), "Y", 17)
-	spinner(m, "helicopter_tail_rotor", at * CFrame.new(0.62, 4, 13.6), "X", 23)
-	beacon(m, at * CFrame.new(0, 5.2, 14.2), RED, 0.5)
-	beacon(m, at * CFrame.new(0, -2.5, 1.5), WHITE, 0.5)
-	sail(m, route)
-end
-
 -- Гидросамолёт тянет на тросе три флага с рыбами: каждый идёт по следу самолёта сам.
 local function seaplane(f: Instance, route: Route)
 	if not Skins.has("airplane") or not Skins.has("airplane_prop") then
@@ -797,15 +777,6 @@ function SeaProps.build(
 	containerShip(f, at(505, 10, 1.62))
 
 	-- Небо. Скалы по бокам залива до 100 студов, игла и арка — до 65: пути выше них.
-	helicopter(f, {
-		center = Vector3.new(-6, 72, 122),
-		wide = 70,
-		deep = 78,
-		speed = 32,
-		lift = 5,
-		bank = 1,
-		pitch = -0.12,
-	})
 	blimp(f, {
 		center = Vector3.new(-26, 98, 178),
 		wide = 52,

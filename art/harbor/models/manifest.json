@@ -363,6 +363,32 @@
   ],
   "triangles": 1328
  },
+ "burrow_hole": {
+  "category": "nature",
+  "size": [
+   5.273,
+   1.206,
+   5.273
+  ],
+  "center": [
+   -0.182,
+   0.308,
+   0.0
+  ]
+ },
+ "burrow_ridge": {
+  "category": "nature",
+  "size": [
+   3.8,
+   0.962,
+   5.818
+  ],
+  "center": [
+   0.0,
+   0.191,
+   -0.091
+  ]
+ },
  "container_ship": {
   "category": "sea",
   "size": [
@@ -1278,6 +1304,76 @@
   ],
   "triangles": 2404
  },
+ "heli_blade": {
+  "category": "sea",
+  "size": [
+   12.82,
+   0.247,
+   1.061
+  ],
+  "center": [
+   6.29,
+   0.0,
+   0.18
+  ],
+  "triangles": 574
+ },
+ "heli_body": {
+  "category": "sea",
+  "size": [
+   6.996,
+   11.09,
+   28.05
+  ],
+  "center": [
+   0.048,
+   1.845,
+   3.325
+  ],
+  "triangles": 13976
+ },
+ "heli_disc": {
+  "category": "sea",
+  "size": [
+   2.04,
+   0.004,
+   2.04
+  ],
+  "center": [
+   0.0,
+   0.0,
+   0.0
+  ],
+  "triangles": 160
+ },
+ "heli_hub": {
+  "category": "sea",
+  "size": [
+   2.621,
+   1.29,
+   2.689
+  ],
+  "center": [
+   0.024,
+   -0.305,
+   0.019
+  ],
+  "triangles": 2452
+ },
+ "heli_tail": {
+  "category": "sea",
+  "size": [
+   0.54,
+   4.6,
+   4.6
+  ],
+  "center": [
+   0.07,
+   0.0,
+   0.0
+  ],
+  "triangles": 564
+ },
  "helicopter": {
   "category": "sea",
   "size": [
@@ -1319,6 +1415,20 @@
    0.0
   ],
   "triangles": 280
+ },
+ "helistation": {
+  "category": "harbor",
+  "size": [
+   72.478,
+   70.099,
+   36.456
+  ],
+  "center": [
+   18.011,
+   4.95,
+   0.0
+  ],
+  "triangles": 4580
  },
  "item_banana_peel": {
   "category": "items",

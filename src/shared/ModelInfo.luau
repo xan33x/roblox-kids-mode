@@ -135,6 +135,16 @@ local ModelInfo: { [string]: Info } = {
 		size = Vector3.new(4.04, 7.74, 4.04),
 		center = Vector3.new(0, 2.27, 0),
 	},
+	burrow_hole = {
+		category = "nature",
+		size = Vector3.new(5.273, 1.206, 5.273),
+		center = Vector3.new(-0.182, 0.308, 0),
+	},
+	burrow_ridge = {
+		category = "nature",
+		size = Vector3.new(3.8, 0.962, 5.818),
+		center = Vector3.new(0, 0.191, -0.091),
+	},
 	container_ship = {
 		category = "sea",
 		size = Vector3.new(23.2, 35.406, 124.172),
@@ -465,6 +475,31 @@ local ModelInfo: { [string]: Info } = {
 		size = Vector3.new(4.32, 3.905, 28.56),
 		center = Vector3.new(0, 0, -9.32),
 	},
+	heli_blade = {
+		category = "sea",
+		size = Vector3.new(12.82, 0.247, 1.061),
+		center = Vector3.new(6.29, 0, 0.18),
+	},
+	heli_body = {
+		category = "sea",
+		size = Vector3.new(6.996, 11.09, 28.05),
+		center = Vector3.new(0.048, 1.845, 3.325),
+	},
+	heli_disc = {
+		category = "sea",
+		size = Vector3.new(2.04, 0.004, 2.04),
+		center = Vector3.new(0, 0, 0),
+	},
+	heli_hub = {
+		category = "sea",
+		size = Vector3.new(2.621, 1.29, 2.689),
+		center = Vector3.new(0.024, -0.305, 0.019),
+	},
+	heli_tail = {
+		category = "sea",
+		size = Vector3.new(0.54, 4.6, 4.6),
+		center = Vector3.new(0.07, 0, 0),
+	},
 	helicopter = {
 		category = "sea",
 		size = Vector3.new(5.953, 9.03, 20.632),
@@ -479,6 +514,11 @@ local ModelInfo: { [string]: Info } = {
 		category = "sea",
 		size = Vector3.new(0.38, 3.8, 3.8),
 		center = Vector3.new(0.07, 0, 0),
+	},
+	helistation = {
+		category = "harbor",
+		size = Vector3.new(72.478, 70.099, 36.456),
+		center = Vector3.new(18.011, 4.95, 0),
 	},
 	item_banana_peel = {
 		category = "items",

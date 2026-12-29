@@ -20,8 +20,10 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local EpicSound = require(script.Parent.Parent.EpicSound)
 local KrakenBody = require(script.Parent.Parent.KrakenBody)
 local KrakenHead = require(script.Parent.Parent.KrakenHead)
+local KrakenSnare = require(script.Parent.Parent.KrakenSnare)
 local KrakenVoice = require(script.Parent.Parent.KrakenVoice)
 local KrakenWater = require(script.Parent.Parent.KrakenWater)
+local Rubble = require(script.Parent.Parent.Rubble)
 local ScreenFx = require(script.Parent.Parent.ScreenFx)
 local Ui = require(script.Parent.Parent.Ui)
 
@@ -89,7 +91,7 @@ local FLARE =
 local FLAT = pose({ bend = 1.5708, from = 2, to = 12, tail = 0.05, tip = -0.6, sway = 0.08 })
 local COCK = pose({ lean = -0.3, bend = -1.5, from = 10, to = 36, tail = -0.7, tip = -0.9 })
 local FLING = pose({ lean = 0.25, bend = 1.15, from = 8, to = 30, tail = 0.25, tip = 0.2 })
--- Шип из-под земли: прямой, крюком к Кракену.
+-- Щупальце из-под земли, у которого вырвали добычу: прямое, отдёрнуто назад.
 local SPIKE =
 	pose({ lean = 0.1, bend = 0.8, from = 20, to = 44, tail = 0.6, tip = 0.5, sway = 0.12 })
 
@@ -458,18 +460,34 @@ local TINTS: { [string]: { color: Color3, power: number } } = {
 }
 local lag = 0 -- на сколько его повадки отстали от часов, пока он был во льду
 
--- Шип пробивает землю в точке at (на поверхности) в миг land.
-type Spike = { at: Vector3, land: number }
-local spikes: { [number]: Spike } = {}
-function Kraken.spike(at: Vector3, land: number)
-	local best, oldest = 1, math.huge
-	for i = 1, 3 do
-		local age = if spikes[i] then spikes[i].land else -1
-		if age < oldest then
-			best, oldest = i, age
-		end
+-- Щупальца ползут под землёй по путям trails (client/KrakenSnare), вырываются и хватают prey().
+-- Времена — сервера; seen — докуда дополз кончик каждого, студов.
+export type Snare = {
+	trails: { KrakenSnare.Trail },
+	starts: number, -- поползли
+	burst: number, -- вырвались из земли
+	grip: number, -- обвили
+	free: number, -- добыча вырвалась
+	ends: number, -- ушли под землю
+	prey: () -> Vector3,
+	seen: (index: number, far: number) -> (),
+}
+local snare: Snare? = nil
+local snareMine = false
+-- Щупалец для этого одно трио: свой боец важнее чужого. false — заняты.
+function Kraken.snare(one: Snare, mine: boolean): boolean
+	local now = workspace:GetServerTimeNow()
+	if snare and now < snare.ends and (snareMine or not mine) then
+		return false
 	end
-	spikes[best] = { at = at, land = land }
+	snare, snareMine = one, mine
+	return true
+end
+-- Далеко ли от начала пути кончик: разгоняется и к бойцу приходит быстро.
+function Kraken.crawl(one: Snare, index: number, now: number): number
+	local late = (index - 1) * 0.09
+	local u = (now - one.starts - late) / (one.burst - one.starts - late)
+	return one.trails[index].long * (if u < 1 then math.max(u, 0) ^ 1.25 else 1)
 end
 
 -- Голова: что она делает сейчас. frame правит лицо и сдвиги, k — секунды от begins.
@@ -481,6 +499,7 @@ export type Move = {
 	roll: number,
 	yaw: number,
 	flare: number, -- руки веером, 0…1
+	dive: number, -- передние руки ушли в люк, 0…1
 }
 type Act = {
 	begins: number,
@@ -585,10 +604,78 @@ function Kraken.start()
 	end
 	-- Куда наклонилась голова: пружины, поэтому рывок всегда с перелётом.
 	local lean: { [string]: { x: number, v: number } } = {}
-	for _, key in { "forward", "lift", "side", "pitch", "roll", "yaw", "flare" } do
+	for _, key in { "forward", "lift", "side", "pitch", "roll", "yaw", "flare", "dive" } do
 		lean[key] = { x = 0, v = 0 }
 	end
 	local spiked: { boolean } = { false, false, false }
+	local mended = true -- валы на пляже уже оседают
+	-- Одно щупальце под землёй. Пока ползёт, лежит точно на пути; вырвалось — выстреливает из дыры
+	-- вверх, а тело едет следом; дальше держит добычу; потом отдёрнуто и втягивается.
+	local function crawl(one: Snare, index: number, arm: KrakenBody.Arm, now: number, dt: number)
+		local trail = one.trails[index]
+		local long = KrakenBody.Length * arm.scale
+		local out = (one.trails[index].hole - one.prey()) * Vector3.new(1, 0, 1)
+		out = if out.Magnitude > 0.1 then out.Unit else Vector3.xAxis
+		if now >= one.free then
+			local t = now - one.free
+			local gone = smooth(0.1, one.ends - one.free, t)
+			local frame = CFrame.fromMatrix(
+				trail.hole + Vector3.new(0, mix(-7, -long - 3, gone), 0) - out * 0.4,
+				out,
+				Vector3.yAxis,
+				out:Cross(Vector3.yAxis)
+			)
+			body.bend(arm, frame, SPIKE, now, 2.6, nil)
+			body.follow(arm, dt, 0.35, nil)
+			return
+		end
+		local far = Kraken.crawl(one, index, now)
+		if now > one.burst then
+			far += (long - 7) * smooth(0, (one.grip - one.burst) * 0.8, now - one.burst)
+		else
+			one.seen(index, far)
+		end
+		local grip = smooth(one.burst + 0.1, one.grip, now)
+		local held: { CFrame } = {}
+		if grip > 0 then
+			local frame = CFrame.fromMatrix(
+				trail.hole - Vector3.new(0, 7, 0),
+				out,
+				Vector3.yAxis,
+				out:Cross(Vector3.yAxis)
+			)
+			-- Каждое держит за своё: пояс, грудь, ноги.
+			body.reach(arm, frame, one.prey() + Vector3.new(0, 0.8 * (index - 2), 0), grip)
+			held = table.clone(arm.at)
+			if grip >= 1 then
+				body.follow(arm, dt, 0.75, nil)
+				return
+			end
+		end
+		local function along(s: number): Vector3
+			local over = s - trail.long
+			local at = KrakenSnare.at(trail, math.min(s, trail.long))
+			return if over > 0 then at + Vector3.new(0, over, 0) else at
+		end
+		for link = 1, LINKS do
+			local s = far - long + KrakenBody.Heads[link] * arm.scale
+			local at, ahead = along(s), along(s + 1.2) - along(s - 0.4)
+			local way = if ahead.Magnitude > 0.05 then ahead.Unit else Vector3.yAxis
+			local goal = held[link]
+			if goal then
+				at = at:Lerp(goal.Position, grip)
+				local turned = way:Lerp(goal.YVector, grip)
+				way = if turned.Magnitude > 0.05 then turned.Unit else way
+			end
+			-- Присоски вниз, а у торчащего из дыры — к добыче.
+			local belly = (-Vector3.yAxis):Lerp(-out, math.clamp(way.Y, 0, 1))
+			belly -= way * belly:Dot(way)
+			belly = if belly.Magnitude > 0.05 then belly.Unit else -out
+			arm.at[link] = CFrame.fromMatrix(at, way:Cross(-belly), way, -belly)
+		end
+		arm.loose = true -- лежит ровно на пути, пружинам догонять нечего
+		body.follow(arm, dt, 1, nil)
+	end
 	Kraken.tip = function(arm: number, link: number): Vector3
 		return body.arms[arm].at[link].Position
 	end
@@ -898,9 +985,27 @@ function Kraken.start()
 			else smooth(0.8, F.Leave - 0.6, gone)
 	end
 
+	-- Земля вокруг люка, по ней стелются руки. Высоту каждой клетки узнаём один раз за прорыв.
+	local CELL = 2
+	local heights: { [number]: number } = {}
+	local function ground(x: number, z: number): number
+		local i, j = math.round((x - CENTER.X) / CELL), math.round((z - CENTER.Z) / CELL)
+		local key = i * 1000 + j
+		local high = heights[key]
+		if not high then
+			local under = Rubble.ground(CENTER + Vector3.new(i * CELL, 1, j * CELL))
+			high = if under then under.at.Y else TOP
+			heights[key] = high
+		end
+		return high
+	end
+
 	-- since — сколько секунд он снаружи; gone — сколько уходит (меньше нуля — ещё не уходит).
 	local function surfaced(now: number, since: number, gone: number, beaten: boolean, dt: number)
 		headParked = false
+		if since < 0.1 then
+			table.clear(heights)
+		end
 		local face = heading or 0
 		local toFace = Vector3.new(math.cos(face), 0, math.sin(face))
 		local rage = Kraken.rage
@@ -920,7 +1025,7 @@ function Kraken.start()
 		local risen = smooth(0.45, 2.1, since)
 		local look = KrakenHead.rest()
 		local move: Move =
-			{ forward = 0, lift = 0, side = 0, pitch = 0, roll = 0, yaw = 0, flare = 0 }
+			{ forward = 0, lift = 0, side = 0, pitch = 0, roll = 0, yaw = 0, flare = 0, dive = 0 }
 		local slow, quick = idle * 0.31, idle * 0.83
 		look.jaw = 0.14 + 0.2 * math.max(0, math.noise(slow, 3)) + 0.12 * rage
 		look.brow = 0.35 + 0.35 * rage + 0.6 * math.noise(quick * 0.6, 11)
@@ -1114,17 +1219,20 @@ function Kraken.start()
 				local frame = upright(a, 8.5, -5)
 				local start = arm.spots[LINKS]
 				body.reach(arm, frame, start:Lerp(prey, near), grip)
-				body.follow(arm, dt, taut, TOP, skull)
+				body.follow(arm, dt, taut, ground, skull)
 			else
 				local high, low = body.bend(arm, upright(a, radius, 0), shape, idle, lively, nil)
 				local stand = mix(-14.5 + math.sin(idle * 1.7 + index) * 0.8, low + lift, lying)
 				stand -= 3 * duck
 				local base = mix(high - 6, stand, over) - dive * 52
+				if index <= 4 then
+					base -= 34 * math.max(0, lean.dive.x) * (1 - aimed)
+				end
 				local shift = Vector3.new(0, base, 0)
 				for link = 1, LINKS do
 					arm.at[link] += shift
 				end
-				body.follow(arm, dt * pace, taut, if dive > 0 or rise < 1 then nil else TOP, skull)
+				body.follow(arm, dt * pace, taut, ground, skull)
 			end
 			body.place(arm, Vector3.zero)
 			body.streak(arm, streak)
@@ -1151,34 +1259,30 @@ function Kraken.start()
 			end
 		end
 
-		-- Шипы из-под земли: выстреливают, качаются и втягиваются.
+		-- Щупальца под землёй: ползут змейкой, вырываются, держат добычу и уходят обратно.
+		if snare and (now > snare.ends or gone >= 0) then
+			snare = nil
+		end
 		for index, arm in body.spikes do
-			local spike = spikes[index]
-			local t = if spike then now - spike.land else -1
-			if spike and t > -0.12 and t < 1.1 and gone < 0 then
-				local out = smooth(-0.12, 0, t) * (1 - smooth(0.6, 1.05, t))
-				local toward = (CENTER - spike.at) * Vector3.new(1, 0, 1)
-				toward = if toward.Magnitude > 0.1 then toward.Unit else Vector3.xAxis
-				local frame = CFrame.fromMatrix(
-					spike.at + Vector3.new(0, mix(-20, -8.5, out), 0) - toward * 0.6,
-					toward,
-					Vector3.yAxis,
-					toward:Cross(Vector3.yAxis)
-				)
-				if t < 0 and not spiked[index] then
-					arm.loose = true
-				end
+			local one = snare
+			if one and now > one.starts then
 				spiked[index] = true
-				body.bend(arm, frame, SPIKE, now, 2.4, nil)
-				body.follow(arm, dt, 0.7, nil)
+				crawl(one, index, arm, now, dt)
 				body.place(arm, Vector3.zero)
 				body.shade(arm, 1)
 				body.glow(arm, now, 1, 1.2)
 			elseif spiked[index] then
 				spiked[index] = false
+				arm.loose = true
 				body.bend(arm, upright(0, 0, -70), STUCK, 0, 1, nil)
 				body.place(arm, Vector3.zero)
 			end
+		end
+		if gone < 0 then
+			mended = false
+		elseif not mended then
+			mended = true
+			Rubble.mend()
 		end
 
 		-- Голова: всплывает с качкой, смотрит на бойца, от удара отшатывается и жмурится.
@@ -1333,7 +1437,7 @@ function Kraken.start()
 				else 0
 			if not wasOut then
 				table.clear(orders)
-				table.clear(spikes)
+				snare = nil
 				act = nil
 				for _, arm in body.arms do
 					arm.loose = true

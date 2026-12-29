@@ -37,7 +37,7 @@ KrakenBody.EyeRest = Vector3.new(0, 0.86, -0.5).Unit -- куда он смотр
 
 KrakenBody.Arms = ARMS
 KrakenBody.Links = LINKS
-local SPIKES, SPIKE_SIZE = 3, 0.42
+local SPIKES, SPIKE_SIZE = 3, 0.6
 
 -- Поза: наклон основания, главный изгиб на отрезке from…to, поправка у конца, рябь, качание вбок,
 -- turn — на сколько рука закручена спиралью, если лежит плашмя.
@@ -80,8 +80,11 @@ export type Arm = {
 	curve: { Vector3 }, -- кривая через звенья: точки и направления (place)
 	ways: { Vector3 },
 	loose: boolean,
+	ground: Ground?, -- земля под рукой в этом кадре: завиток тоже её не протыкает
 	trail: Trail,
 }
+
+export type Ground = (x: number, z: number) -> number
 
 export type Body = {
 	model: Model,
@@ -90,9 +93,10 @@ export type Body = {
 	titan: KrakenHead.Head?, -- голова с мимикой: только снаружи
 	-- Тянется кончиком к точке; coil — на сколько последние звенья обвивают её, 0…1.
 	reach: (arm: Arm, frame: CFrame, target: Vector3, coil: number) -> (),
-	-- Пружины: звенья догоняют посчитанные места. taut — напряжена (точнее и быстрее), floor — земля.
-	-- head — где голова: сквозь неё руки не проходят.
-	follow: (arm: Arm, dt: number, taut: number, floor: number?, head: CFrame?) -> (),
+	-- Пружины: звенья догоняют посчитанные места. taut — напряжена (точнее и быстрее), ground —
+	-- высота земли в точке x, z (nil — сквозь землю можно, так лезут шипы): под землёй рука бывает
+	-- только в люке. head — где голова: сквозь неё руки не проходят.
+	follow: (arm: Arm, dt: number, taut: number, ground: Ground?, head: CFrame?) -> (),
 	streak: (arm: Arm, on: boolean) -> (), -- светящийся след за кончиком
 	bend: (
 		arm: Arm,
@@ -244,6 +248,25 @@ local function around(head: CFrame, at: Vector3, fat: number): Vector3
 		end
 	end
 	return at
+end
+
+-- Куда вытолкнуть точку руки, чтобы она не была в земле: вверх или, если ближе, внутрь люка.
+-- fat — толщина руки. nil — уже на месте.
+local HOLE = Config.Harbor.Kraken
+local function clearOf(ground: Ground, at: Vector3, fat: number): Vector3?
+	local deep = ground(at.X, at.Z) + fat * 0.85 - at.Y
+	if deep <= 0 then
+		return nil
+	end
+	local x, z = at.X - HOLE.X, at.Z - HOLE.Z
+	local far = math.sqrt(x * x + z * z)
+	local out = far - (HOLE.Radius + 0.4 - fat * 0.8)
+	if out <= 0 then
+		return nil
+	elseif out < deep then
+		return Vector3.new(-x / far, 0, -z / far) * out
+	end
+	return Vector3.new(0, deep, 0)
 end
 
 local function skins(model: Instance): { SurfaceAppearance }
@@ -482,11 +505,12 @@ function KrakenBody.build(): Body
 			local far = spots[last + 1]
 			local before = far - spots[last]
 			local a = math.atan2(-before.Z, -before.X)
+			local ring = 2.1 * math.min(1, 0.4 + 0.6 * arm.scale) -- тонкая рука обвивает туже
 			for i = last + 1, LINKS + 1 do
 				local k = i - last - 1
 				a += if k > 0 then 1.35 else 0
 				spots[i] = far:Lerp(target, coil)
-					+ Vector3.new(math.cos(a) * 2.1, 0.75 * k - 1.2, math.sin(a) * 2.1) * coil
+					+ Vector3.new(math.cos(a) * ring, 0.75 * k - 1.2, math.sin(a) * ring) * coil
 			end
 			for i = 1, LINKS do
 				local ahead = (spots[i + 1] - spots[i]).Unit
@@ -496,8 +520,9 @@ function KrakenBody.build(): Body
 				arm.at[i] = CFrame.fromMatrix(spots[i], ahead:Cross(-belly), ahead, -belly)
 			end
 		end,
-		follow = function(arm: Arm, dt: number, taut: number, floor: number?, head: CFrame?)
+		follow = function(arm: Arm, dt: number, taut: number, ground: Ground?, head: CFrame?)
 			local spots, speeds = arm.spots, arm.speeds
+			arm.ground = ground
 			if arm.loose or (spots[1] - arm.at[1].Position).Magnitude > 40 then
 				arm.loose = false
 				for i = 1, LINKS do
@@ -526,11 +551,25 @@ function KrakenBody.build(): Body
 							speeds[i] -= n * math.min(0, speeds[i]:Dot(n))
 						end
 					end
-					if floor and i > 6 then
-						local low = floor + thick(heads[i]) * arm.scale * 0.8
-						if spots[i].Y < low then
-							spots[i] = Vector3.new(spots[i].X, low, spots[i].Z)
-							speeds[i] *= Vector3.new(0.6, -0.25, 0.6)
+				end
+				if ground then
+					-- Звенья и середины между ними: на краю люка рука ложится через обод, а не сквозь него.
+					for i = 1, LINKS do
+						local off = clearOf(ground, spots[i], thick(heads[i]) * arm.scale)
+						if off then
+							spots[i] += off
+							local n = off.Unit
+							speeds[i] -= n * math.min(0, speeds[i]:Dot(n)) * 1.2
+							speeds[i] *= 1 - 0.3 * math.max(0, n.Y)
+						end
+					end
+					for i = 1, LINKS - 1 do
+						local middle = (spots[i] + spots[i + 1]) / 2
+						local fat = thick(heads[i] + lens[i] / 2) * arm.scale
+						local off = clearOf(ground, middle, fat)
+						if off then
+							spots[i] += off
+							spots[i + 1] += off
 						end
 					end
 				end
@@ -543,6 +582,14 @@ function KrakenBody.build(): Body
 					ahead = if off.Magnitude > 0.05 then off.Unit else ahead
 				else
 					ahead = (ahead + arm.at[i - 1].YVector * 0.6).Unit
+					if ground then
+						-- Кончик не тычется в землю.
+						local long = lens[i] * arm.scale
+						local off = clearOf(ground, spots[i] + ahead * long, 0.5 * arm.scale)
+						if off then
+							ahead = (ahead * long + off).Unit
+						end
+					end
 				end
 				local back = goal.ZVector - ahead * goal.ZVector:Dot(ahead)
 				back = if back.Magnitude > 0.05 then back.Unit else goal.XVector
@@ -571,6 +618,7 @@ function KrakenBody.build(): Body
 			lively: number,
 			grip: Grip?
 		): (number, number)
+			arm.ground = nil
 			local p = frame.Position
 			local X, Y, Z = frame.XVector, frame.YVector, frame.ZVector
 			local high, low = math.huge, -math.huge
@@ -678,6 +726,11 @@ function KrakenBody.build(): Body
 					+ (0.12 + 0.26 * math.min(1, arm.flow))
 						* math.sin(clock * 1.7 + arm.index * 2.1 - k * 0.8)
 				frame = frame * joint.at * CFrame.Angles(open, 0, 0)
+				local ground = arm.ground
+				local off = if ground then clearOf(ground, frame.Position, 0.4) else nil
+				if off then
+					frame += off
+				end
 				put(joint)
 			end
 		end,

@@ -13,6 +13,7 @@ local Config = require(game:GetService("ReplicatedStorage").Shared.Config)
 local Kraken = require(script.Parent.Controllers.Kraken)
 local KrakenFx = require(script.Parent.KrakenFx)
 local KrakenHead = require(script.Parent.KrakenHead)
+local KrakenSnare = require(script.Parent.KrakenSnare)
 local KrakenStrike = require(script.Parent.KrakenStrike)
 local Rubble = require(script.Parent.Rubble)
 
@@ -31,8 +32,8 @@ for _, attack in Config.Kraken.Attacks do
 	TIMES[attack.id] = attack.time - GAP
 end
 
--- Стойка бойца: где он, сжат ли в комок, насколько присел.
-export type Pose = { at: CFrame, tuck: number, crouch: number }
+-- Стойка бойца: где он, сжат ли в комок, насколько присел, упёрся ли кулаком в землю.
+export type Pose = { at: CFrame, tuck: number, crouch: number, fist: number? }
 type Event = { time: number, run: () -> () }
 -- Что слышно и как трясёт: делает Controllers/KrakenFight, и только своему бойцу.
 export type Feel = (kind: string, power: number) -> ()
@@ -297,43 +298,216 @@ function KrakenActs.start(
 			-- Сбоку у самой земли: щупальце проносится над лицом.
 			return from(p, side * 8.5, -0.9, 1.5, 0.12), 66, 9
 		end
-	elseif id == "stab" then
-		-- Щупальца из-под земли: три подряд, каждое — под ноги.
-		local spots = {
-			H,
-			place(0, -math.min(rear, 4.5)),
-			place(side * math.min(wide, 6), -math.min(rear, 2)),
+	elseif id == "snare" then
+		-- Щупальца ныряют в люк и ползут под землёй змейкой: выныривают, зарываются и снова выныривают.
+		-- У ног вырываются, хватают и поднимают. Боец рвёт их, взлетает и приземляется на кулак.
+		local CRAWL, BURST, GRIP, UPON, FREE, LANDS, RISES = 0.35, 2.15, 2.5, 3.3, 4.2, 4.86, 5.36
+		local trails = KrakenSnare.trails(ground(H), round)
+		local caught = H + UP * 2.4 - fwd * 0.6
+		local held = H + UP * 10.5 + fwd * 1.5
+		local top = held + UP * 3.6
+		pose = function(k): Pose
+			if k < BURST then
+				-- Ждёт: приседает всё ниже и крутится за буграми.
+				local look = math.sin(k * 3.4) * 0.5 * ease(k, 0.5, 1) * (1 - ease(k, 1.8, 2.1))
+				return {
+					at = CFrame.new(H) * home.Rotation * CFrame.Angles(0, look, 0),
+					tuck = 0,
+					crouch = 0.3 + 0.6 * ease(k, 0.2, BURST),
+				}
+			elseif k < GRIP then
+				-- Подпрыгнул, но поздно.
+				local u = part(k, BURST, GRIP)
+				return {
+					at = CFrame.new(H:Lerp(caught, math.sin(u * math.pi * 0.5))) * home.Rotation,
+					tuck = 0.45 * u,
+					crouch = 0.6 * (1 - u),
+				}
+			elseif k < FREE then
+				local u = ease(k, GRIP, UPON)
+				local fight = ease(k, UPON, UPON + 0.3)
+				local jerk = math.sin(k * 24) * 0.2 * fight + math.noise(k * 9, 2) * 0.45
+				local swing = right * math.noise(k * 2.9, 1) + UP * math.noise(k * 2.3, 5)
+				return {
+					at = CFrame.new(caught:Lerp(held, u) + swing * 1.8 * u)
+						* home.Rotation
+						* CFrame.Angles(0.3 * hump(u) + jerk * 0.5, 0.5 * hump(u), jerk),
+					tuck = 0.4 + 0.45 * math.abs(math.sin(k * 11)) * fight,
+					crouch = 0,
+				}
+			elseif k < LANDS then
+				-- Раскинулся, сальто и камнем вниз.
+				local u = part(k, FREE, LANDS)
+				local rise = part(u, 0, 0.36)
+				local fall = part(u, 0.36, 1)
+				local at = if u < 0.36
+					then held:Lerp(top, 1 - (1 - rise) ^ 2)
+					else top:Lerp(H, fall * fall)
+				local spin = smooth(part(u, 0.1, 0.78))
+				return {
+					at = CFrame.new(at) * home.Rotation * CFrame.Angles(-math.pi * 2 * spin, 0, 0),
+					tuck = math.min(1, 6 * part(u, 0.08, 1), 5 * (1 - part(u, 0, 0.8))),
+					crouch = 0.2 + 0.8 * part(u, 0.8, 1),
+					fist = ease(u, 0.82, 1),
+				}
+			end
+			-- Кулак в песке, взгляд в землю; поднял глаза на Кракена; встал.
+			local up = ease(k, RISES, long)
+			local glare = ease(k, LANDS + 0.18, RISES)
+			return {
+				at = home,
+				tuck = 0,
+				crouch = 1 - 0.5 * up,
+				fist = (1 - 0.2 * glare) * (1 - up),
+			}
+		end
+		local cut = { 1, 1, 1 }
+		local snare: Kraken.Snare = {
+			trails = trails,
+			starts = begins + CRAWL,
+			burst = begins + BURST,
+			grip = begins + GRIP,
+			free = begins + FREE,
+			ends = begins + FREE + 0.95,
+			prey = function()
+				return pose(workspace:GetServerTimeNow() - begins).at.Position - UP * 0.5
+			end,
+			seen = function(index, far)
+				local trail = trails[index]
+				while trail.cuts[cut[index]] and trail.cuts[cut[index]].far <= far do
+					KrakenSnare.cut(trail, cut[index], soil)
+					cut[index] += 1
+					feel("dig", 0.6)
+				end
+			end,
 		}
-		pose = track(home, {
-			{ from = 0.3, to = 0.78, at = spots[2], kind = "back", high = 5.2 },
-			{ from = 0.86, to = 1.3, at = spots[3], kind = "side", high = 3.4 },
-			{ from = 1.36, to = 1.96, at = H, kind = "dive", high = 6 },
-		})
-		for i, time in { 0.46, 1.02, 1.56 } do
-			local at = ground(spots[i])
-			Kraken.spike(at, begins + time)
-			local start = if i == 1
-				then CENTER + (at - CENTER).Unit * (K.Radius + 1)
-				else ground(spots[i - 1])
-			KrakenFx.burrow(start, at, begins + time - 0.44, begins + time - 0.04, soil)
-			on(time, function()
-				KrakenStrike.chunks(at + UP, UP * 1.3, 12, soil, true)
-				KrakenFx.blast(at, 0.8, KrakenFx.Poison)
-				KrakenFx.puff(at + UP, 8, Color3.fromRGB(190, 172, 146), 2.6, 18)
-				feel("crush", 0.8)
+		if Kraken.snare(snare, lead) then
+			on(BURST, function()
+				for _, trail in trails do
+					KrakenSnare.burst(trail, soil)
+				end
+				feel("crush", 1)
+				KrakenFx.ring(ground(H) + UP * 0.3, 16, Color3.fromRGB(226, 208, 172), 0.5)
+			end)
+		else
+			-- Щупальца заняты другим бойцом: этого хватает рука из люка.
+			Kraken.grab(begins + GRIP, begins + FREE, snare.prey)
+		end
+		on(CRAWL, function()
+			-- Руки ушли в люк: у обода плещет, земля вздрогнула.
+			for _, trail in trails do
+				Kraken.splash(CENTER:Lerp(trail.points[1], 0.7), 1.6)
+			end
+			feel("swish", 1)
+		end)
+		on(GRIP, function()
+			feel("grab", 1)
+			KrakenFx.puff(ground(H), 10, Color3.fromRGB(214, 198, 168), 2.8, 18)
+		end)
+		if lead then
+			KrakenFx.roar(Kraken.mouth, held, begins + UPON + 0.05, begins + UPON + 0.6)
+			on(UPON + 0.05, function()
+				feel("roar", 0.8)
 			end)
 		end
-		act(0, 1.8, function(k, face, move)
-			-- Навалился и давит вниз: руки ушли под землю.
-			local push = ease(k, 0, 0.3) * (1 - ease(k, 1.4, 1.8))
-			face.jaw, face.brow, face.shiver = 0.4 + 0.3 * push, 1, 0.5 * push
-			face.stretch = -0.6 * push
-			move.pitch, move.lift = 0.3 * push, -2.2 * push
+		for time = UPON + 0.3, FREE - 0.05, 0.15 do
+			on(time, function()
+				KrakenFx.sparks(pose(time).at.Position, UP, 12, KrakenFx.Hot, 28)
+			end)
+		end
+		on(FREE, function()
+			feel("free", 1.2)
+			KrakenFx.sparks(held, UP, 60, KrakenFx.Hot, 62)
+			KrakenFx.bubble(held, 13, 0.4)
+			KrakenFx.ring(held, 18, KrakenFx.Hot, 0.45)
+			KrakenStrike.chunks(held, -fwd, 10, KrakenFx.Poison)
 		end)
+		on(FREE + 0.36, function()
+			feel("swish", 1)
+		end)
+		on(LANDS, function()
+			-- Кулаком в песок: плиты встали кольцом, пыль и песок разлетелись кругом.
+			local at = ground(H)
+			feel("crush", 1.6)
+			Rubble.crater(H)
+			KrakenFx.blast(at, 1.3, KrakenFx.Hot)
+			KrakenFx.glow(at + UP * 5 + fwd * 4, Color3.fromRGB(255, 214, 150), 20, 1.1, 1.1)
+			KrakenFx.ring(at + UP * 0.4, 34, Color3.fromRGB(238, 222, 188), 0.6)
+			KrakenFx.puff(at + UP * 0.6, 14, Color3.fromRGB(222, 204, 170), 3.6, 34)
+			KrakenStrike.chunks(at + UP * 0.5, UP * 1.4, 14, soil, true)
+		end)
+		act(0, long, function(k, face, move)
+			local cock = ease(k, 0, 0.3) * (1 - ease(k, 0.3, 0.6)) -- замахнулся
+			local push = ease(k, 0.28, 0.6) * (1 - ease(k, GRIP, UPON)) -- держит руки под землёй
+			local roar = ease(k, UPON, UPON + 0.12) * (1 - ease(k, UPON + 0.6, FREE - 0.05))
+			local shock = ease(k, FREE, FREE + 0.1)
+			move.dive = ease(k, 0.05, 0.4) * (1 - ease(k, FREE + 0.3, FREE + 1))
+			move.pitch = -0.28 * cock + 0.12 * push - 0.2 * ease(k, GRIP, UPON) * (1 - shock)
+			move.lift = 3 * cock - 2.5 * push + 2 * roar
+			move.forward = 3 * roar - 5 * shock * (1 - ease(k, LANDS, long))
+			move.roll = 0.1 * math.sin(k * 5) * push
+			face.jaw = mix(0.25 + 0.2 * push, 1.15, roar)
+			face.brow, face.shiver = mix(1, -0.9, shock), math.max(0.35 * push, roar)
+			face.throat, face.tongue, face.fins = 0.3 + 0.7 * roar, roar, 0.4 + 0.6 * roar
+		end)
+		-- Третье щупальце заходит со спины: камера держится другого бока, чтобы оно не перекрыло кадр.
+		local rearmost = trails[3].points[#trails[3].points // 2]
+		local open = if (rearmost - H):Dot(right) > 0 then -1 else 1
+		local index = if (trails[1].points[1] - H):Dot(right) * open > 0 then 1 else 2
+		local chased = trails[index]
+		-- Первый кадр новой точки — склейка, а не пролёт.
+		local function speedOf(k: number, since: number, speed: number): number
+			return if k - since < 0.04 then 1e6 else speed
+		end
 		shot = function(k)
 			local p = pose(k).at.Position
-			local around = side * mix(-9, 7, ease(k, 0, 1.9))
-			return from(p, around, mix(3, 8, ease(k, 0.2, 1.2)), -12, 0.22), 74, 6
+			if k < 0.62 then
+				return from(H, side * 2.4, 0.5, -7.5, 0.8), mix(64, 56, ease(k, 0, 0.6)), 8
+			elseif k < 1.74 then
+				-- Пятится у самой земли перед горбами: змейка несётся на зрителя, за ней Кракен.
+				local far = Kraken.crawl(snare, index, begins + k)
+				local head = KrakenSnare.at(chased, math.max(far, 0))
+				local low = Vector3.new(head.X, floor, head.Z)
+				local way = ((H - low) * Vector3.new(1, 0, 1)).Unit
+				local eye = low
+					+ way * 4.5
+					+ right * open * mix(6, 4, ease(k, 0.62, 1.7))
+					+ UP * 1.9
+				return CFrame.lookAt(eye, low - way * 5 - right * open * 1.5 + UP * 1.6),
+					76,
+					speedOf(k, 0.62, 10)
+			elseif k < 2.62 then
+				-- Снизу и сзади: щупальца взлетают вокруг бойца.
+				local u = ease(k, 1.74, 2.62)
+				return from(p, open * mix(6, 5, u), mix(0, -1.6, u), -mix(7.6, 6.6, u), 0.12),
+					84,
+					speedOf(k, 1.74, 9)
+			elseif k < UPON then
+				-- Облетает по спирали и поднимается вместе с ним.
+				local a = mix(0.65, 1.35, ease(k, 2.62, UPON)) * open
+				local out = right * math.sin(a) - fwd * math.cos(a)
+				local eye = p + out * 12.5 + UP * mix(-3.5, 1.5, ease(k, 2.62, UPON))
+				return CFrame.lookAt(eye, p:Lerp(Kraken.face.Position + UP * 5, 0.2)), 76, 9
+			elseif k < FREE - 0.04 then
+				-- Из-за плеча прямо в ревущую пасть.
+				local u = ease(k, UPON, FREE)
+				return CFrame.lookAt(
+					p - fwd * mix(7, 5, u) + right * open * 4.4 + UP * mix(3.6, 2.6, u),
+					Kraken.mouth() + UP * 2.5
+				),
+					mix(68, 54, u),
+					9
+			elseif k < LANDS - 0.1 then
+				-- Рывок назад и вниз: весь размах, боец над головой.
+				local eye = H - fwd * 11 + right * side * 8 + UP * 0.6
+				return CFrame.lookAt(eye, p:Lerp(Kraken.face.Position, 0.18)), 82, 12
+			elseif k < RISES + 0.1 then
+				-- Геройский кадр: у самой земли, медленно к нему.
+				local u = ease(k, LANDS - 0.1, RISES + 0.1)
+				local eye = H + fwd * mix(7, 5.6, u) + right * side * mix(6, 4.6, u) - UP * 0.7
+				return CFrame.lookAt(eye, H - UP * mix(1, 0.6, u)), 58, speedOf(k, LANDS - 0.1, 8)
+			end
+			return from(H, side * 3, 1.8, -9, 0.6), 72, speedOf(k, RISES + 0.1, 8)
 		end
 	elseif id == "ink" then
 		-- Набирает воздух и плюётся чернилами: три бомбы вдогонку.
@@ -389,7 +563,7 @@ function KrakenActs.start(
 		local far = math.min(rear, 6)
 		local back = place(0, -far)
 		local rush = track(home, {})
-		pose = function(k)
+		pose = function(k): Pose
 			if k < 0.5 then
 				local one = rush(k)
 				one.crouch = ease(k, 0.1, 0.45)
@@ -511,7 +685,7 @@ function KrakenActs.start(
 		local far = math.max(16.5, (H - CENTER).Magnitude * 0.66)
 		local lifted = CENTER - fwd * far + UP * 9.5
 		local loose = lifted - fwd * 4 + UP * 2.5
-		pose = function(k)
+		pose = function(k): Pose
 			if k < 0.52 then
 				-- Отпрыгнул, но поздно.
 				local u = part(k, 0.26, 0.52)
@@ -667,7 +841,7 @@ function KrakenActs.start(
 		-- Все круги мимо: щупальце сносит бойца, он катится и встаёт.
 		local fall = place(-side * math.min(other, 6), -math.min(rear, 3.5))
 		local rest = place(-side * math.min(other, 4), -math.min(rear, 2))
-		pose = function(k)
+		pose = function(k): Pose
 			if k < 0.5 then
 				return { at = home, tuck = 0, crouch = 0.4 }
 			elseif k < 1.06 then

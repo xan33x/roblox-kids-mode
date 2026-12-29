@@ -757,6 +757,8 @@ function DayNight.start()
 		end
 		paintSky(cards, mists, look, lastStorm)
 		lightUp(look.night, lastStorm)
+		-- Для огней вертолёта (Controllers/Helicopter): насколько сейчас темно.
+		workspace:SetAttribute("NightLevel", math.max(look.night, lastStorm))
 	end
 
 	RunService.Heartbeat:Connect(function(dt: number)

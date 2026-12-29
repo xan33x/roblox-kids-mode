@@ -11,6 +11,7 @@ local TweenService = game:GetService("TweenService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Kraken = require(script.Parent.Controllers.Kraken)
+local KrakenBlast = require(script.Parent.KrakenBlast)
 local KrakenFrost = require(script.Parent.KrakenFrost)
 local KrakenFx = require(script.Parent.KrakenFx)
 local KrakenOrbit = require(script.Parent.KrakenOrbit)
@@ -81,7 +82,15 @@ end
 -- попадают, лишь когда модель впервые нарисована, и посреди сцены это рывок и белая планета. Поэтому
 -- каждая показывается в окошке, которого не видно. Планета и станция — первыми и остаются там, пока бой
 -- рядом: память их не выбросит. Зовётся каждый кадр, пока Кракен близко.
-local FIRST = { "planet", "planet_air", "station_sheets", "station_core", "station_gun" }
+local FIRST = {
+	"burrow_ridge",
+	"burrow_hole",
+	"planet",
+	"planet_air",
+	"station_sheets",
+	"station_core",
+	"station_gun",
+}
 -- Скачать их вскоре после входа, пока Кракен далеко: к первому бою останется только нарисовать.
 function KrakenAmmo.fetch()
 	task.delay(12, function()
@@ -96,6 +105,7 @@ end
 local warmed, wanted = false, 0
 function KrakenAmmo.warm()
 	KrakenSound.warm()
+	KrakenBlast.warm()
 	wanted = os.clock()
 	if warmed then
 		return
@@ -115,10 +125,10 @@ function KrakenAmmo.warm()
 		})
 		window.CurrentCamera = Ui.new("Camera", { CFrame = CFrame.identity, Parent = window })
 		local queue: { Instance } = {}
-		for _, name in { "orbit", "gun" } do
+		for _, name in { "orbit", "gun", "nature" } do
 			local folder = models:FindFirstChild(name)
 			for _, source in if folder then folder:GetChildren() else {} do
-				if source:IsA("Model") then
+				if source:IsA("Model") and (name ~= "nature" or source.Name:find("burrow")) then
 					table.insert(queue, source)
 				end
 			end
@@ -137,7 +147,7 @@ function KrakenAmmo.warm()
 			task.wait(0.6)
 			if source.Name == "planet" then
 				KrakenOrbit.warm = true
-			elseif source.Parent and source.Parent.Name ~= "orbit" then
+			elseif source.Parent and source.Parent.Name == "gun" then
 				shown:Destroy() -- патроны и так всё время перед глазами
 			end
 		end
@@ -223,6 +233,7 @@ function KrakenAmmo.fly(ammo: string): Flight
 		{ Color = color, Range = 18, Brightness = 3, Shadows = false, Parent = heart }
 	)
 	local extra: { BasePart } = {}
+	local meteor: typeof(KrakenBlast.meteor())? = nil
 	if ammo == "plasma" then
 		for i, wide in { 1.3, 2.1 } do
 			extra[i] = ghost({
@@ -246,8 +257,7 @@ function KrakenAmmo.fly(ammo: string): Flight
 			Parent = heart,
 		})
 	elseif ammo == "fire" then
-		flame(heart, 130, keys({ { 0, 1.7 }, { 1, 0.3 } }), 0.32)
-		vapour(heart, 40, rgb(52, 44, 44), 1.4, 0.45)
+		meteor = KrakenBlast.meteor()
 	elseif ammo == "ice" then
 		vapour(heart, 60, rgb(226, 244, 255), 1.6, 0.35)
 		Ui.new("ParticleEmitter", {
@@ -271,6 +281,9 @@ function KrakenAmmo.fly(ammo: string): Flight
 			end
 			local nose = at * CFrame.new(0, 0, -2.2)
 			heart.CFrame = nose
+			if meteor then
+				meteor.put(nose)
+			end
 			for _, ball in extra do
 				ball.CFrame = nose
 			end
@@ -297,6 +310,9 @@ function KrakenAmmo.fly(ammo: string): Flight
 				return
 			end
 			dead = true
+			if meteor then
+				meteor.stop()
+			end
 			if shell then
 				shell.model:Destroy()
 			end
@@ -410,62 +426,12 @@ end
 
 local BURN = 2.3
 local function fire(at: Vector3, out: Vector3, power: number, grand: boolean)
-	local holder =
-		ghost({ Size = Vector3.one * 0.5, CFrame = CFrame.lookAlong(at, out), Transparency = 1 })
-	-- Взрыв слоями: белая вспышка, огненный клуб, чёрный дым следом.
-	emit(holder, 3, {
-		Texture = TEXTURES .. "explosion01_core_main.dds",
-		Color = ColorSequence.new(rgb(255, 250, 220), rgb(255, 180, 60)),
-		LightEmission = 1,
-		LightInfluence = 0,
-		Brightness = 4,
-		Rotation = NumberRange.new(0, 360),
-		Speed = NumberRange.new(0),
-		Lifetime = NumberRange.new(0.16, 0.26),
-		Size = keys({ { 0, 5 }, { 1, 15 + 7 * power } }),
-		Transparency = keys({ { 0, 0 }, { 1, 1 } }),
-		ZOffset = 3,
-	})
-	emit(holder, math.floor(26 + 20 * power), {
-		Texture = TEXTURES .. "fire_main.dds",
-		Color = FLAME,
-		LightEmission = 0.8,
-		LightInfluence = 0,
-		Brightness = 2.6,
-		Rotation = NumberRange.new(0, 360),
-		RotSpeed = NumberRange.new(-120, 120),
-		SpreadAngle = Vector2.new(180, 180),
-		Speed = NumberRange.new(10, 34 + 16 * power),
-		Drag = 6,
-		Acceleration = Vector3.new(0, 9, 0),
-		Lifetime = NumberRange.new(0.4, 0.95),
-		Size = keys({ { 0, 2 }, { 0.3, 5 + 2.4 * power }, { 1, 1 } }),
-		Transparency = keys({ { 0, 0 }, { 0.55, 0.2 }, { 1, 1 } }),
-		ZOffset = 2,
-	})
-	emit(holder, math.floor(14 + 10 * power), {
-		Texture = TEXTURES .. "smoke_main.dds",
-		Color = ColorSequence.new(rgb(70, 46, 34), rgb(26, 24, 26)),
-		LightInfluence = 0.5,
-		Rotation = NumberRange.new(0, 360),
-		RotSpeed = NumberRange.new(-50, 50),
-		SpreadAngle = Vector2.new(180, 180),
-		Speed = NumberRange.new(6, 22),
-		Drag = 4,
-		Acceleration = Vector3.new(0, 10, 0),
-		Lifetime = NumberRange.new(1, 1.9),
-		Size = keys({ { 0, 2 }, { 0.4, 6 }, { 1, 9 } }),
-		Transparency = keys({ { 0, 1 }, { 0.15, 0.35 }, { 0.6, 0.6 }, { 1, 1 } }),
-	})
-	local light = Ui.new(
-		"PointLight",
-		{ Color = rgb(255, 150, 50), Range = 56, Brightness = 11, Shadows = false, Parent = holder }
-	)
-	TweenService:Create(light, TweenInfo.new(0.8), { Brightness = 0 }):Play()
-	KrakenFx.keep(holder, 2.1)
-	KrakenFx.sparks(at, out + Vector3.yAxis, math.floor(40 + 30 * power), KrakenFx.Hot, 70)
+	KrakenBlast.boom(at, out, power, grand)
 	if grand then
-		KrakenStrike.chunks(at, out, 9, rgb(255, 130, 30))
+		for i = -1, 1 do
+			local a = math.atan2(out.Z, out.X) + i * 0.9
+			Kraken.splash(CENTER + Vector3.new(math.cos(a), 0, math.sin(a)) * 11.5, 2.4)
+		end
 	end
 
 	local now = workspace:GetServerTimeNow()
