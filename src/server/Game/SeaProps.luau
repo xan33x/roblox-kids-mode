@@ -8,9 +8,11 @@
 --   собачка на каяке, мяч;
 --   далеко (z 150–900): яхты, контейнеровоз, пиратский корабль, гидроциклы с ездоками,
 --   спасательный плот, торчащее крыло затонувшего самолёта;
---   в небе: гидросамолёт с флагами и дирижабль-рыба. Вертолёт живёт на станции (Game/HeliStation).
+--   в небе по очереди, раз в полторы минуты: гидросамолёт с баннером игры и дирижабль. Вертолёт
+--   живёт на станции (Game/HeliStation).
 -- Двигает всё клиент (Controllers/SeaProps) по тегам: SeaBob — качается на месте, SeaRoute — ходит
--- по кругу, SeaTrail — флаг на его следу, SeaSpin — винт, SeaBlink — мигающий огонь.
+-- по кругу, SkyFlight — пролетает над бухтой по расписанию, SkyTow — баннер на тросе за ним,
+-- SeaSpin — винт, SeaBlink — мигающий огонь.
 -- BirdPerch — сюда садятся птицы (Controllers/Gulls).
 -- Раскладка постоянная (свой seed), чтобы у всех игроков одинаково.
 
@@ -104,10 +106,17 @@ local function anchor(m: Model, at: CFrame)
 end
 
 -- Винт: отдельная модель внутри судна, крутится вокруг своей оси axis ("X", "Y" или "Z").
-local function spinner(m: Model, name: string, at: CFrame, axis: string, speed: number)
+local function spinner(
+	m: Model,
+	name: string,
+	at: CFrame,
+	axis: string,
+	speed: number,
+	scale: number?
+)
 	local spin = Instance.new("Model")
 	spin.Name = "Rotor"
-	if skinned(spin, name, at) then
+	if skinned(spin, name, at, scale) then
 		anchor(spin, at)
 		spin:SetAttribute("Axis", axis)
 		spin:SetAttribute("Speed", speed)
@@ -590,46 +599,73 @@ local function sunkenWing(f: Instance, at: CFrame)
 	p(m, "C", Vector3.new(4, 3, 3), at * CFrame.new(2, 0.5, -2), c(90, 90, 95), M.CorrodedMetal)
 end
 
--- Гидросамолёт тянет на тросе три флага с рыбами: каждый идёт по следу самолёта сам.
-local function seaplane(f: Instance, route: Route)
-	if not Skins.has("airplane") or not Skins.has("airplane_prop") then
+-- Пролёт над бухтой: по прямой от from до to раз в period секунд, со сдвигом offset. Время общее для
+-- сервера, поэтому все игроки видят одно и то же. Нос модели — в −Z.
+type Flight = {
+	from: Vector3,
+	to: Vector3,
+	speed: number, -- студов в секунду
+	offset: number, -- секунды от начала круга
+	period: number,
+	fore: number, -- где нос и хвост вместе с грузом (по Z): это место обходят птицы
+	aft: number,
+	girth: number,
+	sway: number, -- покачивание: 1 — как у лёгкого самолёта
+	scale: number, -- крупнее настоящих размеров: иначе с телефона надписи не прочесть
+}
+
+local function fly(m: Model, flight: Flight)
+	m:SetAttribute("From", flight.from)
+	m:SetAttribute("To", flight.to)
+	m:SetAttribute("Speed", flight.speed)
+	m:SetAttribute("Offset", flight.offset)
+	m:SetAttribute("Period", flight.period)
+	m:SetAttribute("Fore", flight.fore)
+	m:SetAttribute("Aft", flight.aft)
+	m:SetAttribute("Girth", flight.girth)
+	m:SetAttribute("Sway", flight.sway)
+	CollectionService:AddTag(m, "SkyFlight")
+end
+
+-- Гидросамолёт (art/harbor/aircraft.py) тянет на тросе баннер с названием игры (banner.py).
+local HOOK = Vector3.new(0, 0.95, 10.3)
+local function seaplane(f: Instance, flight: Flight)
+	if not Skins.has("plane_body") then
 		return
 	end
 	local m = model(f, "Seaplane")
-	local at = CFrame.new(route.center)
+	local at, k = CFrame.new(flight.from), flight.scale
 	anchor(m, at)
-	skinned(m, "airplane", at)
-	spinner(m, "airplane_prop", at * CFrame.new(0, 0.2, -8.2), "Z", 24)
-	beacon(m, at * CFrame.new(11.4, 2.9, -1.6), c(60, 230, 90), 0.5)
-	beacon(m, at * CFrame.new(-11.4, 2.9, -1.6), RED, 0.5)
-	if Skins.has("airplane_banner") then
-		for i = 1, 3 do
-			local flag = Instance.new("Model")
-			flag.Name = "Trail"
-			skinned(flag, "airplane_banner", at)
-			anchor(flag, at)
-			flag:SetAttribute("Lag", 15 + (i - 1) * 8.2)
-			flag:SetAttribute("Order", i)
-			flag.Parent = m
-			CollectionService:AddTag(flag, "SeaTrail")
-		end
+	skinned(m, "plane_body", at, k)
+	spinner(m, "plane_prop", at * CFrame.new(0, 0.2 * k, -8.35 * k), "Z", 24, k)
+	beacon(m, at * CFrame.new(11.6 * k, 2.9 * k, -1.6 * k), c(60, 230, 90), 0.7)
+	beacon(m, at * CFrame.new(-11.6 * k, 2.9 * k, -1.6 * k), RED, 0.7)
+	local banner = Instance.new("Model")
+	banner.Name = "Banner"
+	local hook = CFrame.new(HOOK * k)
+	if skinned(banner, "plane_banner", at * hook, k) then
+		anchor(banner, at * hook)
+		banner:SetAttribute("Hook", hook)
+		banner.Parent = m
+		CollectionService:AddTag(banner, "SkyTow")
 	end
-	sail(m, route)
+	fly(m, flight)
 end
 
-local function blimp(f: Instance, route: Route)
-	if not Skins.has("fish_blimp") then
+local function airship(f: Instance, flight: Flight)
+	if not Skins.has("airship_hull") then
 		return
 	end
-	local m = model(f, "FishBlimp")
-	local at = CFrame.new(route.center)
+	local m = model(f, "Airship")
+	local at, k = CFrame.new(flight.from), flight.scale
 	anchor(m, at)
-	skinned(m, "fish_blimp", at)
+	skinned(m, "airship_hull", at, k)
+	skinned(m, "airship_cabin", at, k)
 	for _, side in { -1, 1 } do
-		spinner(m, "blimp_prop", at * CFrame.new(side * 4.4, -7.2, 5), "Z", 12)
+		spinner(m, "airship_prop", at * CFrame.new(side * 5.5 * k, -9.5 * k, 2 * k), "Z", 14, k)
 	end
-	beacon(m, at * CFrame.new(0, -10.3, -1), RED, 0.6)
-	sail(m, route)
+	beacon(m, at * CFrame.new(0, -13.9 * k, -1 * k), RED, 0.8)
+	fly(m, flight)
 end
 
 -- Раскладка ----------------------------------------------------------------------------
@@ -772,22 +808,31 @@ function SeaProps.build(
 	})
 	containerShip(f, at(505, 10, 1.62))
 
-	-- Небо. Скалы по бокам залива до 100 студов, игла и арка — до 65: пути выше них.
-	blimp(f, {
-		center = Vector3.new(-26, 98, 178),
-		wide = 52,
-		deep = 40,
-		speed = -8,
-		lift = 3,
-		bank = 0.4,
-	})
+	-- Небо: из-за скал слева направо и обратно, боком к пляжу. Холмы с деревьями там до 103 студов.
+	-- Сначала самолёт, через полторы минуты дирижабль, и снова.
 	seaplane(f, {
-		center = Vector3.new(0, 126, 120),
-		wide = 165,
-		deep = 125,
-		speed = 50,
-		lift = 7,
-		bank = 1,
+		from = Vector3.new(600, 140, 217),
+		to = Vector3.new(-740, 140, 217),
+		speed = 44,
+		offset = 0,
+		period = 180,
+		fore = -11,
+		aft = 148,
+		girth = 15,
+		sway = 1,
+		scale = 1.35,
+	})
+	airship(f, {
+		from = Vector3.new(-620, 146, 223),
+		to = Vector3.new(620, 146, 223),
+		speed = 24,
+		offset = 90,
+		period = 180,
+		fore = -35,
+		aft = 35,
+		girth = 20,
+		sway = 0.35,
+		scale = 1.25,
 	})
 	-- Опорную точку записываем явно: клиент берёт её сразу, не дожидаясь всех деталей.
 	for _, inst in f:GetChildren() do

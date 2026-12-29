@@ -19,6 +19,9 @@
 | `waterfront.py` | `pier_arch` (арка с щупальцем), `rod_barrel`, `kiosk`, `merchant` (торговец) |
 | `beach.py` | `spawn_plaza` (площадка появления), `sand_castle`, `sand_bucket`, `beach_crab`, `starfish`, `parasol`, `lounger`, `swim_ring`, `donut_ring`, `flamingo`, `beach_ball`, `dog_kayak` |
 | `ships.py` | дальнее море, категория `sea`: `yacht`, `container_ship`, `pirate_ship`, `jet_ski`, `life_raft`, `oil_rig`, `aircraft_carrier`, `sunken_plane`, `helicopter`, `helicopter_rotor`, `airplane` |
+| `aircraft.py` | дирижабль `airship_hull`, `airship_cabin`, `airship_prop` и гидросамолёт `plane_body`, `plane_prop` |
+| `banner.py`, `duo2d.py` | баннер за самолётом `plane_banner`; персонажей для него рисует `python3 duo2d.py` (SVG → PNG через Chrome), потом собирать баннер |
+| `sixviews.py` | лист «модель с шести сторон» для показа владельцу до загрузки |
 | `buckets.py` | вёдра тренировки, категория `training`: `bucket_wooden`, `bucket_tin`, `bucket_copper`, `bucket_golden`, `bucket_diamond`; вода — отдельная деталь игры |
 | `items.py` | 29 предметов тренировки, категория `items`, имена `item_<имя>`; в списке команды имя без `item_` |
 | `dice.py` | кубики удачи, категория `dice`: `die_gray`, `die_gold`, `die_rainbow`; `-- icons` рисует `art/ui/dice.png`. Модели собирает `client/DiceScene.luau` |

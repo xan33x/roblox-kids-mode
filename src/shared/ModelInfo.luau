@@ -10,20 +10,20 @@ local ModelInfo: { [string]: Info } = {
 		size = Vector3.new(45, 43.023, 170),
 		center = Vector3.new(-1.5, 16.511, -1),
 	},
-	airplane = {
+	airship_cabin = {
 		category = "sea",
-		size = Vector3.new(23.186, 9.283, 18.234),
-		center = Vector3.new(0, 0.245, 1.117),
+		size = Vector3.new(15.948, 6.455, 21.9),
+		center = Vector3.new(0, -10.342, -4.65),
 	},
-	airplane_banner = {
+	airship_hull = {
 		category = "sea",
-		size = Vector3.new(0.722, 4.074, 8.415),
-		center = Vector3.new(-0.032, 0.011, 3.213),
+		size = Vector3.new(22.723, 22.74, 71.228),
+		center = Vector3.new(0, 0, -0.514),
 	},
-	airplane_prop = {
+	airship_prop = {
 		category = "sea",
-		size = Vector3.new(3.496, 3.985, 1.05),
-		center = Vector3.new(0.502, 0, -0.325),
+		size = Vector3.new(3.84, 3.84, 0.95),
+		center = Vector3.new(0, 0, 0.275),
 	},
 	anemone = {
 		category = "aquarium",
@@ -104,11 +104,6 @@ local ModelInfo: { [string]: Info } = {
 		category = "harbor",
 		size = Vector3.new(7.355, 5.28, 4.334),
 		center = Vector3.new(0, 1.769, -0.633),
-	},
-	blimp_prop = {
-		category = "sea",
-		size = Vector3.new(3, 3, 0.6),
-		center = Vector3.new(0, 0, 0.15),
 	},
 	bollard = {
 		category = "harbor",
@@ -434,11 +429,6 @@ local ModelInfo: { [string]: Info } = {
 		category = "harbor",
 		size = Vector3.new(8.689, 4, 1.014),
 		center = Vector3.new(0.026, 1.9, 0),
-	},
-	fish_blimp = {
-		category = "sea",
-		size = Vector3.new(17.577, 18.377, 32.073),
-		center = Vector3.new(0, -0.5, 1.043),
 	},
 	flamingo = {
 		category = "beach",
@@ -1029,6 +1019,21 @@ local ModelInfo: { [string]: Info } = {
 		category = "sea",
 		size = Vector3.new(17.3, 37.555, 49.867),
 		center = Vector3.new(0, 16.178, -3.652),
+	},
+	plane_banner = {
+		category = "sea",
+		size = Vector3.new(1.436, 17.664, 100.004),
+		center = Vector3.new(0.017, 0.427, 49.998),
+	},
+	plane_body = {
+		category = "sea",
+		size = Vector3.new(23.247, 9.52, 18.589),
+		center = Vector3.new(0, 0.38, 1.174),
+	},
+	plane_prop = {
+		category = "sea",
+		size = Vector3.new(3.984, 3.54, 1.13),
+		center = Vector3.new(0.025, -0.481, -0.365),
 	},
 	planet = {
 		category = "orbit",

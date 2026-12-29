@@ -13,47 +13,47 @@
   ],
   "triangles": 1466
  },
- "airplane": {
+ "airship_cabin": {
   "category": "sea",
   "size": [
-   23.186,
-   9.283,
-   18.234
+   15.948,
+   6.455,
+   21.9
   ],
   "center": [
    0.0,
-   0.245,
-   1.117
+   -10.342,
+   -4.65
   ],
-  "triangles": 4422
+  "triangles": 6448
  },
- "airplane_banner": {
+ "airship_hull": {
   "category": "sea",
   "size": [
-   0.722,
-   4.074,
-   8.415
+   22.723,
+   22.74,
+   71.228
   ],
   "center": [
-   -0.032,
-   0.011,
-   3.213
-  ],
-  "triangles": 1140
- },
- "airplane_prop": {
-  "category": "sea",
-  "size": [
-   3.496,
-   3.985,
-   1.05
-  ],
-  "center": [
-   0.502,
    0.0,
-   -0.325
+   0.0,
+   -0.514
   ],
-  "triangles": 260
+  "triangles": 8928
+ },
+ "airship_prop": {
+  "category": "sea",
+  "size": [
+   3.84,
+   3.84,
+   0.95
+  ],
+  "center": [
+   0.0,
+   0.0,
+   0.275
+  ],
+  "triangles": 348
  },
  "anemone": {
   "category": "aquarium",
@@ -278,20 +278,6 @@
    -0.633
   ],
   "triangles": 10658
- },
- "blimp_prop": {
-  "category": "sea",
-  "size": [
-   3.0,
-   3.0,
-   0.6
-  ],
-  "center": [
-   0.0,
-   0.0,
-   0.15
-  ],
-  "triangles": 280
  },
  "bollard": {
   "category": "harbor",
@@ -1191,20 +1177,6 @@
    0.0
   ],
   "triangles": 440
- },
- "fish_blimp": {
-  "category": "sea",
-  "size": [
-   17.577,
-   18.377,
-   32.073
-  ],
-  "center": [
-   0.0,
-   -0.5,
-   1.043
-  ],
-  "triangles": 6516
  },
  "flamingo": {
   "category": "beach",
@@ -2847,6 +2819,48 @@
    -3.652
   ],
   "triangles": 8378
+ },
+ "plane_banner": {
+  "category": "sea",
+  "size": [
+   1.436,
+   17.664,
+   100.004
+  ],
+  "center": [
+   0.017,
+   0.427,
+   49.998
+  ],
+  "triangles": 4936
+ },
+ "plane_body": {
+  "category": "sea",
+  "size": [
+   23.247,
+   9.52,
+   18.589
+  ],
+  "center": [
+   0.0,
+   0.38,
+   1.174
+  ],
+  "triangles": 11552
+ },
+ "plane_prop": {
+  "category": "sea",
+  "size": [
+   3.984,
+   3.54,
+   1.13
+  ],
+  "center": [
+   0.025,
+   -0.481,
+   -0.365
+  ],
+  "triangles": 480
  },
  "planet": {
   "category": "orbit",

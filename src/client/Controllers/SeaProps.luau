@@ -4,7 +4,9 @@
 --   SeaBob — качается на месте. Атрибуты Amp, Phase и Tilt — доля наклона: большие суда
 --     почти не кренятся;
 --   SeaRoute — ходит по овалу: Center, Wide, Deep, Speed, Lift, Bank, Pitch, Wake;
---   SeaTrail — модель внутри SeaRoute (флаг самолёта): идёт по его следу, отставая на Lag;
+--   SkyFlight — пролетает по прямой From → To раз в Period секунд, со сдвигом Offset, по часам сервера:
+--     у всех игроков одинаково. Между пролётами спрятана;
+--   SkyTow — баннер внутри SkyFlight: висит на крюке Hook и покачивается;
 --   SeaSpin — винт внутри модели, атрибуты Axis и Speed (радиан в секунду);
 --   SeaBlink — огонь, который вспыхивает раз в PERIOD секунд.
 -- Списки собираются один раз и обновляются по сигналам тегов, в кадре поиска нет.
@@ -20,9 +22,21 @@ local RANGE = 700
 local NEAR = 240 -- дальше качаем через кадр: разницы не видно
 local WAKE_RANGE = 330
 local PERIOD, FLASH = 1.4, 0.16
+local AWAY = CFrame.new(0, 5000, 0) -- здесь ждут своего пролёта
 
 type Bob = { model: Model, base: CFrame, amp: number, phase: number, lean: number }
-type Trail = { model: Model, lag: number, order: number }
+type Flight = {
+	model: Model,
+	from: Vector3,
+	way: Vector3, -- направление, длина 1
+	long: number,
+	speed: number,
+	offset: number,
+	period: number,
+	sway: number,
+	hidden: boolean,
+}
+type Tow = { model: Model, hook: CFrame }
 type Route = {
 	model: Model,
 	center: Vector3,
@@ -139,7 +153,8 @@ end
 function SeaProps.start()
 	local bobs: { Bob } = {}
 	local routes: { Route } = {}
-	local trails: { Trail } = {}
+	local flights: { Flight } = {}
+	local tows: { Tow } = {}
 	local spins: { Spin } = {}
 	local blinks: { Blink } = {}
 
@@ -177,15 +192,29 @@ function SeaProps.start()
 		}
 		table.insert(routes, route)
 	end, forget(routes, "model"))
-	watch("SeaTrail", function(inst)
-		if inst:IsA("Model") then
-			table.insert(trails, {
-				model = inst,
-				lag = num(inst, "Lag", 10),
-				order = num(inst, "Order", 1),
-			})
+	watch("SkyFlight", function(inst)
+		local from, to = inst:GetAttribute("From"), inst:GetAttribute("To")
+		if not inst:IsA("Model") or typeof(from) ~= "Vector3" or typeof(to) ~= "Vector3" then
+			return
 		end
-	end, forget(trails, "model"))
+		table.insert(flights, {
+			model = inst,
+			from = from,
+			way = (to - from).Unit,
+			long = (to - from).Magnitude,
+			speed = num(inst, "Speed", 40),
+			offset = num(inst, "Offset", 0),
+			period = num(inst, "Period", 180),
+			sway = num(inst, "Sway", 1),
+			hidden = false,
+		})
+	end, forget(flights, "model"))
+	watch("SkyTow", function(inst)
+		local hook = inst:GetAttribute("Hook")
+		if inst:IsA("Model") and typeof(hook) == "CFrame" then
+			table.insert(tows, { model = inst, hook = hook })
+		end
+	end, forget(tows, "model"))
 	watch("SeaSpin", function(inst)
 		local parent = inst.Parent
 		if inst:IsA("Model") and parent and parent:IsA("Model") then
@@ -267,29 +296,45 @@ function SeaProps.start()
 					* CFrame.Angles(rise + r.pitch + rock, 0, 0)
 					* CFrame.Angles(0, 0, r.tilt)
 			)
-			for _, trail in trails do
-				if trail.model.Parent ~= r.model then
-					continue
-				end
-				local back, tangent =
-					onRoute(r, r.a - way * trail.lag / math.max(1, slope.Magnitude))
-				local wave = t * 3.4 - trail.order * 1.2
-				trail.model:PivotTo(
-					CFrame.lookAlong(
-						back + Vector3.new(0, math.sin(wave) * 0.35 - 0.4, 0),
-						tangent * way
-					)
-						* CFrame.Angles(
-							math.sin(wave) * 0.07,
-							math.sin(wave * 0.8) * 0.1,
-							math.sin(wave * 0.6) * 0.16
-						)
-				)
-			end
 			local wet = far < WAKE_RANGE
 			for _, foam in r.foam do
 				if foam.Enabled ~= wet then
 					foam.Enabled = wet
+				end
+			end
+		end
+
+		local now = workspace:GetServerTimeNow()
+		for _, f in flights do
+			local gone = ((now - f.offset) % f.period) * f.speed
+			if gone > f.long then
+				if not f.hidden then
+					f.hidden = true
+					f.model:PivotTo(AWAY)
+				end
+				continue
+			end
+			f.hidden = false
+			local bob = Vector3.new(0, math.sin(t * 0.7) * 1.2 * f.sway, 0)
+			local at = CFrame.lookAlong(f.from + f.way * gone + bob, f.way)
+				* CFrame.Angles(
+					math.cos(t * 0.7) * 0.02 * f.sway,
+					math.sin(t * 0.37) * 0.02 * f.sway,
+					math.sin(t * 0.9) * 0.06 * f.sway
+				)
+			f.model:PivotTo(at)
+			for _, tow in tows do
+				if tow.model.Parent == f.model then
+					-- Полотно запаздывает за самолётом и не повторяет его крен.
+					local hook = (at * tow.hook).Position
+					tow.model:PivotTo(
+						CFrame.lookAlong(hook, f.way)
+							* CFrame.Angles(
+								math.sin(t * 0.7 - 1.3) * 0.016,
+								math.sin(t * 1.1) * 0.02,
+								math.sin(t * 1.7) * 0.05
+							)
+					)
 				end
 			end
 		end

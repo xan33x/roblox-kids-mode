@@ -109,6 +109,28 @@ function BirdSky.start()
 		addRoute(inst)
 	end
 	CollectionService:GetInstanceAddedSignal("SeaRoute"):Connect(addRoute)
+	-- Самолёт с баннером и дирижабль длинные: по шару на каждый кусок.
+	local function addFlight(inst: Instance)
+		if not inst:IsA("Model") then
+			return
+		end
+		local function num(name: string, default: number): number
+			local value = inst:GetAttribute(name)
+			return if typeof(value) == "number" then value else default
+		end
+		local r = num("Girth", 12)
+		for z = num("Fore", 0), num("Aft", 0), r * 1.5 do
+			addMover(r, function()
+				return if inst:IsDescendantOf(workspace)
+					then inst:GetPivot():PointToWorldSpace(Vector3.new(0, 0, z))
+					else nil
+			end)
+		end
+	end
+	for _, inst in CollectionService:GetTagged("SkyFlight") do
+		addFlight(inst)
+	end
+	CollectionService:GetInstanceAddedSignal("SkyFlight"):Connect(addFlight)
 	-- Вертолёт с винтом (Controllers/Helicopter).
 	local hull: BasePart? = nil
 	addMover(16, function()

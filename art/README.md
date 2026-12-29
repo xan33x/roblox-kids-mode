@@ -272,6 +272,9 @@ blender --background --factory-startup --python-exit-code 1 --python art/voxel/b
 | `heli_disc` | 80377650255600 | `helistation` | 94886754261354 |
 | `burrow_ridge` | 80323705204179 | `burrow_hole` | 130103122759111 |
 | `bird_gull` | 88546630463915 | `bird_pelican` | 125011146853694 |
+| `airship_hull` | 78826564524249 | `airship_cabin` | 90183027027183 |
+| `airship_prop` | 99755099924493 | `plane_body` | 87889275437220 |
+| `plane_prop` | 105467427627992 | `plane_banner` | 126360856362460 |
 | `rod_poseidon` | 139209828615380 | `item_banana_peel` | 83659689208226 |
 | `item_barrel` | 81517224233456 | `item_broken_sunglasses` | 90308656786354 |
 | `item_captain_hat` | 99000154013700 | `item_car_tire` | 105144096578464 |
@@ -394,5 +397,7 @@ blender --background --factory-startup --python-exit-code 1 --python art/voxel/b
 Кадры огненного взрыва (`art/harbor/blast.py`, картинки, для `src/client/KrakenBlast.luau`): `blast_1` 127210276757658, `blast_2` 95029434914495, `blast_3` 131175598313137, `blast_4` 108673065821211, `blast_small` 136597374882237. Лист больше 1024² Roblox ужимает сам, поэтому крупный взрыв разложен на четыре.
 
 Старые чайки и пеликаны (`gull_*`, `pelican_*`) с 29.12.2026 в игре не стоят, их заменили `bird_gull` и `bird_pelican` (`harbor/birds.py`: одна модель с костями на каждое перо, шею, клюв и лапы). Листы поз рисует `POSES=1`, углы поз — `harbor/bird_poses.py`.
+
+Старые самолёт с флагами и дирижабль-рыба (`airplane*`, `fish_blimp`, `blimp_prop`) с 30.12.2026 в игре не стоят, их заменили `plane_*` и `airship_*`.
 
 Старый вертолёт (`helicopter`, `helicopter_rotor`, `helicopter_tail_rotor`) с 29.12.2026 в игре не стоит, его заменил `heli_*`. Исходники и рендеры остались в `art/harbor`.
