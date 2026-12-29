@@ -88,21 +88,24 @@ function KrakenLoad.shot(
 	end
 	if k < KrakenLoad.Pop then
 		local u = smooth((k - KrakenLoad.Catch) / 0.36)
-		return CFrame.lookAt(at(-3.5 + 1.2 * u, 0.7, 0.95 - 0.75 * u), at(-0.35, 0.02, -0.06)),
+		return CFrame.lookAt(
+			at(-3.5 + 1.1 * u, 0.7 + 0.75 * u, 0.95 - 1.45 * u),
+			at(-0.35, 0.02, -0.06)
+		),
 			50 - 9 * u,
 			13,
 			"clip"
 	elseif k < 1.56 then
 		local u = (k - KrakenLoad.Pop) / 0.58
 		return CFrame.lookAt(
-			at(-3.35 + 0.3 * u, 0.72 + 0.12 * u, -0.5 - 0.35 * u),
+			at(-3.15 + 0.3 * u, 1.5 + 0.1 * u, -0.8 - 0.3 * u),
 			shell.Position:Lerp(at(-0.5, 0.2, -0.2), 0.12)
 		),
 			40 - 7 * u,
 			12,
 			"shell"
 	elseif k < KrakenLoad.Seat + 0.1 then
-		return CFrame.lookAt(at(-1.75, 1.75, 0.5), at(0, 0.42, -0.95)), 50, 14, "seat"
+		return CFrame.lookAt(at(-2, 1.75, -1.75), at(0, 0.3, -0.55)), 50, 14, "seat"
 	end
 	-- Вдоль ствола за светом, к плечу.
 	local u = smooth((k - KrakenLoad.Seat - 0.1) / 0.35)

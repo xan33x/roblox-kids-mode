@@ -1039,6 +1039,43 @@ function KrakenOrbit.start(
 	return orbit
 end
 
+-- Пока идёт залп с маяком, планета и обшивка станции стоят почти прозрачные во весь экран: чёткую
+-- картинку Roblox грузит по нескольку секунд, а только того, что крупно в кадре. Зовётся каждый кадр.
+local kept: { model: Model, orb: Skins.Prop?, sheets: Skins.Prop? }? = nil
+function KrakenOrbit.keep(on: boolean)
+	local old = kept
+	if not on then
+		if old then
+			kept = nil
+			old.model:Destroy()
+		end
+		return
+	end
+	local now = old
+	if not now then
+		local model = Ui.new("Model", { Name = "KrakenKeep" })
+		local fresh = {
+			model = model,
+			orb = Skins.prop("planet", model, 7 / 40),
+			sheets = Skins.prop("station_sheets", model),
+		}
+		for _, part in model:GetDescendants() do
+			if part:IsA("BasePart") then
+				part.Transparency, part.CastShadow = 0.98, false
+			end
+		end
+		model.Parent = workspace
+		kept, now = fresh, fresh
+	end
+	local view = workspace.CurrentCamera.CFrame
+	if now and now.orb then
+		now.orb.put(view * CFrame.new(0, 0, -2.3) * CFrame.Angles(math.pi / 2, 0, 0), 0.2)
+	end
+	if now and now.sheets then
+		now.sheets.put(view * CFrame.new(0, 0, -1.1), 0.9)
+	end
+end
+
 -- Склейки: в эти мгновения камера не едет, а сразу встаёт в новый кадр.
 function KrakenOrbit.cuts(key: string): boolean
 	return key == "bite" or key == "craft" or key == "front" or key == "strike"

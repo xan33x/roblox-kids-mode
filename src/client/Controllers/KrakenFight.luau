@@ -1310,28 +1310,26 @@ function KrakenFight.start()
 			return
 		end
 		local fighter = crew[me]
-		-- В сцене заряжания главный герой кадра — ружьё: всё, что между ним и камерой, тает.
+		-- В сцене заряжания камера у самых рук: боец остаётся целым, тает только то, во что она вошла.
 		local scene = if fighter then loading(fighter, now()) else nil
 		local close = from ~= nil and scene ~= nil and fighter ~= nil and not fighter.leap
-		local ahead = workspace.CurrentCamera.CFrame.LookVector
-		local depth = if close
-				and scene
-				and scene > KrakenLoad.Catch - 0.02
-			then (gunOf(me, root).Position - eye):Dot(ahead)
-			else -1
 		local function clear(inst: Instance, reach: number)
 			for _, part in inst:GetDescendants() do
 				if part:IsA("BasePart") then
-					local gap = part.Position - eye
-					local fade = 1 - (gap.Magnitude - reach) / 1.4
-					if depth > 0 and reach > 0 then
-						fade = math.max(fade, 1 - (gap:Dot(ahead) - depth - 0.35) / 0.4)
+					local gap: number
+					if close then
+						-- До поверхности, а не до середины: деталь рядом с камерой ещё не закрывает кадр.
+						local at, half = part.CFrame:PointToObjectSpace(eye), part.Size / 2
+						gap = (at - at:Max(-half):Min(half)).Magnitude
+					else
+						gap = (part.Position - eye).Magnitude
 					end
+					local fade = 1 - (gap - reach) / (if close then 0.25 else 1.4)
 					part.LocalTransparencyModifier = math.clamp(fade, 0, 1)
 				end
 			end
 		end
-		clear(character, if close then 1.1 else 2.4)
+		clear(character, if close then 0.15 else 2.4)
 		if fighter then
 			clear(fighter.harpoon.model, if close then -1 else 2.8)
 		end
@@ -1496,6 +1494,7 @@ function KrakenFight.start()
 		own, view, skip = nil, nil, nil
 		windup = 0
 		RunService:UnbindFromRenderStep(CAMERA_STEP)
+		KrakenOrbit.keep(false)
 		rings.clear()
 		ScreenFx.clear()
 		for _, inst in props do
@@ -1784,6 +1783,13 @@ function KrakenFight.start()
 			if frame then
 				frame(dt)
 				veil(workspace.CurrentCamera.CFrame.Position)
+				local fight, fighter = own, crew[me]
+				KrakenOrbit.keep(
+					fight ~= nil
+						and not fight.over
+						and fight.volley.ammo == "tracker"
+						and not (fighter and fighter.orbit)
+				)
 			end
 		end)
 	end
