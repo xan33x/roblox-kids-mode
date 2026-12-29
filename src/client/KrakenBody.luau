@@ -29,6 +29,8 @@ local LENGTH = 44 -- длина руки до завитка, как в kraken.p
 local CALM, FURY = Color3.fromRGB(80, 240, 255), Color3.fromRGB(255, 96, 150)
 local SHADOW = Color3.fromRGB(1, 4, 6) -- цвет тени в глубине
 local EMBER = Color3.fromRGB(26, 20, 10) -- глаза в тени чуть теплее
+local AMBER = Color3.fromRGB(224, 112, 22)
+local HIDE = Color3.fromRGB(52, 34, 128) -- пока картинка кожи не доехала
 local DROOP = 0.62 -- на сколько провисает звено, которое ещё не прилипло
 local EYE = Vector3.new(4.1, 6.1, -3.4) -- где в голове правый глаз
 KrakenBody.EyeRest = Vector3.new(0, 0.86, -0.5).Unit -- куда он смотрит в покое, в осях головы
@@ -249,6 +251,10 @@ local function skins(model: Instance): { SurfaceAppearance }
 	for _, inst in model:GetDescendants() do
 		if inst:IsA("SurfaceAppearance") then
 			table.insert(list, inst)
+			local part = inst.Parent
+			if part and part:IsA("BasePart") then
+				part.Color = HIDE
+			end
 		end
 	end
 	return list
@@ -372,6 +378,12 @@ function KrakenBody.build(): Body
 		local eye: Eye = { move = move, lids = {} }
 		if ball then
 			table.move(skins(ball), 1, 9, #eyeSkin + 1, eyeSkin)
+			-- Картинка ещё не доехала — глаз янтарный, а не серый.
+			for _, part in ball:GetDescendants() do
+				if part:IsA("MeshPart") then
+					part.Color = AMBER
+				end
+			end
 		end
 		for _ = 1, 2 do
 			local lid, lidModel = limb("kraken_lid")

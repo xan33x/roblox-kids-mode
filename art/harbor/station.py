@@ -1,6 +1,6 @@
 """Орбитальная станция маяка: огромная, по частям.
 
-/opt/homebrew/bin/blender -b -P art/harbor/station.py -- station_drum station_nose station_core station_aft station_ring station_wing station_gun planet
+/opt/homebrew/bin/blender -b -P art/harbor/station.py -- station_drum station_nose station_core station_aft station_ring station_wing station_gun
 Станция смотрит в −Z, все части — в общих осях (сцена — client/KrakenOrbit). Крыло —
 правое, вдоль +X от корпуса; ноль пушки — середина её заднего фланца, кольцо крутится вокруг Z.
 """
@@ -14,7 +14,7 @@ import bpy  # noqa: F401
 from mathutils import Matrix, Vector
 
 from harborkit import MATERIALS, painted_metal, rgb
-from orbit import cells, foil, world
+from orbit import cells, foil
 from shells import TAU, Kit
 
 
@@ -51,7 +51,6 @@ MATERIALS.update({
     "h_orange": lambda n: painted_metal(n, rgb(255, 118, 30), 0.2),
     "h_foil": foil,
     "h_cells": cells,
-    "o_world": world,
 })
 WARM, RED, BLUE = rgb(255, 226, 160), rgb(255, 60, 40), rgb(110, 215, 255)
 
@@ -526,24 +525,6 @@ def station_gun():
             p = Matrix.Rotation(a, 3, "Z")
             m.tube([p @ Vector((0, 3.32, -12.1)), p @ Vector((0, 2.86, -14.3))], 0.06, "", 5)
     m.done((-0.6, 0.35, -1.2))
-
-
-def planet():
-    """Шапка планеты радиусом 40: спутник видит только её, зато вблизи она резкая. Верх — +Y."""
-    m = Kit("planet", 2048, 333, 1.0, 0.05, "orbit")
-    seg, rows, top = 96, 40, math.radians(62)
-    verts, faces = [Vector((0, 40, 0))], []
-    for i in range(1, rows + 1):
-        t = i / rows * top
-        verts += [Vector((math.sin(t) * math.cos(k / seg * TAU), math.cos(t), math.sin(t) * math.sin(k / seg * TAU))) * 40 for k in range(seg)]
-    faces += [(0, 1 + (k + 1) % seg, 1 + k) for k in range(seg)]
-    for i in range(rows - 1):
-        for k in range(seg):
-            j = (k + 1) % seg
-            a, b = 1 + i * seg, 1 + (i + 1) * seg
-            faces.append((a + k, a + j, b + j, b + k))
-    m.add(verts, faces, "o_world", verts, 0.0)
-    m.finish(view=(0.3, 1.0, -0.6))
 
 
 if __name__ == "__main__":

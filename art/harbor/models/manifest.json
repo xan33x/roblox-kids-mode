@@ -2714,15 +2714,29 @@
   "category": "orbit",
   "size": [
    70.636,
-   21.221,
+   22.76,
    70.636
   ],
   "center": [
    0.0,
-   29.389,
+   28.62,
    0.0
   ],
-  "triangles": 7584
+  "triangles": 10424
+ },
+ "planet_air": {
+  "category": "orbit",
+  "size": [
+   89.0,
+   0.0,
+   89.0
+  ],
+  "center": [
+   0.0,
+   0.0,
+   0.0
+  ],
+  "triangles": 256
  },
  "pond_1": {
   "category": "training",

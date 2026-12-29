@@ -5,6 +5,7 @@
 -- вбивает Кракена в логово; на коже остаётся дымящаяся подпалина. Кат-сцену видит только свой боец,
 -- маяк, луч и подпалину — все рядом. Урон считает сервер.
 
+local ContentProvider = game:GetService("ContentProvider")
 local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -25,13 +26,17 @@ local CENTER = Vector3.new(K.X, Config.Harbor.LandHeight + 0.35, K.Z)
 local TEXTURES = "rbxasset://textures/particles/"
 local ghost, keys, emit = KrakenStrike.ghost, KrakenStrike.keys, KrakenFx.emit
 local SPACE = Vector3.new(K.X, 5200, K.Z) -- где висит спутник: выше погружения и облаков
-local BEACON = 2.2 -- маяк на коже крупнее, чем в ружье: иначе когтей не видно
--- Кадры, секунды от попадания: впился, взгляд в небо, станция пролетает над камерой, кадр спереди,
+local BEACON = 2.6 -- маяк на коже крупнее, чем в ружье: иначе когтей не видно
+-- Кадры, секунды от попадания: вгрызся, взгляд в небо, станция пролетает над камерой, кадр спереди,
 -- залп, снова бой. Луч бьёт в LONG.
-local BITE, RISE, CUT, FIRE, BACK = 0.78, 1.08, 2.6, 3.34, 4.02
+local BITE, RISE, CUT, FIRE, BACK = 1.62, 1.86, 3.2, 3.9, 4.55
+-- Укус: завис над кожей с раскрытыми когтями, удар, три рывка вглубь.
+local SLAM = 0.46
+local GNAWS = { 0.72, 0.95, 1.18 }
 local LONG = Config.Kraken.Orbit
 local STAY = 1.05 -- сколько держится луч
 KrakenOrbit.Watch = 1.15 -- столько после удара камера смотрит на Кракена
+KrakenOrbit.warm = false -- картинки планеты уже в видеопамяти (KrakenAmmo.warm)
 local AZURE, PALE = Color3.fromRGB(70, 190, 255), Color3.fromRGB(224, 248, 255)
 local BEAM = Color3.fromRGB(44, 122, 255) -- неон светлеет: чистая лазурь на нём уходит в зелень
 
@@ -118,39 +123,103 @@ local function buildSpace(): Space
 			Parent = model,
 		})
 	end
-	-- Планета — шапка сферы, верхом к камере.
+	-- Планета — шапка сферы, верхом к камере (art/harbor/globe.py: +X — вправо на экране, −Z — вверх).
+	local front = (SPACE - PLANET).Unit
+	local right = (-front):Cross(Vector3.yAxis).Unit
 	local globe = Skins.prop("planet", model, GLOBE / 40)
+	local tiles: { MeshPart } = {}
 	if globe then
-		globe.put(
-			CFrame.lookAt(PLANET, SPACE)
-				* CFrame.Angles(-math.pi / 2, 0, 0)
-				* CFrame.Angles(0, 2.2, 0)
-		)
+		globe.put(CFrame.fromMatrix(PLANET, right, front, right:Cross(front)))
 		for _, part in globe.model:GetDescendants() do
-			if part:IsA("BasePart") then
+			if part:IsA("MeshPart") then
 				part.Transparency = 1
-				table.insert(veiled, part)
+				table.insert(tiles, part)
 			end
 		end
 	end
-	-- Воздух: та же шапка чуть крупнее, светится только по краю.
-	for _, coat in { 1.01, 1.028 } do
-		local sky = Skins.prop("planet", model, GLOBE / 40 * coat)
-		if sky then
-			sky.put(CFrame.lookAt(PLANET, SPACE) * CFrame.Angles(-math.pi / 2, 0, 0))
-			for _, part in sky.model:GetDescendants() do
-				if part:IsA("MeshPart") then
-					local skin = part:FindFirstChildOfClass("SurfaceAppearance")
-					if skin then
-						skin:Destroy()
-					end
-					part.Name = "Air"
-					part.Material = Enum.Material.ForceField
-					part.Color = Color3.fromRGB(70, 150, 255)
-					part.Transparency = 1
-					table.insert(veiled, part)
-				end
+	-- Под шапкой тёмный шар: пока картинки грузятся, видна ночная планета, а не белая.
+	table.insert(
+		veiled,
+		ghost({
+			Name = "Night",
+			Shape = Enum.PartType.Ball,
+			Size = Vector3.one * GLOBE * 1.985,
+			Position = PLANET,
+			Color = Color3.fromRGB(3, 7, 18),
+			Transparency = 1,
+			Parent = model,
+		})
+	)
+	-- Сияние воздуха: кольцо вокруг видимого края, лицом к камере.
+	local halo = Skins.prop("planet_air", model, GLOBE / 40)
+	if halo then
+		for _, part in halo.model:GetDescendants() do
+			if part:IsA("MeshPart") then
+				part.Transparency = 1
+				table.insert(tiles, part)
 			end
+		end
+	end
+	local function breathe()
+		local toward = workspace.CurrentCamera.CFrame.Position - PLANET
+		local gap = toward.Magnitude
+		if halo and gap > GLOBE * 1.02 and gap < GLOBE * 4 then
+			local dip = GLOBE / gap
+			local face = toward / gap
+			local x = (right - face * right:Dot(face)).Unit
+			halo.put(
+				CFrame.fromMatrix(PLANET + face * GLOBE * dip, x, face, x:Cross(face)),
+				math.sqrt(1 - dip * dip)
+			)
+		end
+	end
+	-- Пока картинки нет, Roblox рисует деталь белой. Поэтому шапка и сияние показываются, только когда
+	-- картинки скачаны и уже побывали в кадре (0.98 — глазу не видно, а в видеопамять попадают).
+	local loaded, ready, seen = false, false, 0
+	task.spawn(function()
+		local list: { Instance } = {}
+		for _, prop in { globe, halo } :: { Skins.Prop } do
+			table.insert(list, prop.model)
+		end
+		ContentProvider:PreloadAsync(list)
+		loaded = true
+	end)
+	local function unveil()
+		if ready then
+			return
+		end
+		seen = if loaded and seen == 0 then os.clock() else seen
+		ready = loaded and (KrakenOrbit.warm or os.clock() - seen > 0.3)
+		for _, tile in tiles do
+			tile.Transparency = if ready then 0 else 0.98
+		end
+	end
+
+	-- Что ушло из кадра, Roblox тут же выгружает: глаза и щупальца Кракена после космоса были серыми, а планета
+	-- мутной. Почти прозрачные копии всю сцену стоят перед камерой и держат картинки в памяти.
+	local pupil, orb = Skins.prop("kraken_eye", model), Skins.prop("planet", model, 7 / 40)
+	local arm = Skins.prop("kraken_tentacle", model)
+	for _, prop in { pupil, orb, arm } :: { Skins.Prop } do
+		for _, part in prop.model:GetDescendants() do
+			if part:IsA("BasePart") then
+				part.Transparency, part.CastShadow = 0.98, false
+			end
+		end
+	end
+	local function hold(k: number)
+		local view = workspace.CurrentCamera.CFrame
+		if pupil then
+			pupil.put(view * CFrame.new(-1.2, -0.5, -2.6) * CFrame.Angles(0, math.pi, 0), 0.16)
+		end
+		if arm then
+			arm.put(view * CFrame.new(0.9, -1, -2), 0.02)
+		end
+		if orb and k < RISE then
+			-- Ещё с укуса, во весь экран: чем крупнее деталь, тем чётче картинку грузит Roblox, и к
+			-- выходу в космос планета уже резкая.
+			orb.put(view * CFrame.new(0, 0, -2.3) * CFrame.Angles(math.pi / 2, 0, 0), 0.2)
+		elseif orb then
+			orb.put(view * CFrame.new(-0.5, -0.3, -1.4) * CFrame.Angles(math.pi / 2, 0, 0), 0.05)
 		end
 	end
 
@@ -267,10 +336,11 @@ local function buildSpace(): Space
 	local function sun(clock: number, latitude: number)
 		Lighting.ClockTime, Lighting.GeographicLatitude = clock, latitude
 	end
+	local deep: ColorCorrectionEffect? = nil
 	local function enter()
 		entered = true
 		for _, part in veiled do
-			part.Transparency = if part.Name == "Air" then 0.2 else 0
+			part.Transparency = 0
 		end
 		for _, name in
 			{
@@ -280,6 +350,8 @@ local function buildSpace(): Space
 				"ExposureCompensation",
 				"ClockTime",
 				"GeographicLatitude",
+				"EnvironmentDiffuseScale",
+				"EnvironmentSpecularScale",
 			}
 		do
 			keep[name] = (Lighting :: any)[name]
@@ -302,6 +374,15 @@ local function buildSpace(): Space
 		Lighting.Brightness, Lighting.ExposureCompensation = 3.4, 0
 		Lighting.Ambient, Lighting.OutdoorAmbient =
 			Color3.fromRGB(62, 74, 104), Color3.fromRGB(62, 74, 104)
+		-- Небо лагуны здесь не отражается: с ним ночная сторона планеты серела.
+		Lighting.EnvironmentDiffuseScale, Lighting.EnvironmentSpecularScale = 0, 0
+		-- Ночь чёрная, облака белые: солнце чуть подсвечивает и матовую ночную сторону.
+		deep = Ui.new("ColorCorrectionEffect", {
+			Name = "KrakenDeep",
+			Contrast = 0.2,
+			Saturation = 0.1,
+			Parent = Lighting,
+		})
 		sun(15, 60) -- слева сверху из-за камеры: освещён тот борт, что виден
 	end
 
@@ -330,6 +411,13 @@ local function buildSpace(): Space
 		step = function(k: number)
 			if not entered and k >= RISE then
 				enter()
+			end
+			if entered then
+				unveil()
+				breathe()
+			end
+			if k > -1 then
+				hold(k)
 			end
 			if not turned and k >= CUT then
 				turned = true
@@ -375,14 +463,14 @@ local function buildSpace(): Space
 			ScreenFx.rumble(
 				if k < RISE
 					then 0
-					elseif k < CUT then 0.22 * over
-					elseif k < FIRE then 0.05 * charge
-					else 0.3
+					elseif k < CUT then 0.3 * over
+					elseif k < FIRE then 0.1 * charge
+					else 0.46
 			)
 			if k >= FIRE then
 				if not passed then
 					passed = true
-					ScreenFx.shake(0.75)
+					ScreenFx.shake(1.1)
 				end
 				local since = k - FIRE
 				local long = math.min(1, since / 0.14) * 187
@@ -442,6 +530,9 @@ local function buildSpace(): Space
 			end
 			if air then
 				air.Parent = Lighting
+			end
+			if deep then
+				deep:Destroy()
 			end
 			Lighting:SetAttribute("Dive", nil)
 		end,
@@ -665,6 +756,25 @@ end
 
 -- Всё вместе ----------------------------------------------------------------------------------------
 
+-- Как маяк вгрызается: когти (1 раскрыты, 0 сведены), высота над кожей, поворот, дрожь.
+local function bite(k: number): (number, number, number, number)
+	local slam = math.clamp((k - SLAM) / 0.07, 0, 1)
+	local open = smooth(k / 0.3) * (1 - slam) + 0.3 * slam -- вошли широко, вокруг огонька
+	local height = 0.34 + 0.3 * smooth(k / 0.32) - 0.5 * slam * slam
+	local turn = 0.35 * smooth(k / SLAM)
+	local shiver = math.exp(-16 * math.max(0, k - SLAM)) * slam * math.sin(k * 90) * 0.06
+	for _, at in GNAWS do
+		-- Перед рывком когти чуть отпускают, потом тянут корпус глубже с доворотом.
+		local slack = math.clamp((k - at + 0.13) / 0.1, 0, 1)
+		local pull = math.clamp((k - at) / 0.07, 0, 1)
+		open += 0.45 * slack * (1 - pull) - 0.1 * pull
+		height += 0.035 * slack * (1 - pull) - 0.03 * pull
+		turn += 0.32 * smooth(pull)
+		shiver += math.exp(-20 * math.max(0, k - at)) * pull * math.sin(k * 100) * 0.03
+	end
+	return open, height, turn, shiver
+end
+
 export type Orbit = {
 	-- Каждый кадр; t — время сервера. false — всё кончилось.
 	step: (t: number) -> boolean,
@@ -684,12 +794,46 @@ function KrakenOrbit.start(
 ): Orbit
 	local face = Kraken.face
 	local spot = face:PointToObjectSpace(at)
-	-- Наружу от середины черепа: маяк торчит из лба, а не лежит на нём.
-	local out = (spot - Vector3.new(0, 8.4, 2)).Unit
+	-- Поперёк кожи: лоб смотрит прямо, скулы — вбок и вверх (нормали модели kraken_titan). Чужой
+	-- маяк попадает куда придётся — от середины черепа.
+	local out = if spot.Z > -2.6
+		then (spot - Vector3.new(0, 8.4, 2)).Unit
+		elseif math.abs(spot.X) < 3 then Vector3.new(0, 0.06, -1).Unit
+		else Vector3.new(0.33 * math.sign(spot.X), 0.47, -0.82).Unit
 	local side = out:Cross(Vector3.xAxis)
 	side = if side.Magnitude > 0.05 then side.Unit else Vector3.zAxis
 	local skin = CFrame.fromMatrix(spot, side:Cross(out), out, side) -- +Y — наружу
 	local shell = KrakenShells.build("tracker", workspace, true)
+	-- Кожа вспухает валиком там, где вошёл коготь.
+	local welts: { Part } = {}
+	for i = 1, if grand then 5 else 0 do
+		welts[i] = ghost({
+			Name = "Welt",
+			Shape = Enum.PartType.Ball,
+			Size = Vector3.one * 0.05,
+			Color = Color3.fromRGB(104, 52, 196),
+			Material = Enum.Material.SmoothPlastic,
+		})
+	end
+	local function swell(base: CFrame, k: number, turn: number)
+		local grown = math.clamp((k - SLAM) / 0.1, 0, 1)
+		for _, when in GNAWS do
+			grown += 0.22 * math.clamp((k - when) / 0.1, 0, 1)
+		end
+		for i, welt in welts do
+			local size = 0.27 * grown
+			welt.Size = Vector3.one * math.max(0.05, size)
+			welt.CFrame = base
+				* CFrame.Angles(0, -turn + i / #welts * math.pi * 2, 0)
+				* CFrame.new(0.38, -0.07 * grown, 0)
+		end
+	end
+	local function heal()
+		for _, welt in welts do
+			welt:Destroy()
+		end
+		table.clear(welts)
+	end
 	local space: Space? = nil
 	local beam: Beam? = nil
 	local done, over = false, false
@@ -721,31 +865,38 @@ function KrakenOrbit.start(
 				return false
 			end
 			local k = t - lands + shift
-			local base = Kraken.face * skin
+			local base = Kraken.skin(skin)
 			if shell and not done then
-				-- Когти раскрываются и впиваются, корпус вдавливается следом.
-				local open = if k < 0.3
-					then smooth(k / 0.14)
-					else 1 - 2 * math.clamp((k - 0.3) / 0.07, 0, 1)
-				local press = 0.34 - 0.2 * math.clamp((k - 0.3) / 0.07, 0, 1)
-				local shiver = math.exp(-14 * math.abs(k - 0.4)) * math.sin(k * 90) * 0.05
+				local open, height, turn, shiver = bite(k)
 				shell.put(
 					base
-						* CFrame.new(shiver, (press + 0.27) * BEACON, 0)
-						* CFrame.Angles(math.pi, k * 0.2, 0),
+						* CFrame.new(shiver, (height + 0.27) * BEACON, shiver * 0.6)
+						* CFrame.Angles(math.pi, turn, 0),
 					BEACON
 				)
 				shell.claws(open)
+				swell(base, k, turn)
 				shell.blink(k)
 			end
-			say("open", "servo", k > 0.02, 0.8)
-			say("bite", "bite", k > 0.32)
-			for i = 1, 3 do
-				say("beep" .. i, "beep", k > 0.3 + 0.2 * i, 0.8, 0.9 + 0.12 * i)
-			end
-			once("dig", k > 0.32, function()
-				KrakenFx.sparks(base.Position, base.UpVector, 16, KrakenFx.Hot, 12)
+			say("open", "servo", k > 0.02, 0.9)
+			say("bite", "bite", k > SLAM, 1.3)
+			once("slam", k > SLAM, function()
+				KrakenFx.sparks(base.Position, base.UpVector, 16, KrakenFx.Hot, 9, 0.16)
+				if grand then
+					ScreenFx.shake(0.55)
+				end
 			end)
+			for i, when in GNAWS do
+				say("gnaw" .. i, "bite", k > when, 0.8, 1.15 + 0.12 * i)
+				say("grind" .. i, "servo", k > when - 0.12, 0.55, 1.2 + 0.15 * i)
+				say("beep" .. i, "beep", k > when + 0.08, 0.9, 0.9 + 0.12 * i)
+				once("chew" .. i, k > when, function()
+					KrakenFx.sparks(base.Position, base.UpVector, 9, KrakenFx.Hot, 7, 0.13)
+					if grand then
+						ScreenFx.shake(0.22)
+					end
+				end)
+			end
 			say("whip", "spin", k > BITE - 0.05, 1.2, 0.6)
 			if grand then
 				if k < BACK and not space then
@@ -768,16 +919,17 @@ function KrakenOrbit.start(
 			if k > LONG - 0.45 then
 				local ray = beam or buildBeam(grand)
 				beam = ray
-				ray.step(k - LONG, (Kraken.face * skin).Position)
+				ray.step(k - LONG, Kraken.skin(skin).Position)
 			end
 			if k >= LONG and not done then
 				done = true
 				if shell then
 					shell.model:Destroy()
 				end
+				heal()
 				Kraken.woe("duck", hits, hits + 1.7, 0.16, 0.8)
 				scorch(skin)
-				local place = (Kraken.face * skin).Position
+				local place = Kraken.skin(skin).Position
 				KrakenFx.ring(CENTER + Vector3.new(0, 0.3, 0), 62, AZURE, 0.7)
 				KrakenFx.puff(place, 16, Color3.fromRGB(226, 240, 250), 5, 30)
 				onHit(place)
@@ -796,22 +948,27 @@ function KrakenOrbit.start(
 				return nil, 0, 0, ""
 			end
 			if k < BITE then
-				-- Вплотную к коже: видно, как когти входят.
-				local base = Kraken.face * skin
-				local u = smooth(k / 0.32)
-				local across = base.RightVector * (if spot.X >= 0 then 1 else -1)
+				-- Вплотную к коже, сбоку: видно, как когти раскрылись, вошли и тянут маяк вглубь.
+				local base = Kraken.skin(skin)
+				local u = smooth(k / BITE)
+				local lift = smooth((k - 1.3) / 0.32)
+				local swing = (if spot.X >= 0 then 1 else -1) * (0.55 + 0.75 * u)
+				local across = base.RightVector * math.cos(swing)
+					+ base.LookVector * math.sin(swing)
+				if across.Y < -0.2 then
+					across = (across + Vector3.new(0, -0.2 - across.Y, 0)).Unit
+				end
 				local eye = base.Position
-					+ base.UpVector * (6.5 - 3.9 * u)
-					+ across * (4.6 - 1.3 * u)
-					+ Vector3.new(0, 1.5 - 0.7 * u, 0)
-				return CFrame.lookAt(eye, base.Position + base.UpVector * 0.55),
-					52 - 16 * u - 5 * smooth((k - 0.4) / 0.5),
-					17,
-					"bite"
+					+ base.UpVector * (2 - 0.55 * u + 2.6 * lift)
+					+ across * (3.7 - 0.9 * u + 1.8 * lift)
+					+ Vector3.new(0, 1 - 0.3 * u, 0)
+				local look = base.Position
+					+ base.UpVector * (0.8 - 0.45 * smooth(k / 0.7) + 0.5 * lift)
+				return CFrame.lookAt(eye, look), 44 - 7 * u + 12 * lift, 30, "bite"
 			elseif k < RISE then
 				-- Рывок в небо.
 				local u = (k - BITE) / (RISE - BITE)
-				local base = Kraken.face * skin
+				local base = Kraken.skin(skin)
 				local toward = ((home - CENTER) * Vector3.new(1, 0, 1)).Unit
 				local eye = base.Position + toward * (8 + 5 * u) + Vector3.new(0, 2 + 60 * u * u, 0)
 				local look = toward * -0.55 + Vector3.yAxis * (0.2 + 2.2 * smooth(u * 1.5))
@@ -834,6 +991,7 @@ function KrakenOrbit.start(
 		destroy = function()
 			over = true
 			leaveSpace()
+			heal()
 			if beam then
 				beam.destroy()
 				beam = nil
@@ -848,12 +1006,12 @@ end
 
 -- Склейки: в эти мгновения камера не едет, а сразу встаёт в новый кадр.
 function KrakenOrbit.cuts(key: string): boolean
-	return key == "craft" or key == "front" or key == "strike"
+	return key == "bite" or key == "craft" or key == "front" or key == "strike"
 end
 
 -- Вспышка на склейке: только если с прошлой прошло достаточно.
 function KrakenOrbit.flash(key: string)
-	if key ~= "front" and ScreenFx.spaced() then
+	if key ~= "front" and key ~= "bite" and ScreenFx.spaced() then
 		ScreenFx.flash(PALE, 0.4, 0.22)
 	end
 end

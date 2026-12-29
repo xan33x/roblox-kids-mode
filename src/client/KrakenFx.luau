@@ -54,7 +54,15 @@ end
 KrakenFx.run, KrakenFx.keep, KrakenFx.emit = run, keep, emit
 
 -- Искры штрихами: вытянуты по полёту, падают и гаснут. out — куда летят.
-function KrakenFx.sparks(at: Vector3, out: Vector3, count: number, color: Color3, speed: number)
+function KrakenFx.sparks(
+	at: Vector3,
+	out: Vector3,
+	count: number,
+	color: Color3,
+	speed: number,
+	size: number?
+)
+	local fine = size or 0.55 -- мелкие ещё и цветные: крупные добела раскалены
 	local dir = if out.Magnitude > 0.05 then out.Unit else Vector3.yAxis
 	local up = if math.abs(dir.Y) > 0.95 then Vector3.xAxis else Vector3.yAxis
 	local holder = ghost({
@@ -64,10 +72,10 @@ function KrakenFx.sparks(at: Vector3, out: Vector3, count: number, color: Color3
 	})
 	emit(holder, count, {
 		Texture = TEXTURES .. "sparkles_main.dds",
-		Color = ColorSequence.new(color:Lerp(Ui.WHITE, 0.75), color),
+		Color = ColorSequence.new(color:Lerp(Ui.WHITE, if size then 0.3 else 0.75), color),
 		LightEmission = 1,
 		LightInfluence = 0,
-		Brightness = 3,
+		Brightness = if size then 1.6 else 3,
 		Orientation = Enum.ParticleOrientation.VelocityParallel,
 		Squash = NumberSequence.new(2.2, 0.6),
 		EmissionDirection = Enum.NormalId.Front,
@@ -76,7 +84,7 @@ function KrakenFx.sparks(at: Vector3, out: Vector3, count: number, color: Color3
 		Drag = 2.2,
 		Acceleration = Vector3.new(0, -46, 0),
 		Lifetime = NumberRange.new(0.25, 0.7),
-		Size = keys({ { 0, 0.55 }, { 0.6, 0.4 }, { 1, 0 } }),
+		Size = keys({ { 0, fine }, { 0.6, fine * 0.7 }, { 1, 0 } }),
 	})
 	keep(holder, 1.2)
 end

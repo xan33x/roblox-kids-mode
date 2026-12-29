@@ -33,6 +33,7 @@ local KrakenCall = require(script.Parent.Parent.KrakenCall)
 local KrakenFx = require(script.Parent.Parent.KrakenFx)
 local KrakenLoad = require(script.Parent.Parent.KrakenLoad)
 local KrakenOrbit = require(script.Parent.Parent.KrakenOrbit)
+local KrakenGuest = require(script.Parent.Parent.KrakenGuest)
 local KrakenPrize = require(script.Parent.Parent.KrakenPrize)
 local KrakenRings = require(script.Parent.Parent.KrakenRings)
 local KrakenShells = require(script.Parent.Parent.KrakenShells)
@@ -339,6 +340,7 @@ local function buildUi(gui: ScreenGui)
 end
 
 function KrakenFight.start()
+	KrakenAmmo.fetch()
 	local me = Players.LocalPlayer
 	local gate = workspace:WaitForChild("Harbor"):WaitForChild("KrakenGate")
 	local remotes = ReplicatedStorage:WaitForChild("Remotes")
@@ -820,9 +822,9 @@ function KrakenFight.start()
 		fighter.orbit = KrakenOrbit.start(at, blow.landsAt, blow.hitsAt, mine, function(place)
 			wound(mine, blow, place)
 			if mine then
-				ScreenFx.shake(2)
-				ScreenFx.rumble(0.9)
-				task.delay(0.7, ScreenFx.rumble, 0)
+				ScreenFx.shake(2.2)
+				ScreenFx.rumble(1.25)
+				task.delay(0.85, ScreenFx.rumble, 0)
 			end
 		end)
 		if mine then
@@ -1798,6 +1800,21 @@ function KrakenFight.start()
 			task.spawn(finale, token, id, prize)
 		end
 	end)
+	-- Чужая победа: его яйцо видно и тем, кто не дрался.
+	local function witness(owner: Player, prize: Types.KrakenPrize)
+		task.wait(KrakenGuest.Before)
+		local character = owner.Character
+		if character then
+			KrakenGuest.show(character, owner, prize, function()
+				return owner.Parent ~= nil and owner:GetAttribute("Fighting") == true
+			end)
+		end
+	end
+	remote("KrakenEgg").OnClientEvent:Connect(function(owner: any, prize: any)
+		if typeof(prize) == "table" then
+			witness(owner, prize)
+		end
+	end)
 	-- Сервер отпустил раньше конца: ушёл сам, не тапал или персонаж пересоздан.
 	me:GetAttributeChangedSignal("Fighting"):Connect(function()
 		local fight = own
@@ -1943,7 +1960,7 @@ function KrakenFight.start()
 			if me:GetAttribute("Carrying") ~= nil then 26 + 78 * Ui.scale() else 38,
 			closeAt - t
 		)
-		if away < 250 and t > openAt - 60 and t < closeAt then
+		if own or away < 250 and t > openAt - 60 and t < closeAt then
 			KrakenAmmo.warm() -- пока собирается гроза: к бою всё уже готово
 		end
 		-- Далеко — стрелка с его мордой, рядом её сменяет кнопка.

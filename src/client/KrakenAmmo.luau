@@ -13,6 +13,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Kraken = require(script.Parent.Controllers.Kraken)
 local KrakenFrost = require(script.Parent.KrakenFrost)
 local KrakenFx = require(script.Parent.KrakenFx)
+local KrakenOrbit = require(script.Parent.KrakenOrbit)
 local KrakenShells = require(script.Parent.KrakenShells)
 local KrakenSound = require(script.Parent.KrakenSound)
 local KrakenStrike = require(script.Parent.KrakenStrike)
@@ -77,11 +78,25 @@ function KrakenAmmo.clear()
 end
 
 -- Модели станции, льда и патронов готовятся заранее. Одной загрузки мало: в видеопамять картинки
--- попадают, лишь когда модель впервые нарисована, и посреди сцены это рывок и серая станция. Поэтому
--- каждая по очереди показывается в окошке, которого не видно.
-local warmed = false
+-- попадают, лишь когда модель впервые нарисована, и посреди сцены это рывок и белая планета. Поэтому
+-- каждая показывается в окошке, которого не видно. Планета и станция — первыми и остаются там, пока бой
+-- рядом: память их не выбросит. Зовётся каждый кадр, пока Кракен близко.
+local FIRST = { "planet", "planet_air", "station_core", "station_nose", "station_gun" }
+-- Скачать их вскоре после входа, пока Кракен далеко: к первому бою останется только нарисовать.
+function KrakenAmmo.fetch()
+	task.delay(12, function()
+		local folder = ReplicatedStorage.Shared:FindFirstChild("Models")
+		local orbit = if folder then folder:FindFirstChild("orbit") else nil
+		if orbit then
+			ContentProvider:PreloadAsync({ orbit })
+		end
+	end)
+end
+
+local warmed, wanted = false, 0
 function KrakenAmmo.warm()
 	KrakenSound.warm()
+	wanted = os.clock()
 	if warmed then
 		return
 	end
@@ -99,20 +114,38 @@ function KrakenAmmo.warm()
 			Parent = gui,
 		})
 		window.CurrentCamera = Ui.new("Camera", { CFrame = CFrame.identity, Parent = window })
+		local queue: { Instance } = {}
 		for _, name in { "orbit", "gun" } do
 			local folder = models:FindFirstChild(name)
 			for _, source in if folder then folder:GetChildren() else {} do
 				if source:IsA("Model") then
-					ContentProvider:PreloadAsync({ source })
-					local shown = source:Clone()
-					shown:PivotTo(CFrame.new(0, 0, -shown:GetExtentsSize().Magnitude))
-					shown.Parent = window
-					task.wait(0.6)
+					table.insert(queue, source)
 				end
 			end
 		end
-		task.wait(1)
+		local function place(model: Instance): number
+			return table.find(FIRST, model.Name) or #FIRST + 1
+		end
+		table.sort(queue, function(a, b)
+			return place(a) < place(b)
+		end)
+		for _, source in queue do
+			ContentProvider:PreloadAsync({ source })
+			local shown = source:Clone() :: Model
+			shown:PivotTo(CFrame.new(0, 0, -shown:GetExtentsSize().Magnitude))
+			shown.Parent = window
+			task.wait(0.6)
+			if source.Name == "planet" then
+				KrakenOrbit.warm = true
+			elseif source.Parent and source.Parent.Name ~= "orbit" then
+				shown:Destroy() -- патроны и так всё время перед глазами
+			end
+		end
+		while os.clock() - wanted < 30 do
+			task.wait(5)
+		end
 		gui:Destroy()
+		warmed, KrakenOrbit.warm = false, false
 	end)
 end
 

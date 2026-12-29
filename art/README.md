@@ -69,7 +69,7 @@ return `FILE {model.Name} {buffer.len(bytes)} {text}`
 
 ## Загруженные ассеты
 
-Модели лежат на двух аккаунтах: 12 пляжных (от `beach_ball` до `swim_ring`) и 15 монстров Кракена (от `blobfish` до `kraken_queen`, общий вид — `fish/kraken.jpg`), 5 частей самого Кракена (`kraken_titan`, `kraken_tentacle`, `kraken_eye`, `kraken_lid`, `kraken_head`), его яйцо `kraken_egg` и осьминоги (`octopus`, `crystal_octopus`, `obsidian_octopus`, `dock_kraken`), скалы лагуны (`lagoon_*`), люк и камни Кракена (`den_*`), гнездо, краб по частям (`crab_*`), ружьё с патронами, лёд и подпалина (`harpoon_*`, `shell_*`, `tracker_claw`, `*_ice`, `scorch`), станция с планетой (`station_*`, `planet`), новые `parasol` и `night_sky` и картинки камня и прибоя — у Vladyslav, остальные — у xan33x. В Creator Store они не выложены.
+Модели лежат на двух аккаунтах: 12 пляжных (от `beach_ball` до `swim_ring`) и 15 монстров Кракена (от `blobfish` до `kraken_queen`, общий вид — `fish/kraken.jpg`), 5 частей самого Кракена (`kraken_titan`, `kraken_tentacle`, `kraken_eye`, `kraken_lid`, `kraken_head`), его яйцо `kraken_egg` и осьминоги (`octopus`, `crystal_octopus`, `obsidian_octopus`, `dock_kraken`), скалы лагуны (`lagoon_*`), люк и камни Кракена (`den_*`), гнездо, краб по частям (`crab_*`), ружьё с патронами, лёд и подпалина (`harpoon_*`, `shell_*`, `tracker_claw`, `*_ice`, `scorch`), станция с планетой (`station_*`, `planet`, `planet_air`; текстуры планеты — из снимков NASA, общественное достояние, источники в `harbor/globe.py`), новые `parasol` и `night_sky` и картинки камня и прибоя — у Vladyslav, остальные — у xan33x. В Creator Store они не выложены.
 
 Меши и текстуры по умолчанию создаются с доступом Open Use: их может использовать любой, кто знает ID, и вернуть Restricted потом нельзя. Чтобы новые были закрытыми, нужно до загрузки включить Asset Privacy (Creator Dashboard → Settings → Advanced). Но тогда игре второго участника придётся отдельно выдать доступ к каждому ассету.
 
@@ -256,7 +256,8 @@ return `FILE {model.Name} {buffer.len(bytes)} {text}`
 | `shell_ice` | 104644079739374 | `shell_tracker` | 134818540686718 |
 | `tracker_claw` | 101854829627958 | `gun_ice` | 114679955176078 |
 | `arm_ice` | 137557603576873 | `kraken_ice` | 133572650916722 |
-| `scorch` | 75693445537818 | `planet` | 136970327026648 |
+| `scorch` | 75693445537818 | `planet` | 101323887182983 |
+| `planet_air` | 81296325841140 | | |
 | `station_core` | 138420544512198 | `station_drum` | 129993498904277 |
 | `station_nose` | 122283736963399 | `station_aft` | 136140924313051 |
 | `station_ring` | 76238281985654 | `station_wing` | 138439112290386 |

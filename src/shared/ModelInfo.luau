@@ -982,8 +982,13 @@ local ModelInfo: { [string]: Info } = {
 	},
 	planet = {
 		category = "orbit",
-		size = Vector3.new(70.636, 21.221, 70.636),
-		center = Vector3.new(0, 29.389, 0),
+		size = Vector3.new(70.636, 22.76, 70.636),
+		center = Vector3.new(0, 28.62, 0),
+	},
+	planet_air = {
+		category = "orbit",
+		size = Vector3.new(89, 0, 89),
+		center = Vector3.new(0, 0, 0),
 	},
 	pond_1 = {
 		category = "training",

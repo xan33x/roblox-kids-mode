@@ -2,7 +2,7 @@
 -- Награда за Кракена (Controllers/KrakenFight): он прячется в люк, и вода выбивает оттуда его яйцо.
 -- Оно висит на струе над люком, моргает и озирается, пока считаются иксы редкости, размера и
 -- мутации — те же, что у обычного улова (HaulScene). Потом падает победителю в руки, растёт,
--- трескается, и вылупляется монстр. Кто внутри и сколько денег, уже решил сервер (Systems/Kraken).
+-- трескается, и вылупляется монстр. Остальные видят то же яйцо без чисел (client/KrakenGuest). Кто внутри и сколько денег, уже решил сервер (Systems/Kraken).
 
 local ContentProvider = game:GetService("ContentProvider")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -31,7 +31,13 @@ local HOVER = 17 -- на какой высоте над люком висит я
 local LEAP = 1.05 -- падает в руки
 local keys = KrakenStrike.keys
 
+-- Яиц может быть несколько: у каждого бойца своё, поэтому висят они рядом.
+local LANES = { 0, 1, -1, 2, -2 }
+local function nothing() end
+local QUIET = { shake = nothing, flash = nothing, darken = nothing, confetti = nothing } :: any
+
 export type Stage = {
+	guest: boolean?, -- чужая награда (client/KrakenGuest): только то, что происходит в мире
 	root: BasePart,
 	head: BasePart,
 	prize: Types.KrakenPrize,
@@ -65,6 +71,8 @@ local function blinks(t: number): boolean
 end
 
 function KrakenPrize.play(stage: Stage)
+	-- Чужое яйцо экран не трясёт и не красит.
+	local screen = if stage.guest then QUIET else ScreenFx
 	local prize = stage.prize
 	local fish, haul = prize.fish, prize.haul
 	if not fish or not haul then
@@ -160,7 +168,10 @@ function KrakenPrize.play(stage: Stage)
 	local stand = root.Position
 	local toward = flat(CENTER - stand).Unit
 	local side = toward:Cross(Vector3.yAxis)
-	local top = CENTER + Vector3.new(0, HOVER, 0)
+	local lane = LANES[prize.lane % #LANES + 1]
+	local well = CENTER + side * lane * 6 -- откуда бьёт струя
+	local top = well + Vector3.new(0, HOVER + 6 * (prize.lane // #LANES), 0)
+	spout.Position = well
 
 	-- 1. Кракен почти скрылся — и вода выстреливает яйцом.
 	local waited = os.clock()
@@ -172,8 +183,8 @@ function KrakenPrize.play(stage: Stage)
 	end
 	stage.play("water", 0.8)
 	stage.play("whoosh", 0.7)
-	ScreenFx.shake(0.9)
-	stage.splash(CENTER, 3)
+	screen.shake(0.9)
+	stage.splash(well, 3)
 	jet.Rate = 34
 	local from = os.clock()
 	local size, pulse, lookX, lookY = 0.9, 0, 0, 0
@@ -183,7 +194,7 @@ function KrakenPrize.play(stage: Stage)
 		local u = math.min(1, t / 0.75)
 		local rise = 1 - (1 - u) ^ 3
 		pulse *= math.exp(-7 * dt)
-		local at = CENTER:Lerp(top, rise)
+		local at = well:Lerp(top, rise)
 			+ Vector3.new(0, -3 * (1 - rise) + math.sin(t * 2.6) * 0.5 * u, 0)
 		-- Вылетает кувырком, а зависнув, смотрит на победителя.
 		local eye = stand - toward * 7.5 + side * 5 + Vector3.new(0, 3.2, 0)
@@ -230,8 +241,8 @@ function KrakenPrize.play(stage: Stage)
 		stage.play("step", speed)
 		size += 0.02 + 0.03 * power
 		if power > 0.35 then
-			ScreenFx.shake(0.45 * power)
-			stage.splash(CENTER, 1.4 + power)
+			screen.shake(0.45 * power)
+			stage.splash(well, 1.4 + power)
 		end
 	end
 	for i = 1, rank do
@@ -242,8 +253,8 @@ function KrakenPrize.play(stage: Stage)
 		glow.Color, glow.Brightness = color, 0.6 + 0.8 * share
 		gain(r.income / total, color:Lerp(Ui.WHITE, 0.15), share, 0.8 + i * 0.1)
 		if i >= 5 then
-			ScreenFx.flash(color, 0.12 + 0.12 * share, 0.3)
-			ScreenFx.darken((share - 0.4) * 0.8, color, 0.25)
+			screen.flash(color, 0.12 + 0.12 * share, 0.3)
+			screen.darken((share - 0.4) * 0.8, color, 0.25)
 		end
 		task.wait(H.RarityStep + (if i >= rank - 1 then 0.1 else 0))
 		if not alive() then
@@ -319,7 +330,7 @@ function KrakenPrize.play(stage: Stage)
 	-- 4. Поймал. Трещина за трещиной: растёт, жмурится от каждой, дрожит.
 	wake.Enabled, drip.Rate = false, 0
 	stage.play("slam", 0.8)
-	ScreenFx.shake(0.6)
+	screen.shake(0.6)
 	KrakenStrike.dust(Vector3.new(stand.X, feet, stand.Z), 1.2)
 	local final = grown * (1.12 + 1.6 * power)
 	local crackTime = Suspense.seconds(fish)
@@ -357,16 +368,16 @@ function KrakenPrize.play(stage: Stage)
 		cracked = os.clock()
 		stage.play("squish", 0.7 + i * 0.15)
 		stage.play("slam", 0.9 + i * 0.12)
-		ScreenFx.shake(0.2 + 0.12 * i + 0.4 * power)
+		screen.shake(0.2 + 0.12 * i + 0.4 * power)
 		if hype > 0.4 then
-			ScreenFx.darken(hype * i / 3, tint, 0.25)
+			screen.darken(hype * i / 3, tint, 0.25)
 		end
 	end, function(strong)
 		lean = -lean
 		bump = lean * (0.5 + 0.5 * strong)
 		cracked = os.clock()
 		stage.play("squish", 0.5 + 0.3 * strong)
-		ScreenFx.shake(0.06 + 0.16 * strong)
+		screen.shake(0.06 + 0.16 * strong)
 	end)
 	if not whole then
 		return
@@ -376,10 +387,10 @@ function KrakenPrize.play(stage: Stage)
 	egg.burst(1 + 0.5 * hype)
 	glow:Destroy() -- вблизи выжигает лицо; дальше светит только FishFx
 	stage.count.hide()
-	ScreenFx.flash(tint:Lerp(Ui.WHITE, 0.3), 0.45 + 0.4 * hype, 0.5 + 0.4 * hype)
-	ScreenFx.shake(0.5 + 1.3 * hype)
-	ScreenFx.confetti(math.floor(40 + 80 * hype))
-	ScreenFx.darken(if hype > 0.5 then 0.3 else 0, tint, 0.5)
+	screen.flash(tint:Lerp(Ui.WHITE, 0.3), 0.45 + 0.4 * hype, 0.5 + 0.4 * hype)
+	screen.shake(0.5 + 1.3 * hype)
+	screen.confetti(math.floor(40 + 80 * hype))
+	screen.darken(if hype > 0.5 then 0.3 else 0, tint, 0.5)
 	stage.play("slam", 1.1)
 	stage.play("win", 0.9 + 0.3 * hype)
 	model.Parent = place

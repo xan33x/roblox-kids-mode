@@ -40,26 +40,6 @@ def cells(n):
     return c, n.math("ADD", 0.12, n.math("MULTIPLY", edge, 0.3)), 0.55, n.math("MULTIPLY", edge, -0.4), 0.03
 
 
-def world(n):
-    """Планета с орбиты: тёмный океан, материки с горами и отмелями, облачные фронты с рваными краями."""
-    land = n.noise(n.pos, 0.055, 13, 0.62, 0.35)
-    relief = n.noise(n.pos, 0.42, 10, 0.68)
-    wet = n.noise(n.pos, 0.09, 6, 0.6)
-    c = n.mix(n.step(0.3, 0.54, land), rgb(5, 22, 62), rgb(12, 62, 116))
-    c = n.mix(n.step(0.525, 0.55, land), c, rgb(44, 150, 170))
-    green = n.mix(relief, rgb(22, 58, 30), rgb(86, 108, 58))
-    dry = n.mix(relief, rgb(112, 84, 54), rgb(190, 158, 112))
-    ground = n.mix(n.step(0.46, 0.58, wet), green, dry)
-    ground = n.mix(n.step(0.6, 0.72, relief), ground, rgb(104, 92, 82))
-    c = n.mix(n.step(0.549, 0.558, land), c, ground)
-    front = n.noise(n.scale(n.pos, (1, 1.7, 1)), 0.05, 6, 0.58, 1.3)
-    fluff = n.noise(n.pos, 0.33, 14, 0.7, 0.9)
-    cloud = n.step(0.655, 0.93, n.math("ADD", n.math("MULTIPLY", front, 0.62), n.math("MULTIPLY", fluff, 0.72)))
-    c = n.mix(n.math("MULTIPLY", cloud, 0.96), c, rgb(246, 249, 253))
-    h = n.math("ADD", n.math("MULTIPLY", cloud, 0.9), n.math("MULTIPLY", n.step(0.55, 0.62, land), n.math("MULTIPLY", relief, 0.4)))
-    return c, n.math("ADD", 0.4, n.math("MULTIPLY", cloud, 0.5)), 0.0, h, 0.3
-
-
 def burnt(n):
     """Ожог: обугленная корка, в трещинах тлеет."""
     cell = n.voronoi(n.pos, 1.1, "DISTANCE_TO_EDGE")
@@ -79,7 +59,6 @@ MATERIALS.update({
     "o_cells": cells,
     "o_white": lambda n: painted_metal(n, rgb(232, 236, 242), 0.12),
     "o_grey": lambda n: painted_metal(n, rgb(120, 128, 142), 0.15),
-    "o_world": world,
     "o_burnt": burnt,
     "k_ice": lambda n: ice(n, rgb(40, 128, 200), rgb(176, 226, 250), 0.42),
     "a_ice": lambda n: ice(n, rgb(48, 138, 206), rgb(184, 230, 252), 1.1),

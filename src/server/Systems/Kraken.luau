@@ -141,17 +141,18 @@ end
 
 -- Конец боя для одного бойца: опыт по его уровню и, если победили, монстр. Всё сразу в профиле:
 -- выйдет из игры посреди награды — не потеряет.
-local function reward(player: Player, fighter: Fighter, won: boolean)
+-- lane — сколько яиц уже вылетело. Возвращает true, если будет ещё одно.
+local function reward(player: Player, fighter: Fighter, won: boolean, lane: number): boolean
 	fighter.done = true
 	player:SetAttribute("CastPose", if won then "cheer" else "aim")
 	task.delay(WATCH, release, player, fighter)
 	local profile = PlayerData.get(player)
 	if not profile then
 		release(player, fighter)
-		return
+		return false
 	end
 	local prize: Types.KrakenPrize =
-		{ won = won, xp = 0, levels = 0, fish = nil, isNew = false, haul = nil }
+		{ won = won, xp = 0, levels = 0, fish = nil, isNew = false, haul = nil, lane = lane }
 	-- Ни разу не попал — награды нет.
 	if fighter.dealt > 0 then
 		local level = profile.level
@@ -203,15 +204,38 @@ local function reward(player: Player, fighter: Fighter, won: boolean)
 		PlayerData.changed(player)
 	end
 	Remotes.KrakenEnd:FireClient(player, fighter.id, prize)
+	local fish, haul = prize.fish, prize.haul
+	if not fish or not haul then
+		return false
+	end
+	-- Яйцо видят все, а сколько в нём денег и опыта — только хозяин.
+	local open = table.clone(haul)
+	open.cash = 0
+	local shown: Types.KrakenPrize = {
+		won = true,
+		xp = 0,
+		levels = 0,
+		fish = { uid = "", id = fish.id, size = fish.size, mutation = fish.mutation, income = 0 },
+		isNew = false,
+		haul = open,
+		lane = lane,
+	}
+	for _, other in Players:GetPlayers() do
+		if other ~= player then
+			Remotes.KrakenEgg:FireClient(other, player, shown)
+		end
+	end
+	return true
 end
 
 local function finish(won: boolean)
 	beaten = won
 	gate:SetAttribute("Beaten", won)
 	gate:SetAttribute("CloseAt", now())
+	local eggs = 0
 	for player, fighter in fighters do
-		if not fighter.done then
-			reward(player, fighter, won)
+		if not fighter.done and reward(player, fighter, won, eggs) then
+			eggs += 1
 		end
 	end
 	for _, player in Players:GetPlayers() do

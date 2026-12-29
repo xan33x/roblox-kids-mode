@@ -248,9 +248,15 @@ Kraken.face = CFrame.new(CENTER) -- где сейчас голова
 Kraken.heading = 0 -- куда он смотрит, угол вокруг люка
 
 -- Куда попадает гарпун: лоб и скулы, глаза не трогаем.
-local SPOTS = { Vector3.new(0, 11.4, -3.6), Vector3.new(-6, 3.4, -6), Vector3.new(6, 3.4, -6) }
+local SPOTS = { Vector3.new(0, 11.4, -3.04), Vector3.new(-6, 3.4, -6), Vector3.new(6, 3.4, -6) }
 function Kraken.spot(index: number): Vector3
 	return Kraken.face * SPOTS[(index - 1) % #SPOTS + 1]
+end
+-- Место на коже: едет вместе с мышцами. spot — в осях головы.
+Kraken.titan = nil :: KrakenHead.Head?
+function Kraken.skin(spot: CFrame): CFrame
+	local titan = Kraken.titan
+	return if titan then titan.skin(spot) else Kraken.face * spot
 end
 -- Точка головы в мире: пасть, правый и левый глаз. Для камеры и эффектов.
 function Kraken.mouth(): Vector3
@@ -1199,6 +1205,7 @@ function Kraken.start()
 				* CFrame.Angles(-lean.pitch.x + pain * 0.2, 0, lean.roll.x)
 				* CFrame.new(0, 9, -2)
 			Kraken.face = head
+			Kraken.titan = titan
 			titan.step(head, look, idle, dt * pace)
 			titan.glow(now, fury)
 			-- Брови опущены — щурится, подняты — глаза навыкате.
@@ -1235,6 +1242,7 @@ function Kraken.start()
 				0
 			)
 			Kraken.face = head
+			Kraken.titan = nil
 			body.head(head)
 			for _, side in { -1, 1 } do
 				local at = head * Vector3.new(4.1 * side, 6.1, -3.4)

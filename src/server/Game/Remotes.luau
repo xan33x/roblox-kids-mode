@@ -44,6 +44,7 @@ local Remotes = {
 	KrakenTap = make("KrakenTap"), -- клиент → сервер: (fightId, залп, номер круга, t) тап, t — секунд от начала залпа
 	KrakenHit = make("KrakenHit"), -- сервер → все: (player, KrakenBlow) гарпун летит, урон уже посчитан
 	KrakenEnd = make("KrakenEnd"), -- сервер → клиент: (fightId, KrakenPrize) бой кончился: опыт и монстр
+	KrakenEgg = make("KrakenEgg"), -- сервер → все: (player, KrakenPrize без денег и опыта) яйцо победителя видно всем
 	Admin = make("Admin"), -- клиент → сервер: (команда) кнопка панели ADMIN, слушают только админов
 	KrakenLeave = make("KrakenLeave"), -- клиент → сервер: (fightId) вышел из боя или досмотрел награду
 }

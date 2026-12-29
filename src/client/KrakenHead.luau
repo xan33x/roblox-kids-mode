@@ -51,6 +51,8 @@ export type Head = {
 	jolt: (power: number) -> (),
 	glow: (now: number, fury: number) -> (),
 	park: () -> (),
+	-- Куда ушла кожа вместе с костями: spot — место на неподвижной модели, ответ — в мире.
+	skin: (spot: CFrame) -> CFrame,
 	brow: () -> number, -- насколько брови опущены сейчас: веки идут за ними
 }
 
@@ -134,6 +136,7 @@ function KrakenHead.build(parent: Instance): Head?
 		end
 	end
 	local links: { Link }, byBone: { [Instance]: Link } = {}, {}
+	local byName: { [string]: Link } = {}
 	for _, name in ORDER do
 		local bone = model:FindFirstChild(name, true)
 		if not bone or not bone:IsA("Bone") then
@@ -153,6 +156,7 @@ function KrakenHead.build(parent: Instance): Head?
 			world = CFrame.identity,
 		}
 		byBone[bone] = link
+		byName[name] = link
 		table.insert(links, link)
 	end
 
@@ -166,6 +170,20 @@ function KrakenHead.build(parent: Instance): Head?
 		{ x = start * TOP, v = Vector3.zero }, { x = start * CHIN, v = Vector3.zero }
 	local squash: Spring, wave: Spring = { x = 0, v = 0 }, { x = 0, v = 0 }
 	local parked = false
+	-- Сама модель стоит там же, где голова, а не под водой: иначе после катсцены в космосе движок
+	-- четверть секунды считал, что голова не в кадре, и глаза висели в воздухе без неё.
+	local home = start
+	local function settle(at: CFrame)
+		if (at.Position - home.Position).Magnitude < 10 then
+			return
+		end
+		local shift = at * home:Inverse()
+		model:PivotTo(shift * model:GetPivot())
+		for _, link in links do
+			link.base = shift * link.base
+		end
+		home = at
+	end
 
 	local function place(at: CFrame)
 		for _, link in links do
@@ -185,6 +203,7 @@ function KrakenHead.build(parent: Instance): Head?
 				chin.x, chin.v = at * CHIN, Vector3.zero
 				parked = false
 			end
+			settle(at)
 			local rest = math.min(dt, 0.25)
 			while rest > 0 do
 				local h = math.min(rest, 1 / 90)
@@ -310,8 +329,14 @@ function KrakenHead.build(parent: Instance): Head?
 				for _, link in links do
 					link.frame = CFrame.new(link.at)
 				end
+				settle(start)
 				place(start)
 			end
+		end,
+		skin = function(spot: CFrame): CFrame
+			-- Лоб едет с мантией, скулы — с черепом.
+			local link = if spot.Y > 9 then byName.Mantle1 else byName.Skull
+			return link.world * link.rest:Inverse() * spot
 		end,
 		brow = function()
 			return face.brow.x
