@@ -19,10 +19,6 @@ from mathutils import kdtree
 TILE = 8  # кубиков на картинке грани по стороне
 
 
-def srgb_to_linear(c):
-    return np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
-
-
 def hsv(c):
     mx, mn = c.max(-1), c.min(-1)
     d = mx - mn + 1e-9
@@ -196,12 +192,22 @@ def shade(grid, eyes, colors=11, dither=0.3):
     return np.where(full[..., None], np.clip(out, 0.02, 1), np.nan)
 
 
-def hues(grid, eyes, ranges, low_sat=0.5, low_value=0.72):
+def hues(grid, eyes, ranges, low_sat=0.5, low_value=0.72, share=0.33):
     h, s, v = hsv(np.nan_to_num(grid))
     mask = np.zeros(h.shape, bool)
     for a, b in ranges:
         mask |= (h >= a) & (h <= b) & (s > low_sat) & (v > low_value)
-    return mask & filled(grid) & ~eyes
+    mask &= filled(grid) & ~eyes
+    # Светящийся кубик не держит тени: больше трети рыбы — и она превращается в плоское пятно.
+    most = int(share * (filled(grid) & ~eyes).sum())
+    if mask.sum() > most:
+        # Красок у рыбы десяток, и самая яркая часто занимает больше трети. Среди равных
+        # светятся хвост и спина: рыба горит с дальнего конца.
+        _, y, z = np.indices(mask.shape)
+        rank = np.round(v + 0.3 * s, 2) * 100 + y / mask.shape[1] + 0.8 * z / mask.shape[2]
+        rank = np.where(mask, rank, -1)
+        mask &= rank > np.sort(rank[mask])[-most - 1]
+    return mask
 
 
 def scatter(grid, eyes, share, seed=1):
@@ -336,7 +342,7 @@ def build(source, name, faces, cube, neon=False):
     """Меш с цветом в вершинах и весами костей от ближайшей точки гладкой рыбы.
 
     Roblox берёт цвет вершины как есть, без перевода из линейного: пишем сразу обычный цвет.
-    Neon вдвое ярче и выбелил бы его, поэтому светящимся кубикам оставляем линейный, он темнее."""
+    Neon ярче и выбелил бы его, поэтому светящиеся кубики пишем темнее и сочнее."""
     if not faces:
         return None
     points, index, polys = [], {}, []
@@ -355,7 +361,7 @@ def build(source, name, faces, cube, neon=False):
     sides = np.array([len(f[0]) for f in faces])
     c = np.ones((sides.sum(), 4))
     paint = np.array([f[2] for f in faces])
-    c[:, :3] = np.repeat(srgb_to_linear(paint) if neon else paint, sides, 0)
+    c[:, :3] = np.repeat(paint**1.7 if neon else paint, sides, 0)
     colors.data.foreach_set("color", c.ravel())
     me.color_attributes.render_color_index = 0
     uv = me.uv_layers.new(name="UV")

@@ -3,6 +3,7 @@
 blender --background --factory-startup --python-exit-code 1 --python art/voxel/build.py -- sardine crab …
 
 Кладёт art/voxel/out/<вид>.glb. Что у рыбы светится и сильно ли рассыпается хвост — looks.json.
+«sardine:shoal» — лёгкая копия <вид>_shoal.glb для косяков в море: кубики крупнее, без серого тела.
 """
 import json
 import os
@@ -17,14 +18,17 @@ import voxkit as vk  # noqa: E402
 LOOKS = json.load(open(os.path.join(HERE, "looks.json"), encoding="utf-8"))
 OUT = os.path.join(HERE, "out")
 BUDGET = 12000  # треугольников на рыбу без серой версии
+SHOAL = 22  # кубиков в длину у рыбы из косяка: их в море семь десятков, и видно их издалека
 
 
 def count(faces):
     return sum(len(f[0]) - 2 for f in faces)
 
 
-def make(fish):
+def make(fish, shoal=False):
     look = LOOKS.get(fish, {})
+    if shoal:
+        look = {**look, "size": SHOAL, "scatter": 0}
     src = vk.Source(os.path.join(HERE, "..", "fish", fish, fish + ".glb"))
     n = look.get("size", 52)
     while True:
@@ -54,7 +58,7 @@ def make(fish):
         old.name = old.data.name = "Smooth"
     objects = [
         vk.build(src, src.name + kind, faces, cube, kind == "Glow")
-        for kind, faces in (("", body), ("Glow", shine), ("Eyes_", look_eyes), ("Clay", clay))
+        for kind, faces in (("", body), ("Glow", shine), ("Eyes_", look_eyes), ("Clay", [] if shoal else clay))
     ]
     for old in src.meshes:
         bpy.data.objects.remove(old)
@@ -71,7 +75,7 @@ def make(fish):
         o.select_set(True)
     os.makedirs(OUT, exist_ok=True)
     bpy.ops.export_scene.gltf(
-        filepath=os.path.join(OUT, fish + ".glb"),
+        filepath=os.path.join(OUT, fish + ("_shoal" if shoal else "") + ".glb"),
         use_selection=True,
         export_animations=False,
         export_vertex_color="ACTIVE",
@@ -86,4 +90,4 @@ if "tile" in names:
     vk.tile_image(os.path.join(HERE, "tile.png"))
 for one in names:
     if one != "tile":
-        make(one)
+        make(one.removesuffix(":shoal"), one.endswith(":shoal"))

@@ -185,7 +185,7 @@ function ReefFish.start()
 				if not FishModel.has(shoal.id) then
 					continue
 				end
-				local model = FishModel.create(shoal.id, shoal.size, nil)
+				local model = FishModel.create(FishModel.light(shoal.id), shoal.size, nil)
 				model.Parent = folder
 				table.insert(swimmers, {
 					model = model,

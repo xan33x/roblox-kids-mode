@@ -8,6 +8,7 @@ SHEET=1 blender --background --factory-startup --python-exit-code 1 --python art
   поверх первой картинки: глаза и контур остаются видны, а облик меняется без новых рендеров.
 В игре портрет показывают 128×96 или 256×192: при другом уменьшении Roblox берёт копию
 вдвое мельче, и рыба мылится.
+Рыбы — из кубиков: сначала собери их модели, art/voxel/build.py (art/README.md).
 Порядок видов — SHEETS, он же в src/client/FishArt.luau. ONLY=crab,tuna — пробный рендер.
 """
 
@@ -23,7 +24,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from paint import CELL, atlas_save, outline, pixels  # noqa: E402
 
-FISH = os.path.join(HERE, "..", "fish")
+FISH = os.path.join(HERE, "..", "voxel", "out")
+TILE = os.path.join(HERE, "..", "voxel", "tile.png")
 SHEETS = [
     "sardine crab pufferfish seahorse jellyfish baby_shark ghost_shrimp dock_kraken "
     "clownfish starfish sea_turtle lionfish manta_ray reef_dragon rainbow_eel coral_golem",
@@ -90,12 +92,52 @@ def light(sc, at, power, size, color=(1, 1, 1)):
     sc.collection.objects.link(o)
 
 
+def cubes(nodes, links, color, into):
+    """Рисунок граней поверх краски: без него кубики на маленькой картинке сливаются."""
+    tile, mix = nodes.new("ShaderNodeTexImage"), nodes.new("ShaderNodeVectorMath")
+    tile.image = bpy.data.images.load(TILE, check_existing=True)
+    tile.interpolation = "Closest"
+    mix.operation = "MULTIPLY"
+    if color:
+        links.new(color, mix.inputs[0])
+    else:
+        mix.inputs[0].default_value = (0.82, 0.82, 0.82)
+    links.new(tile.outputs["Color"], mix.inputs[1])
+    links.new(mix.outputs[0], into)
+
+
+def paint(glow):
+    """Краска кубиков: цвет вершин на рисунок грани; у светящихся — ещё и свет."""
+    m = bpy.data.materials.new("cubes")
+    m.use_nodes = True
+    nodes, links = m.node_tree.nodes, m.node_tree.links
+    b = nodes["Principled BSDF"]
+    b.inputs["Roughness"].default_value = 0.45
+    # Цвета в модели записаны как в Roblox (sRGB), а Blender считает их линейными. Точный
+    # перевод — 2.2; чуть меньше, чтобы тёмные рыбы читались на маленькой карточке.
+    color, gamma = nodes.new("ShaderNodeVertexColor"), nodes.new("ShaderNodeGamma")
+    gamma.inputs["Gamma"].default_value = 1.7
+    links.new(color.outputs["Color"], gamma.inputs["Color"])
+    if glow:
+        links.new(gamma.outputs["Color"], b.inputs["Base Color"])
+        links.new(gamma.outputs["Color"], b.inputs["Emission Color"])
+        b.inputs["Emission Strength"].default_value = 0.9
+        return m
+    cubes(nodes, links, gamma.outputs["Color"], b.inputs["Base Color"])
+    return m
+
+
 def load(name):
-    bpy.ops.import_scene.gltf(filepath=os.path.join(FISH, name, name + ".glb"))
+    bpy.ops.import_scene.gltf(filepath=os.path.join(FISH, name + ".glb"))
     meshes = [o for o in bpy.context.scene.objects if o.type == "MESH" and not o.name.startswith("Icosphere")]
     for o in list(bpy.context.scene.objects):
         if o.type == "MESH" and o not in meshes:
             bpy.data.objects.remove(o)
+    plain, bright = paint(False), paint(True)
+    for o in meshes:
+        o.data.materials.clear()
+        o.data.materials.append(bright if o.name.endswith("Glow") else plain)
+        o.hide_render = o.name.endswith("Clay")
     return meshes
 
 
@@ -117,10 +159,8 @@ def clay():
     m = bpy.data.materials.new("clay")
     m.use_nodes = True
     b = m.node_tree.nodes["Principled BSDF"]
-    b.inputs["Base Color"].default_value = (0.82, 0.82, 0.82, 1)
-    b.inputs["Roughness"].default_value = 0.22
-    b.inputs["Coat Weight"].default_value = 0.8
-    b.inputs["Coat Roughness"].default_value = 0.08
+    cubes(m.node_tree.nodes, m.node_tree.links, None, b.inputs["Base Color"])
+    b.inputs["Roughness"].default_value = 0.4
     return m
 
 
@@ -147,7 +187,7 @@ def portrait(name):
     meshes = load(name)
     bpy.context.view_layer.update()
     eyes = [o for o in meshes if "Eyes" in o.name]
-    body = [o for o in meshes if o not in eyes]
+    white_body = [o for o in meshes if o.name.endswith("Clay")]
     pts = points(meshes)
     mid = (pts.min(0) + pts.max(0)) / 2
     # Где морда — подсказывают глаза.
@@ -189,12 +229,9 @@ def portrait(name):
     tmp = os.path.join(HERE, f"_{name}.png")
     color = shot(sc, tmp)
     c, hold = clay(), holdout()
-    for o in body:
-        for s in o.material_slots:
-            s.material = c
-    for o in eyes:
-        for s in o.material_slots:
-            s.material = hold
+    for o in meshes:
+        o.hide_render = o not in white_body and o not in eyes
+        o.data.materials[0] = hold if o in eyes else c
     white = shot(sc, tmp)
     return color, white
 
@@ -209,8 +246,8 @@ def vivid(a):
 def neutral(a):
     """Глина без оттенка и почти белая: на неё ложится любой цвет мутации."""
     grey = a[..., :3].mean(-1)
-    top = np.percentile(grey[a[..., 3] > 0.9], 80)
-    a[..., :3] = (np.clip(grey / top * 0.86, 0, 1) ** 1.15)[..., None]
+    top = np.percentile(grey[a[..., 3] > 0.9], 92)
+    a[..., :3] = (np.clip(grey / top * 1.03, 0, 1) ** 1.3)[..., None]
     return a
 
 

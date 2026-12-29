@@ -16,49 +16,49 @@ local FishArt = {}
 type Sheet = { fish: string, clay: string, ids: string }
 local SHEETS: { Sheet } = {
 	{
-		fish = "rbxassetid://87874868788992",
-		clay = "rbxassetid://103966493859967",
+		fish = "rbxassetid://109819498487236",
+		clay = "rbxassetid://122760583542557",
 		ids = "sardine crab pufferfish seahorse jellyfish baby_shark ghost_shrimp dock_kraken "
 			.. "clownfish starfish sea_turtle lionfish manta_ray reef_dragon rainbow_eel coral_golem",
 	},
 	{
-		fish = "rbxassetid://72350053951376",
-		clay = "rbxassetid://89225255135810",
+		fish = "rbxassetid://117130416463021",
+		clay = "rbxassetid://73508047496460",
 		ids = "mudskipper catfish piranha electric_eel gator_gar swamp_serpent bog_hydra mangrove_titan "
 			.. "tuna flying_fish swordfish hammerhead orca sea_serpent storm_whale leviathan",
 	},
 	{
-		fish = "rbxassetid://78651651042139",
-		clay = "rbxassetid://106606818871869",
+		fish = "rbxassetid://93414390935627",
+		clay = "rbxassetid://121942070809485",
 		ids = "ice_cod penguin walrus narwhal frost_shark ice_kraken aurora_whale glacier_leviathan "
 			.. "lava_eel magma_crab obsidian_ray fire_angler phoenix_fish molten_megalodon volcano_kraken rift_titan",
 	},
 	{
-		fish = "rbxassetid://104314482473375",
-		clay = "rbxassetid://123287526239158",
+		fish = "rbxassetid://124288670035321",
+		clay = "rbxassetid://73772143839609",
 		ids = "anchovy hermit_crab flounder sea_snail octopus stingray parrotfish golden_koi treasure_clam "
 			.. "damselfish cleaner_shrimp angelfish sea_slug moray_eel triggerfish cuttlefish",
 	},
 	{
-		fish = "rbxassetid://109637431324889",
-		clay = "rbxassetid://95882153516061",
+		fish = "rbxassetid://120239229680421",
+		clay = "rbxassetid://100866348260221",
 		ids = "nautilus crystal_octopus tadpole perch newt crayfish axolotl snapping_turtle archerfish "
 			.. "giant_frog moss_crocodile herring mackerel squid barracuda sunfish",
 	},
 	{
-		fish = "rbxassetid://136315284650227",
-		clay = "rbxassetid://103266645708073",
+		fish = "rbxassetid://77412023865569",
+		clay = "rbxassetid://85059811368101",
 		ids = "dolphin mako_shark blue_whale thunder_manta krill arctic_char snow_crab seal_pup beluga "
 			.. "sea_otter ice_angler crystal_seahorse yeti_crab ember_guppy ash_shrimp coal_urchin",
 	},
 	{
-		fish = "rbxassetid://81607959576947",
-		clay = "rbxassetid://109249453823348",
+		fish = "rbxassetid://107974087138363",
+		clay = "rbxassetid://95815728473810",
 		ids = "cinder_snail lava_turtle salamander blaze_barracuda obsidian_octopus inferno_dragon",
 	},
 	{
-		fish = "rbxassetid://124962374844238",
-		clay = "rbxassetid://110090446169234",
+		fish = "rbxassetid://74125137364200",
+		clay = "rbxassetid://98336512721372",
 		ids = "blobfish kissy_batfish knight_isopod gulper rattlebones mimic_chest vampire_squid demon_fish "
 			.. "ghost_captain twin_shark cyclops_urchin baby_kraken shipwreck_turtle abyss_angel kraken_queen",
 	},

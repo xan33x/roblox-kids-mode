@@ -7,128 +7,21 @@
 local RunService = game:GetService("RunService")
 
 local Ui = require(script.Parent.Ui)
+local VoxShows = require(script.Parent.VoxShows)
 
 local VoxFx = {}
 
 local TAU = math.pi * 2
 
-local function rgb(r: number, g: number, b: number): Color3
-	return Color3.fromRGB(r, g, b)
-end
-
--- Все меры — в долях длины рыбы, скорость — в оборотах в секунду.
--- ring — кольцо из кубиков; rays — лучи за спиной; bolts — молнии; helix — радужный след;
--- drift — кубики поднимаются со всех сторон; coins — монеты по кругу.
-type Act = {
-	kind: string,
-	count: number,
-	colors: { Color3 },
-	radius: number?,
-	height: number?, -- от середины рыбы
-	speed: number?,
-	tilt: number?,
-	size: number?,
-}
-local WATER = { rgb(40, 140, 255), rgb(90, 216, 255), rgb(150, 236, 255) }
-local BUBBLE = { rgb(130, 222, 255), rgb(70, 180, 255) }
-local SAND = { rgb(255, 204, 104), rgb(232, 160, 70), rgb(255, 226, 150) }
-local PINK = { rgb(255, 84, 180), rgb(255, 150, 214), rgb(70, 206, 255) }
-local GOLD = { rgb(255, 184, 20), rgb(255, 220, 80), rgb(255, 126, 10) }
-local VOLT = { rgb(40, 214, 255), rgb(255, 222, 40), rgb(200, 120, 255) }
-local GHOST = { rgb(50, 240, 214), rgb(130, 250, 240), rgb(50, 160, 255) }
-local INK = { rgb(150, 50, 255), rgb(70, 230, 255), rgb(255, 70, 200) }
-local PARTY = {
-	rgb(255, 90, 110),
-	rgb(255, 210, 60),
-	rgb(90, 236, 140),
-	rgb(80, 170, 255),
-	rgb(200, 110, 255),
-}
-
-local function drift(count: number, colors: { Color3 }): Act
-	return { kind = "drift", count = count, colors = colors, size = 0.045, speed = 0.3 }
-end
-
-local SHOWS: { [string]: { Act } } = {
-	sardine = { drift(10, BUBBLE) },
-	anchovy = { drift(10, BUBBLE) },
-	hermit_crab = { drift(10, SAND) },
-	crab = {
-		drift(14, SAND),
-		{ kind = "ring", count = 16, colors = SAND, radius = 0.72, height = -0.3, speed = 0.12 },
-	},
-	flounder = {
-		drift(14, SAND),
-		{ kind = "ring", count = 16, colors = SAND, radius = 0.72, height = -0.12, speed = 0.14 },
-	},
-	sea_snail = {
-		drift(14, PINK),
-		{ kind = "ring", count = 16, colors = PINK, radius = 0.7, height = -0.25, speed = 0.1 },
-	},
-	pufferfish = {
-		drift(12, BUBBLE),
-		{ kind = "ring", count = 30, colors = GOLD, radius = 0.78, speed = 0.22, tilt = 0.35 },
-	},
-	octopus = {
-		drift(12, BUBBLE),
-		{ kind = "ring", count = 36, colors = WATER, radius = 0.8, height = -0.34, speed = 0.2 },
-		{ kind = "ring", count = 18, colors = WATER, radius = 0.34, height = 0.52, speed = -0.35 },
-	},
-	stingray = {
-		drift(10, BUBBLE),
-		{ kind = "ring", count = 28, colors = WATER, radius = 0.74, speed = 0.24, tilt = 0.3 },
-		{ kind = "ring", count = 28, colors = VOLT, radius = 0.88, speed = -0.2, tilt = -0.3 },
-	},
-	seahorse = {
-		drift(14, PINK),
-		{ kind = "helix", count = 60, colors = PARTY, radius = 0.42, height = 1.1, speed = 0.4 },
-	},
-	parrotfish = {
-		drift(26, PARTY),
-		{ kind = "ring", count = 34, colors = PARTY, radius = 0.78, speed = 0.3, tilt = 0.4 },
-		{ kind = "ring", count = 34, colors = PARTY, radius = 0.78, speed = -0.3, tilt = -0.4 },
-	},
-	jellyfish = {
-		drift(20, PINK),
-		{ kind = "bolts", count = 5, colors = VOLT, radius = 0.95 },
-		{ kind = "ring", count = 30, colors = INK, radius = 0.7, height = 0.3, speed = 0.3 },
-	},
-	golden_koi = {
-		drift(22, GOLD),
-		{ kind = "rays", count = 16, colors = GOLD, radius = 0.72, speed = 0.05 },
-		{ kind = "coins", count = 12, colors = GOLD, radius = 0.85, speed = 0.12, size = 0.13 },
-	},
-	baby_shark = {
-		drift(20, WATER),
-		{ kind = "helix", count = 90, colors = PARTY, radius = 0.5, height = 0.95, speed = 0.5 },
-		{ kind = "ring", count = 30, colors = WATER, radius = 0.82, height = -0.3, speed = 0.3 },
-	},
-	treasure_clam = {
-		drift(24, GOLD),
-		{ kind = "rays", count = 18, colors = PINK, radius = 0.74, speed = 0.06 },
-		{ kind = "coins", count = 14, colors = GOLD, radius = 0.88, speed = 0.15, size = 0.13 },
-	},
-	ghost_shrimp = {
-		drift(34, GHOST),
-		{ kind = "rays", count = 20, colors = GHOST, radius = 0.72, speed = -0.05 },
-		{ kind = "ring", count = 34, colors = GHOST, radius = 0.8, speed = 0.35, tilt = 0.55 },
-		{ kind = "ring", count = 34, colors = GHOST, radius = 0.8, speed = -0.35, tilt = -0.55 },
-	},
-	dock_kraken = {
-		drift(36, INK),
-		{ kind = "rays", count = 20, colors = INK, radius = 0.74, speed = 0.05 },
-		{ kind = "ring", count = 54, colors = INK, radius = 0.86, height = -0.38, speed = 0.3 },
-		{ kind = "bolts", count = 7, colors = VOLT, radius = 1.05 },
-	},
-}
+type Act = VoxShows.Act
 
 function VoxFx.has(id: string): boolean
-	return SHOWS[id] ~= nil
+	return VoxShows.of(id) ~= nil
 end
 
 -- Цвета кубиков рыбы — для частиц в аквариуме.
 function VoxFx.colors(id: string): { Color3 }?
-	local show = SHOWS[id]
+	local show = VoxShows.of(id)
 	return if show then show[1].colors else nil
 end
 
@@ -370,6 +263,127 @@ function MAKERS.helix(place: Instance, act: Act, _: Random): Mover
 	end
 end
 
+-- Звуковые волны: кольца расходятся от рыбы и тают.
+function MAKERS.sonar(place: Instance, act: Act, _: Random): Mover
+	local EACH = math.floor(26 * (act.power or 1)) -- над головой колец столько же, кубиков меньше
+	local waves = {}
+	for i = 1, act.count do
+		local bits = {}
+		for j = 1, EACH do
+			bits[j] = cube(place, act.colors[(i - 1) % #act.colors + 1])
+		end
+		waves[i] = { bits = bits, phase = i / act.count }
+	end
+	return function(t, at, long)
+		for _, wave in waves do
+			local k = (wave.phase + t * (act.speed or 0.4)) % 1
+			local r = (0.25 + (act.radius or 1) * k) * long
+			local size = Vector3.one * math.max(0.02, long * 0.055 * math.sin(k * math.pi))
+			for j, bit in wave.bits do
+				local a = j / EACH * TAU
+				bit.Size = size
+				move(
+					bit,
+					CFrame.new(at.Position + Vector3.new(math.cos(a) * r, 0, math.sin(a) * r))
+						* CFrame.Angles(0, -a, 0)
+				)
+			end
+		end
+	end
+end
+
+-- Глыбы кувыркаются по кругу: не светятся, на каждой один светящийся кубик.
+function MAKERS.rocks(place: Instance, act: Act, rng: Random): Mover
+	local rocks = {}
+	for i = 1, act.count do
+		local stone = cube(place, act.colors[1]:Lerp(Color3.fromRGB(44, 40, 54), 0.72))
+		stone.Material = Enum.Material.SmoothPlastic
+		rocks[i] = {
+			stone = stone,
+			spark = cube(place, act.colors[(i - 1) % #act.colors + 1]),
+			a = i / act.count * TAU,
+			up = rng:NextNumber(-0.4, 0.45),
+			far = rng:NextNumber(0.9, 1.15),
+			size = rng:NextNumber(0.7, 1.4),
+			spin = rng:NextNumber(-0.9, 0.9),
+		}
+	end
+	local was = 0
+	return function(t, at, long)
+		for _, rock in rocks do
+			local a = rock.a + t * (act.speed or 0.07) * TAU
+			local r = (act.radius or 0.9) * rock.far
+			local size = (act.size or 0.1) * rock.size * long
+			if long ~= was then
+				rock.stone.Size = Vector3.one * size
+				rock.spark.Size = Vector3.one * size * 0.5
+			end
+			local spin = t * rock.spin
+			local cf = CFrame.new(
+				at.Position + Vector3.new(math.cos(a) * r, rock.up, math.sin(a) * r) * long
+			) * CFrame.Angles(spin, spin * 1.3, rock.a)
+			move(rock.stone, cf)
+			move(rock.spark, cf * CFrame.new(size * 0.4, size * 0.4, size * 0.2))
+		end
+		was = long
+	end
+end
+
+-- Туча над рыбой, из неё идёт дождь и бьют молнии.
+function MAKERS.storm(place: Instance, act: Act, rng: Random): Mover
+	local cloud = {}
+	for i = 1, act.count do
+		local puff =
+			cube(place, Color3.fromRGB(96, 100, 128):Lerp(Color3.fromRGB(52, 54, 78), i % 4 / 3))
+		puff.Material = Enum.Material.SmoothPlastic
+		local a, r = rng:NextNumber(0, TAU), math.sqrt(rng:NextNumber()) * (act.radius or 0.4)
+		cloud[i] = {
+			part = puff,
+			at = Vector3.new(math.cos(a) * r, rng:NextNumber(-0.04, 0.07), math.sin(a) * r),
+			size = rng:NextNumber(0.13, 0.24) * (1.25 - r),
+			beat = rng:NextNumber(0, TAU),
+		}
+	end
+	local rain = {}
+	for i = 1, act.count do
+		local a, r = rng:NextNumber(0, TAU), math.sqrt(rng:NextNumber()) * (act.radius or 0.4)
+		rain[i] = {
+			part = cube(place, act.colors[1]),
+			at = Vector3.new(math.cos(a) * r, 0, math.sin(a) * r),
+			phase = rng:NextNumber(),
+		}
+	end
+	local top = act.height or 0.6
+	local strike = MAKERS.bolts(place, {
+		kind = "bolts",
+		count = 3,
+		colors = { act.colors[2], act.colors[3] },
+		radius = 1,
+	}, rng)
+	local was = 0
+	return function(t, at, long, face)
+		for _, puff in cloud do
+			if long ~= was then
+				puff.part.Size = Vector3.one * puff.size * long
+			end
+			local sway = Vector3.new(0, 0.012 * math.sin(t * 1.4 + puff.beat), 0)
+			move(puff.part, CFrame.new(at.Position + (puff.at + sway + Vector3.yAxis * top) * long))
+		end
+		for _, drop in rain do
+			if long ~= was then
+				drop.part.Size = Vector3.new(0.014, 0.075, 0.014) * long
+			end
+			local k = (drop.phase + t * 1.3) % 1
+			move(
+				drop.part,
+				CFrame.new(at.Position + (drop.at + Vector3.yAxis * (top - 0.08 - k * 1.05)) * long)
+			)
+		end
+		was = long
+		strike(t, at, long, face)
+	end
+end
+
 -- Чужих рыб с шоу одновременно не больше NEAR и только рядом: у причала бывает толпа, а каждый
 -- кубик двигает этот телефон. Дальше остаются частицы.
 local NEAR, SIGHT = 3, 45
@@ -394,7 +408,7 @@ export type Show = { destroy: () -> (), enable: (on: boolean) -> () }
 -- power — сколько кубиков из полного набора показать: в кадре улова 1, над головой меньше.
 function VoxFx.attach(model: Model, long: number, power: number): Show?
 	local id = model:GetAttribute("FishId")
-	local show = if typeof(id) == "string" then SHOWS[id] else nil
+	local show = if typeof(id) == "string" then VoxShows.of(id) else nil
 	if not show then
 		return nil
 	end
@@ -405,6 +419,7 @@ function VoxFx.attach(model: Model, long: number, power: number): Show?
 	for _, act in show do
 		local less = table.clone(act)
 		less.count = math.max(3, math.floor(act.count * power + 0.5))
+		less.power = power
 		table.insert(movers, MAKERS[act.kind](place, less, rng))
 	end
 	place.Parent = workspace

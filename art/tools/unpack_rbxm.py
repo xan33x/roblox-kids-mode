@@ -26,6 +26,7 @@ def folders() -> dict[str, str]:
     for fish in (REPO / "art/fish").iterdir():
         if (fish / "build.py").exists():
             known[fish.name] = "FishModels"
+            known[fish.name + "_shoal"] = "FishModels"  # лёгкая копия для косяков
     return known
 
 

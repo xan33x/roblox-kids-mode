@@ -68,6 +68,12 @@ function FishModel.has(id: string): boolean
 	return template(id) ~= nil or FishSketch.has(id)
 end
 
+-- Лёгкая копия для косяков в море (art/README.md, «Рыбы из кубиков»): вшестеро меньше
+-- треугольников, без мутаций. Нет копии — сама рыба.
+function FishModel.light(id: string): string
+	return if template(id .. "_shoal") then id .. "_shoal" else id
+end
+
 -- Из двух тел рыбы из кубиков оставляет нужное. true — это рыба из кубиков.
 local function chooseBody(model: Model, mutated: boolean): boolean
 	local clay: BasePart? = nil
