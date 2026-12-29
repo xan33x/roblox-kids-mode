@@ -47,6 +47,20 @@ function Format.big(n: number): string
 	return sign .. text .. SUFFIXES[tier + 1]
 end
 
+-- Большие числа словами, для шансов: 25,000 · 1.25 MILLION · 50 BILLION.
+local WORDS =
+	{ "MILLION", "BILLION", "TRILLION", "QUADRILLION", "QUINTILLION", "SEXTILLION", "SEPTILLION" }
+
+function Format.words(n: number): string
+	n = math.floor(n + 0.5)
+	if n < 1e6 then
+		local text = string.gsub(string.reverse(string.format("%d", n)), "(%d%d%d)", "%1,")
+		return (string.gsub(string.reverse(text), "^,", ""))
+	end
+	local tier = math.min(math.floor(math.log10(n) / 3 + 1e-9) - 1, #WORDS)
+	return string.format("%.3g", n / 1000 ^ (tier + 1)) .. " " .. WORDS[tier]
+end
+
 -- Глубина и расстояния: 850 m, 12.4 km, 3.2M km.
 function Format.meters(n: number): string
 	if n < 1000 then

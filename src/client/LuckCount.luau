@@ -1,7 +1,8 @@
 --!strict
--- Общий икс: удача под кубиками (Controllers/Cast) и иксы улова (HaulScene). Число каждого кубика отрывается от него, летит вниз и вливается
--- в одно общее: оно прокручивается до нового значения. Комбо прокручивает его ещё раз, а в конце
--- остаётся «LUCK ×384» и что это даёт, а у улова — просто «×240». Числа считает сервер, здесь только показ.
+-- Общий икс: удача под кубиками (Controllers/Cast) и иксы улова (HaulScene). Число каждого кубика
+-- отрывается от него, летит вниз и вливается в одно общее: оно прокручивается до нового значения.
+-- Комбо прокручивает его ещё раз, а в конце остаётся «LUCK ×384» и что это даёт, а у улова — просто
+-- «×240». Подарок по пути вниз удваивает готовую удачу (gift). Числа считает сервер, здесь только показ.
 
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
@@ -22,6 +23,8 @@ export type LuckCount = {
 	combo: (name: string, times: number, total: number) -> (),
 	-- hint — что эта удача даёт: «RARE OR BETTER 37%».
 	final: (total: number, color: Color3, hint: string) -> (),
+	-- Подарок ×2 вливается в «LUCK ×384»: надпись остаётся, hint — что удача даёт теперь.
+	gift: (value: number, total: number, color: Color3, from: Vector3, hint: string) -> (),
 	hide: () -> (),
 }
 
@@ -92,39 +95,58 @@ function LuckCount.new(gui: ScreenGui, holder: Frame): LuckCount
 		end)
 	end
 
+	-- Число value летит из from (точки экрана) в общее; долетело — landed.
+	local function fly(value: number, color: Color3, from: Vector3, landed: () -> ())
+		local mine = run
+		local size = 74 * Ui.scale()
+		local label = Ui.label({
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromOffset(from.X, from.Y),
+			Size = UDim2.fromOffset(size * 3, size),
+			Text = times(value),
+			TextColor3 = color,
+			Outline = 5,
+			ZIndex = 2, -- за общим: вливается в него, а не ложится сверху
+			Parent = gui,
+		})
+		table.insert(flying, label)
+		local goal = holder.AbsolutePosition
+			+ Vector2.new(holder.AbsoluteSize.X * 0.5, holder.AbsoluteSize.Y * 0.34)
+			- gui.AbsolutePosition
+		TweenService
+			:Create(label, TweenInfo.new(FLY, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+				Position = UDim2.fromOffset(goal.X, goal.Y),
+				Size = UDim2.fromOffset(size * 0.9, size * 0.3), -- втягивается в общее
+			})
+			:Play()
+		task.delay(FLY, function()
+			label:Destroy()
+			if mine == run then
+				landed()
+			end
+		end)
+	end
+
 	local self: LuckCount
 	self = {
 		add = function(value: number, sum: number, color: Color3, from: Vector3)
-			local mine = run
-			local size = 74 * Ui.scale()
-			local label = Ui.label({
-				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.fromOffset(from.X, from.Y),
-				Size = UDim2.fromOffset(size * 3, size),
-				Text = times(value),
-				TextColor3 = color,
-				Outline = 5,
-				ZIndex = 2, -- за общим: вливается в него, а не ложится сверху
-				Parent = gui,
-			})
-			table.insert(flying, label)
-			local goal = holder.AbsolutePosition
-				+ Vector2.new(holder.AbsoluteSize.X * 0.5, holder.AbsoluteSize.Y * 0.34)
-				- gui.AbsolutePosition
-			TweenService
-				:Create(label, TweenInfo.new(FLY, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
-					Position = UDim2.fromOffset(goal.X, goal.Y),
-					Size = UDim2.fromOffset(size * 0.9, size * 0.3), -- втягивается в общее
-				})
-				:Play()
-			task.delay(FLY, function()
-				label:Destroy()
-				if mine ~= run then
-					return
-				end
+			fly(value, color, from, function()
 				total.TextColor3 = color
 				roll(sum, "", if shown <= 1 then 0.01 else SPIN)
 				bounce(pop, 1.45, 0.26)
+			end)
+		end,
+		gift = function(value: number, sum: number, color: Color3, from: Vector3, hint: string)
+			fly(value, color, from, function()
+				total.TextColor3 = color
+				roll(sum, "LUCK ", SPIN)
+				bounce(pop, 1.5, 0.3)
+				note.Text = hint
+				TweenService:Create(
+					notePop,
+					TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, 0, true),
+					{ Scale = 0.72 }
+				):Play()
 			end)
 		end,
 		combo = function(name: string, by: number, sum: number)

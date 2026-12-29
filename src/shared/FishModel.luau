@@ -9,6 +9,8 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local FishSketch = require(ReplicatedStorage.Shared.FishSketch)
+local Fishing = require(ReplicatedStorage.Shared.Fishing)
+local Types = require(ReplicatedStorage.Shared.Types)
 
 local FishModel = {}
 
@@ -169,6 +171,19 @@ function FishModel.create(id: string, size: number, mutation: string?): Model
 	model:SetAttribute("FishId", id)
 	model:SetAttribute("Mutation", mutation)
 	model:SetAttribute("Pieces", pieces(model))
+	return model
+end
+
+-- Рыба над головой игрока и в награде Кракена: одна и та же, подмены не видно. Высоких ужимаем:
+-- иначе камера за спиной видит одни ноги.
+local HELD, HIGH = 9.5, 9
+function FishModel.held(fish: Types.CaughtFish): Model
+	local size = math.max(1.8, Fishing.girth(fish.id, fish.size, HELD))
+	local model = FishModel.create(fish.id, size, fish.mutation)
+	local tall = model:GetExtentsSize().Y
+	if tall > HIGH then
+		model:ScaleTo(model:GetScale() * HIGH / tall)
+	end
 	return model
 end
 

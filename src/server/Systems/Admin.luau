@@ -49,7 +49,7 @@ local function teleport(player: Player, at: Vector3, look: Vector3): boolean
 end
 
 local function catch(id: string): Types.CaughtFish
-	local size = Config.Sizes[Fishing.rollSize(rng, 1, 1)].id
+	local size = Config.Sizes[Fishing.rollSize(rng:NextNumber(), 1, 1)].id
 	local mutation = if rng:NextNumber() < 0.4
 		then Fishing.rollMutation(rng, #Config.Zones)
 		else nil

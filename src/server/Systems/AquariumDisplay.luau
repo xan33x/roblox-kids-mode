@@ -1,6 +1,7 @@
 --!strict
 -- Аквариум игрока: доход на табличке над входом и рыбы за стеклом (раздел 3.5).
--- Живут в баке только лучшие рыбы: чем они крупнее, тем их меньше (до 12 мелких или 3 гиганта).
+-- В баке видны все рыбы аквариума. Редкие намного крупнее (Fishing.girth); набралось много гигантов —
+-- все вместе становятся чуть меньше, чтобы не плавать друг в друге.
 -- Кто не плавает, сидит на песке или ходит по дну (Shared/FishHabits). Рыбу строит Shared/FishModel.
 -- Сервер выбирает места и дорожки и кладёт их в атрибуты, двигает клиент (Controllers/AquariumSwim):
 -- рыбы помечены тегом. Все координаты — от середины бака на земле, вход в сторону −Z.
@@ -22,11 +23,22 @@ local PlayerData = require(script.Parent.PlayerData)
 local AquariumDisplay = {}
 
 local TAG = "AquariumFish"
-local BUDGET = 12 -- «места» в баке: мелкая занимает 1, гигант — до 4
+local MOST = 13 -- величина самой крупной рыбы, пока ей не тесно
+local ROOM = 62 -- на столько общей величины рыб бак рассчитан: больше — все сжимаются
+local LEAST = 0.6 -- но не сильнее
 
--- Видимый размер рыбы в студах: растёт с редкостью и размером.
+-- Видимый размер рыбы: растёт с редкостью и размером.
 local function displaySize(fish: Types.CaughtFish): number
-	return Fishing.girth(fish.id, fish.size, 11)
+	return Fishing.girth(fish.id, fish.size, MOST)
+end
+
+-- Во сколько раз сжать всех, чтобы им хватило места.
+local function crowd(fishList: { Types.CaughtFish }): number
+	local total = 0
+	for _, fish in fishList do
+		total += displaySize(fish)
+	end
+	return math.clamp(math.sqrt(ROOM / math.max(total, 1)), LEAST, 1)
 end
 
 local function swimmers(fishList: { Types.CaughtFish }): { Types.CaughtFish }
@@ -34,17 +46,7 @@ local function swimmers(fishList: { Types.CaughtFish }): { Types.CaughtFish }
 	table.sort(sorted, function(a: Types.CaughtFish, b: Types.CaughtFish)
 		return a.income > b.income
 	end)
-	local chosen: { Types.CaughtFish } = {}
-	local used = 0
-	for _, fish in sorted do
-		local cost = math.clamp(math.floor(displaySize(fish) / 3), 1, 4)
-		if used + cost > BUDGET then
-			break
-		end
-		used += cost
-		table.insert(chosen, fish)
-	end
-	return chosen
+	return sorted
 end
 
 local S = Config.Harbor.Aquarium.Size
@@ -98,9 +100,9 @@ local function bounds(model: Model): (Vector3, Vector3)
 	return lo, hi
 end
 
-local function prepare(fish: Types.CaughtFish): Resident
+local function prepare(fish: Types.CaughtFish, squeeze: number): Resident
 	local habit = FishHabits.of(fish.id)
-	local model = FishModel.create(fish.id, displaySize(fish), fish.mutation)
+	local model = FishModel.create(fish.id, displaySize(fish) * squeeze, fish.mutation)
 	local pose = POSES[habit.style] or CFrame.identity
 	model:PivotTo(pose)
 	local lo, hi = bounds(model)
@@ -109,8 +111,8 @@ local function prepare(fish: Types.CaughtFish): Resident
 	local swims = habit.move == "swim"
 	local k = math.min(
 		1,
-		(if swims then DEPTH * 0.62 else 8) / math.max(body.Y, 0.1),
-		(if swims then 16 else 9.5) / math.max(body.X, body.Z, 0.1)
+		(if swims then DEPTH * 0.72 else 11) / math.max(body.Y, 0.1),
+		(if swims then 21 else 12.5) / math.max(body.X, body.Z, 0.1)
 	)
 	if k < 1 then
 		model:ScaleTo(model:GetScale() * k)
@@ -147,7 +149,17 @@ local function free(taken: { Vector3 }, x: number, z: number, r: number): boolea
 	return true
 end
 
--- Случайное свободное место. Тесно — соглашаемся стоять ближе друг к другу.
+-- Насколько просторно в точке: расстояние до ближайшего соседа минус обе ширины. Меньше нуля — тесно.
+local function gap(taken: { Vector3 }, x: number, z: number, r: number): number
+	local least = math.huge
+	for _, other in taken do
+		least = math.min(least, math.sqrt((other.X - x) ^ 2 + (other.Z - z) ^ 2) - other.Y - r)
+	end
+	return least
+end
+
+-- Случайное свободное место. Тесно — соглашаемся стоять ближе друг к другу, а если и так не влезть
+-- (много монстров), берём самое просторное из случайных.
 local function findSpot(taken: { Vector3 }, r: number): (number, number)
 	for squeeze = 0, 3 do
 		local need = r * (1 - squeeze * 0.22)
@@ -158,7 +170,16 @@ local function findSpot(taken: { Vector3 }, r: number): (number, number)
 			end
 		end
 	end
-	return between(-9, 9), between(-4, 4)
+	local wide, deep = math.max(2, HX - 1.5 - r), math.max(2, HZ - 1.5 - r)
+	local bestX, bestZ, best = 0, 0, -math.huge
+	for _ = 1, 160 do
+		local x, z = between(-wide, wide), between(-deep, deep * 0.8)
+		local now = gap(taken, x, z, r)
+		if now > best then
+			bestX, bestZ, best = x, z, now
+		end
+	end
+	return bestX, bestZ
 end
 
 -- Прямая дорожка от точки к точке нигде не задевает занятых мест.
@@ -261,8 +282,9 @@ local function populate(fishList: { Types.CaughtFish }, info: Types.AquariumInfo
 	local taken = Aquariums.obstacles()
 	local residents: { Resident } = {}
 	local swimming, below = 0, 0
+	local squeeze = crowd(fishList)
 	for _, fish in fishList do
-		local one = prepare(fish)
+		local one = prepare(fish, squeeze)
 		table.insert(residents, one)
 		if one.habit.move == "swim" then
 			swimming += 1

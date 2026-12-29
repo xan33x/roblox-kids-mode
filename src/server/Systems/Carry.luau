@@ -12,7 +12,6 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local FishModel = require(ReplicatedStorage.Shared.FishModel)
-local Fishing = require(ReplicatedStorage.Shared.Fishing)
 local Types = require(ReplicatedStorage.Shared.Types)
 local Remotes = require(script.Parent.Parent.Game.Remotes)
 local Harbor = require(script.Parent.Harbor)
@@ -29,8 +28,7 @@ local askedAt: { [Player]: number } = {}
 -- Рыба над головой: редкая и огромная видна всей гавани. Хвостом машет клиент
 -- (Controllers/AquariumSwim).
 local function buildFish(fish: Types.CaughtFish): Model
-	local size = math.max(Fishing.girth(fish.id, fish.size, 8.5), 2.4)
-	local model = FishModel.create(fish.id, size, fish.mutation)
+	local model = FishModel.held(fish)
 	model.Name = "CarriedFish"
 	CollectionService:AddTag(model, "CarriedFish")
 	return model

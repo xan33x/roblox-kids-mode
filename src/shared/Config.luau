@@ -9,8 +9,11 @@ local function rgb(r: number, g: number, b: number): Color3
 	return Color3.fromRGB(r, g, b)
 end
 
--- Редкости внутри зоны (раздел 4.2). Вес = шанс в процентах при удаче 1. lift — как сильно удача
--- поднимает редкость: вес × удача ^ lift. Удача от кубиков доходит до миллионов, а шансы растут плавно.
+-- Редкости внутри зоны (раздел 4.2). weight — вес при хорошей удаче, lift — как сильно удача
+-- поднимает его дальше: вес × удача ^ lift. Удача от кубиков доходит до миллионов, а шансы растут плавно.
+-- oneIn — настоящий шанс «1 из N» при удаче ×1 (30.12.2026): без удачи монстра почти не бывает, а с
+-- удачей вес быстро дорастает до weight (Fishing.rarityWeights). girth — величина рыбы: каждая
+-- ступень крупнее прошлой в 1,44 раза, Monster крупнее Common в 13.
 local Rarities: { Types.Rarity } = {
 	{
 		id = "common",
@@ -18,6 +21,8 @@ local Rarities: { Types.Rarity } = {
 		weight = 55,
 		income = 1,
 		lift = 0,
+		oneIn = 1, -- всё, что осталось от остальных: считает Fishing
+		girth = 1.5,
 		color = rgb(200, 205, 215),
 	},
 	{
@@ -26,16 +31,38 @@ local Rarities: { Types.Rarity } = {
 		weight = 25,
 		income = 2.5,
 		lift = 0.04,
+		oneIn = 4,
+		girth = 2.16,
 		color = rgb(110, 220, 120),
 	},
-	{ id = "rare", name = "Rare", weight = 12, income = 6, lift = 0.14, color = rgb(80, 160, 255) },
-	{ id = "epic", name = "Epic", weight = 5, income = 15, lift = 0.17, color = rgb(170, 90, 255) },
+	{
+		id = "rare",
+		name = "Rare",
+		weight = 12,
+		income = 6,
+		lift = 0.14,
+		oneIn = 25,
+		girth = 3.1,
+		color = rgb(80, 160, 255),
+	},
+	{
+		id = "epic",
+		name = "Epic",
+		weight = 5,
+		income = 15,
+		lift = 0.17,
+		oneIn = 1e3,
+		girth = 4.5,
+		color = rgb(170, 90, 255),
+	},
 	{
 		id = "legendary",
 		name = "Legendary",
 		weight = 2.4,
 		income = 40,
 		lift = 0.2,
+		oneIn = 5e4,
+		girth = 6.5,
 		color = rgb(255, 180, 40),
 	},
 	{
@@ -44,6 +71,8 @@ local Rarities: { Types.Rarity } = {
 		weight = 0.5,
 		income = 120,
 		lift = 0.23,
+		oneIn = 1e7,
+		girth = 9.4,
 		color = rgb(255, 70, 120),
 	},
 	{
@@ -52,6 +81,8 @@ local Rarities: { Types.Rarity } = {
 		weight = 0.09,
 		income = 500,
 		lift = 0.26,
+		oneIn = 1e9,
+		girth = 13.5,
 		color = rgb(40, 40, 40),
 	},
 	{
@@ -60,6 +91,8 @@ local Rarities: { Types.Rarity } = {
 		weight = 0.01,
 		income = 2500,
 		lift = 0.29,
+		oneIn = 5e10,
+		girth = 19.5,
 		color = rgb(255, 40, 40),
 	},
 }
@@ -423,19 +456,36 @@ local Day = {
 	Start = 0.12,
 }
 
--- Погружение: счётчик глубины крутится DiveMin секунд и ещё DivePerZone за каждый биом.
+-- Погружение: DiveMin секунд и ещё DivePerZone за каждый биом. Скорость сама: рывок в начале и всё
+-- медленнее ко дну, на пути наверх так же (Fishing.rush, 30.12.2026).
 local Dive = {
-	DiveMin = 3,
-	DivePerZone = 1.35,
+	DiveMin = 5,
+	DivePerZone = 0.55,
 	-- Обратно наверх с яйцом — сквозь те же биомы (client/ClimbScene).
-	RiseMin = 3.8,
-	RisePerZone = 1.4,
-	Fast = 2, -- держишь палец — спуск и подъём во столько раз быстрее
+	RiseMin = 5.4,
+	RisePerZone = 0.6,
+	-- Во сколько раз быстрее в начале, чем в конце: чем глубже достаёт игрок, тем резче рывок.
+	RushMin = 5,
+	RushPerZone = 1.6,
 	HatchTime = 22, -- поклёвка, рывок у пирса и вылупление (client/HaulScene), не дольше
 }
 
+-- Подарки ×2 (30.12.2026): по пути вниз и вверх летят навстречу крючку, их ловят тапом вовремя.
+-- Пойманный вниз удваивает удачу, пойманный вверх — деньги за улов. Время — секунд от начала пути.
+local Gifts = {
+	Times = 2, -- во сколько раз больше за каждый
+	Fly = 1.25, -- секунд подарок летит к крючку: всё это время кольцо сжимается
+	Early = 0.24, -- поймать можно на столько раньше…
+	Late = 0.24, -- …и позже встречи
+	Lock = 0.4, -- ткнул раньше времени — столько секунд тапы не считаются
+	Gap = 1.3, -- между подарками
+	Dive = { First = 1.75, Tail = 1.75, Most = 4 }, -- Tail — столько до конца пути подарков уже нет
+	Rise = { First = 1.6, Tail = 0.75, Most = 3 },
+	Slack = 0.6, -- насколько часы сервера могут отстать от сцены игрока
+}
+
 -- Вытаскивание рыбы (раздел 3.4): тапы тянут её к пирсу. Рыба сразу приносит
--- деньги: доход × CashSeconds × деньги удочки × серия.
+-- деньги: доход × CashSeconds × деньги удочки × серия × подарки.
 local Haul = {
 	-- Удочка сама тянет яйцо наверх, и иксы считаются по одному, пока оно поднимается
 	-- (client/ClimbScene). У пирса остаётся короткий финал.
@@ -447,7 +497,8 @@ local Haul = {
 	-- Серия: PERFECT подряд. Каждый следующий добавляет StreakStep.
 	StreakStep = 0.25,
 	StreakMax = 3,
-	CashSeconds = 25, -- за сколько секунд дохода рыбы платим сразу, до иксов броска
+	CashSeconds = 15, -- за сколько секунд дохода рыбы платим сразу, до иксов броска и подарков
+	KrakenCash = 25, -- то же за яйцо Кракена: там подарков нет
 }
 
 -- Удочки (раздел 4.5): 12 тиров, цена первой 0, дальше ×11 за тир. Деталей и прокачки нет:
@@ -841,6 +892,7 @@ return table.freeze({
 	Harbor = Harbor,
 	Cast = Cast,
 	Haul = Haul,
+	Gifts = Gifts,
 	Day = Day,
 	Dive = Dive,
 	Dice = Dice,

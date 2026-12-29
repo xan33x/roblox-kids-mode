@@ -11,6 +11,8 @@ export type Rarity = {
 	weight: number, -- базовый вес; шансы считаются нормализацией весов
 	income: number, -- множитель дохода к Common своей зоны
 	lift: number, -- как сильно удача поднимает шанс
+	oneIn: number, -- «1 из N» при удаче ×1
+	girth: number, -- величина рыбы (Fishing.girth)
 	color: Color3,
 }
 
@@ -98,7 +100,8 @@ export type HaulResult = {
 	mutation: number,
 	rod: number, -- деньги удочки
 	streak: number,
-	total: number, -- все пять, перемноженные
+	gifts: number, -- ×2 за каждый подарок, пойманный на подъёме
+	total: number, -- все шесть, перемноженные
 	cash: number,
 }
 
@@ -111,7 +114,7 @@ export type CatchResult = {
 	zone: number,
 	timing: string, -- good / great / perfect
 	depth: number,
-	oneIn: number, -- «1 из N» для показа
+	oneIn: number, -- «1 из N» при удаче ×1: такая рыба, такой размер и облик (Fishing.odds)
 }
 
 -- Бросок гарпуна в Кракена. Времена — workspace:GetServerTimeNow().

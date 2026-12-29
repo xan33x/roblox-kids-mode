@@ -2,15 +2,15 @@
 -- Катсцена заброса. Игрок зашёл за белую линию на пирсе в любом месте — и дальше всё само:
 --   полоса со скилл-тестом, удочка ждёт тапа сколько угодно, в углу CANCEL → кубики удачи
 --   перемножаются (DiceScene) → замах и бросок,
---   камера летит за крючком → нырок → погружение сквозь биомы со счётчиком
---   глубины → яйцо из кубиков на крючке → подъём обратно сквозь те же биомы, иксы считаются сами
---   (ClimbScene) → яйцо вылетает из воды в руки и лопается, рыба и деньги (HaulScene) → к своему
---   аквариуму. Палец на экране ускоряет спуск и подъём, но ничего не пропускает.
+--   камера летит за крючком → нырок → погружение сквозь биомы со счётчиком глубины: сначала
+--   рывком, ко дну всё медленнее → яйцо из кубиков на крючке → подъём обратно сквозь те же биомы,
+--   иксы считаются сами (ClimbScene) → яйцо вылетает из воды в руки и лопается, рыба и деньги
+--   (HaulScene) → к своему аквариуму. По пути вниз и вверх тапом ловят подарки ×2 (GiftCatch):
+--   вниз они удваивают удачу, вверх — деньги.
 -- Настоящий персонаж стоит закреплённым там, где зашёл; в кадре его двойник, а других игроков
 -- не видно, поэтому катсцены не мешают друг другу. Глубину, удачу и улов считает сервер
--- (Systems/Fishing), клиент шлёт «зашёл», «тап», «отмена», «досмотрел».
+-- (Systems/Fishing), клиент шлёт «зашёл», «тап», «поймал подарок», «отмена», «досмотрел».
 
-local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -18,7 +18,6 @@ local SoundService = game:GetService("SoundService")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
-local AnglerView = require(script.Parent.Parent.AnglerView)
 local AquariumSwim = require(script.Parent.AquariumSwim)
 local BodyRig = require(script.Parent.Parent.BodyRig)
 local BackGear = require(script.Parent.Parent.BackGear)
@@ -32,6 +31,7 @@ local DiveScene = require(script.Parent.Parent.DiveScene)
 local Egg = require(script.Parent.Parent.Egg)
 local Fishing = require(ReplicatedStorage.Shared.Fishing)
 local Format = require(ReplicatedStorage.Shared.Format)
+local GiftCatch = require(script.Parent.Parent.GiftCatch)
 local HaulScene = require(script.Parent.Parent.HaulScene)
 local LuckCount = require(script.Parent.Parent.LuckCount)
 local Lure = require(script.Parent.Parent.Lure)
@@ -65,9 +65,10 @@ local HIDEABLE = {
 	"title",
 	"big",
 	"catcher",
-	"hint",
 }
 
+-- Общая удача: под кубиками, а на спуске ниже — середину занимает крючок с кольцами подарков.
+local LUCK_DICE, LUCK_DIVE = UDim2.fromScale(0.5, 0.62), UDim2.fromScale(0.5, 0.8)
 local BLACK = Color3.fromRGB(10, 12, 16)
 -- Полоса снизу вверх: до какой высоты зона, её рисунок (art/ui/meter.py) и ширина плитки на
 -- экране. Границы зон — из Config.Cast.
@@ -181,16 +182,6 @@ local function buildUi(gui: ScreenGui)
 	})
 	charmText.Text = "EXTRA DIE!"
 	charmText.TextColor3 = Ui.ACCENT
-	-- Подсказка на спуске и подъёме: держишь палец — быстрее.
-	local hint, hintText = Ui.pill("hand", {
-		AnchorPoint = Vector2.new(1, 1),
-		Position = UDim2.new(1, -22, 0.91, -12),
-		Size = UDim2.fromOffset(212, 42),
-		Visible = false,
-		ZIndex = 5,
-		Parent = gui,
-	})
-	Ui.scaled(hint)
 
 	-- Полоса скилл-теста.
 	local meter = Ui.new("Frame", {
@@ -395,8 +386,7 @@ local function buildUi(gui: ScreenGui)
 	})
 	local bigPop = Ui.new("UIScale", { Parent = big })
 	-- Под кубиками: общий икс. Число каждого кубика прилетает и вливается в него (LuckCount).
-	local luckHolder =
-		holder(Vector2.new(760, 150), Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, 0.62), 7)
+	local luckHolder = holder(Vector2.new(760, 150), Vector2.new(0.5, 0.5), LUCK_DICE, 7)
 	local luck = LuckCount.new(gui, luckHolder)
 	-- Всегда поверх: белая вспышка воды и чёрное затемнение.
 	local cover = Ui.new("Frame", {
@@ -418,8 +408,6 @@ local function buildUi(gui: ScreenGui)
 		streak = streak,
 		streakText = streakText,
 		charm = charm,
-		hint = hint,
-		hintText = hintText,
 		tapHand = tapHand,
 		meter = meter,
 		marker = marker,
@@ -434,6 +422,7 @@ local function buildUi(gui: ScreenGui)
 		bigHolder = big.Parent :: Frame,
 		bigPop = bigPop,
 		luck = luck,
+		luckHolder = luckHolder,
 		flows = flows,
 		cover = cover,
 	}
@@ -503,6 +492,7 @@ function Cast.start()
 			table.insert(list, Ui.new("ImageLabel", { Image = band.image }))
 		end
 		game:GetService("ContentProvider"):PreloadAsync(list)
+		GiftCatch.warm()
 	end)
 	ScreenFx.bind()
 	local player = Players.LocalPlayer
@@ -513,7 +503,7 @@ function Cast.start()
 	local CastStart, CastBegin = remote("CastStart"), remote("CastBegin")
 	local CastTap, CastResult = remote("CastTap"), remote("CastResult")
 	local CastFinish, CastCancel = remote("CastFinish"), remote("CastCancel")
-	local CastHaul = remote("CastHaul")
+	local CastHaul, CastGift = remote("CastHaul"), remote("CastGift")
 
 	local gui = Ui.screen("Cast", 10)
 	gui.IgnoreGuiInset = true
@@ -562,22 +552,7 @@ function Cast.start()
 	local sky: Attachment? = nil
 	local view: ((dt: number) -> ())? = nil -- кадр текущей сцены: крючок и камера
 	local effects: CastFx.Fx? = nil -- красота заброса
-	local window: AnglerView.View? = nil -- рыбак в углу, пока яйцо поднимается
-	local holding = false -- палец на экране
-
-	-- Во сколько раз быстрее идут спуск и подъём.
-	local function pace(): number
-		return if holding then Config.Dive.Fast else 1
-	end
-	local hinted: boolean? = nil
-	local function hint(visible: boolean)
-		ui.hint.Visible = visible
-		if hinted ~= holding then
-			hinted = holding
-			ui.hintText.Text = if holding then "SPEED ×" .. Config.Dive.Fast else "HOLD = FASTER"
-			ui.hintText.TextColor3 = if holding then Ui.ACCENT else Ui.WHITE
-		end
-	end
+	local gifts: GiftCatch.Catch? = nil -- подарки, которые сейчас летят навстречу
 
 	local function fade(target: GuiObject, value: number, seconds: number)
 		TweenService:Create(target, TweenInfo.new(seconds), { BackgroundTransparency = value })
@@ -703,6 +678,7 @@ function Cast.start()
 			(ui :: any)[name].Visible = false
 		end
 		ui.luck.hide()
+		ui.luckHolder.Position = LUCK_DICE
 		ui.cover.BackgroundTransparency = 1
 		gui.Enabled = true
 		bars(0.09, 0.4)
@@ -729,9 +705,9 @@ function Cast.start()
 			lure.model:Destroy()
 			lure = nil
 		end
-		if window then
-			window.destroy()
-			window = nil
+		if gifts then
+			gifts.destroy()
+			gifts = nil
 		end
 		if effects then
 			effects.destroy()
@@ -826,7 +802,6 @@ function Cast.start()
 			CastPose.set(body, name)
 		end
 		act("hold")
-		local night = Lighting.ClockTime < 6 or Lighting.ClockTime > 18.4
 		-- Поплавок этой удочки: виден уже на прицеле, качается на леске.
 		local hook = Lure.build(hookTier, workspace)
 		lure = hook
@@ -944,14 +919,6 @@ function Cast.start()
 			local frame = view
 			if frame then
 				frame(dt)
-			end
-			if window then
-				window.step(
-					dt,
-					rodTip(),
-					STAND * Vector3.new(1, 0, 1) + Vector3.new(0, 0, 15),
-					body.pull
-				)
 			end
 			clean = camera.CFrame
 			shaken = clean * ScreenFx.offset(dt)
@@ -1082,7 +1049,12 @@ function Cast.start()
 				summed = function()
 					boom.PlaybackSpeed = 1
 					boom:Play()
-					local rare = tonumber(more.rare) or 0
+					local rare = if more.sure
+						then 1
+						else Fishing.rareChance(
+							tonumber(more.luck) or 1,
+							tonumber(more.bonus) or 1
+						)
 					ui.luck.final(
 						tonumber(more.luck) or 1,
 						lucky,
@@ -1280,9 +1252,8 @@ function Cast.start()
 
 		-- 6. Погружение.
 		charm:Destroy()
-		act("haul") -- на берегу он уже упёрся: в окошке это видно с первого рывка
+		act("haul")
 		DiveScene.show()
-		window = AnglerView.new(gui, copy, STAND, Config.Harbor.WaterLevel, night)
 		local anchor = Ui.new("Attachment", { Parent = workspace.Terrain })
 		anchor.WorldPosition = DiveScene.Origin + Vector3.new(0, 90, 6)
 		sky = anchor
@@ -1305,7 +1276,7 @@ function Cast.start()
 				EGG
 			)
 		end
-		local dived = 0 -- сколько спуска пройдено, с учётом ускорения
+		local dived = 0 -- сколько секунд спускаемся
 		local diveTime = tonumber(more.diveTime) or Fishing.diveTime(caught.zone)
 		local shown = 0
 		local settle = 0 -- 0 — летим, 1 — висим на месте
@@ -1341,21 +1312,40 @@ function Cast.start()
 		end
 		enter(1)
 		ui.title.Visible = true
+		-- Удача с кубиков едет вместе с крючком: каждый пойманный подарок её удваивает.
+		local fate = tonumber(more.luck) or 1
+		local function chance(): string
+			local rare = if more.sure
+				then 1
+				else Fishing.rareChance(fate, tonumber(more.bonus) or 1)
+			return string.format("RARE OR BETTER  %d%%", math.floor(rare * 100 + 0.5))
+		end
+		ui.luckHolder.Position = LUCK_DIVE
+		ui.luck.final(fate, lucky, chance())
+		local falling = GiftCatch.new(gui, "dive", more.gifts.dive, function(index, spot)
+			CastGift:FireServer(id, "dive", index)
+			fate *= Config.Gifts.Times
+			ui.luck.gift(Config.Gifts.Times, fate, Color3.fromRGB(236, 176, 255), spot, chance())
+		end)
+		gifts = falling
+		tapped = falling.tap
 		camera.CFrame = CFrame.lookAt(DiveScene.Origin + Vector3.new(0, 14, 36), DiveScene.Origin)
 		view = function(dt: number)
-			dived = math.min(dived + math.min(dt, 0.1) * pace(), diveTime)
-			hint(dived > 0.5)
+			dived = math.min(dived + math.min(dt, 0.1), diveTime)
 			local t = dived
-			local u = t / diveTime
+			local u, rush = Fishing.rush(t / diveTime, caught.zone)
 			local depth = if u >= 1 then caught.depth else Fishing.depthAt(caught.depth, u)
 			ui.depth.Text = "▼ " .. Format.meters(depth)
 			zoneNow = math.min(Fishing.zoneFor(depth), caught.zone)
 			if zoneNow ~= shown then
 				enter(zoneNow)
 			end
-			settle = smooth((u - 0.82) / 0.18)
-			DiveScene.step(dt, 150 * pace() * smooth(t / 0.5) * (1 - settle), zoneNow, t)
-			ground = -120 + (GROUND + 120) * smooth((u - 0.7) / 0.3)
+			settle = smooth((t - diveTime + 1.2) / 1.2)
+			if t > diveTime - 0.8 then
+				ui.luck.hide() -- последний подарок влился, дальше на экране гнездо и яйцо
+			end
+			DiveScene.step(dt, (45 + 29 * rush) * smooth(t / 0.4) * (1 - settle), zoneNow, t)
+			ground = -120 + (GROUND + 120) * smooth((t - diveTime + 1.7) / 1.7)
 			eggTurn += dt * 0.5
 			putNest()
 			DiveScene.mood(zoneNow, 1 - math.exp(-5 * dt))
@@ -1371,7 +1361,9 @@ function Cast.start()
 				+ Vector3.new(math.sin(t * 0.6) * 5, 5 - 4 * settle, 34 - 7 * settle)
 				+ Vector3.new(math.noise(t * 9, 1), math.noise(t * 9, 5), 0) * shake
 			camTo(CFrame.lookAt(eye, DiveScene.Origin + Vector3.new(0, -5.5 * settle, 0)), dt, 6)
-			camera.FieldOfView = 74 - 18 * settle
+			-- Рывок в начале: угол обзора шире, к дну сужается.
+			camera.FieldOfView = 70 + math.min(rush, 9) * smooth(t / 0.4) - 15 * settle
+			falling.step(t, at)
 		end
 		ui.catcher.Visible = true
 		fade(ui.cover, 1, 0.35)
@@ -1381,7 +1373,10 @@ function Cast.start()
 		if not alive() then
 			return
 		end
-		ui.hint.Visible = false
+		tapped = nil
+		falling.destroy()
+		gifts = nil
+		ui.luck.hide()
 		if more.newZone and caught.zone > 1 then
 			ping.PlaybackSpeed = 1.3
 			ping:Play()
@@ -1462,11 +1457,8 @@ function Cast.start()
 		ScreenFx.flash(RodModel.palette(hookTier).glow, 0.3, 0.35)
 		boom.PlaybackSpeed = 1.15
 		boom:Play()
-		ui.extra.Text = "LUCK ×" .. Format.big(tonumber(more.luck) or 1)
+		ui.extra.Text = "LUCK ×" .. Format.big(fate)
 		shout("GOTCHA!", Ui.ACCENT, HOLD, 0.83)
-		if window then
-			window.show()
-		end
 		tug(0.8)
 		task.wait(HOLD)
 		local waited = os.clock()
@@ -1481,6 +1473,8 @@ function Cast.start()
 			leave(mine, CastFinish) -- сервер промолчал: улов уже в профиле, просто возвращаемся
 			return
 		end
+		-- С пойманными подарками удача больше: в яйце может быть рыба лучше, чем до спуска.
+		caught = result :: Types.CatchResult
 
 		-- 8. Наверх сквозь все биомы: первый икс вылетает в тот миг, как яйцо сорвали с места.
 		whoosh:Play()
@@ -1492,7 +1486,12 @@ function Cast.start()
 			rod.goal = 0.95
 			rod.kick(8)
 		end
-		local climbing = true
+		local rising = GiftCatch.new(gui, "rise", more.gifts.rise, function(index, spot)
+			CastGift:FireServer(id, "rise", index)
+			score.gift(spot)
+		end)
+		gifts = rising
+		tapped = rising.tap
 		ui.extra.Text = if caught.zone > 1
 			then "NEXT: " .. string.upper(Config.Zones[caught.zone - 1].name)
 			else "ALMOST THERE!"
@@ -1512,7 +1511,6 @@ function Cast.start()
 			view = function(frame)
 				view = frame
 			end,
-			pace = pace,
 			tug = function(power)
 				tug(power)
 				pulse.PlaybackSpeed = 0.6 + 0.3 * power
@@ -1531,17 +1529,18 @@ function Cast.start()
 			end,
 			meters = function(depth)
 				ui.depth.Text = "▲ " .. Format.meters(depth)
-				hint(climbing)
 			end,
+			gifts = rising.step,
 		})
-		climbing = false
 		if not alive() then
 			return
 		end
+		tapped = nil
+		rising.destroy()
+		gifts = nil
 
 		-- 9. Поверхность: последние рывки у пирса, прыжок и вылупление (HaulScene).
 		ui.title.Visible = false
-		ui.hint.Visible = false
 		ui.big.Visible = false
 		plunge.PlaybackSpeed = 1.3
 		plunge:Play()
@@ -1555,10 +1554,6 @@ function Cast.start()
 		egg.folder:Destroy()
 		home.destroy()
 		nest = nil
-		if window then
-			window.destroy()
-			window = nil
-		end
 		steering = false
 		hook.lit(true, false)
 		view = nil
@@ -1621,39 +1616,15 @@ function Cast.start()
 			action()
 		end
 	end
-	ui.catcher.MouseButton1Down:Connect(function()
-		holding = true
-		tap()
-	end)
+	ui.catcher.MouseButton1Down:Connect(tap)
 	local KEYS =
 		{ [Enum.KeyCode.Space] = true, [Enum.KeyCode.E] = true, [Enum.KeyCode.ButtonA] = true }
-	UserInputService.InputEnded:Connect(function(input: InputObject)
-		local kind = input.UserInputType
-		if
-			kind == Enum.UserInputType.Touch
-			or kind == Enum.UserInputType.MouseButton1
-			or KEYS[input.KeyCode]
-		then
-			holding = false
-		end
-	end)
-	UserInputService.WindowFocusReleased:Connect(function()
-		holding = false
-	end)
 	UserInputService.InputBegan:Connect(function(input: InputObject)
-		local kind = input.UserInputType
-		if
-			running
-			and (kind == Enum.UserInputType.Touch or kind == Enum.UserInputType.MouseButton1)
-		then
-			holding = true -- и когда палец прижали заранее, ещё до спуска
-		end
 		if
 			running
 			and not UserInputService:GetFocusedTextBox() -- печатает в чат, это не тап
 			and KEYS[input.KeyCode]
 		then
-			holding = true
 			tap()
 		end
 	end)
@@ -1688,10 +1659,20 @@ function Cast.start()
 			task.spawn(HaulScene.preload, value)
 		end
 	end)
-	CastHaul.OnClientEvent:Connect(function(id: any, value: any)
-		if id == castId and typeof(value) == "table" then
-			haul = value
+	CastHaul.OnClientEvent:Connect(function(id: any, value: any, fish: any, about: any)
+		local before = result
+		if id ~= castId or typeof(value) ~= "table" or not before then
+			return
 		end
+		-- Кто в яйце на самом деле: подарки по пути вниз могли поднять удачу.
+		local final = table.clone(before)
+		final.fish, final.oneIn = fish, about.oneIn
+		extra.isNew, extra.luck = about.isNew, about.luck
+		if fish.id ~= before.fish.id then
+			task.spawn(HaulScene.preload, final)
+		end
+		result = final
+		haul = value
 	end)
 	local full = false -- рюкзак полон, а в руках рыба: бросать рано
 	for _, key in { "Bag", "Carrying" } do

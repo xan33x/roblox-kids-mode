@@ -173,13 +173,14 @@ local function reward(player: Player, fighter: Fighter, won: boolean, lane: numb
 			local rare = Config.RarityById[Config.FishById[id].rarity].income
 			local big = Fishing.sizeById(size).income
 			local dyed = if mutant then mutant.income else 1
-			local cash = math.max(1, math.floor(income * Config.Haul.CashSeconds + 0.5))
+			local cash = math.max(1, math.floor(income * Config.Haul.KrakenCash + 0.5))
 			prize.haul = {
 				rarity = rare,
 				size = big,
 				mutation = dyed,
 				rod = 1,
 				streak = 1,
+				gifts = 1,
 				total = rare * big * dyed,
 				cash = cash,
 			}

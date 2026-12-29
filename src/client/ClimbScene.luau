@@ -1,8 +1,9 @@
 --!strict
--- Подъём с яйцом обратно сквозь все биомы (Controllers/Cast, сразу после поклёвки). Удочка тянет
--- рывками: на каждый рывок мир дёргается вниз, а из яйца вылетает икс и вливается в общий счёт
--- (HaulScene.begin). Счётчик метров бежит к нулю, биомы сменяются в обратном порядке, в углу видно,
--- как тянет рыбак (client/AnglerView). Кончается у самой поверхности, дальше — HaulScene.play.
+-- Подъём с яйцом обратно сквозь все биомы (Controllers/Cast, сразу после поклёвки). Крючок рвётся
+-- вверх рывками: на каждый рывок мир дёргается вниз, а из яйца вылетает икс и вливается в общий счёт
+-- (HaulScene.begin). Скорость сама: бросок в начале и всё медленнее к поверхности (Fishing.rush).
+-- Навстречу летят подарки ×2 (client/GiftCatch). Счётчик метров бежит к нулю, биомы сменяются в
+-- обратном порядке. Кончается у самой поверхности, дальше — HaulScene.play.
 
 local Config = require(game:GetService("ReplicatedStorage").Shared.Config)
 local DiveScene = require(script.Parent.DiveScene)
@@ -31,10 +32,10 @@ export type Stage = {
 	score: HaulScene.Score,
 	alive: () -> boolean,
 	view: (frame: (dt: number) -> ()) -> (),
-	pace: () -> number, -- во сколько раз быстрее: палец на экране
-	tug: (power: number) -> (), -- рыбак дёрнул
+	tug: (power: number) -> (), -- рывок
 	enter: (zone: number) -> (), -- название биома, вспышка
 	meters: (depth: number) -> (),
+	gifts: (clock: number, at: Vector3) -> (), -- кадр подарков: сколько секунд поднимаемся, где яйцо
 }
 
 local function smooth(t: number): number
@@ -46,12 +47,13 @@ function ClimbScene.play(stage: Stage)
 	local camera = workspace.CurrentCamera
 	local score = stage.score
 	local egg = stage.egg
-	local seconds = stage.seconds
-	local spent = 0 -- сколько подъёма пройдено, с учётом ускорения
+	local deep = stage.zone
 	local clock = 0
-	local zone = stage.zone
+	local zone = deep
 	local ground, turn = stage.ground, stage.turn
 	local chips = score.left()
+	-- Много иксов — подъём чуть длиннее: каждый нужно успеть прочесть.
+	local seconds = math.max(stage.seconds, chips * H.ChipGap / 0.86 + 0.3)
 	local fired = 0
 	local chipAt, tugAt = -10, 0
 	local heave = 0 -- рывок: 1 и к нулю
@@ -64,21 +66,15 @@ function ClimbScene.play(stage: Stage)
 	end
 	pull(0.6)
 
-	-- Иксы лежат на пути равномерно; последний — чуть раньше поверхности.
-	local function mark(i: number): number
-		return 0.04 + 0.86 * i / math.max(1, chips)
-	end
-
 	stage.view(function(dt: number)
 		dt = math.min(dt, 0.1)
-		local pace = stage.pace()
 		clock += dt
 		heave *= math.exp(-3.6 * dt)
-		-- Не обгоняем иксы: каждому нужно время, чтобы его прочли.
-		local limit = if fired < chips then mark(fired + 1) * seconds + 0.02 else seconds
-		spent = math.min(spent + dt * pace * (0.72 + 0.7 * heave), limit)
-		local u = spent / seconds
-		if fired < chips and u >= mark(fired + 1) - 0.001 and clock - chipAt >= H.ChipGap then
+		local x = math.min(clock / seconds, 1)
+		local u, rush = Fishing.rush(x, deep)
+		-- Иксы вылетают через равное время; последний — чуть раньше поверхности.
+		local due = (0.02 + 0.86 * (fired + 1) / math.max(1, chips)) * seconds
+		if fired < chips and clock >= due and clock - chipAt >= H.ChipGap then
 			fired += 1
 			chipAt = clock
 			local power = score.step(DiveScene.Origin, egg)
@@ -86,7 +82,7 @@ function ClimbScene.play(stage: Stage)
 			if power > 0.35 then
 				ScreenFx.shake(0.4 * power)
 			end
-		elseif clock - tugAt > HEAVE / pace then
+		elseif clock - tugAt > HEAVE then
 			pull(0.15)
 		end
 
@@ -101,7 +97,7 @@ function ClimbScene.play(stage: Stage)
 		end
 
 		local start = smooth(clock / 0.5)
-		local speed = (95 + 130 * heave) * start * pace
+		local speed = (26 + 27 * rush + 90 * heave) * start
 		ground -= speed * dt
 		if ground > -190 then
 			stage.nest.place(ground)
@@ -130,10 +126,11 @@ function ClimbScene.play(stage: Stage)
 		-- Яйцо чуть выше середины: под ним общий икс.
 		local aim = CFrame.lookAt(eye, at + Vector3.new(0, 0.9, 0))
 		camera.CFrame = camera.CFrame:Lerp(aim, 1 - math.exp(-6 * dt))
-		camera.FieldOfView += (62 + 12 * heave + 6 * (pace - 1) - camera.FieldOfView) * (1 - math.exp(
+		camera.FieldOfView += (60 + 9 * heave + 1.3 * rush - camera.FieldOfView) * (1 - math.exp(
 			-7 * dt
 		))
-		if u >= 1 and fired >= chips and clock - chipAt > 0.3 then
+		stage.gifts(clock, at)
+		if x >= 1 and fired >= chips and clock - chipAt > 0.3 then
 			over = true
 		end
 	end)

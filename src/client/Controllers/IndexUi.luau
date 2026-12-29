@@ -225,6 +225,15 @@ function IndexUi.start()
 		return out
 	end
 
+	-- «1 in 50 BILLION»: настоящий шанс при удаче ×1 (Fishing.odds). У Common его нет.
+	local function oddsOf(fish: Types.Fish, mutation: Types.Mutation?): string
+		if fish.zone == Config.KrakenZone.id then
+			return "Kraken monster"
+		end
+		local n = Fishing.odds(fish.id, "normal", if mutation then mutation.id else nil)
+		return if n < 2 then "the most common" else "1 in " .. Format.words(n) .. " at LUCK ×1"
+	end
+
 	local function openFish(fish: Types.Fish, look: number)
 		fishShown, lookShown = fish, look
 		detail.Visible = true
@@ -251,10 +260,14 @@ function IndexUi.start()
 			then "???"
 			else (if mutation then mutation.name .. " " else "") .. fish.name
 		hint.Text = if have
-			then "Caught!  Income ×" .. Format.big(if mutation then mutation.income else 1)
+			then "Caught!  " .. oddsOf(fish, mutation) .. "  ·  Income ×" .. Format.big(
+				if mutation then mutation.income else 1
+			)
+			elseif mutation and fish.zone ~= Config.KrakenZone.id then "Not caught yet:  "
+				.. oddsOf(fish, mutation)
 			elseif mutation then "Not caught yet:  1 in " .. Format.big(mutation.oneIn)
 			elseif fish.zone == Config.KrakenZone.id then "Not caught yet:  beat the Kraken!"
-			else "Not caught yet"
+			else "Not caught yet:  " .. oddsOf(fish, nil)
 		for _, child in looks:GetChildren() do
 			if child:IsA("TextButton") then
 				child:Destroy()

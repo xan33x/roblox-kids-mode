@@ -48,8 +48,13 @@ function KrakenGuest.show(
 		head = head,
 		prize = prize,
 		level = 1,
-		count = { add = nothing, combo = nothing, final = nothing, hide = nothing },
-		card = { bottom = Instance.new("TextLabel"), show = nothing, hide = nothing },
+		count = { add = nothing, combo = nothing, final = nothing, gift = nothing, hide = nothing },
+		card = {
+			bottom = Instance.new("TextLabel"),
+			show = nothing,
+			hide = nothing,
+			room = nothing :: any,
+		},
 		alive = here,
 		out = function()
 			return Kraken.out

@@ -233,7 +233,7 @@ function KrakenFight.reward(
 	end
 	local pool = if #fresh > 0 then fresh else all
 	local id = pool[rng:NextInteger(1, #pool)].id
-	local size = Config.Sizes[Fishing.rollSize(rng, 1, bonus)].id
+	local size = Config.Sizes[Fishing.rollSize(rng:NextNumber(), 1, bonus)].id
 	local zone = Fishing.zoneFor(Fishing.depth(Fishing.power(level)))
 	local mutation = Fishing.rollMutation(rng, zone)
 	return id, size, mutation, Fishing.income(id, size, mutation) * KrakenFight.worth(level)

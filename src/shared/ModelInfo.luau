@@ -435,6 +435,16 @@ local ModelInfo: { [string]: Info } = {
 		size = Vector3.new(6.533, 6.874, 7.593),
 		center = Vector3.new(0, 2.973, -0.453),
 	},
+	gift_cash = {
+		category = "gift",
+		size = Vector3.new(1, 1.3, 1),
+		center = Vector3.new(0, -0.025, 0),
+	},
+	gift_luck = {
+		category = "gift",
+		size = Vector3.new(1, 1.3, 1),
+		center = Vector3.new(0, -0.025, 0),
+	},
 	gull_body = {
 		category = "harbor",
 		size = Vector3.new(0.769, 0.743, 2.977),

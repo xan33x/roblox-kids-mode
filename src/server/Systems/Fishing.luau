@@ -2,7 +2,8 @@
 -- Рыбалка: игрок зашёл за белую линию на пирсе → полоса, ждём тапа сколько угодно → бросок →
 -- погружение → яйцо, иксы и вылупление. Саму катсцену рисует клиент (Controllers/Cast), персонаж
 -- на это время закреплён там, где стоял. Клиент шлёт только «зашёл», «тап» (со своим временем),
--- «отмена» и «досмотрел»; тайминг, глубину, биом, удачу и рыбу считает сервер.
+-- «поймал подарок», «отмена» и «досмотрел»; тайминг, глубину, биом, удачу, подарки и рыбу считает
+-- сервер.
 -- Разделы 3.1–3.4 дизайн-документа и решения раздела 11 от 22.12.2026.
 
 local HttpService = game:GetService("HttpService")
@@ -24,12 +25,24 @@ local C = Config.Cast
 local P = Config.Harbor.Pier
 local FINISH_GRACE = 25 -- клиент не ответил столько секунд после конца катсцены — вернуть самим
 
+-- Чем решился бросок: с большей удачей те же числа дают улов не хуже (Fishing.rollRarity).
+type Draw = { uid: string, rarity: number, kind: number, size: number, mutation: string? }
+
 type CastState = {
 	id: number,
 	stage: string, -- aim / dive
 	barAt: number, -- когда на сервере стартует полоса
 	phase: number,
+	zone: number,
+	first: boolean, -- первый улов в жизни
+	luck: number, -- кубики и пойманные вниз подарки
+	bonus: number, -- удача за коллекцию
+	draw: Draw?,
+	gifts: { [string]: { number } }, -- dive и rise: когда прилетает каждый подарок
+	taken: { [string]: boolean }, -- какие уже пойманы
+	diveAt: number, -- когда крючок ушёл под воду
 	hookAt: number, -- раньше этого яйцо не зацепить: крючок ещё летит
+	riseAt: number, -- когда яйцо пошло наверх
 	doneAt: number, -- раньше этого катсцену не закончить
 	character: Model,
 	from: Vector3,
@@ -37,7 +50,10 @@ type CastState = {
 	streak: number, -- PERFECT подряд вместе с этим забросом
 	cash: number, -- множитель денег удочки, которой забросил
 	fish: Types.CaughtFish?, -- кого поймал
+	isNew: boolean, -- такой клетки в индексе не было
+	newKind: boolean, -- и самого вида тоже
 	haul: Types.HaulResult?, -- уже начисленный бонус
+	name: string, -- чей заброс
 	shout: string?, -- объявление на весь сервер, показать после вылупления
 }
 
@@ -87,13 +103,78 @@ local function backFrame(from: Vector3): CFrame
 	return CFrame.lookAt(at, at - Vector3.zAxis)
 end
 
--- Деньги за улов: один раз за заброс. Все иксы уже известны, рывков и тапов тут нет.
+local function oddsOf(state: CastState): number
+	local fish = state.fish
+	return if fish then Fishing.odds(fish.id, fish.size, fish.mutation) else 1
+end
+
+-- Рыба по удаче этого броска: сразу в профиль, чтобы выход из игры посреди катсцены её не съел.
+-- Зовётся ещё раз на каждый подарок, пойманный по пути вниз: прежнюю рыбу заменяет новая.
+local function settle(profile: Types.Profile, state: CastState)
+	local draw = state.draw
+	if not draw then
+		return
+	end
+	local rarityIndex = Fishing.rollRarity(draw.rarity, state.luck, state.bonus)
+	if state.first then
+		rarityIndex = math.max(3, rarityIndex)
+	end
+	local info = Fishing.fishFor(state.zone, rarityIndex, draw.kind, FishModel.has)
+	local sizeId = Config.Sizes[Fishing.rollSize(draw.size, state.luck, state.bonus)].id
+	local caught: Types.CaughtFish = {
+		uid = draw.uid,
+		id = info.id,
+		size = sizeId,
+		mutation = draw.mutation,
+		income = Fishing.income(info.id, sizeId, draw.mutation),
+	}
+	local look = Fishing.lookOf(draw.mutation)
+	local before = state.fish
+	if before and before.id ~= caught.id then
+		-- Индекс прежней рыбы — как был до броска: её никто не видел.
+		if state.isNew then
+			local bits = bit32.replace(profile.dex[before.id] or 0, 0, look)
+			profile.dex[before.id] = if bits == 0 then nil else bits
+		end
+		if state.newKind then
+			profile.index[before.id] = nil
+		end
+	end
+	if not before or before.id ~= caught.id then
+		-- Новая клетка индекса — новый вид или знакомый вид в новом облике.
+		local bits = profile.dex[caught.id] or 0
+		state.isNew = bit32.extract(bits, look) == 0
+		state.newKind = not profile.index[caught.id]
+		profile.dex[caught.id] = bit32.replace(bits, 1, look)
+		profile.index[caught.id] = true
+	end
+	state.fish = caught
+	-- Над головой она появится, когда катсцена кончится (Systems/Carry ждёт атрибут Casting).
+	profile.carry = caught
+	-- И деньги за неё: заплатит pay() или следующий вход (PlayerData).
+	profile.due = math.floor(
+		caught.income
+			* Config.Haul.CashSeconds
+			* state.cash
+			* Fishing.streakMultiplier(state.streak)
+	)
+	-- Secret и Monster — объявление на весь сервер (раздел 3.4).
+	state.shout = if rarityIndex >= 7
+		then `{state.name} hatched a {string.upper(Config.Rarities[rarityIndex].name)} {info.name}!`
+		else nil
+end
+
+-- Деньги за улов: один раз за заброс. Подарки, пойманные на подъёме, удвоят их потом (onGift).
 local function pay(player: Player, state: CastState): Types.HaulResult?
 	if state.stage ~= "dive" or state.haul then
 		return state.haul
 	end
-	local profile, fish = PlayerData.get(player), state.fish
-	if not profile or not fish then
+	local profile = PlayerData.get(player)
+	if not profile then
+		return nil
+	end
+	local fish = state.fish
+	if not fish then
 		return nil
 	end
 	local H = Config.Haul
@@ -109,6 +190,7 @@ local function pay(player: Player, state: CastState): Types.HaulResult?
 		mutation = look,
 		rod = rod,
 		streak = streak,
+		gifts = 1,
 		total = rarity * size * look * rod * streak,
 		-- Редкость, размер и мутация уже внутри дохода рыбы.
 		cash = math.max(1, math.floor(fish.income * H.CashSeconds * rod * streak + 0.5)),
@@ -209,74 +291,50 @@ local function resolve(player: Player, state: CastState, t: number)
 	local dice, luck = Fishing.rollDice(rng, kinds)
 	local bonus = Fishing.dexLuck(Fishing.dexCount(profile.dex))
 
-	local rarityIndex, probability
-	if first then
-		rarityIndex, probability = 3, Config.Rarities[3].weight / 100
-	else
-		rarityIndex, probability = Fishing.rollRarity(rng, luck, bonus)
-	end
-	local fishInfo = Fishing.fishFor(zone, rarityIndex, rng, FishModel.has)
-	local sizeId = Config.Sizes[Fishing.rollSize(rng, luck, bonus)].id
-	local mutationId = Fishing.rollMutation(rng, zone)
-	local caught: Types.CaughtFish = {
+	-- Подарок, пойманный по пути вниз, удвоит удачу, поэтому рыбу запоминаем вместе с её числами:
+	-- тот же бросок пересчитается с новой удачей (settle) и станет таким же или лучше.
+	state.zone, state.first = zone, first
+	state.luck, state.bonus = luck, bonus
+	state.draw = {
 		uid = HttpService:GenerateGUID(false),
-		id = fishInfo.id,
-		size = sizeId,
-		mutation = mutationId,
-		income = Fishing.income(fishInfo.id, sizeId, mutationId),
+		rarity = rng:NextNumber(),
+		kind = rng:NextNumber(),
+		size = rng:NextNumber(),
+		mutation = Fishing.rollMutation(rng, zone),
 	}
-
-	state.fish = caught
-	-- Новая клетка индекса — новый вид или знакомый вид в новом облике.
-	local bits = profile.dex[fishInfo.id] or 0
-	local look = Fishing.lookOf(mutationId)
-	local isNew = bit32.extract(bits, look) == 0
-	profile.dex[fishInfo.id] = bit32.replace(bits, 1, look)
 	local newZone = zone > profile.bestZone
-	profile.index[fishInfo.id] = true
 	profile.bestDepth = math.max(profile.bestDepth, depth)
 	profile.bestZone = math.max(profile.bestZone, zone)
-	-- Улов сразу в профиле: выйдет из игры посреди катсцены — не потеряет.
-	-- Над головой он появится, когда катсцена кончится (Systems/Carry ждёт атрибут Casting).
-	profile.carry = caught
-	-- И деньги за него: заплатит pay() или следующий вход (PlayerData).
-	profile.due = math.floor(
-		caught.income * Config.Haul.CashSeconds * rod.cash * Fishing.streakMultiplier(streak)
-	)
+	settle(profile, state)
 	PlayerData.changed(player)
 
-	-- Secret и Monster — объявление на весь сервер (раздел 3.4).
-	if rarityIndex >= 7 then
-		state.shout = string.format(
-			"%s hatched a %s %s!",
-			player.DisplayName,
-			string.upper(Config.Rarities[rarityIndex].name),
-			fishInfo.name
-		)
-	end
-
-	local diveTime = Fishing.diveTime(zone)
-	local riseTime = Fishing.riseTime(zone)
+	local diveTime, riseTime = Fishing.diveTime(zone), Fishing.riseTime(zone)
+	local G = Config.Gifts
+	state.gifts = {
+		dive = Fishing.giftTimes(rng, diveTime, G.Dive),
+		rise = Fishing.giftTimes(rng, riseTime, G.Rise),
+	}
 	local before = Fishing.rollTime(dice) + C.WindUp + C.Flight
-	-- Палец на экране ускоряет спуск и подъём (Dive.Fast), поэтому раньше всего — так.
-	state.hookAt = os.clock() + before + diveTime / Config.Dive.Fast
-	state.doneAt = state.hookAt + riseTime / Config.Dive.Fast
-	local result: Types.CatchResult = {
-		fish = caught,
+	state.diveAt = os.clock() + before
+	state.hookAt = state.diveAt + diveTime
+	state.doneAt = state.hookAt + riseTime
+	Remotes.CastResult:FireClient(player, state.id, {
+		fish = state.fish,
 		zone = zone,
 		timing = timing,
 		depth = depth,
-		oneIn = math.max(1, math.floor(1 / probability + 0.5)),
-	}
-	Remotes.CastResult:FireClient(player, state.id, result, {
-		isNew = isNew,
+		oneIn = oddsOf(state),
+	}, {
+		isNew = state.isNew,
 		newZone = newZone,
 		dice = dice,
 		luck = luck,
-		rare = if first then 1 else Fishing.rareChance(luck, bonus),
+		bonus = bonus,
+		sure = first, -- первый улов в жизни — всегда Rare или лучше
 		streak = streak,
 		diveTime = diveTime,
 		riseTime = riseTime,
+		gifts = state.gifts,
 	})
 	local whole = before + diveTime + riseTime + Config.Dive.HatchTime
 	task.delay(whole + FINISH_GRACE, release, player, state, false)
@@ -317,7 +375,16 @@ function onStart(player: Player)
 		stage = "aim",
 		barAt = now + C.Ready,
 		phase = rng:NextNumber(0, C.BarPeriod * 0.25), -- маркер стартует в нижней половине
+		zone = 1,
+		first = false,
+		luck = 1,
+		bonus = 1,
+		draw = nil,
+		gifts = { dive = {}, rise = {} },
+		taken = {},
+		diveAt = 0,
 		hookAt = 0,
+		riseAt = 0,
 		doneAt = 0,
 		character = character,
 		from = root.Position,
@@ -325,7 +392,10 @@ function onStart(player: Player)
 		streak = 0,
 		cash = 1,
 		fish = nil,
+		isNew = false,
+		newKind = false,
 		haul = nil,
+		name = player.DisplayName,
 		shout = nil,
 	}
 	casts[player] = state
@@ -357,15 +427,64 @@ local function onTap(player: Player, castId: any, clientT: any)
 	resolve(player, state, math.max(0, t))
 end
 
+-- Крючок схватил яйцо: с этой секунды известно, что внутри, и начинается подъём.
 local function onHaul(player: Player, castId: any)
 	local state = casts[player]
-	if not state or state.id ~= castId or state.stage ~= "dive" or os.clock() < state.hookAt then
+	if
+		not state
+		or state.id ~= castId
+		or state.stage ~= "dive"
+		or state.haul
+		or os.clock() < state.hookAt - Config.Gifts.Slack
+	then
 		return
 	end
-	local first = state.haul == nil
 	local haul = pay(player, state)
-	if haul and first then
-		Remotes.CastHaul:FireClient(player, state.id, haul)
+	if haul then
+		state.riseAt = os.clock()
+		Remotes.CastHaul:FireClient(player, state.id, haul, state.fish, {
+			oneIn = oddsOf(state),
+			isNew = state.isNew,
+			luck = state.luck,
+		})
+	end
+end
+
+-- Подарок ×2: way — dive (удача) или rise (деньги), index — который по счёту. Поймать можно не раньше,
+-- чем он долетел, и каждый только раз.
+local function onGift(player: Player, castId: any, way: any, index: any)
+	local state = casts[player]
+	if not state or state.id ~= castId or state.stage ~= "dive" then
+		return
+	end
+	if (way ~= "dive" and way ~= "rise") or typeof(index) ~= "number" then
+		return
+	end
+	local at = state.gifts[way][index]
+	local haul = state.haul
+	if not at or (way == "dive") ~= (haul == nil) then
+		return
+	end
+	local G = Config.Gifts
+	local from = if way == "dive" then state.diveAt else state.riseAt
+	local key = way .. index
+	if state.taken[key] or os.clock() < from + at - G.Early - G.Slack then
+		return
+	end
+	local profile = PlayerData.get(player)
+	if not profile then
+		return
+	end
+	state.taken[key] = true
+	if not haul then
+		state.luck *= G.Times
+		settle(profile, state) -- сразу: выйдет из игры до крючка — лучшая рыба уже его
+	else
+		profile.money += haul.cash * (G.Times - 1)
+		haul.gifts *= G.Times
+		haul.total *= G.Times
+		haul.cash *= G.Times
+		PlayerData.changed(player)
 	end
 end
 
@@ -406,6 +525,7 @@ function FishingSystem.start()
 	Remotes.CastStart.OnServerEvent:Connect(onStart)
 	Remotes.CastTap.OnServerEvent:Connect(onTap)
 	Remotes.CastHaul.OnServerEvent:Connect(onHaul)
+	Remotes.CastGift.OnServerEvent:Connect(onGift)
 	Remotes.CastFinish.OnServerEvent:Connect(onFinish)
 	Remotes.CastCancel.OnServerEvent:Connect(onCancel)
 	local function watch(player: Player)

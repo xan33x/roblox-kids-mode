@@ -134,6 +134,8 @@ blender --background --factory-startup --python-exit-code 1 --python art/voxel/b
 
 Портреты в окнах FISHES и INDEX рендерятся с тех же моделей: сначала собери рыбу, потом `ui/portraits.py`, порядок листов — `client/FishArt`.
 
+Подарки ×2 (`voxel/gift.py`, `client/GiftCatch`): `gift_luck` 93467216645099, `gift_cash` 73530314161922. Светящаяся сетка — `<Имя>Glow`, шаги те же, что у рыб.
+
 Крутящийся кубик для частиц — 108752145675009 (`voxel/cube_sheet.png`, 4 × 4 кадра).
 
 ## Загруженные ассеты

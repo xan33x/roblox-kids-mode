@@ -141,6 +141,35 @@ function Fishing.dive(depth: number, chosen: number): (number, number)
 	return math.min(depth, Config.Zones[chosen + 1].depth - 1), chosen
 end
 
+-- Путь крючка: пройденная доля (0…1) и скорость, когда прошла доля x времени. Рывок в начале и всё
+-- медленнее к концу; глубокий биом — рывок резче. Скорость у самого конца — 1.
+function Fishing.rush(x: number, zone: number): (number, number)
+	local D = Config.Dive
+	local extra = D.RushMin + D.RushPerZone * (zone - 1) - 1
+	local left = 1 - math.clamp(x, 0, 1)
+	return (1 - left + extra * (1 - left ^ 3) / 3) / (1 + extra / 3), 1 + extra * left ^ 2
+end
+
+-- Когда подарки встретят крючок: секунды от начала пути длиной seconds. way — Config.Gifts.Dive или
+-- Rise. Промежутки чуть разные, чтобы ловить на слух и на глаз, а не по счёту.
+function Fishing.giftTimes(
+	rng: Random,
+	seconds: number,
+	way: { First: number, Tail: number, Most: number }
+): { number }
+	local gap = Config.Gifts.Gap
+	local room = seconds - way.Tail - way.First
+	local count = math.clamp(math.floor(room / gap + 1e-6) + 1, 1, way.Most)
+	local every = if count > 1 then room / (count - 1) else 0
+	local spare = math.max(0, every - gap) / 2
+	local times = {}
+	for i = 1, count do
+		local shift = if i == 1 or i == count then 0 else rng:NextNumber(-spare, spare)
+		times[i] = way.First + every * (i - 1) + shift
+	end
+	return times
+end
+
 -- Сколько секунд крючок уходит вглубь.
 function Fishing.diveTime(zone: number): number
 	return Config.Dive.DiveMin + Config.Dive.DivePerZone * (zone - 1)
@@ -160,14 +189,48 @@ function Fishing.depthAt(total: number, t: number): number
 	return (total + 1) ^ t - 1
 end
 
--- Веса редкостей. luck — удача кубиков: чем реже рыба, тем сильнее она растёт (Rarities.lift).
--- bonus — удача за коллекцию: прямо умножает всё от Rare и выше.
+-- Веса при удаче ×1: ровно «1 из N» из справочника, Common — всё остальное.
+local BASE: { number } = {}
+do
+	local rest = 100
+	for i = #Config.Rarities, 2, -1 do
+		BASE[i] = 100 / Config.Rarities[i].oneIn
+		rest -= BASE[i]
+	end
+	BASE[1] = rest
+end
+
+-- Веса редкостей. luck — удача кубиков и подарков: чем реже рыба, тем сильнее она растёт. При ×1
+-- шанс ровно «1 из N»; дальше вес быстро догоняет обычный (при ×10 разница уже небольшая, при ×100
+-- её почти нет) и растёт как удача ^ lift. bonus — удача за коллекцию: прямо умножает всё от Rare.
 function Fishing.rarityWeights(luck: number, bonus: number): { number }
+	luck = math.max(1, luck)
 	local weights = {}
 	for i, rarity in Config.Rarities do
-		weights[i] = rarity.weight * luck ^ rarity.lift * (if i >= 3 then bonus else 1)
+		weights[i] = rarity.weight
+			* (BASE[i] / rarity.weight) ^ (1 / luck)
+			* luck ^ rarity.lift
+			* (if i >= 3 then bonus else 1)
 	end
 	return weights
+end
+
+-- «1 из N» при удаче ×1: такая редкость, такой размер или крупнее, такая мутация.
+function Fishing.odds(fishId: string, sizeId: string, mutationId: string?): number
+	local n = Config.RarityById[Config.FishById[fishId].rarity].oneIn
+	local total, tail, found = 0, 0, false
+	for _, size in Config.Sizes do
+		total += size.weight
+		found = found or size.id == sizeId
+		if found then
+			tail += size.weight
+		end
+	end
+	local mutation = Fishing.mutationById(mutationId)
+	n *= total / tail * (if mutation then mutation.oneIn else 1)
+	-- Три значащие цифры: «1 in 556,000» читается лучше, чем «1 in 555,556».
+	local round = 10 ^ math.max(0, math.floor(math.log10(math.max(n, 1))) - 2)
+	return math.floor(n / round + 0.5) * round
 end
 
 local function pick(weights: { number }, roll: number): (number, number)
@@ -187,9 +250,10 @@ local function pick(weights: { number }, roll: number): (number, number)
 	return #weights, weights[#weights] / total
 end
 
--- Индекс редкости и её вероятность (для «1 из N»).
-function Fishing.rollRarity(rng: Random, luck: number, bonus: number): (number, number)
-	return pick(Fishing.rarityWeights(luck, bonus), rng:NextNumber())
+-- Индекс редкости. roll — 0…1: с тем же числом большая удача даёт ту же редкость или выше, поэтому
+-- подарок, пойманный после броска, улов только улучшает.
+function Fishing.rollRarity(roll: number, luck: number, bonus: number): number
+	return (pick(Fishing.rarityWeights(luck, bonus), roll))
 end
 
 -- Шанс Rare и реже при такой удаче (0…1): показываем после кубиков.
@@ -204,14 +268,14 @@ function Fishing.rareChance(luck: number, bonus: number): number
 	return rare / total
 end
 
--- Крупные размеры от удачи тоже чаще, но мягче, чем редкости.
-function Fishing.rollSize(rng: Random, luck: number, bonus: number): number
+-- Крупные размеры от удачи тоже чаще, но мягче, чем редкости. roll — как у rollRarity.
+function Fishing.rollSize(roll: number, luck: number, bonus: number): number
 	local gain = luck ^ Config.Dice.SizeLift * math.sqrt(bonus)
 	local weights = {}
 	for i, size in Config.Sizes do
 		weights[i] = size.weight * (if i >= 3 then gain else 1)
 	end
-	return (pick(weights, rng:NextNumber()))
+	return (pick(weights, roll))
 end
 
 -- Мутация или nil. Проверяем от самой редкой; minZone — с какого биома она бывает.
@@ -229,7 +293,7 @@ end
 function Fishing.fishFor(
 	zone: number,
 	rarityIndex: number,
-	rng: Random,
+	roll: number,
 	allowed: (id: string) -> boolean
 ): Types.Fish
 	local zoneId = Config.Zones[zone].id
@@ -240,20 +304,21 @@ function Fishing.fishFor(
 			table.insert(found, fish)
 		end
 	end
-	return if #found > 0 then found[rng:NextInteger(1, #found)] else Config.Fish[1]
+	return if #found > 0
+		then found[math.min(math.floor(roll * #found) + 1, #found)]
+		else Config.Fish[1]
 end
 
--- Величина рыбы в студах: реже — крупнее, и ещё размер (Huge, Colossal…). most — потолок:
--- в аквариуме, над головой и в кадре места разное.
+-- Величина рыбы: реже — крупнее (Rarities.girth), и ещё размер (Huge, Colossal…). most — сколько
+-- места есть: в аквариуме, над головой и в кадре его разное. Крупных прижимает к потолку плавно:
+-- из двух рыб та, что больше, остаётся больше везде.
 function Fishing.girth(fishId: string, sizeId: string, most: number): number
-	local rarity = Config.FishById[fishId].rarity
-	local index = 1
-	for i, info in Config.Rarities do
-		if info.id == rarity then
-			index = i
-		end
-	end
-	return math.min((1.7 + index * 0.42) * Fishing.sizeById(sizeId).scale, most)
+	local full = Config.RarityById[Config.FishById[fishId].rarity].girth
+		* Fishing.sizeById(sizeId).scale
+	local knee = most * 0.4
+	return if full <= knee
+		then full
+		else most - (most - knee) * math.exp((knee - full) / (most - knee))
 end
 
 -- Номер облика для индекса: 0 — обычный, дальше мутации по порядку в Config.

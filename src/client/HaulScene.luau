@@ -1,6 +1,7 @@
 --!strict
 -- Яйцо вытаскивают из воды (Controllers/Cast). Всё само, тапать не нужно:
---   счёт (begin) — на каждый рывок добавляется икс: редкость, размер, мутация, удочка, серия;
+--   счёт (begin) — на каждый рывок добавляется икс: редкость, размер, мутация, удочка, серия, а
+--     между ними — подарки ×2, пойманные по пути (client/GiftCatch);
 --     пятна на яйце меняют цвет вместе со счётом. Идёт с поклёвки и весь подъём сквозь биомы
 --     (client/ClimbScene);
 --   пирс — удочка гнётся, яйцо подтягивают к кромке последними рывками;
@@ -59,6 +60,8 @@ export type Score = {
 	left: () -> number, -- сколько иксов ещё не показано
 	-- Следующий икс вылетает из яйца (at — где оно в мире). Возвращает силу рывка 0…1.
 	step: (at: Vector3, egg: Egg.Egg) -> number,
+	-- Поймал подарок ×2: общий икс и деньги удваиваются. from — где он был на экране.
+	gift: (from: Vector3) -> (),
 	haul: Types.HaulResult,
 	dress: (egg: Egg.Egg) -> (), -- перекрасить другое яйцо в тот же цвет
 	share: () -> number, -- насколько редкий цвет: 0…1
@@ -84,7 +87,7 @@ local function buildUi(gui: ScreenGui)
 	-- Счёт: одно число. Иксы вылетают из яйца и вливаются в него, без подписей.
 	local score = Ui.new("Frame", {
 		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 0.91, -6),
+		Position = UDim2.new(0.5, 0, 0.945, -6), -- под «×2 CASH!», оно висит под кольцом
 		Size = UDim2.fromOffset(760, 150),
 		BackgroundTransparency = 1,
 		ZIndex = 6,
@@ -272,6 +275,15 @@ function HaulScene.begin(gui: ScreenGui, caught: Types.CatchResult, haul: Types.
 			end
 			return chip.power
 		end,
+		gift = function(from: Vector3)
+			local times = Config.Gifts.Times
+			total *= times
+			-- То же самое сервер уже сделал у себя (Systems/Fishing.onGift).
+			haul.gifts *= times
+			haul.total *= times
+			haul.cash *= times
+			ui.count.add(times, total, Ui.GOOD, from)
+		end,
 		dress = function(egg: Egg.Egg)
 			egg.gems(gem, rare > 0.25)
 		end,
@@ -307,7 +319,7 @@ function HaulScene.play(stage: Stage, caught: Types.CatchResult, extra: any, sco
 	-- Рыба ждёт внутри: строим заранее, чтобы в миг раскрытия кадр не дёрнулся.
 	local fish = FishModel.create(
 		caught.fish.id,
-		math.max(Fishing.girth(caught.fish.id, caught.fish.size, 16), 2.4),
+		Fishing.girth(caught.fish.id, caught.fish.size, 34),
 		caught.fish.mutation
 	)
 	local extents = fish:GetExtentsSize()
@@ -606,7 +618,7 @@ function HaulScene.play(stage: Stage, caught: Types.CatchResult, extra: any, sco
 	FishFx.attach(fish, true, 1.6)
 	local rig = FishModel.rig(fish)
 	local top = Vector3.new(stand.X, HANDS + 0.7 + extents.Y / 2, stand.Z)
-	local hero, focus = shot(HANDS - 1, extents.Y * 1.16 + 2.5, long, 0.4)
+	local hero, focus = shot(HANDS - 1, extents.Y * 1.16 + 2.5, long, ui.card.room(caught.oneIn))
 	local coins = burst(place, top, math.floor(16 + 34 * power), stand.Y + 0.1)
 	local heroAt = os.clock()
 	local punch = 0.6 + hype
@@ -633,7 +645,7 @@ function HaulScene.play(stage: Stage, caught: Types.CatchResult, extra: any, sco
 	end)
 
 	ui.cash.Text = "+$0"
-	ui.card.show(caught.fish, "  1 in " .. Format.big(caught.oneIn), extra.isNew == true)
+	ui.card.show(caught.fish, "", extra.isNew == true, caught.oneIn, tonumber(extra.luck))
 
 	-- Деньги набегают; тап пролистывает.
 	local done = false

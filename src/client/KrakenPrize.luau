@@ -91,11 +91,7 @@ function KrakenPrize.play(stage: Stage)
 		end
 	end
 	-- Та же величина, что потом над головой (Systems/Carry): подмены не видно.
-	local model = FishModel.create(
-		fish.id,
-		math.max(Fishing.girth(fish.id, fish.size, 8.5), 2.4),
-		fish.mutation
-	)
+	local model = FishModel.held(fish)
 	stage.keep(model)
 	-- Монстра игрок видит впервые: пока висит яйцо, его форма и окраска успевают загрузиться.
 	task.spawn(function()
