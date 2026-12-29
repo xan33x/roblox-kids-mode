@@ -425,10 +425,6 @@ function KrakenFight.start()
 			play(squish, 0.8)
 			ScreenFx.shake(0.9)
 			punch = 8
-		elseif kind == "snap" then
-			play(clack, 0.4)
-			play(boom, 1.2)
-			ScreenFx.shake(0.5)
 		elseif kind == "smack" then
 			play(thump, 0.7)
 			play(squish, 0.9)

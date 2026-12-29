@@ -33,26 +33,39 @@ for _, attack in F.Attacks do
 end
 
 -- Колода из count карт: за круг выходят все, у каждого круга свой порядок, на стыке не повторяются.
-local function deck(seed: number, turn: number, count: number): { number }
+-- early — карта, которая в первом круге выходит первой или второй: бой короткий, её должны увидеть.
+local function deck(seed: number, turn: number, count: number, early: number?): { number }
 	local rng = Random.new(seed * 31 + turn)
 	local cards = {}
 	for i = 1, count do
 		cards[i] = i
 	end
 	rng:Shuffle(cards)
+	local from = if early and turn == 0 then table.find(cards, early) else nil
+	if from and from > 2 then
+		local to = rng:NextInteger(1, 2)
+		cards[from], cards[to] = cards[to], cards[from]
+	end
 	return cards
 end
 
-local function draw(seed: number, round: number, count: number): number
+local function draw(seed: number, round: number, count: number, early: number?): number
 	local turn, place = (round - 1) // count, (round - 1) % count + 1
-	local cards = deck(seed, turn, count)
+	local cards = deck(seed, turn, count, early)
 	if turn > 0 then
-		local before = deck(seed, turn - 1, count)
+		local before = deck(seed, turn - 1, count, early)
 		if before[#before] == cards[1] then
 			cards[1], cards[2] = cards[2], cards[1]
 		end
 	end
 	return cards[place]
+end
+
+local SNARE = 1
+for i, attack in F.Attacks do
+	if attack.id == "snare" then
+		SNARE = i
+	end
 end
 
 local function ammoOf(seed: number, round: number): string
@@ -62,7 +75,7 @@ end
 -- Из щупальца (grab) боец стреляет с лёту, без сцены заряжания, а маяк её пропускать не может:
 -- вместо grab ему достаётся следующая атака.
 local function attackOf(seed: number, round: number): { id: string, time: number }
-	local index = draw(seed, round, #F.Attacks)
+	local index = draw(seed, round, #F.Attacks, SNARE)
 	if F.Attacks[index].id == "grab" and ammoOf(seed, round) == "tracker" then
 		index = index % #F.Attacks + 1
 	end

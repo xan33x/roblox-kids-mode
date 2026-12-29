@@ -1,7 +1,7 @@
 --!strict
 -- Что происходит между кругами и выстрелом (Controllers/KrakenFight): Кракен атакует, боец уходит.
--- Атак восемь (Config.Kraken.Attacks, порядок — shared/KrakenFight), и у каждой своё всё: чем бьёт
--- Кракен, как уворачивается боец, что летит и откуда смотрит камера. Девятая — smack: все круги мимо,
+-- Атак семь (Config.Kraken.Attacks, порядок — shared/KrakenFight), и у каждой своё всё: чем бьёт
+-- Кракен, как уворачивается боец, что летит и откуда смотрит камера. Восьмая — smack: все круги мимо,
 -- и бойца сбивает с ног. Только вид: на сервере боец стоит на месте.
 --
 -- Атака — таблица: события по времени, pose(k) — где боец, shot(k) — откуда камера; k — секунды от
@@ -783,59 +783,6 @@ function KrakenActs.start(
 			),
 				76,
 				9
-		end
-	elseif id == "bite" then
-		-- Бросается сам, пастью: от первого укуса — кувырок, через второй — прыжок над головой.
-		local aside = place(side * math.min(wide, 6.5), 0)
-		pose = track(home, {
-			{ from = 0.52, to = 0.98, at = aside, kind = "roll" },
-			{ from = 1.24, to = 2.02, at = H, kind = "flip", high = 9.5 },
-		})
-		local BITES = { 0.78, 1.5 }
-		local reach = math.clamp((H - CENTER).Magnitude - 11.5, 6, 13)
-		if lead then
-			local angle = math.atan2(side * math.min(wide, 6.5), (H - CENTER).Magnitude)
-			act(0, 2.1, function(k, face, move)
-				local rear1 = ease(k, 0, 0.42) * (1 - ease(k, 0.6, 0.72))
-				local go1 = ease(k, 0.6, 0.76) * (1 - ease(k, 0.92, 1.2))
-				local rear2 = ease(k, 0.96, 1.26) * (1 - ease(k, 1.34, 1.44))
-				local go2 = ease(k, 1.34, 1.48) * (1 - ease(k, 1.66, 2.05))
-				local up, go = rear1 + rear2, go1 + go2
-				-- Захлопывает в миг удара.
-				local shut = math.max(
-					ease(k, 0.74, 0.8) * (1 - ease(k, 0.98, 1.1)),
-					ease(k, 1.46, 1.52) * (1 - ease(k, 1.75, 1.95))
-				)
-				face.jaw = math.max(0.75 * up, 1.2 * go) * (1 - shut)
-				face.brow, face.throat, face.tongue = 1, 0.4 + 0.5 * go, 0.7 * up
-				face.stretch, face.fins = 0.7 * go - 0.5 * up, 1 - 0.8 * go
-				move.forward = -5 * up + reach * go
-				move.lift = 3.5 * up + 2.5 * go
-				move.pitch = -0.35 * up + 0.62 * go
-				move.yaw = side * angle * ease(k, 0.98, 1.3) * (1 - ease(k, 1.8, 2.1))
-			end)
-		else
-			Kraken.slam(H, begins + BITES[1])
-			Kraken.slam(aside, begins + BITES[2])
-		end
-		for i, time in BITES do
-			local at = if i == 1 then H else aside
-			on(time - 0.12, function()
-				feel("swish", 0.7)
-			end)
-			crush(time, at)
-			on(time, function()
-				feel("snap", 1)
-				KrakenFx.sparks(at, fwd, 26, Color3.fromRGB(255, 240, 200), 40)
-			end)
-		end
-		shot = function(k)
-			local p = pose(k).at.Position
-			if k < 1.12 then
-				return from(p, -side * 6, 2.4, -10, 0.42), 78, 8
-			end
-			-- Сбоку и ниже: пролетает над пастью.
-			return from(aside, side * 7, 0.5, -11, 0.4), 80, 6
 		end
 	elseif id == "smack" then
 		-- Все круги мимо: щупальце сносит бойца, он катится и встаёт.
