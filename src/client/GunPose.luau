@@ -18,10 +18,21 @@ export type State = {
 	reload: number, -- 0…1 ход перезарядки; 0 и 1 — не перезаряжает
 	draw: number, -- 0 ружьё за спиной, рука тянется к нему, 1 уже в руках
 	tuck: number, -- 1 — в воздухе или в перекате: ноги поджаты, ружьё к груди
+	toss: number, -- 0…1 ход броска: ружьё взлетает, делает оборот и ложится обратно в руки
+	show: number, -- 1 — повёрнуто патронташем и лотком к камере (сцена заряжания, client/KrakenLoad)
 }
 
 function GunPose.rest(): State
-	return { aim = -Vector3.zAxis, crouch = 0, kick = 0, reload = 0, draw = 1, tuck = 0 }
+	return {
+		aim = -Vector3.zAxis,
+		crouch = 0,
+		kick = 0,
+		reload = 0,
+		draw = 1,
+		tuck = 0,
+		toss = 0,
+		show = 0,
+	}
 end
 
 -- Где ружьё у старого R6: его руки просто вытянуты вперёд (поза «gun» в Controllers/Poses).
@@ -89,7 +100,8 @@ function GunPose.solve(character: Model, state: State, ground: number): (BodyRig
 	local shoulders = (
 		(chest * rig.RightShoulder.c0).Position + (chest * rig.LeftShoulder.c0).Position
 	) / 2
-	local line = CFrame.lookAlong(Vector3.zero, aim) * CFrame.Angles(0.16 * kick, 0, 0.5 * work)
+	local line = CFrame.lookAlong(Vector3.zero, aim)
+		* CFrame.Angles(0.16 * kick, 0, 0.5 * work + 0.34 * state.show)
 	local gun = CFrame.new(
 		shoulders
 			+ (
@@ -103,8 +115,26 @@ function GunPose.solve(character: Model, state: State, ground: number): (BodyRig
 				* size
 	) * line
 
-	-- Голова смотрит вдоль ствола, щекой к прикладу.
+	-- Подброшено: летит вверх и вертится через дуло вокруг своей середины, а руки ждут под ним.
+	local loose = gun
+	if state.toss > 0 and state.toss < 1 then
+		local v = state.toss
+		local high = 4 * v * (1 - v)
+		loose = gun
+				* CFrame.new(0, 0.1, -0.7)
+				* CFrame.Angles(-math.pi * 2 * v, 0, 0)
+				* CFrame.new(0, -0.1, 0.7)
+			+ Vector3.new(0, 3.1 * high, -0.5 * high) * size
+		gun += Vector3.new(0, 0.35 * high - 0.2 * smooth(0.85, 1, v) * (1 - v) * 6, 0) * size
+	end
+
+	-- Голова смотрит вдоль ствола, щекой к прикладу; на подброшенное ружьё и на патрон — глазами за ними.
 	local gaze = CFrame.lookAlong(Vector3.zero, flat.Unit) * CFrame.Angles(0, 0, -0.16)
+	if loose ~= gun then
+		gaze *= CFrame.Angles(0.7 * math.sin(state.toss * math.pi), 0, 0)
+	elseif state.show > 0 then
+		gaze = gaze:Lerp(CFrame.Angles(-0.45, 0.35, 0), 0.8 * state.show)
+	end
 	BodyRig.set(
 		rig,
 		out,
@@ -143,7 +173,7 @@ function GunPose.solve(character: Model, state: State, ground: number): (BodyRig
 	local reach = smooth(0.08, 0.26, state.reload) * (1 - smooth(0.7, 0.9, state.reload))
 	local fore = Harpoon.Fore:Lerp(Harpoon.Handle + Vector3.new(0, 0, Harpoon.Pull * bolt), reach)
 	-- Достаёт из-за спины: рука уже на рукояти, ружьё дугой через плечо идёт вперёд, левая ждёт его.
-	local taken = gun
+	local taken = loose
 	local over = 1 - smooth(0.32, 1, state.draw)
 	if over > 0 then
 		local torso = BackGear.torso(character)
@@ -157,7 +187,7 @@ function GunPose.solve(character: Model, state: State, ground: number): (BodyRig
 		"Right",
 		right,
 		chest,
-		taken * Harpoon.Grip,
+		(if loose ~= gun then gun else taken) * Harpoon.Grip,
 		aim:Lerp(taken.LookVector, over),
 		Vector3.new(0.9, -0.9, 0.3):Lerp(Vector3.new(1, 0.7, -0.5), over)
 	)

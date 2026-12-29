@@ -75,6 +75,11 @@ local ModelInfo: { [string]: Info } = {
 		size = Vector3.new(51.3, 0.02, 37.3),
 		center = Vector3.new(0, 0, 0),
 	},
+	arm_ice = {
+		category = "orbit",
+		size = Vector3.new(3.927, 4.964, 3.141),
+		center = Vector3.new(-0.426, 0.008, -0.092),
+	},
 	beach_ball = {
 		category = "beach",
 		size = Vector3.new(1.835, 1.836, 1.802),
@@ -440,6 +445,26 @@ local ModelInfo: { [string]: Info } = {
 		size = Vector3.new(2.375, 0.121, 1.152),
 		center = Vector3.new(1.118, 0, 0.172),
 	},
+	gun_ice = {
+		category = "gun",
+		size = Vector3.new(11.22, 14.327, 36.354),
+		center = Vector3.new(0.518, 0.916, -4.938),
+	},
+	harpoon_bolt = {
+		category = "gun",
+		size = Vector3.new(3.6, 1.337, 1.92),
+		center = Vector3.new(-0.04, 0, 0),
+	},
+	harpoon_gun = {
+		category = "gun",
+		size = Vector3.new(10.96, 14, 37.12),
+		center = Vector3.new(0.52, 0.92, -4.96),
+	},
+	harpoon_spear = {
+		category = "gun",
+		size = Vector3.new(4.32, 3.905, 28.56),
+		center = Vector3.new(0, 0, -9.32),
+	},
 	helicopter = {
 		category = "sea",
 		size = Vector3.new(5.953, 9.03, 20.632),
@@ -629,6 +654,11 @@ local ModelInfo: { [string]: Info } = {
 		category = "sea",
 		size = Vector3.new(23.678, 15.184, 21.185),
 		center = Vector3.new(-0.006, 1.35, 0.002),
+	},
+	kraken_ice = {
+		category = "orbit",
+		size = Vector3.new(16.068, 29.653, 21.697),
+		center = Vector3.new(0.009, 8.056, 1.739),
 	},
 	kraken_lid = {
 		category = "sea",
@@ -950,6 +980,11 @@ local ModelInfo: { [string]: Info } = {
 		size = Vector3.new(17.3, 37.555, 49.867),
 		center = Vector3.new(0, 16.178, -3.652),
 	},
+	planet = {
+		category = "orbit",
+		size = Vector3.new(70.636, 21.221, 70.636),
+		center = Vector3.new(0, 29.389, 0),
+	},
 	pond_1 = {
 		category = "training",
 		size = Vector3.new(11.173, 4.131, 10.827),
@@ -1080,6 +1115,11 @@ local ModelInfo: { [string]: Info } = {
 		size = Vector3.new(7.24, 6.3, 6.825),
 		center = Vector3.new(0.033, 2.95, 0.088),
 	},
+	scorch = {
+		category = "orbit",
+		size = Vector3.new(6.326, 1.303, 6.598),
+		center = Vector3.new(-0.141, -0.144, 0.217),
+	},
 	sea_crates = {
 		category = "sea",
 		size = Vector3.new(5.698, 4.072, 5.748),
@@ -1095,6 +1135,31 @@ local ModelInfo: { [string]: Info } = {
 		size = Vector3.new(5.581, 5.306, 5.692),
 		center = Vector3.new(0, -0.207, 0),
 	},
+	shell_fire = {
+		category = "gun",
+		size = Vector3.new(2.48, 7.62, 2.48),
+		center = Vector3.new(0, 0.15, 0),
+	},
+	shell_ice = {
+		category = "gun",
+		size = Vector3.new(2.683, 7.38, 2.675),
+		center = Vector3.new(0.022, 0.03, -0.031),
+	},
+	shell_plasma = {
+		category = "gun",
+		size = Vector3.new(2.4, 7.52, 2.4),
+		center = Vector3.new(0, 0.1, 0),
+	},
+	shell_tracker = {
+		category = "gun",
+		size = Vector3.new(2.4, 7.33, 2.4),
+		center = Vector3.new(0, 0.005, 0),
+	},
+	shell_volt = {
+		category = "gun",
+		size = Vector3.new(2.432, 7.35, 2.42),
+		center = Vector3.new(0, 0.015, 0),
+	},
 	spawn_plaza = {
 		category = "beach",
 		size = Vector3.new(10.6, 1.13, 10.6),
@@ -1104,6 +1169,41 @@ local ModelInfo: { [string]: Info } = {
 		category = "beach",
 		size = Vector3.new(1.634, 0.39, 1.566),
 		center = Vector3.new(-0.004, 0.14, 0.077),
+	},
+	station_aft = {
+		category = "orbit",
+		size = Vector3.new(10.367, 9.24, 24.09),
+		center = Vector3.new(-0.066, 0.042, 21.955),
+	},
+	station_core = {
+		category = "orbit",
+		size = Vector3.new(13.495, 15.829, 20),
+		center = Vector3.new(0.198, 1.741, 0),
+	},
+	station_drum = {
+		category = "orbit",
+		size = Vector3.new(18.18, 18.136, 17.6),
+		center = Vector3.new(0.231, -0.468, -17.2),
+	},
+	station_gun = {
+		category = "orbit",
+		size = Vector3.new(8.1, 8.1, 16.1),
+		center = Vector3.new(0, 0, -6.55),
+	},
+	station_nose = {
+		category = "orbit",
+		size = Vector3.new(16.34, 16.34, 5.6),
+		center = Vector3.new(0, 0, -28.4),
+	},
+	station_ring = {
+		category = "orbit",
+		size = Vector3.new(24.986, 24.51, 3.22),
+		center = Vector3.new(0, 0, 0),
+	},
+	station_wing = {
+		category = "orbit",
+		size = Vector3.new(27.479, 1.871, 9.92),
+		center = Vector3.new(13.739, 0, 0),
 	},
 	sunken_plane = {
 		category = "sea",
@@ -1159,6 +1259,11 @@ local ModelInfo: { [string]: Info } = {
 		category = "aquarium",
 		size = Vector3.new(15.243, 9.101, 7.36),
 		center = Vector3.new(-0.505, 3.904, -0.192),
+	},
+	tracker_claw = {
+		category = "gun",
+		size = Vector3.new(0.89, 2.325, 0.36),
+		center = Vector3.new(-0.155, 0.987, 0),
 	},
 	weed_mat = {
 		category = "sea",

@@ -119,8 +119,14 @@ export type KrakenBlow = {
 	damage: number,
 	quality: number, -- 0…1: насколько в такт
 	crit: boolean,
+	ammo: string, -- каким патроном, Config.Kraken.Ammo
+	load: boolean, -- перед выстрелом была сцена заряжания
+	dodgedAt: number, -- увернулся: сцена заряжания или сразу выстрел
 	throwsAt: number,
-	hitsAt: number,
+	landsAt: number, -- гарпун долетел
+	hitsAt: number, -- и урон: у маяка его наносит луч со спутника, позже
+	next: string?, -- какой патрон зарядит потом; nil — его покажет сцена заряжания
+	endsAt: number, -- начинается следующий залп
 	spot: number, -- куда попал, для Controllers/Kraken.spot
 	attack: string, -- от чего боец перед этим уворачивался, Config.Kraken.Attacks
 	round: number, -- какой это залп: от него зависит, каким приёмом стреляет

@@ -16,39 +16,67 @@ local F = Config.Kraken
 export type Volley = {
 	notes: { number }, -- когда кольцо сойдётся с кругом
 	closes: number, -- последний круг уже не засчитать
-	throws: number, -- гарпун вылетает из руки
-	hits: number, -- и попадает
+	dodges: number, -- увернулся от атаки
+	throws: number, -- гарпун вылетает из ружья
+	lands: number, -- долетает
+	hits: number, -- и урон (у маяка — от луча со спутника)
 	length: number, -- начинается следующий залп
 	attack: string, -- чем Кракен отвечает, Config.Kraken.Attacks
+	ammo: string, -- каким патроном стреляет, Config.Kraken.Ammo
+	load: boolean, -- перед выстрелом — сцена заряжания
 }
 
--- Самая долгая атака: дольше этого гарпун после последнего круга не вылетит.
+-- Дольше этого после последнего круга до удара не пройдёт (полёт гарпуна не в счёт).
 KrakenFight.Longest = 0
 for _, attack in F.Attacks do
-	KrakenFight.Longest = math.max(KrakenFight.Longest, attack.time)
+	KrakenFight.Longest = math.max(KrakenFight.Longest, attack.time + F.Load + F.Orbit)
 end
 
--- Колода атак: за круг выходят все, у каждого круга свой порядок, на стыке не повторяются.
-local function deck(seed: number, turn: number): { number }
+-- Колода из count карт: за круг выходят все, у каждого круга свой порядок, на стыке не повторяются.
+local function deck(seed: number, turn: number, count: number): { number }
 	local rng = Random.new(seed * 31 + turn)
 	local cards = {}
-	for i = 1, #F.Attacks do
+	for i = 1, count do
 		cards[i] = i
 	end
 	rng:Shuffle(cards)
 	return cards
 end
 
-local function attackOf(seed: number, round: number): { id: string, time: number }
-	local turn, place = (round - 1) // #F.Attacks, (round - 1) % #F.Attacks + 1
-	local cards = deck(seed, turn)
+local function draw(seed: number, round: number, count: number): number
+	local turn, place = (round - 1) // count, (round - 1) % count + 1
+	local cards = deck(seed, turn, count)
 	if turn > 0 then
-		local before = deck(seed, turn - 1)
+		local before = deck(seed, turn - 1, count)
 		if before[#before] == cards[1] then
 			cards[1], cards[2] = cards[2], cards[1]
 		end
 	end
-	return F.Attacks[cards[place]]
+	return cards[place]
+end
+
+local function attackOf(seed: number, round: number): { id: string, time: number }
+	return F.Attacks[draw(seed, round, #F.Attacks)]
+end
+
+local function ammoOf(seed: number, round: number): string
+	return F.Ammo[draw(seed + 5e5, round, #F.Ammo)]
+end
+
+-- Сцена заряжания: раз в первых двух залпах точно и, если повезёт, ещё раз через один. Из щупальца
+-- (grab) боец стреляет с лёту, а у маяка есть своя сцена — их, если можно, пропускаем.
+local function loads(seed: number, round: number): boolean
+	local rng = Random.new(seed * 13 + 7)
+	local first = rng:NextInteger(1, 2)
+	local other = 3 - first
+	local function good(at: number, strict: boolean): boolean
+		return attackOf(seed, at).id ~= "grab" and not (strict and ammoOf(seed, at) == "tracker")
+	end
+	if not good(first, true) and (good(other, true) or not good(first, false)) then
+		first = other
+	end
+	return round == first
+		or round == first + 2 and rng:NextNumber() < F.LoadTwice and good(round, true)
 end
 
 function KrakenFight.volley(seed: number, round: number): Volley
@@ -65,15 +93,34 @@ function KrakenFight.volley(seed: number, round: number): Volley
 	end
 	local last = notes[count]
 	local attack = attackOf(seed, round)
-	local throws = last + attack.time
+	local ammo, load = ammoOf(seed, round), loads(seed, round)
+	local dodges = last + attack.time
+	local throws = dodges + (if load then F.Load else 0)
+	local lands = throws + F.Fly
+	local hits = lands + (if ammo == "tracker" then F.Orbit else 0)
 	return {
 		notes = notes,
 		closes = last + F.Grades[#F.Grades].window,
+		dodges = dodges,
 		throws = throws,
-		hits = throws + F.Fly,
-		length = throws + F.Fly + F.Rest,
+		lands = lands,
+		hits = hits,
+		length = hits + F.Rest,
 		attack = attack.id,
+		ammo = ammo,
+		load = load,
 	}
+end
+
+-- Тот же залп, если ни один круг не засчитан: стрелять нечем, сцен нет, следующий начинается раньше.
+function KrakenFight.blank(volley: Volley): Volley
+	local blank = table.clone(volley)
+	blank.load = false
+	blank.throws = volley.dodges
+	blank.lands = volley.dodges + F.Fly
+	blank.hits = blank.lands
+	blank.length = blank.hits + F.Rest
+	return blank
 end
 
 -- Оценка тапа: off — на сколько секунд раньше или позже кольца.

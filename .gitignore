@@ -29,3 +29,6 @@ __pycache__/
 
 # Obsidian: личные настройки окна
 obsidian/**/.obsidian/workspace*.json
+
+# Чужие ролики-образцы: только у себя, репозиторий открытый
+Video Reference/

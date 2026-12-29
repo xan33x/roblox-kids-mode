@@ -263,17 +263,31 @@ local function throw(player: Player, fighter: Fighter)
 	end
 	if next(fighter.taps) == nil then
 		fighter.idle += 1
+		-- Выстрела не будет: клиенту — только когда начнётся следующий залп.
+		volley = KrakenFight.blank(volley)
+		Remotes.KrakenHit:FireClient(player, player, fighter.startsAt + volley.length)
 	else
 		fighter.idle = 0
 		local damage, quality, crit = KrakenFight.damage(grades, fighter.combo)
 		damage = math.floor(damage * rng:NextNumber(0.93, 1.07) + 0.5)
+		if damage <= 0 then
+			volley = KrakenFight.blank(volley)
+		end
+		local after = KrakenFight.volley(fighter.seed, fighter.round + 1)
 		local blow: Types.KrakenBlow = {
 			damage = damage,
 			quality = quality,
 			crit = crit,
+			ammo = volley.ammo,
+			load = volley.load,
+			dodgedAt = fighter.startsAt + volley.dodges,
 			throwsAt = fighter.startsAt + volley.throws,
+			landsAt = fighter.startsAt + volley.lands,
 			hitsAt = fighter.startsAt + volley.hits,
-			spot = rng:NextInteger(1, 3),
+			next = if after.load then nil else after.ammo,
+			endsAt = fighter.startsAt + volley.length,
+			-- Луч со спутника бьёт сверху: маяк садится только на лоб.
+			spot = if volley.ammo == "tracker" then 1 else rng:NextInteger(1, 3),
 			attack = volley.attack,
 			round = fighter.round,
 		}

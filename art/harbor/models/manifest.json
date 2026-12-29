@@ -195,6 +195,20 @@
   ],
   "triangles": 1976
  },
+ "arm_ice": {
+  "category": "orbit",
+  "size": [
+   3.927,
+   4.964,
+   3.141
+  ],
+  "center": [
+   -0.426,
+   0.008,
+   -0.092
+  ],
+  "triangles": 6259
+ },
  "beach_ball": {
   "category": "beach",
   "size": [
@@ -1208,6 +1222,62 @@
   ],
   "triangles": 492
  },
+ "gun_ice": {
+  "category": "gun",
+  "size": [
+   11.22,
+   14.327,
+   36.354
+  ],
+  "center": [
+   0.518,
+   0.916,
+   -4.938
+  ],
+  "triangles": 26571
+ },
+ "harpoon_bolt": {
+  "category": "gun",
+  "size": [
+   3.6,
+   1.337,
+   1.92
+  ],
+  "center": [
+   -0.04,
+   0.0,
+   0.0
+  ],
+  "triangles": 984
+ },
+ "harpoon_gun": {
+  "category": "gun",
+  "size": [
+   10.96,
+   14.0,
+   37.12
+  ],
+  "center": [
+   0.52,
+   0.92,
+   -4.96
+  ],
+  "triangles": 22112
+ },
+ "harpoon_spear": {
+  "category": "gun",
+  "size": [
+   4.32,
+   3.905,
+   28.56
+  ],
+  "center": [
+   0.0,
+   0.0,
+   -9.32
+  ],
+  "triangles": 2404
+ },
  "helicopter": {
   "category": "sea",
   "size": [
@@ -1739,6 +1809,20 @@
    0.002
   ],
   "triangles": 4204
+ },
+ "kraken_ice": {
+  "category": "orbit",
+  "size": [
+   16.068,
+   29.653,
+   21.697
+  ],
+  "center": [
+   0.009,
+   8.056,
+   1.739
+  ],
+  "triangles": 32891
  },
  "kraken_lid": {
   "category": "sea",
@@ -2626,6 +2710,20 @@
   ],
   "triangles": 8378
  },
+ "planet": {
+  "category": "orbit",
+  "size": [
+   70.636,
+   21.221,
+   70.636
+  ],
+  "center": [
+   0.0,
+   29.389,
+   0.0
+  ],
+  "triangles": 7584
+ },
  "pond_1": {
   "category": "training",
   "size": [
@@ -2989,6 +3087,20 @@
   ],
   "triangles": 4524
  },
+ "scorch": {
+  "category": "orbit",
+  "size": [
+   6.326,
+   1.303,
+   6.598
+  ],
+  "center": [
+   -0.141,
+   -0.144,
+   0.217
+  ],
+  "triangles": 748
+ },
  "sea_crates": {
   "category": "sea",
   "size": [
@@ -3031,6 +3143,76 @@
   ],
   "triangles": 5576
  },
+ "shell_fire": {
+  "category": "gun",
+  "size": [
+   2.48,
+   7.62,
+   2.48
+  ],
+  "center": [
+   0.0,
+   0.15,
+   0.0
+  ],
+  "triangles": 4084
+ },
+ "shell_ice": {
+  "category": "gun",
+  "size": [
+   2.683,
+   7.38,
+   2.675
+  ],
+  "center": [
+   0.022,
+   0.03,
+   -0.031
+  ],
+  "triangles": 5104
+ },
+ "shell_plasma": {
+  "category": "gun",
+  "size": [
+   2.4,
+   7.52,
+   2.4
+  ],
+  "center": [
+   0.0,
+   0.1,
+   0.0
+  ],
+  "triangles": 5584
+ },
+ "shell_tracker": {
+  "category": "gun",
+  "size": [
+   2.4,
+   7.33,
+   2.4
+  ],
+  "center": [
+   0.0,
+   0.005,
+   0.0
+  ],
+  "triangles": 6796
+ },
+ "shell_volt": {
+  "category": "gun",
+  "size": [
+   2.432,
+   7.35,
+   2.42
+  ],
+  "center": [
+   0.0,
+   0.015,
+   0.0
+  ],
+  "triangles": 6970
+ },
  "spawn_plaza": {
   "category": "beach",
   "size": [
@@ -3058,6 +3240,104 @@
    0.077
   ],
   "triangles": 1100
+ },
+ "station_aft": {
+  "category": "orbit",
+  "size": [
+   10.367,
+   9.24,
+   24.09
+  ],
+  "center": [
+   -0.066,
+   0.042,
+   21.955
+  ],
+  "triangles": 14106
+ },
+ "station_core": {
+  "category": "orbit",
+  "size": [
+   13.495,
+   15.829,
+   20.0
+  ],
+  "center": [
+   0.198,
+   1.741,
+   0.0
+  ],
+  "triangles": 18106
+ },
+ "station_drum": {
+  "category": "orbit",
+  "size": [
+   18.18,
+   18.136,
+   17.6
+  ],
+  "center": [
+   0.231,
+   -0.468,
+   -17.2
+  ],
+  "triangles": 12378
+ },
+ "station_gun": {
+  "category": "orbit",
+  "size": [
+   8.1,
+   8.1,
+   16.1
+  ],
+  "center": [
+   0.0,
+   0.0,
+   -6.55
+  ],
+  "triangles": 13352
+ },
+ "station_nose": {
+  "category": "orbit",
+  "size": [
+   16.34,
+   16.34,
+   5.6
+  ],
+  "center": [
+   0.0,
+   0.0,
+   -28.4
+  ],
+  "triangles": 7036
+ },
+ "station_ring": {
+  "category": "orbit",
+  "size": [
+   24.986,
+   24.51,
+   3.22
+  ],
+  "center": [
+   0.0,
+   0.0,
+   0.0
+  ],
+  "triangles": 9156
+ },
+ "station_wing": {
+  "category": "orbit",
+  "size": [
+   27.479,
+   1.871,
+   9.92
+  ],
+  "center": [
+   13.739,
+   0.0,
+   0.0
+  ],
+  "triangles": 5100
  },
  "sunken_plane": {
   "category": "sea",
@@ -3212,6 +3492,20 @@
    -0.192
   ],
   "triangles": 5238
+ },
+ "tracker_claw": {
+  "category": "gun",
+  "size": [
+   0.89,
+   2.325,
+   0.36
+  ],
+  "center": [
+   -0.155,
+   0.987,
+   0.0
+  ],
+  "triangles": 152
  },
  "weed_mat": {
   "category": "sea",

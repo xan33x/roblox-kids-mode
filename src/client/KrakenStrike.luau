@@ -522,7 +522,8 @@ function KrakenStrike.impact(
 	power: number,
 	crit: boolean,
 	grand: boolean,
-	splash: (Vector3, number) -> ()
+	splash: (Vector3, number) -> (),
+	arcs: boolean? -- false — без молний из раны: огню и льду они ни к чему
 ): Part
 	local holder = ghost({ Size = Vector3.one * 0.4, Position = at, Transparency = 1 })
 	emit(holder, math.floor(16 + 34 * power), {
@@ -571,7 +572,7 @@ function KrakenStrike.impact(
 	out = if out.Magnitude > 0.1 then out.Unit else Vector3.zAxis
 	KrakenStrike.chunks(at, out, math.floor(6 + 10 * power), color)
 	local bright = color:Lerp(Ui.WHITE, 0.45)
-	for _ = 1, math.floor(2 + 4 * power) do
+	for _ = 1, if arcs == false then 0 else math.floor(2 + 4 * power) do
 		local wild = Vector3.new(math.random() - 0.5, math.random() - 0.3, math.random() - 0.5)
 		KrakenStrike.bolt(
 			at,

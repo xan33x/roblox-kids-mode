@@ -60,6 +60,43 @@ function Skins.place(name: string, frame: CFrame, parent: Instance, scale: numbe
 	return model
 end
 
+-- Модель, которую двигают нулевой точкой и меняют в размере. Детали без текстуры (в Blender — glow)
+-- светятся: glow — они по имени.
+export type Prop = {
+	model: Model,
+	glow: { [string]: MeshPart },
+	put: (at: CFrame, scale: number?) -> (),
+}
+function Skins.prop(name: string, parent: Instance, scale: number?): Prop?
+	local model = Skins.place(name, CFrame.identity, parent, scale)
+	if not model then
+		return nil
+	end
+	local glow: { [string]: MeshPart } = {}
+	for _, part in model:GetDescendants() do
+		if part:IsA("MeshPart") then
+			part.CastShadow = false
+			if not part:FindFirstChildOfClass("SurfaceAppearance") then
+				part.Material = Enum.Material.Neon
+				glow[part.Name] = part
+			end
+		end
+	end
+	local rest, base, now = model:GetPivot(), model:GetScale(), 1
+	return {
+		model = model,
+		glow = glow,
+		put = function(at: CFrame, k: number?)
+			local size = math.max(k or 1, 0.02)
+			if math.abs(size - now) > 0.001 then
+				now = size
+				model:ScaleTo(base * size)
+			end
+			model:PivotTo(at * (rest.Rotation + rest.Position * now))
+		end,
+	}
+end
+
 -- Делает модель твёрдой по её собственной форме. Нужна модель с точными столкновениями
 -- (CollisionFidelity в .rbxm), иначе твёрдой станет вся её коробка.
 function Skins.solid(model: Model)

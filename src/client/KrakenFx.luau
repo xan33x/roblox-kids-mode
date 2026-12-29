@@ -50,6 +50,9 @@ local function emit(parent: Instance, count: number, props: { [string]: any })
 	Ui.new("ParticleEmitter", props):Emit(count)
 end
 
+-- Для client/KrakenAmmo и client/KrakenOrbit.
+KrakenFx.run, KrakenFx.keep, KrakenFx.emit = run, keep, emit
+
 -- Искры штрихами: вытянуты по полёту, падают и гаснут. out — куда летят.
 function KrakenFx.sparks(at: Vector3, out: Vector3, count: number, color: Color3, speed: number)
 	local dir = if out.Magnitude > 0.05 then out.Unit else Vector3.yAxis

@@ -69,7 +69,7 @@ return `FILE {model.Name} {buffer.len(bytes)} {text}`
 
 ## Загруженные ассеты
 
-Модели лежат на двух аккаунтах: 12 пляжных (от `beach_ball` до `swim_ring`) и 15 монстров Кракена (от `blobfish` до `kraken_queen`, общий вид — `fish/kraken.jpg`), 5 частей самого Кракена (`kraken_titan`, `kraken_tentacle`, `kraken_eye`, `kraken_lid`, `kraken_head`), его яйцо `kraken_egg` и осьминоги (`octopus`, `crystal_octopus`, `obsidian_octopus`, `dock_kraken`), скалы лагуны (`lagoon_*`), люк и камни Кракена (`den_*`), гнездо, краб по частям (`crab_*`), новые `parasol` и `night_sky` и картинки камня и прибоя — у Vladyslav, остальные — у xan33x. В Creator Store они не выложены.
+Модели лежат на двух аккаунтах: 12 пляжных (от `beach_ball` до `swim_ring`) и 15 монстров Кракена (от `blobfish` до `kraken_queen`, общий вид — `fish/kraken.jpg`), 5 частей самого Кракена (`kraken_titan`, `kraken_tentacle`, `kraken_eye`, `kraken_lid`, `kraken_head`), его яйцо `kraken_egg` и осьминоги (`octopus`, `crystal_octopus`, `obsidian_octopus`, `dock_kraken`), скалы лагуны (`lagoon_*`), люк и камни Кракена (`den_*`), гнездо, краб по частям (`crab_*`), ружьё с патронами, лёд и подпалина (`harpoon_*`, `shell_*`, `tracker_claw`, `*_ice`, `scorch`), станция с планетой (`station_*`, `planet`), новые `parasol` и `night_sky` и картинки камня и прибоя — у Vladyslav, остальные — у xan33x. В Creator Store они не выложены.
 
 Меши и текстуры по умолчанию создаются с доступом Open Use: их может использовать любой, кто знает ID, и вернуть Restricted потом нельзя. Чтобы новые были закрытыми, нужно до загрузки включить Asset Privacy (Creator Dashboard → Settings → Advanced). Но тогда игре второго участника придётся отдельно выдать доступ к каждому ассету.
 
@@ -250,6 +250,17 @@ return `FILE {model.Name} {buffer.len(bytes)} {text}`
 | `lagoon_arch_b` | 81597987271229 | `den_rim` | 134750036652302 |
 | `den_collar` | 110523221059069 | `den_petal` | 76965326985984 |
 | `den_lock` | 116213286146412 | | |
+| `harpoon_gun` | 75910983130787 | `harpoon_bolt` | 71957573328949 |
+| `harpoon_spear` | 96766156592347 | `shell_plasma` | 77608383341139 |
+| `shell_fire` | 122038457506399 | `shell_volt` | 135698619788045 |
+| `shell_ice` | 104644079739374 | `shell_tracker` | 134818540686718 |
+| `tracker_claw` | 101854829627958 | `gun_ice` | 114679955176078 |
+| `arm_ice` | 137557603576873 | `kraken_ice` | 133572650916722 |
+| `scorch` | 75693445537818 | `planet` | 136970327026648 |
+| `station_core` | 138420544512198 | `station_drum` | 129993498904277 |
+| `station_nose` | 122283736963399 | `station_aft` | 136140924313051 |
+| `station_ring` | 76238281985654 | `station_wing` | 138439112290386 |
+| `station_gun` | 100983731485319 | | |
 
 Картинки интерфейса (тип `Image`), исходники — `art/ui`, скрипты лежат рядом:
 
@@ -290,6 +301,8 @@ return `FILE {model.Name} {buffer.len(bytes)} {text}`
 Скалы лагуны (`harbor/lagoon.py`) без своей текстуры: в Studio им ставят `Material = Rock` и `MaterialVariant = "SeaCliff"`, а тени в щелях, мох и мокрый низ лежат в цветах вершин. Столкновения у них — `PreciseConvexDecomposition`, у валунов — `Hull`; у пальм твёрдый только ствол, его ставит код. У `night_sky` в Studio задан `EmissiveMaskContent`: из скрипта его менять нельзя. Пляжные детали — `harbor/details.py`, картинки прибоя — `harbor/shore.py`. Арка собрана из двух половин.
 
 Камни вокруг люка, у места появления, лепестки и замок люка — `harbor/rim.py` (`den_*`): каждый камень с трещинами, мхом и надутым песком, цвет песка снят с пляжа. Модели `nature_rim` и `nature_collar` они заменили.
+
+Ружьё, патроны и лёд на ружье — `harbor/shells.py`; лёд на Кракене и подпалина — `harbor/orbit.py`; орбитальная станция и планета — `harbor/station.py`. Станция собрана из семи моделей в общих осях, громадной её делает камера, которая проходит вплотную (`client/KrakenOrbit`).
 
 Свои звуки: шаги по песку — `sounds/steps.py`, 71241544939198; люк Кракена и заброс — `sounds/epic.py`, 111128777744778. Они открыты играм Vladyslav и закрытой игре (27.12.2026): в любой другой `Footsteps` и `client/EpicSound` сами берут похожие из бесплатной библиотеки.
 
