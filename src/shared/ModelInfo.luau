@@ -1177,18 +1177,18 @@ local ModelInfo: { [string]: Info } = {
 	},
 	station_aft = {
 		category = "orbit",
-		size = Vector3.new(10.367, 9.24, 24.09),
-		center = Vector3.new(-0.066, 0.042, 21.955),
+		size = Vector3.new(10.2, 10.003, 24.09),
+		center = Vector3.new(0, 0.075, 21.955),
 	},
 	station_core = {
 		category = "orbit",
-		size = Vector3.new(13.495, 15.829, 20),
-		center = Vector3.new(0.198, 1.741, 0),
+		size = Vector3.new(13.273, 15.829, 20),
+		center = Vector3.new(-0.237, 1.741, 0),
 	},
 	station_drum = {
 		category = "orbit",
-		size = Vector3.new(18.18, 18.136, 17.6),
-		center = Vector3.new(0.231, -0.468, -17.2),
+		size = Vector3.new(19.307, 18.5, 17.6),
+		center = Vector3.new(0.336, -0.287, -17.2),
 	},
 	station_gun = {
 		category = "orbit",
@@ -1202,13 +1202,18 @@ local ModelInfo: { [string]: Info } = {
 	},
 	station_ring = {
 		category = "orbit",
-		size = Vector3.new(24.986, 24.51, 3.22),
+		size = Vector3.new(25.042, 24.51, 4.399),
+		center = Vector3.new(0, 0, 0),
+	},
+	station_sheets = {
+		category = "orbit",
+		size = Vector3.new(3.04, 1, 0.001),
 		center = Vector3.new(0, 0, 0),
 	},
 	station_wing = {
 		category = "orbit",
-		size = Vector3.new(27.479, 1.871, 9.92),
-		center = Vector3.new(13.739, 0, 0),
+		size = Vector3.new(27.528, 3.162, 9.92),
+		center = Vector3.new(13.764, 0, 0),
 	},
 	sunken_plane = {
 		category = "sea",

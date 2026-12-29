@@ -3258,44 +3258,44 @@
  "station_aft": {
   "category": "orbit",
   "size": [
-   10.367,
-   9.24,
+   10.2,
+   10.003,
    24.09
   ],
   "center": [
-   -0.066,
-   0.042,
+   0.0,
+   0.075,
    21.955
   ],
-  "triangles": 14106
+  "triangles": 19456
  },
  "station_core": {
   "category": "orbit",
   "size": [
-   13.495,
+   13.273,
    15.829,
    20.0
   ],
   "center": [
-   0.198,
+   -0.237,
    1.741,
    0.0
   ],
-  "triangles": 18106
+  "triangles": 27602
  },
  "station_drum": {
   "category": "orbit",
   "size": [
-   18.18,
-   18.136,
+   19.307,
+   18.5,
    17.6
   ],
   "center": [
-   0.231,
-   -0.468,
+   0.336,
+   -0.287,
    -17.2
   ],
-  "triangles": 12378
+  "triangles": 33010
  },
  "station_gun": {
   "category": "orbit",
@@ -3309,7 +3309,7 @@
    0.0,
    -6.55
   ],
-  "triangles": 13352
+  "triangles": 14840
  },
  "station_nose": {
   "category": "orbit",
@@ -3323,35 +3323,49 @@
    0.0,
    -28.4
   ],
-  "triangles": 7036
+  "triangles": 16644
  },
  "station_ring": {
   "category": "orbit",
   "size": [
-   24.986,
+   25.042,
    24.51,
-   3.22
+   4.399
   ],
   "center": [
    0.0,
    0.0,
    0.0
   ],
-  "triangles": 9156
+  "triangles": 17108
+ },
+ "station_sheets": {
+  "category": "orbit",
+  "size": [
+   3.04,
+   1.0,
+   0.001
+  ],
+  "center": [
+   0.0,
+   0.0,
+   0.0
+  ],
+  "triangles": 6
  },
  "station_wing": {
   "category": "orbit",
   "size": [
-   27.479,
-   1.871,
+   27.528,
+   3.162,
    9.92
   ],
   "center": [
-   13.739,
+   13.764,
    0.0,
    0.0
   ],
-  "triangles": 5100
+  "triangles": 7912
  },
  "sunken_plane": {
   "category": "sea",

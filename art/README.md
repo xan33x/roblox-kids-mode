@@ -258,10 +258,10 @@ return `FILE {model.Name} {buffer.len(bytes)} {text}`
 | `arm_ice` | 137557603576873 | `kraken_ice` | 133572650916722 |
 | `scorch` | 75693445537818 | `planet` | 101323887182983 |
 | `planet_air` | 81296325841140 | | |
-| `station_core` | 138420544512198 | `station_drum` | 129993498904277 |
-| `station_nose` | 122283736963399 | `station_aft` | 136140924313051 |
-| `station_ring` | 76238281985654 | `station_wing` | 138439112290386 |
-| `station_gun` | 100983731485319 | | |
+| `station_core` | 112113222058625 | `station_drum` | 88087325025551 |
+| `station_nose` | 78478307896941 | `station_aft` | 83961913954569 |
+| `station_ring` | 126643378338670 | `station_wing` | 120537378297172 |
+| `station_gun` | 107002221990519 | `station_sheets` | 113065660750128 |
 
 Картинки интерфейса (тип `Image`), исходники — `art/ui`, скрипты лежат рядом:
 
@@ -304,6 +304,14 @@ return `FILE {model.Name} {buffer.len(bytes)} {text}`
 Камни вокруг люка, у места появления, лепестки и замок люка — `harbor/rim.py` (`den_*`): каждый камень с трещинами, мхом и надутым песком, цвет песка снят с пляжа. Модели `nature_rim` и `nature_collar` они заменили.
 
 Ружьё, патроны и лёд на ружье — `harbor/shells.py`; лёд на Кракене и подпалина — `harbor/orbit.py`; орбитальная станция и планета — `harbor/station.py`. Станция собрана из семи моделей в общих осях, громадной её делает камера, которая проходит вплотную (`client/KrakenOrbit`).
+
+Картинки у станции общие: три листа 2048×2048 на все семь частей (`harbor/sheets.py`: обшивка, техника, накладки с надписью SF-67). Своих картинок у частей нет: семь наборов по 2048 не помещались в память видеокарты, и половина станции в полёте была серой. Порядок пересборки:
+
+1. `blender -b -P art/harbor/sheets.py` — листы (папка `harbor/sheets/` в git не лежит) и карточка `station_sheets.glb` с тремя `SurfaceAppearance`. Нужно, только если менялся рисунок.
+2. `blender -b -P art/harbor/station.py -- station_drum …` — части; `-- look <папка> side low front close core aft` рисует виды.
+3. После загрузки в Studio каждой детали `…Hull`, `…Tech`, `…Trim` копируем `SurfaceAppearance` с карточки. Сетка больше 20 тысяч треугольников сама делится на `Trim`, `Trim2`.
+
+Огни `LampRed`, `LampGreen`, `LampAmber`, `LampWhite` мигают из `KrakenOrbit` (`BLINKS`), не чаще трёх раз в секунду.
 
 Свои звуки: шаги по песку — `sounds/steps.py`, 71241544939198; люк Кракена и заброс — `sounds/epic.py`, 111128777744778. Они открыты играм Vladyslav и закрытой игре (27.12.2026): в любой другой `Footsteps` и `client/EpicSound` сами берут похожие из бесплатной библиотеки.
 

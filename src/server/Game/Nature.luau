@@ -15,6 +15,7 @@ local Bay = require(script.Parent.Bay)
 local Crags = require(script.Parent.Crags)
 local Falls = require(script.Parent.Falls)
 local Kit = require(script.Parent.Kit)
+local Palms = require(script.Parent.Palms)
 
 local Nature = {}
 
@@ -186,17 +187,6 @@ end
 
 -- Поляна и пляж ----------------------------------------------------------------------------
 
--- Невидимая опора внутри ствола.
-local function block(at: Vector3, height: number, wide: number)
-	local post = Kit.pillar(
-		{ Name = "NatureBlock", CanQuery = false, Parent = folder },
-		at + Vector3.new(0, height / 2 - 1, 0),
-		height,
-		wide
-	)
-	Skins.hide(post)
-end
-
 type Spot = { x: number, z: number, r: number }
 local taken: { Spot } = {}
 
@@ -213,17 +203,17 @@ local function claim(x: number, z: number, r: number)
 	table.insert(taken, { x = x, z = z, r = r })
 end
 
--- Пальмы и большие листья в просветах между аквариумами: { угол, радиус, модель, масштаб, толщина
--- ствола }.
+-- Пальмы и большие листья в просветах между аквариумами: { угол, радиус, модель, масштаб,
+-- есть ли твёрдый ствол }.
 local GROVE: { { any } } = {
-	{ 39, 137, "nature_palm_fan", 1.5, 2 },
-	{ 73, 139, "palm", 1.5, 2 },
-	{ 107, 139, "nature_palm_fan", 1.6, 2 },
-	{ 141, 137, "palm", 1.5, 2 },
-	{ 37, 124, "nature_bigleaf", 0.9, 0 },
-	{ 75, 125, "nature_fern", 1.2, 0 },
-	{ 105, 125, "nature_bigleaf", 0.95, 0 },
-	{ 143, 124, "nature_fern", 1.2, 0 },
+	{ 39, 137, "nature_palm_fan", 1.5, true },
+	{ 73, 139, "palm", 1.5, true },
+	{ 107, 139, "nature_palm_fan", 1.6, true },
+	{ 141, 137, "palm", 1.5, true },
+	{ 37, 124, "nature_bigleaf", 0.9, false },
+	{ 75, 125, "nature_fern", 1.2, false },
+	{ 105, 125, "nature_bigleaf", 0.95, false },
+	{ 143, 124, "nature_fern", 1.2, false },
 }
 
 local function buildGrove()
@@ -231,10 +221,10 @@ local function buildGrove()
 		local angle = math.rad(item[1])
 		local x, z = math.cos(angle) * item[2], -math.sin(angle) * item[2]
 		local frame = stand(x, H.LandHeight, z, 0.15, 0)
-		local trunk = item[5] > 0
+		local trunk = item[5]
 		local model = put(item[3], frame, item[4], true)
 		if model and trunk then
-			block(frame.Position, 9, item[5]) -- твёрдый только ствол, см. World.buildPalm
+			Palms.solid(item[3], frame, folder, item[4])
 		end
 		claim(x, z, if trunk then 4 else 2.5)
 	end

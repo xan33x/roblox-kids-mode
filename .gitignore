@@ -32,3 +32,6 @@ obsidian/**/.obsidian/workspace*.json
 
 # Чужие ролики-образцы: только у себя, репозиторий открытый
 Video Reference/
+
+# Листы обшивки станции: их за секунды рисует art/harbor/sheets.py, в репозитории — модель station_sheets
+art/harbor/sheets/

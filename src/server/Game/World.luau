@@ -18,6 +18,7 @@ local Bay = require(script.Parent.Bay)
 local Crags = require(script.Parent.Crags)
 local KrakenGate = require(script.Parent.KrakenGate)
 local Nature = require(script.Parent.Nature)
+local Palms = require(script.Parent.Palms)
 local SeaProps = require(script.Parent.SeaProps)
 local Reef = require(script.Parent.Reef)
 local Waterfront = require(script.Parent.Waterfront)
@@ -382,36 +383,9 @@ local function buildPalm(folder: Instance, base: Vector3, lean: number, name: st
 		turn = -math.pi / 2 + (if lean > 0 then 0.45 else -0.45) -- к воде и чуть к середине
 	end
 	local frame = CFrame.new(base) * CFrame.Angles(0, turn, 0)
-	-- Твёрдый только ствол. Сама модель сталкивается коробкой по габариту кроны (14×18×14): к
-	-- пальме было не подойти.
-	local skin = Skins.place(name, frame, folder) or Skins.place("palm", frame, folder)
-	if name == "nature_palm_lean" and skin then
-		-- Ствол дугой к воде: твёрдый по всей длине (nature.py, nature_palm_lean).
-		local function path(t: number): Vector3
-			return Vector3.new(
-				8.6 * t ^ 1.25 - 0.9 * math.sin(t * math.pi),
-				10.6 * (1 - (1 - t) ^ 1.7) - 0.3,
-				0
-			)
-		end
-		for i = 1, 4 do
-			local from, to = path((i - 1) / 4), path(i / 4)
-			Kit.body(
-				folder,
-				frame * CFrame.lookAt((from + to) / 2, to),
-				Vector3.new(1.5, 1.5, (to - from).Magnitude + 0.3)
-			)
-		end
-		return
-	end
-	if skin then
-		local trunk = pillar(
-			{ Name = "PalmTrunk", CanQuery = false, Parent = folder },
-			base + Vector3.new(0, 4, 0),
-			8,
-			1.6
-		)
-		Skins.hide(trunk)
+	local shape = if Skins.has(name) then name else "palm"
+	if Skins.place(shape, frame, folder) then
+		Palms.solid(shape, frame, folder, 1)
 		return
 	end
 	local palm: Model = Kit.create("Model", { Name = "Palm", Parent = folder })

@@ -47,6 +47,15 @@ end
 
 -- Космос --------------------------------------------------------------------------------------------
 
+-- Огни станции (art/harbor/station.py, LAMPS): вспышек в секунду (не чаще трёх) и доля времени, когда горит.
+type Blink = { color: Color3, rate: number, on: number }
+local BLINKS: { [string]: Blink } = {
+	Red = { color = Color3.fromRGB(255, 40, 28), rate = 1.6, on = 0.5 },
+	Green = { color = Color3.fromRGB(40, 255, 96), rate = 1.1, on = 0.7 },
+	Amber = { color = Color3.fromRGB(255, 160, 24), rate = 2.4, on = 0.45 },
+	White = { color = Color3.fromRGB(240, 250, 255), rate = 2.8, on = 0.18 },
+}
+
 type Space = {
 	step: (k: number) -> (),
 	shot: (k: number) -> (CFrame, number, number, string),
@@ -199,7 +208,8 @@ local function buildSpace(): Space
 	-- мутной. Почти прозрачные копии всю сцену стоят перед камерой и держат картинки в памяти.
 	local pupil, orb = Skins.prop("kraken_eye", model), Skins.prop("planet", model, 7 / 40)
 	local arm = Skins.prop("kraken_tentacle", model)
-	for _, prop in { pupil, orb, arm } :: { Skins.Prop } do
+	local sheets = Skins.prop("station_sheets", model) -- листы обшивки станции: одни на все её части
+	for _, prop in { pupil, orb, arm, sheets } :: { Skins.Prop } do
 		for _, part in prop.model:GetDescendants() do
 			if part:IsA("BasePart") then
 				part.Transparency, part.CastShadow = 0.98, false
@@ -214,6 +224,12 @@ local function buildSpace(): Space
 		if arm then
 			arm.put(view * CFrame.new(0.9, -1, -2), 0.02)
 		end
+		if sheets then
+			-- До склейки — почти во весь экран, иначе Roblox загрузит их мутными; дальше станция
+			-- держит их сама, и листы уходят за спину.
+			local near = if k < RISE then -1.1 else 6
+			sheets.put(view * CFrame.new(0, 0, near), 0.9)
+		end
 		if orb and k < RISE then
 			-- Ещё с укуса, во весь экран: чем крупнее деталь, тем чётче картинку грузит Roblox, и к
 			-- выходу в космос планета уже резкая.
@@ -223,7 +239,8 @@ local function buildSpace(): Space
 		end
 	end
 
-	local lamps: { MeshPart }, lit: { MeshPart } = {}, {}
+	local lamps: { { part: MeshPart, blink: Blink, shift: number } } = {}
+	local lit: { MeshPart } = {}
 	local function dress(name: string): Skins.Prop?
 		local prop = Skins.prop(name, model, HULL)
 		if prop then
@@ -233,9 +250,12 @@ local function buildSpace(): Space
 				end
 			end
 			for key, part in prop.glow do
-				if key:find("Lamp") then
-					part.Color = Color3.fromRGB(255, 60, 40)
-					table.insert(lamps, part)
+				local color = key:match("Lamp(%a+)$")
+				local blink = if color then BLINKS[color] else nil
+				if blink then
+					part.Color = blink.color
+					-- Соседние части мигают вразнобой.
+					table.insert(lamps, { part = part, blink = blink, shift = #lamps * 0.37 })
 				elseif key:find("Win") then
 					part.Color = Color3.fromRGB(255, 226, 160)
 				else
@@ -263,6 +283,15 @@ local function buildSpace(): Space
 		"PointLight",
 		{ Color = BEAM, Range = 44, Brightness = 0, Shadows = false, Parent = muzzle }
 	)
+	-- Отсвет планеты снизу слева: теневой борт станции не проваливается в черноту.
+	local shine = ghost({ Size = Vector3.one * 0.3, Transparency = 1, Parent = model })
+	local fill = Ui.new("PointLight", {
+		Color = Color3.fromRGB(170, 200, 255),
+		Range = 60,
+		Brightness = 0,
+		Shadows = false,
+		Parent = shine,
+	})
 	local gather = ghost({
 		Shape = Enum.PartType.Ball,
 		Size = Vector3.one * 11.4,
@@ -435,7 +464,9 @@ local function buildSpace(): Space
 				gun.put(barrel * CFrame.Angles(0, 0, k * 0.4))
 			end
 			for _, lamp in lamps do
-				lamp.Transparency = if (k * 2.2) % 1 < 0.5 then 0 else 0.85
+				local blink = lamp.blink
+				local beat = (k * blink.rate + lamp.shift) % 1
+				lamp.part.Transparency = if beat < blink.on then 0 else 0.88
 			end
 			local charge = smooth((k - FIRE + 0.62) / 0.58)
 			local tip = barrel * CFrame.new(0, 0, -11.2 * HULL)
@@ -443,6 +474,10 @@ local function buildSpace(): Space
 				part.Color = BEAM:Lerp(AZURE, charge)
 			end
 			muzzle.CFrame, gather.CFrame = tip, tip
+			if entered then
+				shine.CFrame = workspace.CurrentCamera.CFrame * CFrame.new(-14, -12, -6)
+				fill.Brightness = if k < CUT then 1.6 else 0.9
+			end
 			inward.Rate = if k > CUT and k < FIRE then 260 * charge else 0
 			heat.Brightness = if k > CUT then 0.8 * charge else 0
 			if not glinted and k > CUT - 0.5 then
