@@ -6,12 +6,14 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Ui = require(script.Parent.Ui)
+local VoxFx = require(script.Parent.VoxFx)
 
 local FishFx = {}
 
 local SPARK = "rbxasset://textures/particles/sparkles_main.dds"
 local SMOKE = "rbxasset://textures/particles/smoke_main.dds"
 local FIRE = "rbxasset://textures/particles/fire_main.dds"
+local CUBE = "rbxassetid://108752145675009" -- крутящийся кубик, 4 × 4 кадра (art/voxel/cube_sheet.py)
 
 local function rgb(r: number, g: number, b: number): Color3
 	return Color3.fromRGB(r, g, b)
@@ -165,6 +167,31 @@ local function puff(size: number): NumberSequence
 	})
 end
 
+local function handle(made: { Instance }, toggles: { any }, show: VoxFx.Show?): Handle
+	local shown = true
+	return {
+		destroy = function()
+			for _, inst in made do
+				inst:Destroy()
+			end
+			if show then
+				show.destroy()
+			end
+		end,
+		enable = function(on: boolean)
+			if on ~= shown then
+				shown = on
+				for _, inst in toggles do
+					inst.Enabled = on
+				end
+				if show then
+					show.enable(on)
+				end
+			end
+		end,
+	}
+end
+
 -- outline — кайма по силуэту (дорогая, движок рисует их не больше трёх десятков);
 -- rate — множитель частиц: в аквариуме меньше, в кадре катсцены больше.
 function FishFx.attach(model: Model, outline: boolean?, rate: number?): Handle?
@@ -174,12 +201,16 @@ function FishFx.attach(model: Model, outline: boolean?, rate: number?): Handle?
 	local glow = if fish then GLOW[fish.rarity] else nil
 	local mutation = if typeof(mutationId) == "string" then MUTATION[mutationId] else nil
 	local body = bodyOf(model)
-	if not body or not (glow or mutation) then
-		return nil
-	end
-	local k = rate or 1
 	local extents = model:GetExtentsSize()
 	local size = math.max(extents.X, extents.Y, extents.Z)
+	-- Шоу из кубиков — только в кадре улова и над головой: в аквариуме рыб десяток.
+	local show = if outline
+		then VoxFx.attach(model, size, if rate and rate > 1 then 1 else 0.5)
+		else nil
+	if not body or not (glow or mutation or show or (typeof(id) == "string" and VoxFx.has(id))) then
+		return show
+	end
+	local k = rate or 1
 	local made: { Instance } = {}
 	local toggles: { any } = {}
 
@@ -193,7 +224,28 @@ function FishFx.attach(model: Model, outline: boolean?, rate: number?): Handle?
 		table.insert(toggles, e)
 	end
 
-	if glow then
+	-- Рыба из кубиков сыплет кубиками своих цветов: и в аквариуме, где полного шоу нет.
+	local bits = if typeof(id) == "string" then VoxFx.colors(id) else nil
+	if bits then
+		for _, color in bits do
+			emitter({
+				Texture = CUBE,
+				FlipbookLayout = Enum.ParticleFlipbookLayout.Grid4x4,
+				FlipbookMode = Enum.ParticleFlipbookMode.Loop,
+				FlipbookFramerate = NumberRange.new(10, 22),
+				FlipbookStartRandom = true,
+				Color = ColorSequence.new(color),
+				LightEmission = 0.35,
+				LightInfluence = 0,
+				Rate = (2 + (if glow then glow.spark * 0.35 else 0)) * k,
+				Lifetime = NumberRange.new(1, 2),
+				Speed = NumberRange.new(0.2, 0.8),
+				Acceleration = Vector3.new(0, size * 0.12, 0),
+				Size = puff(size * 0.07),
+			})
+		end
+	end
+	if glow and not bits then
 		emitter({
 			Texture = glow.texture,
 			Color = ColorSequence.new(glow.color:Lerp(Color3.new(1, 1, 1), 0.45), glow.color),
@@ -264,6 +316,10 @@ function FishFx.attach(model: Model, outline: boolean?, rate: number?): Handle?
 			})
 		end
 	end
+	if not (glow or mutation) then
+		-- У обычной рыбы света нет, только кубики.
+		return handle(made, toggles, show)
+	end
 	local light = Ui.new("PointLight", {
 		Color = if mutation then mutation.light else (glow :: Glow).color,
 		Brightness = if glow then glow.light else 0.9,
@@ -292,22 +348,7 @@ function FishFx.attach(model: Model, outline: boolean?, rate: number?): Handle?
 		table.insert(toggles, edge)
 	end
 
-	local shown = true
-	return {
-		destroy = function()
-			for _, inst in made do
-				inst:Destroy()
-			end
-		end,
-		enable = function(on: boolean)
-			if on ~= shown then
-				shown = on
-				for _, inst in toggles do
-					inst.Enabled = on
-				end
-			end
-		end,
-	}
+	return handle(made, toggles, show)
 end
 
 return FishFx

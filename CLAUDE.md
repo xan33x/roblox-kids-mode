@@ -21,6 +21,7 @@
 - Птицы: поведение, полёт и посадка — `src/client/Controllers/Gulls.luau`, скелет, взмах и позы — `src/client/Bird.luau`, препятствия (постройки, скалы, вертолёт, Кракен) — `src/client/BirdSky.luau`. Места посадки ставит сервер: `Kit.perch` в `src/server/Game`. Новая постройка — добавь на неё место там же. Модели — `art/harbor/birds.py`, позы — `bird_poses.py`.
 - Голос Кракена — `src/client/KrakenVoice.luau`, гроза перед ним — `src/client/KrakenStorm.luau`. Щиты и мины на дне — `art/harbor/mines.py`.
 - Свои звуки люка и заброса — `src/client/EpicSound.luau`: если запись игре не дали, берёт похожие из библиотеки Roblox.
+- Рыбы из кубиков: сборка — `art/voxel`, шоу вокруг рыбы — `src/client/VoxFx.luau`, тело и мутации — `src/shared/FishModel.luau`. Гладкие рыбы остальных биомов ждут переделки (задача 81).
 - Тренировка: правила и места — `src/server/Systems/Training.luau`, табло, кружок и табличка следующего места — `src/client/Controllers/TrainingUi.luau`, числа над водой — `TrainNumbers`, шкала уровня — `LevelBar`, удочка — `TrainRod`. Игрок видит мелкие уровни (`Fishing.rank`), в сохранении крупные.
 - Числа баланса, зоны, редкости, рыбы и раскладка гавани — `src/shared/Config.luau`. Мир строит `src/server/Game/World.luau`, гавань и аквариумы игроков — `src/server/Systems/Harbor.luau`.
 - `art/` — модели и рендеры. Рыбы: `art/fish/<вид>/` (скрипт Blender `build.py`, модель, рендеры), 117 видов, из них 15 — монстры Кракена. Гавань, вёдра, предметы и удочки — `art/harbor/`. Картинки интерфейса и портреты рыб — `art/ui/`.

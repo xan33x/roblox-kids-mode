@@ -1,0 +1,9 @@
+{
+"sardine":{"scatter":0.2},"anchovy":{"scatter":0.2},"hermit_crab":{},
+"crab":{},"flounder":{"scatter":0.18},"sea_snail":{"glow":[[0.75,0.98]]},
+"pufferfish":{"scatter":0.24},"octopus":{"glow":[[0.5,0.62],[0.13,0.18]]},"stingray":{"scatter":0.3,"glow":[[0.45,0.6]]},
+"seahorse":{"glow":[[0.1,0.17]]},"parrotfish":{"scatter":0.3,"glow":[[0.1,0.17],[0.88,0.98]]},
+"jellyfish":{"glow":[[0.75,0.98],[0.45,0.6]]},"golden_koi":{"scatter":0.34,"glow":[[0.1,0.17]]},
+"baby_shark":{"scatter":0.34},"treasure_clam":{"glow":[[0.1,0.17]]},
+"ghost_shrimp":{"scatter":0.36,"glow":[[0.4,0.62]]},"dock_kraken":{"glow":[[0.42,0.6]]}
+}

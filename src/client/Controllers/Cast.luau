@@ -1683,6 +1683,9 @@ function Cast.start()
 		if id == castId and typeof(value) == "table" then
 			extra = more
 			result = value
+			-- Рыба известна с тапа, а покажут её секунд через двадцать: качаем её форму сейчас, иначе
+			-- из яйца выпрыгивает пустота.
+			task.spawn(HaulScene.preload, value)
 		end
 	end)
 	CastHaul.OnClientEvent:Connect(function(id: any, value: any)

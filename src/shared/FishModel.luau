@@ -2,6 +2,8 @@
 -- Рыба для показа: в аквариуме, над головой игрока и на карточке улова.
 -- Есть src/shared/FishModels/<id>.rbxm — берётся она, иначе набросок фигуры (Shared/FishSketch).
 -- Модель смотрит в −Z; тело — все сетки, кроме глаз (<Имя>Eyes): мутация красит только тело.
+-- Рыба из кубиков (art/voxel): <Имя>, <Имя>Glow и серое <Имя>Clay. Серое тело встаёт вместо первых
+-- двух только у мутанта: красится целиком, и на нём видны и рисунок, и каждый кубик.
 -- У мутанта своя кожа: рисунок чешуи убираем, вид дают цвет и материал самой детали.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -33,6 +35,15 @@ local LOOKS: { [string]: Look } = {
 	abyssal = { color = rgb(18, 48, 110), material = Enum.Material.Metal, shine = 0.34 },
 }
 
+-- На кубиках рисунок материала мельчит, а тёмные цвета съедают грани: этим мутациям свой вид.
+local VOXEL: { [string]: Look } = {
+	gold = { color = rgb(255, 170, 0), material = Enum.Material.SmoothPlastic, shine = 0.03 },
+	frost = { color = rgb(160, 226, 255), material = Enum.Material.Ice, shine = 0.1 },
+	ember = { color = rgb(255, 84, 12), material = Enum.Material.Neon, shine = 0 },
+	shadow = { color = rgb(58, 44, 92), material = Enum.Material.SmoothPlastic, shine = 0.08 },
+	abyssal = { color = rgb(34, 92, 206), material = Enum.Material.SmoothPlastic, shine = 0.3 },
+}
+
 -- Кость щупальца: axis — вокруг чего она машет вверх-вниз, arm — какое по счёту щупальце, joint —
 -- какая кость от основания.
 type Limb = { bone: Bone, axis: Vector3, arm: number, joint: number }
@@ -57,8 +68,32 @@ function FishModel.has(id: string): boolean
 	return template(id) ~= nil or FishSketch.has(id)
 end
 
-local function mutate(model: Model, mutation: string)
-	local look = LOOKS[mutation]
+-- Из двух тел рыбы из кубиков оставляет нужное. true — это рыба из кубиков.
+local function chooseBody(model: Model, mutated: boolean): boolean
+	local clay: BasePart? = nil
+	for _, part in model:GetDescendants() do
+		if part:IsA("BasePart") and part.Name:match("Clay$") then
+			clay = part
+		end
+	end
+	if not clay then
+		return false
+	end
+	if not mutated then
+		clay:Destroy()
+		return true
+	end
+	local name = string.sub(clay.Name, 1, -5)
+	for _, part in model:GetDescendants() do
+		if part:IsA("BasePart") and (part.Name == name or part.Name == name .. "Glow") then
+			part:Destroy()
+		end
+	end
+	return true
+end
+
+local function mutate(model: Model, mutation: string, voxel: boolean)
+	local look = if voxel then VOXEL[mutation] or LOOKS[mutation] else LOOKS[mutation]
 	if not look then
 		return
 	end
@@ -111,8 +146,9 @@ function FishModel.create(id: string, size: number, mutation: string?): Model
 		-- Нет ни модели, ни наброска — пустышка, чтобы код вокруг не падал.
 		model = FishSketch.create(id, size * LENGTH) or Instance.new("Model")
 	end
+	local voxel = chooseBody(model, mutation ~= nil and LOOKS[mutation] ~= nil)
 	if mutation then
-		mutate(model, mutation)
+		mutate(model, mutation, voxel)
 	end
 	for _, part in model:GetDescendants() do
 		if part:IsA("BasePart") then

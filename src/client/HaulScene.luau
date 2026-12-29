@@ -9,6 +9,7 @@
 --     (client/Suspense); видно только общий икс. Кубики разлетаются — рыба, имя и лишь тогда деньги. Камера отъезжает ровно настолько, чтобы улов влез в кадр целиком.
 -- Все иксы и деньги приходят от сервера (Systems/Fishing).
 
+local ContentProvider = game:GetService("ContentProvider")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SoundService = game:GetService("SoundService")
 
@@ -281,6 +282,13 @@ function HaulScene.begin(gui: ScreenGui, caught: Types.CatchResult, haul: Types.
 			return gem
 		end,
 	}
+end
+
+-- Скачать модель улова заранее. Деталь, которой нет в игре, сама не грузится.
+function HaulScene.preload(caught: Types.CatchResult)
+	local model = FishModel.create(caught.fish.id, 1, caught.fish.mutation)
+	ContentProvider:PreloadAsync({ model })
+	model:Destroy()
 end
 
 -- Последние рывки у пирса, прыжок из воды и вылупление.
