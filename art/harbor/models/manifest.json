@@ -815,6 +815,34 @@
   ],
   "triangles": 5472
  },
+ "dive_land_mangrove_1": {
+  "category": "dive",
+  "size": [
+   39.404,
+   42.948,
+   21.993
+  ],
+  "center": [
+   -0.9,
+   6.249,
+   4.606
+  ],
+  "triangles": 12664
+ },
+ "dive_land_mangrove_3": {
+  "category": "dive",
+  "size": [
+   38.075,
+   43.365,
+   24.779
+  ],
+  "center": [
+   -0.251,
+   6.786,
+   4.376
+  ],
+  "triangles": 15586
+ },
  "dive_land_ocean": {
   "category": "dive",
   "size": [
@@ -828,6 +856,34 @@
    5.2
   ],
   "triangles": 10208
+ },
+ "dive_land_ocean_1": {
+  "category": "dive",
+  "size": [
+   39.571,
+   33.094,
+   18.765
+  ],
+  "center": [
+   -0.155,
+   1.497,
+   5.96
+  ],
+  "triangles": 15832
+ },
+ "dive_land_ocean_3": {
+  "category": "dive",
+  "size": [
+   41.221,
+   44.196,
+   19.604
+  ],
+  "center": [
+   -0.02,
+   6.714,
+   3.532
+  ],
+  "triangles": 11776
  },
  "dive_land_pier": {
   "category": "dive",
@@ -843,6 +899,34 @@
   ],
   "triangles": 3020
  },
+ "dive_land_pier_1": {
+  "category": "dive",
+  "size": [
+   34.071,
+   42.818,
+   17.06
+  ],
+  "center": [
+   0.575,
+   6.245,
+   5.331
+  ],
+  "triangles": 11672
+ },
+ "dive_land_pier_3": {
+  "category": "dive",
+  "size": [
+   38.689,
+   40.165,
+   22.048
+  ],
+  "center": [
+   -0.099,
+   4.778,
+   5.651
+  ],
+  "triangles": 17396
+ },
  "dive_land_reef": {
   "category": "dive",
   "size": [
@@ -856,6 +940,34 @@
    2.901
   ],
   "triangles": 17208
+ },
+ "dive_land_reef_1": {
+  "category": "dive",
+  "size": [
+   36.327,
+   42.161,
+   18.099
+  ],
+  "center": [
+   -0.218,
+   5.744,
+   4.772
+  ],
+  "triangles": 17648
+ },
+ "dive_land_reef_3": {
+  "category": "dive",
+  "size": [
+   39.74,
+   47.458,
+   17.882
+  ],
+  "center": [
+   0.175,
+   8.593,
+   5.227
+  ],
+  "triangles": 16576
  },
  "dive_land_volcanic": {
   "category": "dive",
@@ -899,6 +1011,34 @@
   ],
   "triangles": 15044
  },
+ "dive_nest_mangrove_1": {
+  "category": "dive",
+  "size": [
+   31.376,
+   36.136,
+   24.941
+  ],
+  "center": [
+   0.02,
+   -0.736,
+   0.076
+  ],
+  "triangles": 15110
+ },
+ "dive_nest_mangrove_3": {
+  "category": "dive",
+  "size": [
+   32.822,
+   33.492,
+   24.836
+  ],
+  "center": [
+   -0.304,
+   -1.285,
+   0.159
+  ],
+  "triangles": 12862
+ },
  "dive_nest_ocean": {
   "category": "dive",
   "size": [
@@ -912,6 +1052,34 @@
    -0.543
   ],
   "triangles": 17080
+ },
+ "dive_nest_ocean_1": {
+  "category": "dive",
+  "size": [
+   31.853,
+   31.42,
+   25.69
+  ],
+  "center": [
+   -0.098,
+   -2.467,
+   -0.198
+  ],
+  "triangles": 13232
+ },
+ "dive_nest_ocean_3": {
+  "category": "dive",
+  "size": [
+   31.79,
+   29.252,
+   25.154
+  ],
+  "center": [
+   -0.214,
+   -4.132,
+   0.458
+  ],
+  "triangles": 9936
  },
  "dive_nest_pier": {
   "category": "dive",
@@ -927,6 +1095,34 @@
   ],
   "triangles": 19418
  },
+ "dive_nest_pier_1": {
+  "category": "dive",
+  "size": [
+   31.76,
+   28.262,
+   23.969
+  ],
+  "center": [
+   0.168,
+   -4.33,
+   -0.475
+  ],
+  "triangles": 12728
+ },
+ "dive_nest_pier_3": {
+  "category": "dive",
+  "size": [
+   31.525,
+   31.412,
+   25.129
+  ],
+  "center": [
+   -0.29,
+   -3.147,
+   -0.086
+  ],
+  "triangles": 18372
+ },
  "dive_nest_reef": {
   "category": "dive",
   "size": [
@@ -940,6 +1136,20 @@
    0.23
   ],
   "triangles": 19690
+ },
+ "dive_nest_reef_1": {
+  "category": "dive",
+  "size": [
+   33.041,
+   25.371,
+   24.649
+  ],
+  "center": [
+   0.167,
+   -5.931,
+   0.443
+  ],
+  "triangles": 17320
  },
  "dive_nest_reef_3": {
   "category": "dive",
@@ -1137,6 +1347,90 @@
   ],
   "triangles": 3582
  },
+ "dive_spur_mangrove_1": {
+  "category": "dive",
+  "size": [
+   18.022,
+   26.465,
+   10.66
+  ],
+  "center": [
+   0.324,
+   4.062,
+   3.142
+  ],
+  "triangles": 4640
+ },
+ "dive_spur_mangrove_2": {
+  "category": "dive",
+  "size": [
+   18.086,
+   22.132,
+   11.306
+  ],
+  "center": [
+   0.068,
+   1.924,
+   3.202
+  ],
+  "triangles": 9812
+ },
+ "dive_spur_mangrove_3": {
+  "category": "dive",
+  "size": [
+   17.491,
+   22.65,
+   11.37
+  ],
+  "center": [
+   -0.045,
+   2.197,
+   3.153
+  ],
+  "triangles": 6146
+ },
+ "dive_spur_ocean_1": {
+  "category": "dive",
+  "size": [
+   18.026,
+   20.304,
+   11.831
+  ],
+  "center": [
+   -0.073,
+   0.933,
+   2.876
+  ],
+  "triangles": 6812
+ },
+ "dive_spur_ocean_2": {
+  "category": "dive",
+  "size": [
+   17.529,
+   21.822,
+   11.061
+  ],
+  "center": [
+   0.122,
+   1.745,
+   3.301
+  ],
+  "triangles": 6776
+ },
+ "dive_spur_ocean_3": {
+  "category": "dive",
+  "size": [
+   18.388,
+   20.851,
+   11.115
+  ],
+  "center": [
+   0.326,
+   1.369,
+   3.082
+  ],
+  "triangles": 6396
+ },
  "dive_spur_pier_1": {
   "category": "dive",
   "size": [
@@ -1178,6 +1472,48 @@
    2.94
   ],
   "triangles": 9988
+ },
+ "dive_spur_reef_1": {
+  "category": "dive",
+  "size": [
+   18.235,
+   12.782,
+   10.289
+  ],
+  "center": [
+   -0.432,
+   -2.704,
+   2.716
+  ],
+  "triangles": 10356
+ },
+ "dive_spur_reef_2": {
+  "category": "dive",
+  "size": [
+   18.411,
+   17.28,
+   11.633
+  ],
+  "center": [
+   0.05,
+   -0.509,
+   3.815
+  ],
+  "triangles": 8292
+ },
+ "dive_spur_reef_3": {
+  "category": "dive",
+  "size": [
+   18.593,
+   16.776,
+   11.295
+  ],
+  "center": [
+   0.155,
+   -0.755,
+   3.206
+  ],
+  "triangles": 7072
  },
  "dog_kayak": {
   "category": "beach",
