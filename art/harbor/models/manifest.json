@@ -801,6 +801,34 @@
   ],
   "triangles": 11576
  },
+ "dive_land_frozen_1": {
+  "category": "dive",
+  "size": [
+   38.458,
+   37.588,
+   20.549
+  ],
+  "center": [
+   -0.278,
+   3.52,
+   5.725
+  ],
+  "triangles": 14816
+ },
+ "dive_land_frozen_3": {
+  "category": "dive",
+  "size": [
+   39.507,
+   45.279,
+   22.442
+  ],
+  "center": [
+   -0.279,
+   7.358,
+   4.361
+  ],
+  "triangles": 10756
+ },
  "dive_land_mangrove": {
   "category": "dive",
   "size": [
@@ -996,6 +1024,34 @@
    0.112
   ],
   "triangles": 9250
+ },
+ "dive_nest_frozen_1": {
+  "category": "dive",
+  "size": [
+   31.813,
+   28.566,
+   24.283
+  ],
+  "center": [
+   0.277,
+   -4.023,
+   0.154
+  ],
+  "triangles": 12572
+ },
+ "dive_nest_frozen_3": {
+  "category": "dive",
+  "size": [
+   31.758,
+   33.626,
+   23.988
+  ],
+  "center": [
+   -0.359,
+   -1.717,
+   0.068
+  ],
+  "triangles": 6404
  },
  "dive_nest_mangrove": {
   "category": "dive",
@@ -1346,6 +1402,48 @@
    4.124
   ],
   "triangles": 3582
+ },
+ "dive_spur_frozen_1": {
+  "category": "dive",
+  "size": [
+   18.014,
+   13.541,
+   11.323
+  ],
+  "center": [
+   -0.403,
+   -2.316,
+   3.334
+  ],
+  "triangles": 7612
+ },
+ "dive_spur_frozen_2": {
+  "category": "dive",
+  "size": [
+   17.789,
+   21.773,
+   12.174
+  ],
+  "center": [
+   -0.24,
+   1.768,
+   2.636
+  ],
+  "triangles": 2740
+ },
+ "dive_spur_frozen_3": {
+  "category": "dive",
+  "size": [
+   17.964,
+   22.532,
+   11.203
+  ],
+  "center": [
+   0.167,
+   2.118,
+   3.262
+  ],
+  "triangles": 3440
  },
  "dive_spur_mangrove_1": {
   "category": "dive",
