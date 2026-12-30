@@ -191,7 +191,7 @@ blender --background --factory-startup --python-exit-code 1 --python art/voxel/b
 | `pelican_sit` | 135761591506930 | `helicopter_tail_rotor` | 100648436668525 |
 | `airplane` | 133256807365028 | `airplane_prop` | 74403163361816 |
 | `airplane_banner` | 100139241645671 | `fish_blimp` | 125332366281589 |
-| `blimp_prop` | 81462679558346 | `rowing_boat` | 78240998798852 |
+| `blimp_prop` | 81462679558346 | `rowing_boat` | 76244671083159 |
 | `mooring_posts` | 79708608801333 | `lobster_pots` | 74334534024690 |
 | `sea_crates` | 114665873595392 | `weed_mat` | 80226215436520 |
 | `bollard` | 105902059355742 | `pier_rail` | 139653175419559 |
@@ -201,7 +201,7 @@ blender --background --factory-startup --python-exit-code 1 --python art/voxel/b
 | `kiosk` | 108285942775409 | `merchant` | 81891558477096 |
 | `gull_body` | 104423407714195 | `gull_wing` | 111769986482713 |
 | `beach_ball` | 103513363601190 | `beach_crab` | 131299625205224 |
-| `dog_kayak` | 88108044487829 | `donut_ring` | 110785037891213 |
+| `dog_kayak` | 114805220616419 | `donut_ring` | 110785037891213 |
 | `flamingo` | 109108950397462 | `lounger` | 130792952776036 |
 | `parasol` | 138440602816108 | `sand_bucket` | 118911969037683 |
 | `sand_castle` | 98814125490694 | `spawn_plaza` | 102550351259142 |

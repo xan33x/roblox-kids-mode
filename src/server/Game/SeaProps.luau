@@ -314,7 +314,9 @@ local function buoy(f: Instance, at: CFrame)
 end
 
 local function dogKayak(f: Instance, at: CFrame)
-	local m = model(f, "DogKayak", "SeaBob", 0.25)
+	-- Борта низкие: на сильной качке вода захлёстывает сиденье.
+	local m = model(f, "DogKayak", "SeaBob", 0.08)
+	m:SetAttribute("Tilt", 0.5)
 	if skinned(m, "dog_kayak", at) then
 		return
 	end
@@ -385,7 +387,16 @@ local function mooring(f: Instance, at: CFrame)
 		perch(posts, at * CFrame.new(-3.2, 3.9, 0))
 		perch(posts, at * CFrame.new(3.2, 4.6, 0))
 	end
-	small(f, "rowing_boat", at * CFrame.new(0, 0, 4.4) * CFrame.Angles(0, math.pi / 2, 0), 0.16)
+	-- Качается слабо: настил лодки должен оставаться выше воды.
+	local boat = small(
+		f,
+		"rowing_boat",
+		at * CFrame.new(0, 0.12, 4.4) * CFrame.Angles(0, math.pi / 2, 0),
+		0.1
+	)
+	if boat then
+		boat:SetAttribute("Tilt", 0.5)
+	end
 end
 
 -- Далеко -----------------------------------------------------------------------------
@@ -680,7 +691,7 @@ end
 local FLOATS: { [string]: { { Vector3 } } } = {
 	-- В лодке можно стоять: дно и борта.
 	rowing_boat = {
-		{ Vector3.new(3.6, 0.8, 7.6), Vector3.new(0, -0.2, 0) },
+		{ Vector3.new(3.6, 0.8, 7.6), Vector3.new(0, -0.05, 0) },
 		{ Vector3.new(0.5, 2, 6.8), Vector3.new(-2, 0.7, 0) },
 		{ Vector3.new(0.5, 2, 6.8), Vector3.new(2, 0.7, 0) },
 		{ Vector3.new(3.4, 2.2, 0.7), Vector3.new(0, 0.8, -3.8) },
@@ -750,7 +761,7 @@ function SeaProps.build(
 	-- На воде у пирса — по одной яркой вещи, далеко друг от друга и не на пути крючка.
 	flamingo(f, CFrame.new(-34, 0, 44) * yaw())
 	swimRing(f, CFrame.new(30, 0, 40) * yaw(), pick())
-	dogKayak(f, CFrame.new(52, 0, 70) * yaw())
+	dogKayak(f, CFrame.new(52, 0.06, 70) * yaw())
 	beachBall(f, CFrame.new(-54, 0, 66) * yaw())
 	swimRing(f, CFrame.new(-40, 0, 104) * yaw(), pick())
 	flamingo(f, CFrame.new(44, 0, 100) * yaw())
@@ -762,8 +773,11 @@ function SeaProps.build(
 	small(f, "lobster_pots", CFrame.new(-27, 0, 17) * CFrame.Angles(0, 0.5, 0), 0.14)
 	small(f, "sea_crates", CFrame.new(-48, 0, 28) * CFrame.Angles(0, 0.9, 0), 0.2)
 	for i, spot in { { -25, 58 }, { 48, 34 } } do
-		local at = CFrame.new(spot[1], 0.02, spot[2]) * CFrame.Angles(0, i * 1.9, 0)
-		small(f, "weed_mat", at, 0.07, 0.85 + (i % 3) * 0.2)
+		local at = CFrame.new(spot[1], 0.12, spot[2]) * CFrame.Angles(0, i * 1.9, 0)
+		local mat = small(f, "weed_mat", at, 0.03, 0.85 + (i % 3) * 0.2)
+		if mat then
+			mat:SetAttribute("Tilt", 0.15) -- при сильном крене края листьев уходят под воду
+		end
 	end
 	-- Сваи пирса у воды: на них тоже садятся птицы (у боковых мешают перила). Верх — y = 3.4 (Game/World).
 	for _, x in { -12, -4, 4, 12 } do

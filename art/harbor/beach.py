@@ -347,6 +347,7 @@ def dog_kayak():
             q = (k + 1) % seg
             faces.append((i * seg + k, (i + 1) * seg + k, (i + 1) * seg + q, i * seg + q))
     faces += [tuple(range(seg)), tuple(reversed([(stations - 1) * seg + k for k in range(seg)]))]
+    faces = [tuple(reversed(f)) for f in faces]  # лицом наружу: изнанку Roblox не рисует, сквозь палубу видно воду
     m.add(verts, faces, "v_yellow", verts, 0)
     m.tube([(p.x * 0.72, 0.62, p.z * 1.15 + 0.1) for p in circle((0, 0, 0), 0.9, 24)], 0.09, "black", 7, closed=True)
     m.lathe((0, 0.56, 0.1), [(0.62, 0), (0.62, 0.05)], "black", 16)

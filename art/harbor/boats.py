@@ -417,6 +417,27 @@ def rowing_boat():
         m.tube([(p[2].x * s * 1.02, p[2].y, p[2].z) for p in outer[2:]], 0.05, "wood_white", 5)
     m.tube([(-outer[-1][-1].x, 1.32, 4.15), (outer[-1][-1].x, 1.32, 4.15)], 0.12, "wood_white", 7)
     m.tube([(0, 1.8, -4.2), (0, 0.9, -4.42), (0, -0.05, -4.1), (0, -0.55, -2.6), (0, -0.58, 4.0)], 0.12, "wood_white", 6)
+    # Настил выше уровня моря: вода в Roblox — сплошная плоскость и проходит сквозь корпус.
+    deck = 0.34
+
+    def half(z):  # ширина лодки внутри на высоте настила
+        i = min(n - 2, max(0, int((z + 4.2) / 8.4 * (n - 1))))
+        def wide(row):
+            for p, q in zip(row, row[1:]):
+                if q.y >= deck:
+                    return p.x + (q.x - p.x) * max(0, (deck - p.y) / max(1e-6, q.y - p.y))
+            return row[-1].x
+        t = (z - inside[i][0].z) / (inside[i + 1][0].z - inside[i][0].z)
+        return wide(inside[i]) + (wide(inside[i + 1]) - wide(inside[i])) * min(1, max(0, t))
+
+    rows = [-4.05 + 8.13 * i / 24 for i in range(25)]
+    verts = [Vector((s * (half(z) + 0.06), deck - 0.05, z)) for z in rows for s in (-1, 1)]
+    faces = [(2 * i, 2 * i + 2, 2 * i + 3, 2 * i + 1) for i in range(24)]
+    m.add(verts, faces, "wood_dark", [(v.x, v.z, 0) for v in verts], 0)
+    for i in range(17):
+        z = -3.6 + 7.6 * i / 16
+        w = min(half(z - 0.2), half(z + 0.2))
+        m.box((0, deck - 0.03, z), (2 * w, 0.08, 0.44), "oak", chamfer=0.015)
     for z, w in ((-2.2, 2.1), (0.1, 2.95), (2.5, 2.7)):
         m.box((0, 0.62, z), (w, 0.14, 0.75), "oak", chamfer=0.03)
     for i in range(8):  # шпангоуты
@@ -430,13 +451,13 @@ def rowing_boat():
         m.tube([a, b], 0.075, "wood_white", 7)
         m.tube([b, b + d * 0.35, b + d * 1.3, b + d * 1.45], [0.08, 0.14, 0.17, 0.06], "v_red", 8)
         m.tube([a - d * 0.05, a - d * 0.5], [0.095, 0.085], "carbon", 7)
-    m.blob((0.1, 0.5, 3.35), (0.85, 0.42, 0.5), "wet_net", 3, 0.25, 2.0, flat_below=0.1)
+    m.blob((0.1, 0.62, 3.35), (0.85, 0.42, 0.5), "wet_net", 3, 0.25, 2.0, flat_below=0.1)
     for i in range(5):  # поплавки сети
-        m.blob((0.1 + math.cos(i * 1.3) * 0.65, 0.78 + 0.08 * math.sin(i * 2), 3.3 + math.sin(i * 1.3) * 0.36), (0.16, 0.13, 0.13), "v_orange", 2)
-    m.lathe((-0.6, 0.0, 1.3), [(0.3, 0), (0.4, 0.62), (0.44, 0.64), (0.44, 0.7)], "steel", 12)
-    m.lathe((-0.6, 0.68, 1.3), [(0.38, 0), (0.38, 0.05)], "v_teal", 12)
+        m.blob((0.1 + math.cos(i * 1.3) * 0.65, 0.9 + 0.08 * math.sin(i * 2), 3.3 + math.sin(i * 1.3) * 0.36), (0.16, 0.13, 0.13), "v_orange", 2)
+    m.lathe((-0.6, 0.36, 1.3), [(0.3, 0), (0.4, 0.62), (0.44, 0.64), (0.44, 0.7)], "steel", 12)
+    m.lathe((-0.6, 1.04, 1.3), [(0.38, 0), (0.38, 0.05)], "v_teal", 12)
     lantern(m, 0, 1.5, -3.5, 0.7)
-    m.tube([(0.5 + math.cos(j * 0.7) * (0.5 - 0.02 * j), 0.18 + 0.02 * j, -1.1 + math.sin(j * 0.7) * (0.42 - 0.02 * j)) for j in range(20)], 0.06, "rope", 5)
+    m.tube([(0.5 + math.cos(j * 0.7) * (0.5 - 0.02 * j), 0.42 + 0.02 * j, -1.1 + math.sin(j * 0.7) * (0.42 - 0.02 * j)) for j in range(20)], 0.06, "rope", 5)
     m.finish(view=(1, 0.65, -0.9), angle=42)
 
 
