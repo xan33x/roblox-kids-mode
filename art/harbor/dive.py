@@ -327,6 +327,7 @@ class Dive(Deco, Plant):
             self.shard(Vector(at) + q * r * 0.9, d + q * spread * rng.uniform(0.6, 1.4), r * size, length * size, mat, sides)
 
     def sight(self):
+        self.bm.normal_update()  # с Blender 5.3 луч берёт готовые нормали, а у новых граней они нулевые
         self.tree = BVHTree.FromBMesh(self.bm)
 
     def hit(self, origin, way):

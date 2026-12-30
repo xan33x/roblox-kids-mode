@@ -941,6 +941,20 @@
   ],
   "triangles": 19690
  },
+ "dive_nest_reef_3": {
+  "category": "dive",
+  "size": [
+   31.348,
+   26.705,
+   24.881
+  ],
+  "center": [
+   0.317,
+   -5.032,
+   0.423
+  ],
+  "triangles": 13142
+ },
  "dive_nest_volcanic": {
   "category": "dive",
   "size": [
@@ -1122,6 +1136,48 @@
    4.124
   ],
   "triangles": 3582
+ },
+ "dive_spur_pier_1": {
+  "category": "dive",
+  "size": [
+   18.566,
+   16.177,
+   10.76
+  ],
+  "center": [
+   -0.374,
+   -1.008,
+   3.277
+  ],
+  "triangles": 6936
+ },
+ "dive_spur_pier_2": {
+  "category": "dive",
+  "size": [
+   17.646,
+   17.15,
+   10.321
+  ],
+  "center": [
+   -0.19,
+   -0.585,
+   2.933
+  ],
+  "triangles": 7644
+ },
+ "dive_spur_pier_3": {
+  "category": "dive",
+  "size": [
+   19.592,
+   15.396,
+   11.596
+  ],
+  "center": [
+   -0.226,
+   -1.469,
+   2.94
+  ],
+  "triangles": 9988
  },
  "dog_kayak": {
   "category": "beach",
