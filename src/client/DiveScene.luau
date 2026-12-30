@@ -868,8 +868,46 @@ function DiveScene.warm(deepest: number)
 	end
 end
 
-function DiveScene.show()
+local raised = false
+-- Ставит ущелье заранее, пока игрок смотрит на бросок: оно высоко над гаванью, его не видно. К миг
+-- нырка всё уже в мире, и кадр не дёргается.
+function DiveScene.raise()
 	build()
+	if raised then
+		return
+	end
+	raised = true
+	for i = 1, BANDS do
+		local fresh = take(1)
+		local band: Band = {
+			model = fresh.model,
+			decor = fresh.decor,
+			zone = 1,
+			section = 1,
+			y = TOP - (i - 1) * BAND,
+		}
+		placeBand(band)
+		dressBand(band, 1)
+		band.model.Parent = root
+		bands[i] = band
+	end
+	pass(1, 1, ORIGIN.Y - 60)
+	school(1, 1)
+	root.Parent = workspace
+end
+
+-- Мутная вода у самой поверхности: 0 — видно только поплавок, 1 — обычная дымка секции.
+local clearness = 1
+-- Её цвет — море гавани сверху, видно на десяток студов. Ночью море лиловое: в нём отражается небо.
+local MURK = { day = rgb(56, 134, 196), night = rgb(50, 40, 132), near = 5, far = 32 }
+local murky = MURK.day
+function DiveScene.clear(k: number)
+	clearness = math.clamp(k, 0, 1)
+end
+
+-- Свет и дымка погружения вместо света гавани.
+function DiveScene.show()
+	DiveScene.raise()
 	if saved then
 		return
 	end
@@ -878,6 +916,7 @@ function DiveScene.show()
 		keep[name] = (Lighting :: any)[name]
 	end
 	saved = keep
+	murky = MURK.day:Lerp(MURK.night, tonumber(workspace:GetAttribute("NightLevel")) or 0)
 	Lighting:SetAttribute("Dive", true) -- Controllers/DayNight пока не трогает свет
 	-- Atmosphere отключает обычный туман, поэтому на время сцены её убираем.
 	atmosphere = Lighting:FindFirstChildOfClass("Atmosphere")
@@ -897,23 +936,6 @@ function DiveScene.show()
 	Lighting.GeographicLatitude = 38 -- солнце из-за камеры: лица скал освещены
 	Lighting.EnvironmentDiffuseScale = 0.25
 	Lighting.EnvironmentSpecularScale = 0.5
-	for i = 1, BANDS do
-		local fresh = take(1)
-		local band: Band = {
-			model = fresh.model,
-			decor = fresh.decor,
-			zone = 1,
-			section = 1,
-			y = TOP - (i - 1) * BAND,
-		}
-		placeBand(band)
-		dressBand(band, 1)
-		band.model.Parent = root
-		bands[i] = band
-	end
-	pass(1, 1, ORIGIN.Y - 60)
-	school(1, 1)
-	root.Parent = workspace
 	if veil then
 		(veil.frame.Parent :: ScreenGui).Enabled = true
 	end
@@ -929,6 +951,7 @@ function DiveScene.hide()
 		putBack(band)
 	end
 	table.clear(bands)
+	raised, clearness = false, 1
 	DiveScene.route(nil)
 	if passing then
 		passing.model.Parent = nil
@@ -1094,9 +1117,10 @@ end
 function DiveScene.mood(k: number?)
 	local mood = DiveMoods.of(place, placeSection)
 	local e = k or 1
-	Lighting.FogColor = Lighting.FogColor:Lerp(mood.fog, e)
-	Lighting.FogStart += (mood.near - Lighting.FogStart) * e
-	Lighting.FogEnd += (mood.far - Lighting.FogEnd) * e
+	local murk = 1 - clearness
+	Lighting.FogColor = Lighting.FogColor:Lerp(mood.fog:Lerp(murky, murk), e)
+	Lighting.FogStart += (mood.near + (MURK.near - mood.near) * murk - Lighting.FogStart) * e
+	Lighting.FogEnd += (mood.far + (MURK.far - mood.far) * murk - Lighting.FogEnd) * e
 	Lighting.Ambient = Lighting.Ambient:Lerp(mood.ambient, e)
 	Lighting.OutdoorAmbient = Lighting.OutdoorAmbient:Lerp(mood.ambient, e)
 	Lighting.Brightness += (mood.sun - Lighting.Brightness) * e
@@ -1127,10 +1151,10 @@ function DiveScene.mood(k: number?)
 			then ColorSequence.new(top:Lerp(mood.top, e), low:Lerp(mood.deep, e))
 			else ColorSequence.new(mood.top, mood.deep)
 		shade.Transparency = Sprites.keys({
-			{ 0, 0.62 },
-			{ 0.34, 0.94 },
-			{ 0.58, 0.97 },
-			{ 1, 0.42 },
+			{ 0, 1 - 0.38 * clearness },
+			{ 0.34, 1 - 0.06 * clearness },
+			{ 0.58, 1 - 0.03 * clearness },
+			{ 1, 1 - 0.58 * clearness },
 		})
 	end
 end

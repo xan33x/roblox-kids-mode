@@ -4,8 +4,6 @@
 -- звездой и бьёт в неё столбом. Цвет, ленты и сила — от зоны полоски, в которую попал тап (client/BandFx).
 -- Только вид: всё лежит в одной папке и пропадает вместе со сценой.
 
-local TweenService = game:GetService("TweenService")
-
 local Config = require(game:GetService("ReplicatedStorage").Shared.Config)
 local EpicSound = require(script.Parent.EpicSound)
 local KrakenFx = require(script.Parent.KrakenFx)
@@ -347,37 +345,18 @@ function CastFx.new(look: Look): Fx
 			board.Enabled = false
 			for _, ribbon in ribbons do
 				ribbon.Enabled = false
+				ribbon:Clear() -- камера летит сквозь них
 			end
-			SeaFx.geyser(spot, 0.75 + 0.3 * power)
+			-- Камера пикирует сюда же отвесно (DiveRide), поэтому вверх ничего не летит: столб воды
+			-- или света залил бы ей весь кадр. Всё расходится кругами по воде.
 			KrakenFx.ring(spot, 34 + 16 * power, color, 0.8)
 			KrakenFx.ring(spot + Vector3.new(0, 0.1, 0), 20, Ui.WHITE, 0.5)
-			KrakenFx.sparks(spot, Vector3.yAxis, 34, color, 58)
-			-- Столб света в небо: у воды яркий, кверху тает.
-			local mast = ghost("Pillar", Vector3.one * 0.2)
-			mast.Position = spot - Vector3.new(0, 1, 0)
-			local low = Ui.new("Attachment", { Parent = mast })
-			local high = Ui.new("Attachment", { Position = Vector3.new(0, 46, 0), Parent = mast })
-			for i, wide in { 3.6, 2, 0.6 } do
-				local beam = Ui.new("Beam", {
-					Attachment0 = low,
-					Attachment1 = high,
-					FaceCamera = true,
-					Width0 = wide,
-					Width1 = wide * 0.7,
-					LightEmission = 0.8,
-					LightInfluence = 0,
-					Color = ColorSequence.new(if i == 3 then pale else color),
-					Transparency = keys(
-						if i == 3
-							then { { 0, 0.3 }, { 0.5, 0.5 }, { 1, 1 } }
-							else { { 0, 0.55 }, { 0.5, 0.75 }, { 1, 1 } }
-					),
-					Parent = mast,
-				})
-				TweenService:Create(beam, TweenInfo.new(0.7, Enum.EasingStyle.Quad), {
-					Width0 = 0,
-					Width1 = 0,
-				}):Play()
+			for i = 1, 6 do
+				local a = i / 6 * math.pi * 2
+				SeaFx.splash(
+					spot + Vector3.new(math.cos(a), 0, math.sin(a)) * 6.5,
+					0.6 + 0.3 * power
+				)
 			end
 		end,
 		destroy = function()

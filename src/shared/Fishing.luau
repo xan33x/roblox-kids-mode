@@ -143,15 +143,20 @@ function Fishing.zoneFor(depth: number): number
 	return index
 end
 
--- Биом и секция внутри него (1 — начало, 2 — середина, 3 — конец). Глубина растёт по степени,
--- поэтому и биом делим по степени: каждая секция — одинаковое число раз.
-function Fishing.sectionFor(depth: number): (number, number)
+-- Биом и пройденная доля внутри него, 0…1. Глубина растёт по степени, поэтому и биом меряем по
+-- степени: каждая его треть — одинаковое число раз. У последнего биома доля упирается в 1.
+function Fishing.progress(depth: number): (number, number)
 	local zones, D = Config.Zones, Config.Dive
 	local index = Fishing.zoneFor(depth)
 	local top = math.max(zones[index].depth, D.SectionFrom)
 	local below = zones[index + 1]
 	local span = if below then below.depth / top else D.SectionLast
-	local k = math.log(math.max(depth, top) / top) / math.log(span)
+	return index, math.clamp(math.log(math.max(depth, top) / top) / math.log(span), 0, 1)
+end
+
+-- Биом и секция внутри него (1 — начало, 2 — середина, 3 — конец): ровно трети доли.
+function Fishing.sectionFor(depth: number): (number, number)
+	local index, k = Fishing.progress(depth)
 	return index, math.clamp(math.floor(k * 3 + 1e-6) + 1, 1, 3)
 end
 

@@ -288,8 +288,8 @@ function BandFx.splash(at: Vector3, id: string)
 			kind.colors,
 			{
 				EmissionDirection = Enum.NormalId.Front,
-				SpreadAngle = Vector2.new(34, 34),
-				Speed = NumberRange.new(16, 30 + 22 * power),
+				SpreadAngle = Vector2.new(80, 80), -- в стороны: сверху пикирует камера
+				Speed = NumberRange.new(12, 24 + 14 * power),
 				Acceleration = Vector3.new(0, -44, 0),
 				Drag = 0.8,
 				Lifetime = NumberRange.new(0.7, 1.35),

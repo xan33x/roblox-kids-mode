@@ -20,6 +20,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local AquariumSwim = require(script.Parent.AquariumSwim)
 local BandFx = require(script.Parent.Parent.BandFx)
+local BiomeBar = require(script.Parent.Parent.BiomeBar)
 local BodyRig = require(script.Parent.Parent.BodyRig)
 local BackGear = require(script.Parent.Parent.BackGear)
 local CastFx = require(script.Parent.Parent.CastFx)
@@ -74,6 +75,7 @@ local HIDEABLE = {
 }
 
 -- Общая удача: под кубиками, а на спуске ниже — середину занимает крючок с кольцами подарков.
+local TITLE = UDim2.new(0.5, 0, 0.09, 8) -- название биома под чёрной полосой кадра
 -- На погружении число стоит низом на чёрной полосе кадра (0.09 экрана), а не серединой: на телефоне
 -- она иначе закрывала подсказку.
 local LUCK_DICE, LUCK_DIVE = UDim2.fromScale(0.5, 0.62), UDim2.fromScale(0.5, 0.905)
@@ -225,10 +227,10 @@ local function buildUi(gui: ScreenGui)
 	})
 	local tapScale = Ui.new("UIScale", { Parent = tapText })
 
-	-- Биом и под ним счётчик глубины: сверху посередине.
+	-- Сверху посередине полоска биома с его названием, под ней секция и глубина.
 	local title = Ui.new("Frame", {
 		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0.09, 8),
+		Position = TITLE,
 		Size = UDim2.fromOffset(720, 180),
 		BackgroundTransparency = 1,
 		Visible = false,
@@ -247,7 +249,17 @@ local function buildUi(gui: ScreenGui)
 		})
 		return l
 	end
-	local zone, depth, extra = line(0, 60), line(100, 44), line(62, 36)
+	local zone, depth, extra = line(44, 42), line(126, 36), line(128, 32)
+	local biome = BiomeBar.new(title, UDim2.new(0.5, 0, 0, 38), 4)
+	-- Название лежит прямо на рисунках полоски; под полоской в одну строку секция и глубина.
+	zone.AnchorPoint, zone.Position = Vector2.new(0.5, 0.5), UDim2.new(0.5, 0, 0, 65)
+	zone.ZIndex = 6
+	extra.AnchorPoint, extra.Position = Vector2.new(1, 0), UDim2.new(0.5, 24, 0, 128)
+	extra.Size = UDim2.fromOffset(360, 32)
+	extra.TextXAlignment = Enum.TextXAlignment.Right
+	depth.AnchorPoint, depth.Position = Vector2.new(0, 0), UDim2.new(0.5, 42, 0, 126)
+	depth.Size = UDim2.fromOffset(300, 36)
+	depth.TextXAlignment = Enum.TextXAlignment.Left
 	local zonePop = Ui.new("UIScale", { Parent = zone })
 	local extraPop = Ui.new("UIScale", { Parent = extra })
 
@@ -293,6 +305,7 @@ local function buildUi(gui: ScreenGui)
 		title = title,
 		zone = zone,
 		zonePop = zonePop,
+		biome = biome,
 		depth = depth,
 		extra = extra,
 		extraPop = extraPop,
@@ -572,6 +585,7 @@ function Cast.start()
 		token += 1
 		view, tapped = nil, nil
 		ui.luck.hide()
+		ui.biome.stop()
 		RunService:UnbindFromRenderStep(CAMERA_STEP)
 		HaulScene.clear()
 		ScreenFx.clear()
@@ -663,6 +677,8 @@ function Cast.start()
 		local camera = workspace.CurrentCamera
 		local character = player.Character
 		local hookTier = tonumber(player:GetAttribute("RodEquipped")) or 1
+		-- Рекорд до этого заброса: сервер обновит его вместе с результатом, а полоске нужен прошлый.
+		local record = tonumber(player:GetAttribute("BestDepth")) or 0
 		local copy = if character then makeDouble(character, hookTier) else nil
 		if not copy then
 			CastCancel:FireServer(id)
@@ -863,7 +879,28 @@ function Cast.start()
 		end
 		local caught = result :: Types.CatchResult
 		local _, lastSection = Fishing.sectionFor(caught.depth)
-		task.spawn(DiveScene.prepare, caught.zone, lastSection)
+		-- Ущелье, гнездо и яйцо ставим, пока игрок смотрит на кубики и замах: нырок идёт одним
+		-- кадром, строить в этот миг ничего нельзя.
+		local EGG = 1.2
+		local bed: DiveScene.Nest? = nil
+		local prize: Egg.Egg? = nil
+		local function furnish()
+			if bed then
+				return
+			end
+			DiveScene.raise()
+			bed = DiveScene.nest(caught.zone, lastSection)
+			nest = bed
+			local made = Egg.build(hook.model, caught.zone)
+			made.place(CFrame.new(DiveScene.Origin - Vector3.new(0, 160, 0)), EGG)
+			prize = made
+		end
+		task.spawn(function()
+			DiveScene.prepare(caught.zone, lastSection)
+			if alive() then
+				furnish()
+			end
+		end)
 		local more = extra
 		ui.cancel.Visible = false
 		ui.tapText.Visible = false
@@ -1078,13 +1115,14 @@ function Cast.start()
 		end
 
 		-- 5. Нырок: поплавок бьёт в воду, встаёт столб брызг, и камера уходит в море вслед за ним.
-		DiveRide.plunge({
+		furnish()
+		local shot = DiveRide.plunge({
 			hook = hook,
 			from = hung,
 			land = LAND,
 			band = band.id,
 			bits = ui.bits,
-			cover = ui.cover,
+			tip = rodTip,
 			alive = alive,
 			view = function(frame)
 				view = frame
@@ -1098,7 +1136,8 @@ function Cast.start()
 				ScreenFx.shake(1.2)
 			end,
 		})
-		if not alive() then
+		local home, egg = bed, prize
+		if not alive() or not shot or not home or not egg then
 			return
 		end
 		fancy.destroy()
@@ -1106,26 +1145,23 @@ function Cast.start()
 
 		-- 6. Погружение (DiveRide): биомы, их секции и ворота между ними.
 		act("haul")
-		DiveScene.show()
 		local anchor = Ui.new("Attachment", { Parent = workspace.Terrain })
-		anchor.WorldPosition = DiveScene.Origin + Vector3.new(0, 90, 6)
+		anchor.WorldPosition = DiveScene.Origin + Vector3.new(0, 90, 6) -- дальше её ведёт DiveRide
 		sky = anchor
 		cord.Attachment0 = anchor
 		-- Яйцо уже лежит в гнезде на дне: к концу спуска оно выплывает снизу, и видно, за чем
 		-- опускается крючок.
-		local home = DiveScene.nest(caught.zone, lastSection)
-		nest = home
-		local egg = Egg.build(hook.model, caught.zone)
-		local EGG = 1.2
 		local tall = egg.height * EGG
 		local GROUND = -13.5
 		local ground = GROUND
 		local diveTime = tonumber(more.diveTime) or Fishing.diveTime(caught.zone)
 		-- Название биома и под ним его секция: новое слово подпрыгивает.
+		local nameZone, namePart, deep = 0, 0, 0
 		local function name(zone: number, section: number, big: boolean)
+			nameZone, namePart = zone, section
 			local info, mood = Config.Zones[zone], DiveMoods.of(zone, section)
 			ui.zone.Text = string.upper(info.name)
-			ui.zone.TextColor3 = info.water:Lerp(Ui.WHITE, 0.62)
+			ui.zone.TextColor3 = info.water:Lerp(Ui.WHITE, 0.85)
 			ui.extra.Text = mood.name
 			ui.extra.TextColor3 = mood.accent:Lerp(Ui.WHITE, 0.35)
 			ui.extraPop.Scale = 1.7
@@ -1133,7 +1169,7 @@ function Cast.start()
 				:Create(ui.extraPop, TweenInfo.new(0.4, Enum.EasingStyle.Back), { Scale = 1 })
 				:Play()
 			if big then
-				ui.zonePop.Scale = 1.7
+				ui.zonePop.Scale = 1.5
 				TweenService
 					:Create(ui.zonePop, TweenInfo.new(0.45, Enum.EasingStyle.Back), { Scale = 1 })
 					:Play()
@@ -1145,7 +1181,6 @@ function Cast.start()
 				whoosh:Play()
 			end
 		end
-		ui.title.Visible = true
 		-- Удача с кубиков едет вместе с крючком: каждый пойманный подарок её удваивает.
 		local fate = tonumber(more.luck) or 1
 		local function chance(): string
@@ -1154,9 +1189,6 @@ function Cast.start()
 				else Fishing.rareChance(fate, tonumber(more.bonus) or 1)
 			return string.format("RARE OR BETTER  %d%%", math.floor(rare * 100 + 0.5))
 		end
-		ui.luckHolder.AnchorPoint = Vector2.new(0.5, 1)
-		ui.luckHolder.Position = LUCK_DIVE
-		ui.luck.final(fate, lucky, chance())
 		local falling = GiftCatch.new(gui, "dive", more.gifts.dive, function(index, spot)
 			CastGift:FireServer(id, "dive", index)
 			fate *= Config.Gifts.Times
@@ -1165,28 +1197,55 @@ function Cast.start()
 		gifts = falling
 		tapped = falling.tap
 		ui.catcher.Visible = true
-		local eggTurn = DiveRide.play({
-			hook = hook,
-			egg = egg,
-			size = EGG,
-			nest = home,
-			bottom = GROUND,
-			aura = spirit,
-			cover = ui.cover,
-			zone = caught.zone,
-			depth = caught.depth,
-			seconds = diveTime,
-			alive = alive,
-			view = function(frame)
-				view = frame
-			end,
-			enter = name,
-			meters = function(depth)
-				ui.depth.Text = "▼ " .. Format.meters(depth)
-			end,
-			near = ui.luck.hide, -- последний подарок влился, дальше на экране гнездо и яйцо
-			gifts = falling.step,
-		})
+		local eggTurn =
+			DiveRide.play({
+				hook = hook,
+				egg = egg,
+				size = EGG,
+				nest = home,
+				bottom = GROUND,
+				aura = spirit,
+				shot = shot,
+				rope = anchor,
+				bits = ui.bits,
+				zone = caught.zone,
+				depth = caught.depth,
+				seconds = diveTime,
+				alive = alive,
+				view = function(frame)
+					view = frame
+				end,
+				-- Ворот на пути меньше, чем секций: подпись берём по глубине, как и полоска.
+				enter = function(zone, section, big)
+					local at, part = Fishing.sectionFor(deep)
+					name(zone, if at == zone then part else section, big)
+				end,
+				meters = function(depth)
+					ui.depth.Text = "▼ " .. Format.meters(depth)
+					ui.biome.set(depth, false)
+					deep = depth
+					local at, part = Fishing.sectionFor(depth)
+					if at == nameZone and part ~= namePart then
+						name(at, part, false)
+					end
+				end,
+				-- Пока камера летит отвесно, на экране ничего нет: надписи приезжают вместе с видом.
+				open = function()
+					ui.title.Position = TITLE - UDim2.fromScale(0, 0.4)
+					ui.title.Visible = true
+					ui.biome.begin(record)
+					TweenService:Create(
+						ui.title,
+						TweenInfo.new(0.5, Enum.EasingStyle.Back),
+						{ Position = TITLE }
+					):Play()
+					ui.luckHolder.AnchorPoint = Vector2.new(0.5, 1)
+					ui.luckHolder.Position = LUCK_DIVE
+					ui.luck.final(fate, lucky, chance())
+				end,
+				near = ui.luck.hide, -- последний подарок влился, дальше на экране гнездо и яйцо
+				gifts = falling.step,
+			})
 		if not alive() then
 			return
 		end
@@ -1342,6 +1401,13 @@ function Cast.start()
 			enter = name,
 			meters = function(depth)
 				ui.depth.Text = "▲ " .. Format.meters(depth)
+				ui.biome.set(depth, true)
+				-- Ворот наверху меньше, чем секций: подпись берём по глубине, как и полоска.
+				local mood = DiveMoods.of(Fishing.sectionFor(depth))
+				if ui.extra.Text ~= mood.name then
+					ui.extra.Text = mood.name
+					ui.extra.TextColor3 = mood.accent:Lerp(Ui.WHITE, 0.35)
+				end
 			end,
 			gifts = rising.step,
 		})
@@ -1354,6 +1420,7 @@ function Cast.start()
 
 		-- 9. Поверхность: последние рывки у пирса, прыжок и вылупление (HaulScene).
 		ui.title.Visible = false
+		ui.biome.stop()
 		ui.big.Visible = false
 		plunge.PlaybackSpeed = 1.3
 		plunge:Play()
