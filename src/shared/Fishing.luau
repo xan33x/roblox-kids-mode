@@ -14,9 +14,11 @@ function Fishing.streakMultiplier(streak: number): number
 	return math.clamp(1 + (streak - 1) * haul.StreakStep, 1, haul.StreakMax)
 end
 
--- Высота маркера (0..1) через t секунд после старта полосы: вверх, потом вниз.
-function Fishing.barPhase(t: number): number
-	local x = (t % Config.Cast.BarPeriod) / Config.Cast.BarPeriod
+-- Высота маркера (0..1) через t секунд после старта полосы: вверх, потом вниз. slow — во сколько
+-- раз медленнее он ползёт с этой удочкой.
+function Fishing.barPhase(t: number, slow: number?): number
+	local period = Config.Cast.BarPeriod * (slow or 1)
+	local x = (t % period) / period
 	return if x < 0.5 then x * 2 else (1 - x) * 2
 end
 
@@ -99,15 +101,31 @@ function Fishing.combo(dice: { Types.Die }): (number, number, number)
 	return count, value, if info then info.times else 1
 end
 
--- Бросок кубиков: что выпало и общая удача — все числа, перемноженные, и комбо.
-function Fishing.rollDice(rng: Random, kinds: { string }): ({ Types.Die }, number)
+-- Бросок кубиков: что выпало и общая удача — все числа, перемноженные, и комбо. again — худший кубик
+-- бросается ещё раз, остаётся большее число.
+function Fishing.rollDice(rng: Random, kinds: { string }, again: boolean?): ({ Types.Die }, number)
 	local dice: { Types.Die } = {}
-	local luck = 1
+	local worst: Types.Die? = nil
+	local low = math.huge
 	for i, kind in kinds do
 		local faces = Config.Dice.Kinds[kind].faces
 		local face = rng:NextInteger(1, #faces)
-		dice[i] = { kind = kind, face = face, value = faces[face] }
-		luck *= faces[face]
+		local die: Types.Die = { kind = kind, face = face, value = faces[face] }
+		dice[i] = die
+		if face < low then -- худший для своего вида: у радужного 5 — тоже единица
+			low, worst = face, die
+		end
+	end
+	if again and worst then
+		local faces = Config.Dice.Kinds[worst.kind].faces
+		local face = rng:NextInteger(1, #faces)
+		if face > worst.face then
+			worst.was, worst.face, worst.value = worst.value, face, faces[face]
+		end
+	end
+	local luck = 1
+	for _, die in dice do
+		luck *= die.value
 	end
 	local _, _, times = Fishing.combo(dice)
 	return dice, luck * times
@@ -117,7 +135,13 @@ end
 function Fishing.rollTime(dice: { Types.Die }): number
 	local D = Config.Dice
 	local _, _, times = Fishing.combo(dice)
-	return D.Toss + D.Step * (#dice - 1) + (if times > 1 then D.ComboShow else 0) + D.Sum
+	local struck = 0
+	for _, die in dice do
+		if die.was then
+			struck = D.Strike
+		end
+	end
+	return D.Toss + D.Step * (#dice - 1) + struck + (if times > 1 then D.ComboShow else 0) + D.Sum
 end
 
 -- Номер биома по глубине: самый глубокий, до которого дошёл.
@@ -151,15 +175,17 @@ function Fishing.rush(x: number, zone: number): (number, number)
 end
 
 -- Когда подарки встретят крючок: секунды от начала пути длиной seconds. way — Config.Gifts.Dive или
--- Rise. Промежутки чуть разные, чтобы ловить на слух и на глаз, а не по счёту.
+-- Rise. Промежутки чуть разные, чтобы ловить на слух и на глаз, а не по счёту. extra — столько
+-- подарков добавила удочка.
 function Fishing.giftTimes(
 	rng: Random,
 	seconds: number,
-	way: { First: number, Tail: number, Most: number }
+	way: { First: number, Tail: number, Most: number },
+	extra: number?
 ): { number }
 	local gap = Config.Gifts.Gap
 	local room = seconds - way.Tail - way.First
-	local count = math.clamp(math.floor(room / gap + 1e-6) + 1, 1, way.Most)
+	local count = math.clamp(math.floor(room / gap + 1e-6) + 1, 1, way.Most) + (extra or 0)
 	local every = if count > 1 then room / (count - 1) else 0
 	local spare = math.max(0, every - gap) / 2
 	local times = {}
@@ -168,6 +194,24 @@ function Fishing.giftTimes(
 		times[i] = way.First + every * (i - 1) + shift
 	end
 	return times
+end
+
+-- Все подарки заброса: вниз и вверх, с их иксами и поблажками удочки.
+function Fishing.giftPlan(rng: Random, zone: number, skill: Types.RodSkill): Types.GiftPlan
+	local G = Config.Gifts
+	local function way(seconds: number, rule: typeof(G.Dive), extra: number?): Types.GiftWay
+		local at = Fishing.giftTimes(rng, seconds, rule, extra)
+		return { at = at, times = table.create(#at, skill.times or G.Times) }
+	end
+	local dive = way(Fishing.diveTime(zone), G.Dive, skill.diveGifts)
+	local rise = way(Fishing.riseTime(zone), G.Rise, skill.riseGifts)
+	dive.times[1] = math.max(dive.times[1], skill.first or 0)
+	return {
+		dive = dive,
+		rise = rise,
+		window = skill.window or 1,
+		auto = false,
+	}
 end
 
 -- Сколько секунд крючок уходит вглубь.
@@ -202,8 +246,9 @@ end
 
 -- Веса редкостей. luck — удача кубиков и подарков: чем реже рыба, тем сильнее она растёт. При ×1
 -- шанс ровно «1 из N»; дальше вес быстро догоняет обычный (при ×10 разница уже небольшая, при ×100
--- её почти нет) и растёт как удача ^ lift. bonus — удача за коллекцию: прямо умножает всё от Rare.
-function Fishing.rarityWeights(luck: number, bonus: number): { number }
+-- её почти нет) и растёт как удача ^ lift. bonus — удача за коллекцию: прямо умножает всё от Rare,
+-- monster — способность удочки: Secret и Monster.
+function Fishing.rarityWeights(luck: number, bonus: number, monster: number?): { number }
 	luck = math.max(1, luck)
 	local weights = {}
 	for i, rarity in Config.Rarities do
@@ -211,6 +256,7 @@ function Fishing.rarityWeights(luck: number, bonus: number): { number }
 			* (BASE[i] / rarity.weight) ^ (1 / luck)
 			* luck ^ rarity.lift
 			* (if i >= 3 then bonus else 1)
+			* (if i >= 7 then monster or 1 else 1)
 	end
 	return weights
 end
@@ -252,8 +298,8 @@ end
 
 -- Индекс редкости. roll — 0…1: с тем же числом большая удача даёт ту же редкость или выше, поэтому
 -- подарок, пойманный после броска, улов только улучшает.
-function Fishing.rollRarity(roll: number, luck: number, bonus: number): number
-	return (pick(Fishing.rarityWeights(luck, bonus), roll))
+function Fishing.rollRarity(roll: number, luck: number, bonus: number, monster: number?): number
+	return (pick(Fishing.rarityWeights(luck, bonus, monster), roll))
 end
 
 -- Шанс Rare и реже при такой удаче (0…1): показываем после кубиков.
@@ -278,11 +324,12 @@ function Fishing.rollSize(roll: number, luck: number, bonus: number): number
 	return (pick(weights, roll))
 end
 
--- Мутация или nil. Проверяем от самой редкой; minZone — с какого биома она бывает.
-function Fishing.rollMutation(rng: Random, zone: number): string?
+-- Мутация или nil. Проверяем от самой редкой; minZone — с какого биома она бывает, often — во сколько
+-- раз чаще с этой удочкой.
+function Fishing.rollMutation(rng: Random, zone: number, often: number?): string?
 	for i = #Config.Mutations, 1, -1 do
 		local mutation = Config.Mutations[i]
-		if zone >= (mutation.minZone or 1) and rng:NextNumber() < 1 / mutation.oneIn then
+		if zone >= (mutation.minZone or 1) and rng:NextNumber() < (often or 1) / mutation.oneIn then
 			return mutation.id
 		end
 	end

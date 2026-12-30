@@ -180,6 +180,28 @@ local function buildUi(gui: ScreenGui)
 		Visible = false,
 		Parent = corner,
 	})
+	-- Способность удочки в руке: слева вверху, напротив CANCEL.
+	local skill = Ui.new("Frame", {
+		Position = UDim2.new(0, 22, 0.09, 16),
+		Size = UDim2.fromOffset(420, 62),
+		BackgroundTransparency = 1,
+		Visible = false,
+		ZIndex = 6,
+		Parent = gui,
+	})
+	Ui.scaled(skill)
+	local function words(y: number, height: number, color: Color3, outline: number): TextLabel
+		return Ui.label({
+			Position = UDim2.fromOffset(0, y),
+			Size = UDim2.new(1, 0, 0, height),
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextColor3 = color,
+			Outline = outline,
+			ZIndex = 6,
+			Parent = skill,
+		})
+	end
+	local skillName, skillText = words(0, 34, Ui.ACCENT, 3.5), words(35, 25, Ui.WHITE, 2.6)
 	charmText.Text = "EXTRA DIE!"
 	charmText.TextColor3 = Ui.ACCENT
 
@@ -408,6 +430,9 @@ local function buildUi(gui: ScreenGui)
 		streak = streak,
 		streakText = streakText,
 		charm = charm,
+		skill = skill,
+		skillName = skillName,
+		skillText = skillText,
 		tapHand = tapHand,
 		meter = meter,
 		marker = marker,
@@ -692,6 +717,7 @@ function Cast.start()
 		running = false
 		token += 1
 		view, tapped = nil, nil
+		ui.skill.Visible = false
 		ui.luck.hide()
 		RunService:UnbindFromRenderStep(CAMERA_STEP)
 		HaulScene.clear()
@@ -866,13 +892,17 @@ function Cast.start()
 		ui.strengthText.Text = Format.big(tonumber(player:GetAttribute("Strength")) or 0)
 		ui.strength.Visible = true
 		ui.cancel.Visible = true
+		-- Способность удочки: что она сделает в этом забросе.
+		local skill = Fishing.rod(tonumber(player:GetAttribute("RodEquipped")) or 1).skill
+		ui.skillName.Text, ui.skillText.Text = skill.name, skill.text
+		ui.skill.Visible = true
 		-- Серия на кону: сколько PERFECT подряд уже есть и какой икс даст следующий.
 		local streak = tonumber(player:GetAttribute("Streak")) or 0
 		if streak > 0 then
 			ui.streakText.Text = string.format(
 				"STREAK %d   NEXT ×%.4g",
 				streak,
-				Fishing.streakMultiplier(streak + 1)
+				Fishing.streakMultiplier(streak + (skill.streak or 1))
 			)
 			ui.streak.Visible = true
 		end
@@ -936,7 +966,7 @@ function Cast.start()
 			tapAt = t
 			tapped = nil
 			CastTap:FireServer(id, t)
-			ping.PlaybackSpeed = 0.8 + Fishing.barPhase(phase + t) * 0.8
+			ping.PlaybackSpeed = 0.8 + Fishing.barPhase(phase + t, skill.meter) * 0.8
 			ping:Play()
 			ui.tapText.Visible = false
 			ui.cancel.Visible = false
@@ -951,7 +981,7 @@ function Cast.start()
 			if markGoal then
 				markAt += (markGoal - markAt) * (1 - math.exp(-14 * dt))
 			else
-				markAt = Fishing.barPhase(phase + (tapAt or t))
+				markAt = Fishing.barPhase(phase + (tapAt or t), skill.meter)
 			end
 			ui.marker.Position = UDim2.fromScale(0.5, 1 - markAt)
 			for _, flow in ui.flows do
@@ -1017,6 +1047,7 @@ function Cast.start()
 		ui.strength.Visible = false
 		ui.streak.Visible = false
 		ui.charm.Visible = false
+		ui.skill.Visible = false
 		whoosh:Play()
 		local dice: { Types.Die } = more.dice
 		local lucky = Ui.WHITE
@@ -1039,6 +1070,18 @@ function Cast.start()
 					)
 					ping.PlaybackSpeed = DiceScene.Pitch[kind] + i * 0.07
 					ping:Play()
+				end,
+				struck = function(i: number, product: number, at: Vector3)
+					local die = dice[i]
+					ui.luck.add(
+						die.value,
+						product,
+						Config.Dice.Kinds[die.kind].color,
+						(camera:WorldToViewportPoint(at))
+					)
+					shout("⚡ LIGHTNING! ⚡", Color3.fromRGB(150, 235, 255), 0.6)
+					boom.PlaybackSpeed = 1.6
+					boom:Play()
 				end,
 				matched = function(count: number, total: number)
 					local info = Config.Dice.Combo[math.min(count, 6)]
@@ -1312,7 +1355,8 @@ function Cast.start()
 		end
 		enter(1)
 		ui.title.Visible = true
-		-- Удача с кубиков едет вместе с крючком: каждый пойманный подарок её удваивает.
+		-- Удача с кубиков едет вместе с крючком: каждый пойманный подарок её умножает.
+		local plan: Types.GiftPlan = more.gifts
 		local fate = tonumber(more.luck) or 1
 		local function chance(): string
 			local rare = if more.sure
@@ -1322,10 +1366,10 @@ function Cast.start()
 		end
 		ui.luckHolder.Position = LUCK_DIVE
 		ui.luck.final(fate, lucky, chance())
-		local falling = GiftCatch.new(gui, "dive", more.gifts.dive, function(index, spot)
+		local falling = GiftCatch.new(gui, "dive", plan.dive, plan, function(index, times, spot)
 			CastGift:FireServer(id, "dive", index)
-			fate *= Config.Gifts.Times
-			ui.luck.gift(Config.Gifts.Times, fate, Color3.fromRGB(236, 176, 255), spot, chance())
+			fate *= times
+			ui.luck.gift(times, fate, Color3.fromRGB(236, 176, 255), spot, chance())
 		end)
 		gifts = falling
 		tapped = falling.tap
@@ -1486,9 +1530,9 @@ function Cast.start()
 			rod.goal = 0.95
 			rod.kick(8)
 		end
-		local rising = GiftCatch.new(gui, "rise", more.gifts.rise, function(index, spot)
+		local rising = GiftCatch.new(gui, "rise", plan.rise, plan, function(index, times, spot)
 			CastGift:FireServer(id, "rise", index)
-			score.gift(spot)
+			score.gift(times, spot)
 		end)
 		gifts = rising
 		tapped = rising.tap

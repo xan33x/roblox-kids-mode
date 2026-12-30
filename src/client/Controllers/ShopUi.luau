@@ -14,7 +14,7 @@ local Ui = require(script.Parent.Parent.Ui)
 
 local ShopUi = {}
 
-local HIGH = 184 -- высота карточки
+local HIGH = 218 -- высота карточки
 local TILT = 0.72 -- наклон удочки на картинке, радиан
 local STATS: { { key: string, icon: string } } = {
 	{ key = "xp", icon = "dumbbell" },
@@ -114,6 +114,17 @@ function ShopUi.start()
 				})
 				value.Text = times((rod :: any)[stat.key])
 			end
+			-- Способность: чем эта удочка не похожа на другие.
+			Ui.label({
+				Position = UDim2.fromOffset(228, HIGH - 81),
+				Size = UDim2.fromOffset(470, 28),
+				TextXAlignment = Enum.TextXAlignment.Left,
+				RichText = true,
+				Text = `<font color="#FFD23C">{rod.skill.name}</font>  {rod.skill.text}`,
+				Outline = 2.4,
+				ZIndex = 3,
+				Parent = card,
+			})
 			-- Кубики удачи, которые удочка бросает перед забросом.
 			for i, kind in rod.dice do
 				Ui.icon("die_" .. kind, {

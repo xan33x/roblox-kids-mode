@@ -93,6 +93,35 @@ export type Order = {
 -- Место под заказ: сам заказ или когда (os.time) торговец придумает новый.
 export type OrderSlot = { order: Order?, readyAt: number? }
 
+-- Способность удочки (Config, ROD_SKILLS): у каждой заполнено одно поле, остальных нет.
+export type RodSkill = {
+	name: string,
+	text: string,
+	meter: number?, -- полоса силы во столько раз медленнее
+	window: number?, -- подарок можно поймать во столько раз раньше и позже
+	small: number?, -- Common и Uncommon платят во столько раз больше
+	bigger: number?, -- шанс, что рыба на размер крупнее
+	diveGifts: number?, -- ещё подарков вниз…
+	riseGifts: number?, -- …и вверх
+	reroll: boolean?, -- худший кубик бросается ещё раз
+	keepStreak: boolean?, -- промах мимо PERFECT серию не сбрасывает
+	streak: number?, -- сколько PERFECT засчитать за один
+	twin: number?, -- шанс вытащить вторую такую же рыбу
+	mutant: number?, -- мутации во столько раз чаще
+	monster: number?, -- Secret и Monster во столько раз чаще
+	first: number?, -- икс первого подарка вниз
+	times: number?, -- икс каждого подарка
+}
+
+-- Подарки одного пути: когда встретят крючок и во сколько раз умножит каждый.
+export type GiftWay = { at: { number }, times: { number } }
+export type GiftPlan = {
+	dive: GiftWay,
+	rise: GiftWay,
+	window: number, -- во сколько раз легче поймать
+	auto: boolean, -- подарки ловятся сами: для будущего пасса Auto Catch
+}
+
 -- Итог вытаскивания: из каких иксов сложился бонус.
 export type HaulResult = {
 	rarity: number,
@@ -100,13 +129,15 @@ export type HaulResult = {
 	mutation: number,
 	rod: number, -- деньги удочки
 	streak: number,
-	gifts: number, -- ×2 за каждый подарок, пойманный на подъёме
+	gifts: number, -- ×2 (или ×3) за каждый подарок, пойманный на подъёме
+	twin: boolean?, -- вторая такая же рыба уже в рюкзаке
 	total: number, -- все шесть, перемноженные
 	cash: number,
 }
 
 -- Выпавший кубик удачи: value — число на грани face.
-export type Die = { kind: string, face: number, value: number }
+-- was — число до удара молнии: худший кубик бросили ещё раз.
+export type Die = { kind: string, face: number, value: number, was: number? }
 
 -- Результат одного заброса.
 export type CatchResult = {

@@ -1,4 +1,4 @@
-"""Кубики удачи: серый, золотой и радужный. Сторона 2 студа, числа выпуклые. Собирает client/Dice.
+"""Кубики удачи: серый, золотой, радужный и королевский. Сторона 2 студа, числа выпуклые. Собирает client/Dice.
 
 blender --background --factory-startup --python-exit-code 1 --python art/harbor/dice.py -- [кадр.png | icons]
 
@@ -25,6 +25,7 @@ FACES = {
     "gray": (1, 2, 3, 4, 5, 6),
     "gold": (2, 4, 6, 8, 10, 12),
     "rainbow": (5, 10, 15, 20, 25, 30),
+    "royal": (10, 20, 30, 40, 50, 60),
 }
 DIRS = [(1, 0, 0), (0, 1, 0), (0, 0, 1), (0, 0, -1), (0, -1, 0), (-1, 0, 0)]
 
@@ -205,6 +206,30 @@ for kind, values in FACES.items():
             return finish(bpy.context.object, Matrix.Translation((0, 0, 0.02)))
 
         parts["Corner"] = join("Corner", placed(corners(ruby), 0.875), 10)
+    elif kind == "royal":  # мраморные плашки в золоте, волна вокруг числа, на углах короны-кристаллы
+        parts["Body"] = join("Body", [box((2, 2, 2), 0.34, 6)])
+        parts["Panel"] = join("Panel", around(lambda: plate(0.68, 0.34, 0.02, 1.0, 7)))
+
+        def wave():
+            curve = bpy.data.curves.new("wave", "CURVE")
+            curve.dimensions, curve.bevel_depth, curve.bevel_resolution = "3D", 0.028, 0
+            line = curve.splines.new("POLY")
+            line.points.add(47)
+            for k, p in enumerate(line.points):
+                a = k / 48 * math.tau
+                q = 0.6 * (abs(math.cos(a)) ** 4 + abs(math.sin(a)) ** 4) ** -0.25 + 0.032 * math.cos(a * 12)
+                p.co = (math.cos(a) * q, math.sin(a) * q, 0, 1)
+            line.use_cyclic_u = True
+            return finish(link(curve), Matrix.Translation((0, 0, 1.03)))
+
+        parts["Trim"] = join("Trim", around(lambda: ring(0.76, 0.36, 0.1, 0.95, 1.0)) + around(wave))
+
+        def crown():
+            bpy.ops.mesh.primitive_cone_add(vertices=8, radius1=0.27, radius2=0.0, depth=0.46)
+            top = finish(bpy.context.object, Matrix.Translation((0, 0, 0.1)))
+            return top
+
+        parts["Corner"] = join("Corner", placed(corners(crown), 0.84), 10)
     else:  # огранённый кристалл: шесть светящихся граней и звёзды на углах
         parts["Body"] = join("Body", [box((2, 2, 2), 0.36, 1)], 10)
         for i, d in enumerate(DIRS, 1):
@@ -248,6 +273,7 @@ if sys.argv[-1].endswith(".png") or sys.argv[-1] == "icons":
         "gold": {"Body": (255, 176, 24), "Panel": (214, 120, 10), "Trim": (255, 214, 80), "Corner": (230, 30, 70)},
         "rainbow": {"Body": (70, 50, 140), "Trim": (255, 255, 255), "Corner": (255, 240, 120),
                     **{f"Panel{i + 1}": c for i, c in enumerate([(255, 70, 90), (255, 170, 40), (90, 220, 80), (50, 200, 255), (110, 110, 255), (255, 90, 220)])}},
+        "royal": {"Body": (24, 150, 140), "Panel": (250, 246, 232), "Trim": (255, 190, 30), "Corner": (60, 250, 205), "Number": (232, 142, 0)},
     }
     for k, (kind, parts) in enumerate(dice.items()):
         spin = Matrix.Translation((k * 3.3, 0, 0)) @ Matrix.Rotation(0.42, 4, "X") @ Matrix.Rotation(0.6, 4, "Z")
@@ -259,8 +285,8 @@ if sys.argv[-1].endswith(".png") or sys.argv[-1] == "icons":
             obj.data.materials[0] = m
             obj.matrix_world = spin
     cam = bpy.data.objects.new("Cam", bpy.data.cameras.new("Cam"))
-    cam.data.type, cam.data.ortho_scale = "ORTHO", 10.4
-    cam.location, cam.rotation_euler = (3.3, -20, 0), (math.pi / 2, 0, 0)
+    cam.data.type, cam.data.ortho_scale = "ORTHO", 13.8
+    cam.location, cam.rotation_euler = (4.95, -20, 0), (math.pi / 2, 0, 0)
     scene.collection.objects.link(cam)
     scene.camera = cam
     scene.world = bpy.data.worlds.new("World")
@@ -271,7 +297,7 @@ if sys.argv[-1].endswith(".png") or sys.argv[-1] == "icons":
     shading.show_cavity = shading.show_shadows = shading.show_specular_highlight = True
     scene.view_settings.view_transform = "Standard"
     scene.view_settings.exposure = 0.7
-    if sys.argv[-1] == "icons":  # значки для магазина и шкалы: art/ui/dice.png, три клетки по 256
+    if sys.argv[-1] == "icons":  # значки для магазина и шкалы: art/ui/dice.png, четыре клетки по 256
         import numpy as np
 
         sys.path.insert(0, os.path.join(HERE, "..", "ui"))
@@ -291,7 +317,7 @@ if sys.argv[-1].endswith(".png") or sys.argv[-1] == "icons":
             shot = pixels(scene.render.filepath)
             shot[..., :3] = np.clip(shot[..., :3] * 1.62, 0, 1) ** 0.9  # сочнее, чем в студийном свете
             cells.append(outline(shot, 20))
-        save(np.concatenate([*cells, np.zeros_like(cells[0])], 1), os.path.join(HERE, "..", "ui", "dice.png"))
+        save(np.concatenate(cells, 1), os.path.join(HERE, "..", "ui", "dice.png"))
         sys.exit()
     scene.render.resolution_x, scene.render.resolution_y = 1500, 520
     scene.render.filepath = sys.argv[-1]

@@ -50,10 +50,17 @@ local LOOKS: { [string]: { [string]: Paint } } = {
 		Trim = paint(rgb(255, 255, 255), PLASTIC, 0.05),
 		Corner = paint(rgb(255, 226, 70), PLASTIC, 0.05),
 	},
+	royal = { -- мрамор, золото и бирюза Sunken City
+		Body = paint(rgb(20, 150, 140), PLASTIC, 0.08),
+		Panel = paint(rgb(250, 246, 232), PLASTIC, 0.03),
+		Trim = paint(rgb(255, 190, 30), PLASTIC, 0.08),
+		Corner = paint(rgb(60, 250, 205), PLASTIC, 0.06),
+		Number = paint(rgb(255, 176, 0), PLASTIC, 0.05),
+	},
 }
 -- Насколько громко празднуется кубик: искры, свет, тряска.
-local LOUD: { [string]: number } = { gray = 0.25, gold = 0.6, rainbow = 1 }
-local PITCH: { [string]: number } = { gray = 0.85, gold = 1, rainbow = 1.15 }
+local LOUD: { [string]: number } = { gray = 0.25, gold = 0.6, rainbow = 1, royal = 1.2 }
+local PITCH: { [string]: number } = { gray = 0.85, gold = 1, rainbow = 1.15, royal = 1.3 }
 
 -- Куда смотрит каждая грань и где у её числа верх (up_of в dice.py).
 local FACE_DIRS = {
@@ -278,6 +285,7 @@ type Hooks = {
 	-- Остановился кубик i: running — сколько уже перемножено, at — где он висит.
 	landed: (i: number, running: number, at: Vector3) -> (),
 	-- Одинаковые числа: count штук, удача выросла до total.
+	struck: (i: number, running: number, at: Vector3) -> (), -- молния: кубик упал заново
 	matched: (count: number, total: number) -> (),
 	-- Все сложились в общую удачу.
 	summed: () -> (),
@@ -311,7 +319,17 @@ function DiceScene.new(
 	local running = 1
 	local allAt = D.Toss + D.Step * (n - 1) -- остановился последний
 	local count, value, times = Fishing.combo(dice)
-	local sumAt = allAt + (if times > 1 then D.ComboShow else 0)
+	-- Молния (способность удочки): худший кубик упал на was, получил разряд и падает ещё раз.
+	local struck: number? = nil
+	for i, die in dice do
+		if die.was then
+			struck = i
+		end
+	end
+	local calmAt = allAt + (if struck then D.Strike else 0)
+	local boltAt = allAt + 0.3
+	local hit = false
+	local sumAt = calmAt + (if times > 1 then D.ComboShow else 0)
 	local matched = false
 	local scene: Scene
 	-- Кубики слились: искры живут сами по себе, сцену уже можно убирать.
@@ -376,8 +394,8 @@ function DiceScene.new(
 					at += Vector3.new(0, math.sin(since * 3) * 0.05, 0)
 				end
 				-- Комбо: одинаковые выступают вперёд, растут и подпрыгивают, остальные отходят.
-				if times > 1 and t > allAt + COMBO_WAIT then
-					local since = t - allAt - COMBO_WAIT
+				if times > 1 and t > calmAt + COMBO_WAIT then
+					local since = t - calmAt - COMBO_WAIT
 					local out = math.min(1, since / 0.18)
 					if dice[i].value == value then
 						grow *= 1 + 0.24 * out + 0.05 * math.sin(since * 11 - i)
@@ -398,9 +416,19 @@ function DiceScene.new(
 					spin = CFrame.fromAxisAngle(axes[i], join * join * 9)
 					grow *= 1 - 0.55 * join
 				end
+				local face = dice[i].face
+				if i == struck and t < boltAt + 0.42 then
+					if t < boltAt then
+						face = table.find(D.Kinds[body.kind].faces, dice[i].was or 0) or face
+					else
+						local again = (t - boltAt) / 0.42
+						spin = CFrame.fromAxisAngle(axes[i], (1 - again) ^ 1.5 * 15)
+						at += Vector3.new(0, math.sin(again * math.pi) * 0.9, 0)
+					end
+				end
 				body.place(
 					-- Каждый смотрит на камеру сам: иначе крайние видны боком.
-					CFrame.lookAt(at, at * 2 - eye) * lean * spin * faceTurn(dice[i].face),
+					CFrame.lookAt(at, at * 2 - eye) * lean * spin * faceTurn(face),
 					math.max(0.02, size * grow)
 				)
 				for k, panel in body.panels do
@@ -418,7 +446,7 @@ function DiceScene.new(
 				end
 				if u >= 1 and landed < i then
 					landed = i
-					running *= dice[i].value
+					running *= dice[i].was or dice[i].value
 					body.trail.Enabled = false
 					body.sparks.Rate *= 0.35
 					local loud = LOUD[body.kind]
@@ -427,7 +455,19 @@ function DiceScene.new(
 					hooks.landed(i, running, slot)
 				end
 			end
-			if times > 1 and not matched and t > allAt + COMBO_WAIT then
+			if struck and not hit and t >= boltAt then
+				hit = true
+				local was, die = running, dice[struck]
+				running = was / (die.was or die.value) * die.value
+				local at = bodies[struck].core.Position
+				burst(folder, at, ColorSequence.new(rgb(90, 220, 255), rgb(255, 240, 120)), 1.2)
+				ScreenFx.shake(0.7)
+				if ScreenFx.spaced() then
+					ScreenFx.flash(rgb(150, 230, 255), 0.35, 0.3)
+				end
+				hooks.struck(struck, running, at)
+			end
+			if times > 1 and not matched and t > calmAt + COMBO_WAIT then
 				matched = true
 				local power = math.min(1.6, 0.35 + count * 0.2)
 				for i, body in bodies do

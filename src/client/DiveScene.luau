@@ -114,6 +114,18 @@ local MOODS: { Mood } = {
 		motes = rgb(255, 146, 44),
 		fall = 4,
 	},
+	{ -- город греется в золотом свету, будто над ним своё солнце
+		fog = rgb(16, 104, 100),
+		near = 26,
+		far = 146,
+		ambient = rgb(128, 146, 128),
+		sun = 1.7,
+		rays = 0.5,
+		lamp = rgb(255, 232, 176),
+		power = 0.6,
+		motes = rgb(255, 222, 120),
+		fall = 0.9,
+	},
 }
 
 -- Свечение моделей (сетка Glow): лава, грибы, жилы. Нет в списке — светить нечему.
@@ -134,6 +146,14 @@ local GLOW: { [string]: Color3 } = {
 	dive_nest_frozen = rgb(140, 232, 255),
 	dive_land_frozen = rgb(110, 214, 255),
 }
+for _, kind in { "cliff_%s_a", "cliff_%s_b", "shelf_%s_a", "shelf_%s_b" } do
+	GLOW["dive_" .. string.format(kind, "atlantis")] = rgb(48, 236, 176)
+end
+for _, kind in { "spur", "nest", "land" } do
+	for _, part in { "", "_1", "_2", "_3" } do
+		GLOW["dive_" .. kind .. "_atlantis" .. part] = rgb(48, 236, 176)
+	end
+end
 local LAVA = rgb(255, 98, 20)
 
 -- Кто плавает в кадре: стайка, её размер и один крупный житель вдали.
@@ -149,6 +169,12 @@ local FISH: { { shoal: { string }, size: number, giant: string, big: number } } 
 	{ shoal = { "herring", "squid" }, size = 2.6, giant = "hammerhead", big = 16 },
 	{ shoal = { "ice_cod", "arctic_char" }, size = 2.6, giant = "beluga", big = 14 },
 	{ shoal = { "ember_guppy", "blaze_barracuda" }, size = 2.8, giant = "lava_turtle", big = 9 },
+	{
+		shoal = { "marble_minnow", "mosaic_guppy", "coin_fish" },
+		size = 2.6,
+		giant = "golden_dolphin",
+		big = 13,
+	},
 }
 
 local root = Instance.new("Folder")

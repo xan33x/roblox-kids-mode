@@ -1,5 +1,5 @@
 --!strict
--- Подарки ×2 на пути крючка (Controllers/Cast, client/ClimbScene): коробка из кубиков летит навстречу,
+-- Подарки ×2 (с иными удочками ×3) на пути крючка (Controllers/Cast, client/ClimbScene): коробка из кубиков летит навстречу,
 -- вокруг крючка сжимается кольцо. Кольца встретились — тап в любом месте экрана ловит подарок:
 -- вниз он удваивает удачу, вверх — деньги. Рано тапнул — короткая пауза, поэтому частые тапы
 -- наугад не помогают. Когда подарки прилетают, решает сервер (Shared/Fishing.giftTimes), он же
@@ -13,6 +13,7 @@ local TweenService = game:GetService("TweenService")
 local Config = require(ReplicatedStorage.Shared.Config)
 local ScreenFx = require(script.Parent.ScreenFx)
 local Skins = require(ReplicatedStorage.Shared.Skins)
+local Types = require(ReplicatedStorage.Shared.Types)
 local Ui = require(script.Parent.Ui)
 
 local GiftCatch = {}
@@ -39,7 +40,7 @@ local WAYS: { [string]: Way } = {
 		size = 6.4,
 		side = 26,
 		rise = -22,
-		word = "×2 LUCK!",
+		word = "LUCK!",
 		color = Color3.fromRGB(226, 150, 255),
 		bits = { Color3.fromRGB(190, 90, 255), GOLD, Ui.WHITE },
 	},
@@ -48,7 +49,7 @@ local WAYS: { [string]: Way } = {
 		size = 4.6,
 		side = 18,
 		rise = 13,
-		word = "×2 CASH!",
+		word = "CASH!",
 		color = Color3.fromRGB(140, 255, 110),
 		bits = { Color3.fromRGB(70, 220, 90), GOLD, Ui.WHITE },
 	},
@@ -63,6 +64,7 @@ export type Catch = {
 
 type Gift = {
 	at: number,
+	times: number,
 	side: number, -- слева или справа
 	model: Model?,
 	state: string, -- wait / fly / caught / missed
@@ -98,6 +100,7 @@ function GiftCatch.warm()
 	local folder = Instance.new("Folder")
 	for _, way in WAYS do
 		Skins.place(way.model, CFrame.identity, folder, 1)
+		Skins.place(way.model .. "_3", CFrame.identity, folder, 1)
 	end
 	ContentProvider:PreloadAsync({ folder })
 	folder:Destroy()
@@ -122,19 +125,25 @@ local function ring(parent: Instance, thickness: number, z: number): (Frame, UIS
 	return frame, stroke
 end
 
--- caught зовётся в миг удачного тапа: который подарок и где он был на экране.
+-- window — поймать легче (способность удочки), auto — ловятся сами (будущий пасс Auto Catch).
+export type Help = { window: number, auto: boolean }
+
+-- caught зовётся в миг удачного тапа: который подарок, во сколько раз он умножает и где был на экране.
 function GiftCatch.new(
 	gui: ScreenGui,
 	kind: string,
-	times: { number },
-	caught: (index: number, spot: Vector3) -> ()
+	plan: Types.GiftWay,
+	help: Help,
+	caught: (index: number, times: number, spot: Vector3) -> ()
 ): Catch
 	local way = WAYS[kind]
+	local early, late = G.Early * help.window, G.Late * help.window
 	local place = Ui.new("Folder", { Name = "Gifts", Parent = workspace })
 	local gifts: { Gift } = {}
-	for i, at in times do
+	for i, at in plan.at do
 		gifts[i] = {
 			at = at,
+			times = plan.times[i],
 			side = if i % 2 == 1 then 1 else -1,
 			model = nil,
 			state = "wait",
@@ -257,6 +266,25 @@ function GiftCatch.new(
 		end
 	end
 
+	-- Поймал: тапом или сам собой.
+	local function take(gift: Gift)
+		gift.state, gift.since = "caught", now
+		local index = table.find(gifts, gift) :: number
+		spark.Position = spotOf(gift, 1)
+		for _, pop in pops do
+			pop:Emit(if gift.times > 2 then 18 else 11)
+		end
+		drop(gift)
+		say("×" .. gift.times .. " " .. way.word, way.color, 0.75)
+		play("catch", 1 + index * 0.14)
+		play("pop", 1.4)
+		ScreenFx.shake(if gift.times > 2 then 0.8 else 0.5)
+		if ScreenFx.spaced() then
+			ScreenFx.flash(way.color, 0.16, 0.3)
+		end
+		caught(index, gift.times, (workspace.CurrentCamera:WorldToViewportPoint(hook)))
+	end
+
 	return {
 		step = function(clock: number, at: Vector3)
 			now, hook = clock, at
@@ -265,11 +293,19 @@ function GiftCatch.new(
 				local p = (clock - (gift.at - G.Fly)) / G.Fly
 				if gift.state == "wait" and p >= 0 then
 					gift.state = "fly"
-					gift.model =
-						Skins.place(way.model, CFrame.new(spotOf(gift, 0)), place, way.size)
+					-- На коробке написан её икс.
+					gift.model = Skins.place(
+						way.model .. (if gift.times > 2 then "_3" else ""),
+						CFrame.new(spotOf(gift, 0)),
+						place,
+						way.size
+					)
 					play("come", 1.3)
 				end
-				if gift.state == "fly" and clock > gift.at + G.Late then
+				if help.auto and gift.state == "fly" and clock >= gift.at then
+					take(gift)
+				end
+				if gift.state == "fly" and clock > gift.at + late then
 					gift.state = "missed"
 					play("miss", 0.6)
 					say("MISSED", Ui.GREY, 0.45)
@@ -298,7 +334,7 @@ function GiftCatch.new(
 			holder.Visible = gift ~= nil or word.Visible
 			if gift then
 				local left = math.clamp((gift.at - clock) / G.Fly, -0.2, 1)
-				local open = clock >= gift.at - G.Early
+				local open = clock >= gift.at - early
 				closing.Size = UDim2.fromScale(1 + (FAR - 1) * left, 1 + (FAR - 1) * left)
 				local color = if clock < lockedTo then Ui.BAD elseif open then Ui.GOOD else Ui.WHITE
 				closingLine.Color, goalLine.Color = color, color
@@ -315,29 +351,14 @@ function GiftCatch.new(
 				end
 				return
 			end
-			if now < gift.at - G.Early then
+			if now < gift.at - early then
 				lockedTo = now + G.Lock
 				say("TOO EARLY!", Ui.BAD, 0.4)
 				play("miss", 0.9)
 				return
 			end
-			gift.state, gift.since = "caught", now
 			caughtEver += 1
-			local index = table.find(gifts, gift) :: number
-			local spot = spotOf(gift, 1)
-			spark.Position = spot
-			for _, pop in pops do
-				pop:Emit(11)
-			end
-			drop(gift)
-			say(way.word, way.color, 0.75)
-			play("catch", 1 + index * 0.14)
-			play("pop", 1.4)
-			ScreenFx.shake(0.5)
-			if ScreenFx.spaced() then
-				ScreenFx.flash(way.color, 0.16, 0.3)
-			end
-			caught(index, (workspace.CurrentCamera:WorldToViewportPoint(hook)))
+			take(gift)
 		end,
 		destroy = function()
 			place:Destroy()

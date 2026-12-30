@@ -26,7 +26,15 @@ local P = Config.Harbor.Pier
 local FINISH_GRACE = 25 -- клиент не ответил столько секунд после конца катсцены — вернуть самим
 
 -- Чем решился бросок: с большей удачей те же числа дают улов не хуже (Fishing.rollRarity).
-type Draw = { uid: string, rarity: number, kind: number, size: number, mutation: string? }
+type Draw = {
+	uid: string,
+	rarity: number,
+	kind: number,
+	size: number,
+	mutation: string?,
+	grown: boolean, -- на размер крупнее: способность удочки
+	twin: boolean, -- и вторая такая же
+}
 
 type CastState = {
 	id: number,
@@ -38,7 +46,7 @@ type CastState = {
 	luck: number, -- кубики и пойманные вниз подарки
 	bonus: number, -- удача за коллекцию
 	draw: Draw?,
-	gifts: { [string]: { number } }, -- dive и rise: когда прилетает каждый подарок
+	gifts: Types.GiftPlan,
 	taken: { [string]: boolean }, -- какие уже пойманы
 	diveAt: number, -- когда крючок ушёл под воду
 	hookAt: number, -- раньше этого яйцо не зацепить: крючок ещё летит
@@ -49,6 +57,8 @@ type CastState = {
 	timing: string,
 	streak: number, -- PERFECT подряд вместе с этим забросом
 	cash: number, -- множитель денег удочки, которой забросил
+	rod: number,
+	skill: Types.RodSkill,
 	fish: Types.CaughtFish?, -- кого поймал
 	isNew: boolean, -- такой клетки в индексе не было
 	newKind: boolean, -- и самого вида тоже
@@ -108,6 +118,11 @@ local function oddsOf(state: CastState): number
 	return if fish then Fishing.odds(fish.id, fish.size, fish.mutation) else 1
 end
 
+-- Деньги удочки за рыбу такой редкости: у медной простая рыба дороже (Config, ROD_SKILLS).
+local function rodCash(state: CastState, rarityIndex: number): number
+	return state.cash * (if rarityIndex <= 2 then state.skill.small or 1 else 1)
+end
+
 -- Рыба по удаче этого броска: сразу в профиль, чтобы выход из игры посреди катсцены её не съел.
 -- Зовётся ещё раз на каждый подарок, пойманный по пути вниз: прежнюю рыбу заменяет новая.
 local function settle(profile: Types.Profile, state: CastState)
@@ -115,12 +130,17 @@ local function settle(profile: Types.Profile, state: CastState)
 	if not draw then
 		return
 	end
-	local rarityIndex = Fishing.rollRarity(draw.rarity, state.luck, state.bonus)
+	local rarityIndex =
+		Fishing.rollRarity(draw.rarity, state.luck, state.bonus, state.skill.monster)
 	if state.first then
 		rarityIndex = math.max(3, rarityIndex)
 	end
 	local info = Fishing.fishFor(state.zone, rarityIndex, draw.kind, FishModel.has)
-	local sizeId = Config.Sizes[Fishing.rollSize(draw.size, state.luck, state.bonus)].id
+	local sizeIndex = Fishing.rollSize(draw.size, state.luck, state.bonus)
+	if draw.grown then
+		sizeIndex = math.min(sizeIndex + 1, #Config.Sizes)
+	end
+	local sizeId = Config.Sizes[sizeIndex].id
 	local caught: Types.CaughtFish = {
 		uid = draw.uid,
 		id = info.id,
@@ -155,7 +175,7 @@ local function settle(profile: Types.Profile, state: CastState)
 	profile.due = math.floor(
 		caught.income
 			* Config.Haul.CashSeconds
-			* state.cash
+			* rodCash(state, rarityIndex)
 			* Fishing.streakMultiplier(state.streak)
 	)
 	-- Secret и Monster — объявление на весь сервер (раздел 3.4).
@@ -178,10 +198,11 @@ local function pay(player: Player, state: CastState): Types.HaulResult?
 		return nil
 	end
 	local H = Config.Haul
-	local rod = state.cash
 	local streak = Fishing.streakMultiplier(state.streak)
 	local mutation = Fishing.mutationById(fish.mutation)
-	local rarity = Config.RarityById[Config.FishById[fish.id].rarity].income
+	local rank = Config.RarityById[Config.FishById[fish.id].rarity]
+	local rod = rodCash(state, table.find(Config.Rarities, rank) or 1)
+	local rarity = rank.income
 	local size = Fishing.sizeById(fish.size).income
 	local look = if mutation then mutation.income else 1
 	local haul: Types.HaulResult = {
@@ -196,6 +217,13 @@ local function pay(player: Player, state: CastState): Types.HaulResult?
 		cash = math.max(1, math.floor(fish.income * H.CashSeconds * rod * streak + 0.5)),
 	}
 	state.haul = haul
+	-- Призрачный близнец: вторая такая же рыба сразу в рюкзак, если там есть место.
+	if state.draw and state.draw.twin and #profile.bag < Config.Economy.Bag then
+		local twin = table.clone(fish)
+		twin.uid = HttpService:GenerateGUID(false)
+		table.insert(profile.bag, twin)
+		haul.twin = true
+	end
 	profile.money += haul.cash
 	profile.due = nil
 	PlayerData.changed(player)
@@ -270,25 +298,30 @@ local function resolve(player: Player, state: CastState, t: number)
 	player:SetAttribute("CastPose", "reel")
 
 	local first = isFirstCatch(profile)
-	local timing = Fishing.timing(Fishing.barPhase(state.phase + t))
+	local rod = Fishing.rod(state.rod)
+	local skill = rod.skill
+	local timing = Fishing.timing(Fishing.barPhase(state.phase + t, skill.meter))
 	if first then
 		timing = "perfect"
 	end
-	local streak = if timing == "perfect" then (streaks[player] or 0) + 1 else 0
+	local before = streaks[player] or 0
+	local streak = if timing == "perfect"
+		then before + (skill.streak or 1)
+		elseif skill.keepStreak then before
+		else 0
 	streaks[player] = streak
 	player:SetAttribute("Streak", streak)
-	local rod = Fishing.rod(profile.equipped)
 	state.timing, state.streak, state.cash = timing, streak, rod.cash
 	local depth, zone =
 		Fishing.dive(Fishing.depth(Fishing.power(profile.level, profile.xp)), chosen[player] or 0)
 	-- Удачу решают кубики: свои у удочки и ещё один за точный тап.
-	local kinds = Fishing.diceFor(profile.equipped, timing)
+	local kinds = Fishing.diceFor(state.rod, timing)
 	-- Кубик за заказ торговца: встаёт первым, последним остаётся кубик за тап.
 	local charm = table.remove(profile.charms, 1)
 	if charm then
 		table.insert(kinds, 1, charm)
 	end
-	local dice, luck = Fishing.rollDice(rng, kinds)
+	local dice, luck = Fishing.rollDice(rng, kinds, skill.reroll)
 	local bonus = Fishing.dexLuck(Fishing.dexCount(profile.dex))
 
 	-- Подарок, пойманный по пути вниз, удвоит удачу, поэтому рыбу запоминаем вместе с её числами:
@@ -300,7 +333,9 @@ local function resolve(player: Player, state: CastState, t: number)
 		rarity = rng:NextNumber(),
 		kind = rng:NextNumber(),
 		size = rng:NextNumber(),
-		mutation = Fishing.rollMutation(rng, zone),
+		mutation = Fishing.rollMutation(rng, zone, skill.mutant),
+		grown = rng:NextNumber() < (skill.bigger or 0),
+		twin = rng:NextNumber() < (skill.twin or 0),
 	}
 	local newZone = zone > profile.bestZone
 	profile.bestDepth = math.max(profile.bestDepth, depth)
@@ -309,13 +344,9 @@ local function resolve(player: Player, state: CastState, t: number)
 	PlayerData.changed(player)
 
 	local diveTime, riseTime = Fishing.diveTime(zone), Fishing.riseTime(zone)
-	local G = Config.Gifts
-	state.gifts = {
-		dive = Fishing.giftTimes(rng, diveTime, G.Dive),
-		rise = Fishing.giftTimes(rng, riseTime, G.Rise),
-	}
-	local before = Fishing.rollTime(dice) + C.WindUp + C.Flight
-	state.diveAt = os.clock() + before
+	state.gifts = Fishing.giftPlan(rng, zone, skill)
+	local opening = Fishing.rollTime(dice) + C.WindUp + C.Flight
+	state.diveAt = os.clock() + opening
 	state.hookAt = state.diveAt + diveTime
 	state.doneAt = state.hookAt + riseTime
 	Remotes.CastResult:FireClient(player, state.id, {
@@ -336,7 +367,7 @@ local function resolve(player: Player, state: CastState, t: number)
 		riseTime = riseTime,
 		gifts = state.gifts,
 	})
-	local whole = before + diveTime + riseTime + Config.Dive.HatchTime
+	local whole = opening + diveTime + riseTime + Config.Dive.HatchTime
 	task.delay(whole + FINISH_GRACE, release, player, state, false)
 end
 
@@ -380,7 +411,14 @@ function onStart(player: Player)
 		luck = 1,
 		bonus = 1,
 		draw = nil,
-		gifts = { dive = {}, rise = {} },
+		gifts = {
+			dive = { at = {}, times = {} },
+			rise = { at = {}, times = {} },
+			window = 1,
+			auto = false,
+		},
+		rod = profile.equipped, -- сменить её посреди заброса нельзя
+		skill = Fishing.rod(profile.equipped).skill,
 		taken = {},
 		diveAt = 0,
 		hookAt = 0,
@@ -460,7 +498,8 @@ local function onGift(player: Player, castId: any, way: any, index: any)
 	if (way ~= "dive" and way ~= "rise") or typeof(index) ~= "number" then
 		return
 	end
-	local at = state.gifts[way][index]
+	local plan = if way == "dive" then state.gifts.dive else state.gifts.rise
+	local at, times = plan.at[index], plan.times[index]
 	local haul = state.haul
 	if not at or (way == "dive") ~= (haul == nil) then
 		return
@@ -468,7 +507,7 @@ local function onGift(player: Player, castId: any, way: any, index: any)
 	local G = Config.Gifts
 	local from = if way == "dive" then state.diveAt else state.riseAt
 	local key = way .. index
-	if state.taken[key] or os.clock() < from + at - G.Early - G.Slack then
+	if state.taken[key] or os.clock() < from + at - G.Early * state.gifts.window - G.Slack then
 		return
 	end
 	local profile = PlayerData.get(player)
@@ -477,13 +516,13 @@ local function onGift(player: Player, castId: any, way: any, index: any)
 	end
 	state.taken[key] = true
 	if not haul then
-		state.luck *= G.Times
+		state.luck *= times
 		settle(profile, state) -- сразу: выйдет из игры до крючка — лучшая рыба уже его
 	else
-		profile.money += haul.cash * (G.Times - 1)
-		haul.gifts *= G.Times
-		haul.total *= G.Times
-		haul.cash *= G.Times
+		profile.money += haul.cash * (times - 1)
+		haul.gifts *= times
+		haul.total *= times
+		haul.cash *= times
 		PlayerData.changed(player)
 	end
 end

@@ -150,6 +150,14 @@ local Zones: { Types.Zone } = {
 		income = 3.2e6,
 		water = rgb(200, 70, 40),
 	},
+	{
+		id = "atlantis",
+		name = "Sunken City",
+		power = 450,
+		depth = 6.25e9,
+		income = 6.4e7,
+		water = rgb(44, 190, 168),
+	},
 }
 
 -- 48 видов: по 8 на зону, в порядке редкостей Common → Monster (раздел 4.4).
@@ -214,11 +222,24 @@ local FISH_NAMES: { [string]: { string } } = {
 		"Volcano Kraken",
 		"Rift Titan",
 	},
+	atlantis = {
+		"Marble Minnow",
+		"Statue Seahorse",
+		"Hippocampus",
+		"Golden Dolphin",
+		"Mosaic Whale",
+		"Minotaur Shark",
+		"Pegasus Seahorse",
+		"Poseidon Colossus",
+	},
 }
 
 -- Ещё по 9 видов на зону: 2 Common, 2 Uncommon, 2 Rare и по одному Epic, Legendary, Mythic.
 -- Вид попадает в игру, когда появляется его модель (Shared/FishModel.has).
 local MORE_RARITY = { 1, 1, 2, 2, 3, 3, 4, 5, 6 }
+-- С Sunken City видов на зону 25 (решено 30.12.2026): по 5 Common и Uncommon, 4 Rare, по 3 Epic и
+-- Legendary, по 2 Mythic и Secret, один Monster.
+local WIDE_RARITY = { 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 4, 4, 5, 5, 6, 7 }
 local MORE_NAMES: { [string]: { string } } = {
 	pier = {
 		"Anchovy",
@@ -286,6 +307,25 @@ local MORE_NAMES: { [string]: { string } } = {
 		"Obsidian Octopus",
 		"Inferno Dragon",
 	},
+	atlantis = {
+		"Column Crab",
+		"Mosaic Guppy",
+		"Coin Fish",
+		"Temple Shrimp",
+		"Amphora Eel",
+		"Harp Fish",
+		"Scroll Ray",
+		"Laurel Koi",
+		"Gladiator Crab",
+		"Bronze Turtle",
+		"Medusa Jelly",
+		"Clockwork Crab",
+		"Siren Fish",
+		"Triton Guard",
+		"Sphinx Ray",
+		"Royal Hydra",
+		"Oracle Octopus",
+	},
 }
 
 local Fish: { Types.Fish } = {}
@@ -294,9 +334,11 @@ for _, zone in Zones do
 		local id = string.lower((string.gsub(name, "%s+", "_")))
 		table.insert(Fish, { id = id, name = name, zone = zone.id, rarity = Rarities[i].id })
 	end
-	for i, name in MORE_NAMES[zone.id] do
+	local more = MORE_NAMES[zone.id]
+	local ranks = if #more > #MORE_RARITY then WIDE_RARITY else MORE_RARITY
+	for i, name in more do
 		local id = string.lower((string.gsub(name, "%s+", "_")))
-		local rarity = Rarities[MORE_RARITY[i]].id
+		local rarity = Rarities[ranks[i]].id
 		table.insert(Fish, { id = id, name = name, zone = zone.id, rarity = rarity })
 	end
 end
@@ -501,7 +543,7 @@ local Haul = {
 	KrakenCash = 25, -- то же за яйцо Кракена: там подарков нет
 }
 
--- Удочки (раздел 4.5): 12 тиров, цена первой 0, дальше ×11 за тир. Деталей и прокачки нет:
+-- Удочки (раздел 4.5): 14 тиров, цена первой 0, дальше ×11 за тир. Деталей и прокачки нет:
 -- все статы даёт новая удочка. dice — кубики удачи, cash — множитель денег за улов, xp — во
 -- сколько раз больше опыта за предмет на тренировке. Глубину удочка сама не даёт (25.12.2026).
 local ROD_NAMES = {
@@ -517,6 +559,26 @@ local ROD_NAMES = {
 	"Abyss Rod",
 	"Kraken Rod",
 	"Poseidon Rod",
+	"Relic Rod",
+	"Atlantis Rod",
+}
+-- У каждой удочки своя способность (решено 30.12.2026), работает та, что в руке. Поэтому и старую
+-- удочку иногда хочется взять снова. Поля читают Shared/Fishing и Systems/Fishing.
+local ROD_SKILLS: { Types.RodSkill } = {
+	{ name = "SLOW METER", text = "The meter moves slower", meter = 1.35 },
+	{ name = "EASY GIFTS", text = "Gifts are easier to catch", window = 1.6 },
+	{ name = "PENNY FISH", text = "Common and Uncommon pay ×2", small = 2 },
+	{ name = "BIG BITE", text = "15% chance to grow one size", bigger = 0.15 },
+	{ name = "HIGH TIDE", text = "+1 CASH gift on the way up", riseGifts = 1 },
+	{ name = "LIGHTNING", text = "Your worst die rolls again", reroll = true },
+	{ name = "FROZEN STREAK", text = "Miss PERFECT, keep the streak", keepStreak = true },
+	{ name = "HOT STREAK", text = "Your streak grows ×2 faster", streak = 2 },
+	{ name = "GHOST TWIN", text = "10% chance to catch 2 fish", twin = 0.1 },
+	{ name = "MUTANT MAGNET", text = "Mutations ×2 more often", mutant = 2 },
+	{ name = "MONSTER CALL", text = "Secret and Monster ×1.5 more often", monster = 1.5 },
+	{ name = "SEA KING", text = "The first LUCK gift is ×3", first = 3 },
+	{ name = "CLOCKWORK", text = "+1 LUCK gift on the way down", diveGifts = 1 },
+	{ name = "ROYAL GIFTS", text = "Every gift is ×3", times = 3 },
 }
 -- Кубики удачи (23.12.2026): удочка бросает их перед забросом, выпавшие числа перемножаются.
 -- Грани честные, у каждой шанс 1 из 6. Числа вырезаны на моделях (art/harbor/dice.py), порядок
@@ -530,9 +592,15 @@ local Dice = {
 			faces = { 5, 10, 15, 20, 25, 30 },
 			color = rgb(255, 110, 220),
 		},
+		royal = {
+			name = "Royal",
+			faces = { 10, 20, 30, 40, 50, 60 },
+			color = rgb(70, 240, 200),
+		},
 	} :: { [string]: { name: string, faces: { number }, color: Color3 } },
 	Toss = 0.9, -- секунд вылетают и крутятся
 	Step = 0.42, -- на каждый следующий кубик: его число успевает влиться в общее
+	Strike = 0.9, -- молния бьёт в худший кубик, и он падает ещё раз
 	Sum = 1.05, -- сложились в общую удачу
 	-- Комбо: одинаковые числа на кубиках (вид кубика не важен). Считается самая большая группа:
 	-- сколько одинаковых → во сколько раз больше удача.
@@ -559,9 +627,11 @@ local ROD_DICE = {
 	{ "gold", "rainbow", "rainbow", "rainbow" },
 	{ "rainbow", "rainbow", "rainbow", "rainbow" },
 	{ "rainbow", "rainbow", "rainbow", "rainbow", "rainbow" },
+	{ "rainbow", "rainbow", "rainbow", "rainbow", "royal" },
+	{ "rainbow", "rainbow", "rainbow", "royal", "royal" },
 }
-local ROD_XP = { 1, 1.5, 2, 2.5, 3, 3.5, 4, 5, 7, 10, 14, 17 }
-local ROD_CASH = { 1, 1.25, 1.5, 2, 2.5, 3, 3.5, 4, 5, 6, 8, 10 }
+local ROD_XP = { 1, 1.5, 2, 2.5, 3, 3.5, 4, 5, 7, 10, 14, 17, 21, 26 }
+local ROD_CASH = { 1, 1.25, 1.5, 2, 2.5, 3, 3.5, 4, 5, 6, 8, 10, 13, 16 }
 local Rods = {}
 for tier, name in ROD_NAMES do
 	table.insert(Rods, {
@@ -571,6 +641,7 @@ for tier, name in ROD_NAMES do
 		cash = ROD_CASH[tier],
 		dice = ROD_DICE[tier],
 		xp = ROD_XP[tier],
+		skill = ROD_SKILLS[tier],
 	})
 end
 
@@ -585,7 +656,7 @@ local Training = {
 	Reach = 18, -- с какого расстояния от круга ещё можно купить улучшение
 	-- Следующее место, на которое уже хватает денег, стоит сбоку вплотную, уменьшенное: ведро, пруд,
 	-- разлом. Дальше или ближе к игроку его срезал бы край экрана.
-	NextScale = { 0.55, 0.36, 0.36 },
+	NextScale = { 0.55, 0.36, 0.36, 0.36 },
 	NextGap = 0.9,
 	Step = 3.5, -- отошёл от своего места у ведра дальше — тренировка кончилась
 	-- Опыт идёт с каждого рывка: эта доля делится на рывки, остальное — за сам предмет (27.12.2026).
@@ -604,9 +675,9 @@ local Training = {
 		Soon = 60, -- за сколько секунд появляется отсчёт
 	},
 	-- Редкий мешок с деньгами вместо обычного предмета: доход за MoneyBagSeconds секунд, не меньше MoneyBagMin.
-	-- Рывков до предмета на каждом этапе (ведро, пруд, разлом). Шкала полная — предмет вылетает
+	-- Рывков до предмета на каждом этапе (ведро, пруд, разлом, фонтан). Шкала полная — предмет вылетает
 	-- и даёт опыт. До отмены тапов было 5, 7 и 9.
-	TugsPerItem = { 3, 4, 6 },
+	TugsPerItem = { 3, 4, 6, 6 },
 	MoneyBagChance = 1 / 40,
 	MoneyBagSeconds = 30,
 	MoneyBagMin = 25,
@@ -730,6 +801,43 @@ local Training = {
 					price = 1.2e12,
 					gain = 1.4e7,
 					color = Color3.fromRGB(60, 255, 255),
+				},
+			},
+		},
+		{ -- Sunken City (30.12.2026)
+			id = "fountain",
+			name = "Fountain",
+			items = {
+				"Golden Amphora",
+				"Marble Bust",
+				"Bronze Shield",
+				"Ancient Gear",
+				"King's Crown",
+			},
+			grades = {
+				{
+					name = "Stone Fountain",
+					price = 1.1e13,
+					gain = 2.8e7,
+					color = Color3.fromRGB(150, 205, 160),
+				},
+				{
+					name = "Marble Fountain",
+					price = 1e14,
+					gain = 5.5e7,
+					color = Color3.fromRGB(120, 240, 230),
+				},
+				{
+					name = "Golden Fountain",
+					price = 9e14,
+					gain = 1.1e8,
+					color = Color3.fromRGB(255, 205, 70),
+				},
+				{
+					name = "Poseidon Fountain",
+					price = 8e15,
+					gain = 2.2e8,
+					color = Color3.fromRGB(64, 255, 190),
 				},
 			},
 		},

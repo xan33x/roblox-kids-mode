@@ -61,7 +61,7 @@ export type Score = {
 	-- Следующий икс вылетает из яйца (at — где оно в мире). Возвращает силу рывка 0…1.
 	step: (at: Vector3, egg: Egg.Egg) -> number,
 	-- Поймал подарок ×2: общий икс и деньги удваиваются. from — где он был на экране.
-	gift: (from: Vector3) -> (),
+	gift: (times: number, from: Vector3) -> (),
 	haul: Types.HaulResult,
 	dress: (egg: Egg.Egg) -> (), -- перекрасить другое яйцо в тот же цвет
 	share: () -> number, -- насколько редкий цвет: 0…1
@@ -275,8 +275,7 @@ function HaulScene.begin(gui: ScreenGui, caught: Types.CatchResult, haul: Types.
 			end
 			return chip.power
 		end,
-		gift = function(from: Vector3)
-			local times = Config.Gifts.Times
+		gift = function(times: number, from: Vector3)
 			total *= times
 			-- То же самое сервер уже сделал у себя (Systems/Fishing.onGift).
 			haul.gifts *= times
@@ -645,7 +644,13 @@ function HaulScene.play(stage: Stage, caught: Types.CatchResult, extra: any, sco
 	end)
 
 	ui.cash.Text = "+$0"
-	ui.card.show(caught.fish, "", extra.isNew == true, caught.oneIn, tonumber(extra.luck))
+	ui.card.show(
+		caught.fish,
+		if haul and haul.twin then " ×2" else "",
+		extra.isNew == true,
+		caught.oneIn,
+		tonumber(extra.luck)
+	)
 
 	-- Деньги набегают; тап пролистывает.
 	local done = false
