@@ -117,7 +117,7 @@ function ShopUi.start()
 			-- Способность: чем эта удочка не похожа на другие.
 			Ui.label({
 				Position = UDim2.fromOffset(228, HIGH - 81),
-				Size = UDim2.fromOffset(470, 28),
+				Size = UDim2.new(1, -244, 0, 26),
 				TextXAlignment = Enum.TextXAlignment.Left,
 				RichText = true,
 				Text = `<font color="#FFD23C">{rod.skill.name}</font>  {rod.skill.text}`,
@@ -136,7 +136,7 @@ function ShopUi.start()
 			end
 			local button = Ui.button({
 				AnchorPoint = Vector2.new(1, 0.5),
-				Position = UDim2.new(1, -14, 0.5, 0),
+				Position = UDim2.new(1, -14, 0, 80), -- под ней способность во всю ширину
 				Size = UDim2.fromOffset(196, 70),
 				Theme = "cash",
 				Glossy = true,

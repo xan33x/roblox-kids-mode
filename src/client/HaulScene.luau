@@ -646,10 +646,11 @@ function HaulScene.play(stage: Stage, caught: Types.CatchResult, extra: any, sco
 	ui.cash.Text = "+$0"
 	ui.card.show(
 		caught.fish,
-		if haul and haul.twin then " ×2" else "",
+		"",
 		extra.isNew == true,
 		caught.oneIn,
-		tonumber(extra.luck)
+		tonumber(extra.luck),
+		haul ~= nil and haul.twin == true
 	)
 
 	-- Деньги набегают; тап пролистывает.

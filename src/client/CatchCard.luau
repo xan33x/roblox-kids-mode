@@ -23,7 +23,8 @@ export type Card = {
 		note: string,
 		isNew: boolean,
 		oneIn: number?,
-		luck: number?
+		luck: number?,
+		twin: boolean? -- вторая такая же уже в рюкзаке
 	) -> (),
 	hide: () -> (),
 	-- Какую долю экрана снизу займёт карточка: выше неё камера держит рыбу (HaulScene).
@@ -67,7 +68,7 @@ function CatchCard.new(gui: ScreenGui): Card
 	end
 	return {
 		bottom = bottom,
-		show = function(fish, note, isNew, oneIn, luck)
+		show = function(fish, note, isNew, oneIn, luck, twin)
 			local species = Config.FishById[fish.id]
 			local size, mutation = Fishing.sizeById(fish.size), Fishing.mutationById(fish.mutation)
 			rarity.Text = string.upper(Config.RarityById[species.rarity].name) .. note
@@ -86,11 +87,12 @@ function CatchCard.new(gui: ScreenGui): Card
 			name.Text = (if size.id == "normal" then "" else string.upper(size.name) .. " ")
 				.. (if mutation then mutation.name .. " " else "")
 				.. species.name
+				.. (if twin then " ×2" else "")
 			name.TextColor3 = if mutation then mutation.color:Lerp(Ui.WHITE, 0.35) else Ui.WHITE
 			info.Text = (if isNew then "NEW!   " else "")
 				.. "+$"
 				.. Format.big(fish.income)
-				.. "/s in your aquarium"
+				.. (if twin then "/s each in your aquarium" else "/s in your aquarium")
 			info.TextColor3 = if isNew then Ui.ACCENT else Ui.SOFT
 			card.Visible = true
 			local rest = Ui.scale()

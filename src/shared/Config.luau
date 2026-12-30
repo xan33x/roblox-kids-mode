@@ -575,7 +575,7 @@ local ROD_SKILLS: { Types.RodSkill } = {
 	{ name = "HOT STREAK", text = "Your streak grows ×2 faster", streak = 2 },
 	{ name = "GHOST TWIN", text = "10% chance to catch 2 fish", twin = 0.1 },
 	{ name = "MUTANT MAGNET", text = "Mutations ×2 more often", mutant = 2 },
-	{ name = "MONSTER CALL", text = "Secret and Monster ×1.5 more often", monster = 1.5 },
+	{ name = "MONSTER CALL", text = "×1.5 more Secrets and Monsters", monster = 1.5 },
 	{ name = "SEA KING", text = "The first LUCK gift is ×3", first = 3 },
 	{ name = "CLOCKWORK", text = "+1 LUCK gift on the way down", diveGifts = 1 },
 	{ name = "ROYAL GIFTS", text = "Every gift is ×3", times = 3 },

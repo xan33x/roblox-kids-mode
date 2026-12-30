@@ -119,8 +119,9 @@ function Fishing.rollDice(rng: Random, kinds: { string }, again: boolean?): ({ T
 	if again and worst then
 		local faces = Config.Dice.Kinds[worst.kind].faces
 		local face = rng:NextInteger(1, #faces)
+		worst.was = worst.value -- молнию показываем всегда, даже если число осталось прежним
 		if face > worst.face then
-			worst.was, worst.face, worst.value = worst.value, face, faces[face]
+			worst.face, worst.value = face, faces[face]
 		end
 	end
 	local luck = 1
