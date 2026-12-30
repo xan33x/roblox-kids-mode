@@ -172,7 +172,7 @@ local function buildBand(zone: number): Built
 			put(
 				`dive_shelf_{id}_{if close then "a" else "b"}`,
 				if close
-					then yaw(side * 35, rng:NextNumber(-8, 2), -4, -side * 1.05)
+					then yaw(side * 35, rng:NextNumber(-8, 0), -4, -side * 1.05)
 					else yaw(side * 29, rng:NextNumber(4, 12), -31, -side * 0.8),
 				set,
 				scale
@@ -191,8 +191,9 @@ local function buildBand(zone: number): Built
 				1.2
 			)
 		end
+		-- Ниже −11 лава и завитки сияния третьих секций задевают уступ соседнего яруса.
 		local spur = `dive_spur_{id}_{section}`
-		put(spur, yaw(-near * 34, rng:NextNumber(-14, -6), -3, near * 1.05), set, 1.05)
+		put(spur, yaw(-near * 34, rng:NextNumber(-11, -6), -3, near * 1.05), set, 1.05)
 		put(spur, yaw(near * 25, rng:NextNumber(-10, -2), -38, -near * 0.6), set, 1.35)
 		set.WorldPivot = CFrame.new()
 		decor[section] = set
