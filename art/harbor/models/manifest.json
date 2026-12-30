@@ -1011,6 +1011,34 @@
   ],
   "triangles": 10072
  },
+ "dive_land_volcanic_1": {
+  "category": "dive",
+  "size": [
+   40.816,
+   46.192,
+   20.8
+  ],
+  "center": [
+   0.167,
+   7.734,
+   4.997
+  ],
+  "triangles": 10020
+ },
+ "dive_land_volcanic_3": {
+  "category": "dive",
+  "size": [
+   38.646,
+   37.822,
+   20.042
+  ],
+  "center": [
+   0.025,
+   3.668,
+   5.312
+  ],
+  "triangles": 10068
+ },
  "dive_nest_frozen": {
   "category": "dive",
   "size": [
@@ -1234,6 +1262,34 @@
    -0.087
   ],
   "triangles": 8008
+ },
+ "dive_nest_volcanic_1": {
+  "category": "dive",
+  "size": [
+   32.421,
+   31.05,
+   24.036
+  ],
+  "center": [
+   -0.17,
+   -3.001,
+   -0.115
+  ],
+  "triangles": 13544
+ },
+ "dive_nest_volcanic_3": {
+  "category": "dive",
+  "size": [
+   31.676,
+   28.695,
+   24.551
+  ],
+  "center": [
+   -0.123,
+   -3.948,
+   0.086
+  ],
+  "triangles": 13780
  },
  "dive_shelf_frozen_a": {
   "category": "dive",
@@ -1612,6 +1668,48 @@
    3.206
   ],
   "triangles": 7072
+ },
+ "dive_spur_volcanic_1": {
+  "category": "dive",
+  "size": [
+   17.379,
+   17.45,
+   10.938
+  ],
+  "center": [
+   0.128,
+   -0.425,
+   3.134
+  ],
+  "triangles": 4482
+ },
+ "dive_spur_volcanic_2": {
+  "category": "dive",
+  "size": [
+   18.841,
+   16.922,
+   13.175
+  ],
+  "center": [
+   0.212,
+   -0.612,
+   3.013
+  ],
+  "triangles": 3648
+ },
+ "dive_spur_volcanic_3": {
+  "category": "dive",
+  "size": [
+   18.465,
+   19.155,
+   11.883
+  ],
+  "center": [
+   -0.086,
+   0.447,
+   3.555
+  ],
+  "triangles": 6156
  },
  "dog_kayak": {
   "category": "beach",
