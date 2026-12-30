@@ -170,6 +170,32 @@ local function surfaceOf(walker: Walker): string
 	return BY_MATERIAL[humanoid.FloorMaterial] or "stone"
 end
 
+-- Для катсцен: какая это поверхность и шаг по ней. part — у чьих ног звучит.
+function Footsteps.kind(material: Enum.Material): string
+	return if material == M.Metal or material == M.DiamondPlate
+		then "metal"
+		else BY_MATERIAL[material] or "stone"
+end
+
+local actors: { [BasePart]: Walker } = setmetatable({}, { __mode = "k" }) :: any
+
+function Footsteps.hit(part: BasePart, kind: string, power: number)
+	local walker = actors[part]
+	if not walker then
+		walker = {
+			root = part,
+			humanoid = nil :: any, -- походку ведёт сцена
+			sounds = {},
+			last = part.Position,
+			walked = 0,
+			inAir = false,
+			token = 0,
+		}
+		actors[part] = walker
+	end
+	step(walker, if SURFACES[kind] then kind else "wood", power)
+end
+
 local function follow(character: Model)
 	local root = character:WaitForChild("HumanoidRootPart", 20)
 	local humanoid = character:WaitForChild("Humanoid", 20)

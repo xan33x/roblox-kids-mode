@@ -352,7 +352,7 @@ function Egg.build(parent: Instance, zone: number): Egg
 			local center = pivot.Position
 			local bright = { look.deco, gemColor, look.shell }
 			local eye = workspace.CurrentCamera.CFrame.LookVector
-			Sprites.ring(center, eye, HEIGHT * scale * 2.3, look.deco, 0.55)
+			Sprites.ring(center, eye, HEIGHT * scale * 1.7, look.deco, 0.55)
 			local function pop(
 				sprite: string,
 				count: number,

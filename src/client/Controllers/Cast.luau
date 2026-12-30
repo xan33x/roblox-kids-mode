@@ -74,7 +74,9 @@ local HIDEABLE = {
 }
 
 -- Общая удача: под кубиками, а на спуске ниже — середину занимает крючок с кольцами подарков.
-local LUCK_DICE, LUCK_DIVE = UDim2.fromScale(0.5, 0.62), UDim2.fromScale(0.5, 0.8)
+-- На погружении число стоит низом на чёрной полосе кадра (0.09 экрана), а не серединой: на телефоне
+-- она иначе закрывала подсказку.
+local LUCK_DICE, LUCK_DIVE = UDim2.fromScale(0.5, 0.62), UDim2.fromScale(0.5, 0.905)
 local function smooth(t: number): number
 	t = math.clamp(t, 0, 1)
 	return t * t * (3 - 2 * t)
@@ -554,6 +556,7 @@ function Cast.start()
 			(ui :: any)[name].Visible = false
 		end
 		ui.luck.hide()
+		ui.luckHolder.AnchorPoint = Vector2.new(0.5, 0.5)
 		ui.luckHolder.Position = LUCK_DICE
 		ui.cover.BackgroundTransparency = 1
 		gui.Enabled = true
@@ -1151,6 +1154,7 @@ function Cast.start()
 				else Fishing.rareChance(fate, tonumber(more.bonus) or 1)
 			return string.format("RARE OR BETTER  %d%%", math.floor(rare * 100 + 0.5))
 		end
+		ui.luckHolder.AnchorPoint = Vector2.new(0.5, 1)
 		ui.luckHolder.Position = LUCK_DIVE
 		ui.luck.final(fate, lucky, chance())
 		local falling = GiftCatch.new(gui, "dive", more.gifts.dive, function(index, spot)
@@ -1374,6 +1378,7 @@ function Cast.start()
 		HaulScene.play({
 			gui = gui,
 			stand = STAND,
+			fisher = copy,
 			land = LAND,
 			hook = hook,
 			rod = rod,

@@ -33,6 +33,13 @@ Sprites.Id = {
 	bolt = id(99604302285605),
 	note = id(114801527602813),
 	heart = id(101578153299945),
+	-- Листы 4 × 4 из-под ног (art/harbor/ground.py), рисует client/GroundFx.
+	ground_wood = id(127543105516312),
+	ground_stone = id(80914300622617),
+	ground_sand = id(88431514493306),
+	ground_grass = id(100611393059810),
+	ground_water = id(139742060766202),
+	ground_dust = id(134662386509412), -- 8 × 8, клуб пыли по кадрам
 } :: { [string]: string }
 
 -- Кривая из пар { время, значение }.

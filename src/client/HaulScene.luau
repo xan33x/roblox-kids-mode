@@ -18,10 +18,12 @@ local CatchCard = require(script.Parent.CatchCard)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Egg = require(script.Parent.Egg)
 local FishFx = require(script.Parent.FishFx)
+local FishHold = require(ReplicatedStorage.Shared.FishHold)
 local FishModel = require(ReplicatedStorage.Shared.FishModel)
 local Fishing = require(ReplicatedStorage.Shared.Fishing)
 local Format = require(ReplicatedStorage.Shared.Format)
 local LuckCount = require(script.Parent.LuckCount)
+local HatchAct = require(script.Parent.HatchAct)
 local Lure = require(script.Parent.Lure)
 local RodBend = require(script.Parent.RodBend)
 local ScreenFx = require(script.Parent.ScreenFx)
@@ -44,6 +46,7 @@ local FOV = 50 -- в руках: и яйцо, и рыба
 export type Stage = {
 	gui: ScreenGui,
 	stand: Vector3, -- точка на пирсе, где стоит двойник
+	fisher: Model, -- сам двойник
 	land: Vector3, -- куда упал крючок
 	hook: Lure.Lure, -- держит яйцо когтями, пока оно не окажется в руках
 	rod: RodBend.Rod?,
@@ -52,7 +55,7 @@ export type Stage = {
 	tap: (action: (() -> ())?) -> (), -- что делает тап
 	pose: (name: string) -> (),
 	tug: (power: number) -> (), -- двойник дёрнул удочку
-	catch: () -> (), -- яйцо упало в руки: он присел под весом
+	catch: () -> (), -- яйцо упало в руки: он присел под весом (только старый R6)
 	cut: () -> (), -- улов в руках: леска больше не нужна
 }
 
@@ -323,19 +326,16 @@ function HaulScene.play(stage: Stage, caught: Types.CatchResult, extra: any, sco
 	local tint = FishFx.color(species.rarity)
 	local hype = ScreenFx.hype(species.rarity)
 
-	-- Рыба ждёт внутри: строим заранее, чтобы в миг раскрытия кадр не дёрнулся.
-	local fish = FishModel.create(
-		caught.fish.id,
-		Fishing.girth(caught.fish.id, caught.fish.size, 34),
-		caught.fish.mutation
-	)
+	-- Рыба ждёт внутри: строим заранее, чтобы в миг раскрытия кадр не дёрнулся. Та же величина, что
+	-- потом у игрока в руках (Systems/Carry): подмены не видно.
+	local fish = FishModel.held(caught.fish)
 	local extents = fish:GetExtentsSize()
 	local tilt = FishModel.tilt(fish)
 	local long = math.max(extents.X, extents.Y, extents.Z)
 	local full = fish:GetScale()
 
 	local egg = Egg.build(place, caught.zone)
-	-- Из воды выходит яйцо по рыбе, а в руках дорастает по общему иксу.
+	-- Из воды выходит яйцо по рыбе, а в воздухе перед рыбаком дорастает по общему иксу.
 	local grown = math.clamp(0.66 + long * 0.045, 0.8, 1.25)
 	local eggSize = 0.7
 	local glowPart = Ui.new("Part", {
@@ -495,9 +495,9 @@ function HaulScene.play(stage: Stage, caught: Types.CatchResult, extra: any, sco
 		Parent = wake,
 	})
 
-	-- Кадр для улова в руках: предмет от bottom высотой high и шириной wide встаёт целиком между
+	-- Кадр: всё от bottom высотой high и шириной wide вокруг center встаёт целиком между
 	-- верхней чёрной полосой и надписями, которым внизу оставлена доля room.
-	local function shot(bottom: number, high: number, wide: number, room: number)
+	local function shot(bottom: number, high: number, wide: number, room: number, center: Vector3?)
 		local view = camera.ViewportSize
 		local half = math.tan(math.rad(FOV / 2))
 		local top = 0.13
@@ -506,14 +506,34 @@ function HaulScene.play(stage: Stage, caught: Types.CatchResult, extra: any, sco
 			high / (2 * half * usable),
 			wide / (2 * half * 0.78 * view.X / math.max(1, view.Y)),
 			13
-		) + wide * 0.3
+		) + wide * (if center then 0.08 else 0.3)
 		local drop = (0.5 - top - usable / 2) * 2 * away * half
-		local aim = Vector3.new(stand.X, bottom + high / 2 - drop, stand.Z)
+		local at = center or stand
+		local aim = Vector3.new(at.X, bottom + high / 2 - drop, at.Z)
 		local eye = aim + Vector3.new(-0.38, 0, 0.925) * away
 		return Vector3.new(eye.X, math.max(eye.Y, WATER + 3), eye.Z), aim
 	end
 	local HANDS = stand.Y + 7.3 -- поднятые ладони
-	local eggTop = Vector3.new(stand.X, HANDS + tall / 2, stand.Z)
+	-- Рыбак у яйца (client/HatchAct): отскакивает от него, таращится, а потом прыгает за рыбой.
+	-- У старого R6 сценки нет: он по-старому держит яйцо и рыбу над головой.
+	local fisherRoot = stage.fisher:FindFirstChild("HumanoidRootPart")
+	local act = if fisherRoot and fisherRoot:IsA("BasePart")
+		then HatchAct.new(stage.fisher, fisherRoot, {
+			sound = function(name, speed)
+				play(name, speed)
+			end,
+			shake = ScreenFx.shake,
+		})
+		else nil
+	if act then
+		place.Destroying:Connect(act.stop)
+	end
+	local under = if act then stand.Y + HatchAct.BASE else HANDS -- где низ яйца
+	local function framed(room: number): (Vector3, Vector3)
+		local f = (act :: HatchAct.Act).frame()
+		return shot(f.bottom, f.high, f.wide, room, f.center)
+	end
+	local eggTop = Vector3.new(stand.X, under + tall / 2, stand.Z)
 	local eggEye, eggAim = shot(HANDS - 1, tall + 1.5, tall, 0.36)
 	local leapAt = os.clock()
 	local eyeB = camera.CFrame.Position
@@ -530,8 +550,16 @@ function HaulScene.play(stage: Stage, caught: Types.CatchResult, extra: any, sco
 		wake.CFrame = CFrame.new(at)
 		glowPart.CFrame = CFrame.new(at)
 		putHook(turned, grown)
-		if t > 0.62 and pose == "haul" then
+		if act then
+			act.watch(at, tall * 0.4, tall)
+			act.step(dt)
+			eggEye, eggAim = framed(0.3)
+		end
+		if t > (if act then 0.46 else 0.62) and pose == "haul" then
 			pose = "carry"
+			if act then
+				act.startle()
+			end
 			stage.pose("carry")
 			if rod then
 				rod.aim = Vector3.new(-0.75, 1, -0.15) -- в отведённой руке, улов не закрывает
@@ -553,15 +581,18 @@ function HaulScene.play(stage: Stage, caught: Types.CatchResult, extra: any, sco
 	-- 3. Скорлупа трескается: свет изнутри, яйцо дрожит всё сильнее.
 	drip.Rate = 0
 	stage.cut()
-	stage.catch()
 	stage.hook.hide()
-	play("slam", 0.8)
-	ScreenFx.shake(0.4)
+	if not act then
+		stage.catch()
+		play("slam", 0.8)
+	end
+	ScreenFx.shake(0.3)
 	SeaFx.splash(stand + Vector3.new(0, 0, 6), 1)
 	local crackAt = os.clock()
-	-- Икс ×1 — яйцо почти не растёт, ×1000 — вдвое, миллион — втрое. Камера отъезжает вместе с ним.
+	-- Икс ×1 — яйцо почти не растёт, ×1000 — в полтора раза, миллион — вдвое. Камера отъезжает
+	-- вместе с ним, но рыбак рядом не должен стать муравьём.
 	local power = math.clamp(math.log(math.max(1, total), 10) / 6, 0, 1)
-	local final = grown * (1.12 + 2 * power)
+	local final = grown * (if act then 1.08 + 1.05 * power else 1.12 + 2 * power)
 	local crackTime = Suspense.seconds(caught.fish)
 	local swell = grown
 	local bump = 0 -- толчок изнутри
@@ -577,7 +608,15 @@ function HaulScene.play(stage: Stage, caught: Types.CatchResult, extra: any, sco
 			* tremble
 			* 0.45
 			* swell
-		local middle = Vector3.new(stand.X, HANDS + high / 2, stand.Z)
+		-- Висит перед ним и чуть плавает вверх-вниз.
+		local drift = if act then math.sin(t * 2.2) * 0.16 else 0
+		local middle = Vector3.new(stand.X, under + high / 2 + drift, stand.Z)
+		if act then
+			act.watch(middle, high * 0.4, high)
+			act.tension(k)
+			act.step(dt)
+		end
+		spot = middle
 		egg.place(
 			CFrame.new(middle + jitter)
 				* CFrame.Angles(0, t * 0.9, math.sin(t * 28) * 0.06 * tremble + 0.16 * bump),
@@ -585,7 +624,12 @@ function HaulScene.play(stage: Stage, caught: Types.CatchResult, extra: any, sco
 		)
 		glowPart.CFrame = CFrame.new(middle)
 		glow.Brightness = 0.7 + 1.3 * k
-		local eye, aim = shot(HANDS - 1, high + 1.5, high * 0.95, 0.36)
+		local eye, aim
+		if act then
+			eye, aim = framed(0.3)
+		else
+			eye, aim = shot(HANDS - 1, high + 1.5, high * 0.95, 0.36)
+		end
 		camera.CFrame = camera.CFrame:Lerp(CFrame.lookAt(eye, aim), 1 - math.exp(-9 * dt))
 		camera.FieldOfView += (FOV - camera.FieldOfView) * (1 - math.exp(-6 * dt))
 	end)
@@ -593,6 +637,9 @@ function HaulScene.play(stage: Stage, caught: Types.CatchResult, extra: any, sco
 	local side = 1
 	local whole = Suspense.run(crackTime, alive, function(i)
 		egg.crack(i)
+		if act then
+			act.crack()
+		end
 		play("tug", 0.7 + i * 0.15)
 		play("slam", 0.9 + i * 0.12)
 		ScreenFx.shake(0.15 + 0.12 * i + 0.4 * power)
@@ -602,6 +649,9 @@ function HaulScene.play(stage: Stage, caught: Types.CatchResult, extra: any, sco
 	end, function(strong)
 		side = -side
 		bump = side * (0.5 + 0.5 * strong)
+		if act then
+			act.knock(strong)
+		end
 		play("tug", 0.55 + 0.35 * strong)
 		ScreenFx.shake(0.06 + 0.16 * strong)
 	end)
@@ -621,13 +671,22 @@ function HaulScene.play(stage: Stage, caught: Types.CatchResult, extra: any, sco
 	end
 	play("slam", 1 + 0.2 * hype)
 	play("win", 0.9 + 0.3 * hype)
+	local hold = if act then FishHold.of(fish, stage.fisher) else nil
+	fish:PivotTo(CFrame.new(spot))
 	fish.Parent = place
 	FishFx.attach(fish, true, 1.6)
+	if act and hold then
+		act.release(fish, hold, spot)
+	end
 	local rig = FishModel.rig(fish)
 	local top = Vector3.new(stand.X, HANDS + 0.7 + extents.Y / 2, stand.Z)
-	local hero, focus = shot(HANDS - 1, extents.Y * 1.16 + 2.5, long, ui.card.room(caught.oneIn))
-	local coins = burst(place, top, math.floor(10 + 20 * power), stand.Y + 0.1)
+	local room = ui.card.room(caught.oneIn)
+	local hero, focus = shot(HANDS - 1, extents.Y * 1.16 + 2.5, long, room)
+	local coins =
+		burst(place, if act then spot else top, math.floor(10 + 20 * power), stand.Y + 0.1)
 	local heroAt = os.clock()
+	local space = 0.3 -- доля экрана под надписями
+	local cuts = 0 -- сколько смен кадра уже было
 	local punch = 0.6 + hype
 	stage.view(function(dt: number)
 		local t = os.clock() - heroAt
@@ -637,35 +696,73 @@ function HaulScene.play(stage: Stage, caught: Types.CatchResult, extra: any, sco
 			local u = t / 0.5
 			fish:ScaleTo(full * math.max(0.2, 1 - (1 - u) ^ 3 + math.sin(u * math.pi) * 0.28))
 		end
+		FishModel.animate(rig, t * 1.6)
+		moveCoins(coins, dt)
+		local jolt = Vector3.new(math.noise(t * 25, 2), math.noise(t * 25, 8), 0) * punch * 0.7
+		if act then
+			-- Рыбу ведёт сам рыбак: сначала она висит, потом у него в руке и в двух руках.
+			act.step(dt)
+			-- Пока прыгает — крупно, во весь экран; карточке место нужно, когда рыба уже в руках.
+			space += ((if act.caught() then room else 0.14) - space) * (1 - math.exp(-6 * dt))
+			local cut = act.cuts() ~= cuts
+			cuts = act.cuts()
+			local film, fov = act.shot()
+			if film then
+				camera.CFrame, camera.FieldOfView = film, fov
+				return
+			end
+			if cut then
+				space = room
+			end
+			local eye, aim = framed(space)
+			local quick = if cut then 1 else 1 - math.exp(-7 * dt)
+			camera.CFrame = camera.CFrame:Lerp(CFrame.lookAt(eye + jolt, aim), quick)
+			local lens = FOV - 3 * punch + (if cut then 7 else 0)
+			camera.FieldOfView += (lens - camera.FieldOfView) * (if cut then 1 else quick)
+			return
+		end
 		local bob = math.sin(t * 2.4) * 0.18
 		local cf = CFrame.lookAt(top, top + Vector3.new(-0.42, 0, 1))
 			* CFrame.Angles(0, math.sin(t * 1.1) * 0.55, 0)
 		-- Плоских — ската, мант — показываем спиной к камере, а не ребром.
 		cf = CFrame.new(top) * CFrame.Angles(tilt * smooth(t / 0.4), 0, 0) * cf.Rotation
 		fish:PivotTo(cf + Vector3.new(0, bob, 0))
-		FishModel.animate(rig, t * 1.6)
-		local jolt = Vector3.new(math.noise(t * 25, 2), math.noise(t * 25, 8), 0) * punch * 0.7
 		local eye = hero + Vector3.new(math.sin(t * 0.5) * 1.6, 0, -t * 0.35) + jolt
 		camera.CFrame = camera.CFrame:Lerp(CFrame.lookAt(eye, focus), 1 - math.exp(-9 * dt))
 		camera.FieldOfView += (FOV - 3 * punch - camera.FieldOfView) * (1 - math.exp(-9 * dt))
-		moveCoins(coins, dt)
 	end)
 
+	-- Кто это и сколько стоит — в миг, когда он её поймал.
+	while act and alive() and not act.held() and os.clock() - heroAt < 5 do
+		task.wait()
+	end
+	if not alive() then
+		return
+	end
 	ui.cash.Text = "+$0"
 	ui.card.show(caught.fish, "", extra.isNew == true, caught.oneIn, tonumber(extra.luck))
 
 	-- Деньги набегают; тап пролистывает.
 	local done = false
 	stage.tap(nil)
-	task.delay(0.6, function()
-		if alive() then
+	task.spawn(function()
+		-- Пролистать можно, когда он уже схватил рыбу: ради этого прыжка сцена и есть.
+		local since = os.clock()
+		local fisher = act
+		while alive() and os.clock() - since < (if fisher then 5 else 0.6) do
+			if fisher and fisher.held() then
+				break
+			end
+			task.wait()
+		end
+		if alive() and not done then
 			stage.tap(function()
 				done = true
 			end)
 		end
 	end)
 	local countAt = os.clock()
-	local lasts = 1.9 + 1.4 * math.max(hype, power)
+	local lasts = (if act then 2.5 else 1.9) + 1.4 * math.max(hype, power)
 	while alive() and not done and os.clock() - countAt < lasts do
 		local k = smooth((os.clock() - countAt - 0.15) / 0.8)
 		ui.cash.Text = "+$" .. Format.big(math.floor(haul.cash * k + 0.5))
