@@ -514,7 +514,9 @@ local function jetSki(f: Instance, route: Route, color: Color3)
 end
 
 local function lifeRaft(f: Instance, at: CFrame)
-	local m = model(f, "LifeRaft", "SeaBob", 0.4)
+	-- Пол почти вровень с морем: на сильной качке его заливает.
+	local m = model(f, "LifeRaft", "SeaBob", 0.08)
+	m:SetAttribute("Tilt", 0.4)
 	if skinned(m, "life_raft", at) then
 		return
 	end
@@ -800,7 +802,7 @@ function SeaProps.build(
 		pitch = 0.07,
 		wake = 3,
 	}, pick())
-	lifeRaft(f, at(200, -66, 0.3))
+	lifeRaft(f, at(200, -66, 0.3) + Vector3.new(0, 0.3, 0))
 	jetSki(f, {
 		center = bayAt(240, 12),
 		wide = 24,
