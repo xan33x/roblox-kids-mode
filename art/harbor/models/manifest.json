@@ -815,6 +815,34 @@
   ],
   "triangles": 5472
  },
+ "dive_land_mangrove_1": {
+  "category": "dive",
+  "size": [
+   39.404,
+   42.948,
+   21.993
+  ],
+  "center": [
+   -0.9,
+   6.249,
+   4.606
+  ],
+  "triangles": 12664
+ },
+ "dive_land_mangrove_3": {
+  "category": "dive",
+  "size": [
+   38.075,
+   43.365,
+   24.779
+  ],
+  "center": [
+   -0.251,
+   6.786,
+   4.376
+  ],
+  "triangles": 15586
+ },
  "dive_land_ocean": {
   "category": "dive",
   "size": [
@@ -954,6 +982,34 @@
    0.009
   ],
   "triangles": 15044
+ },
+ "dive_nest_mangrove_1": {
+  "category": "dive",
+  "size": [
+   31.376,
+   36.136,
+   24.941
+  ],
+  "center": [
+   0.02,
+   -0.736,
+   0.076
+  ],
+  "triangles": 15110
+ },
+ "dive_nest_mangrove_3": {
+  "category": "dive",
+  "size": [
+   32.822,
+   33.492,
+   24.836
+  ],
+  "center": [
+   -0.304,
+   -1.285,
+   0.159
+  ],
+  "triangles": 12862
  },
  "dive_nest_ocean": {
   "category": "dive",
@@ -1262,6 +1318,20 @@
    3.202
   ],
   "triangles": 9812
+ },
+ "dive_spur_mangrove_3": {
+  "category": "dive",
+  "size": [
+   17.491,
+   22.65,
+   11.37
+  ],
+  "center": [
+   -0.045,
+   2.197,
+   3.153
+  ],
+  "triangles": 6146
  },
  "dive_spur_pier_1": {
   "category": "dive",
