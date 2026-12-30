@@ -42,6 +42,10 @@ SHEETS = [
     "cinder_snail lava_turtle salamander blaze_barracuda obsidian_octopus inferno_dragon",
     "blobfish kissy_batfish knight_isopod gulper rattlebones mimic_chest vampire_squid demon_fish "
     "ghost_captain twin_shark cyclops_urchin baby_kraken shipwreck_turtle abyss_angel kraken_queen",
+    "marble_minnow column_crab mosaic_guppy coin_fish temple_shrimp amphora_eel statue_seahorse harp_fish "
+    "scroll_ray laurel_koi gladiator_crab bronze_turtle medusa_jelly hippocampus clockwork_crab siren_fish",
+    "golden_dolphin triton_guard sphinx_ray mosaic_whale minotaur_shark royal_hydra pegasus_seahorse "
+    "oracle_octopus poseidon_colossus",
 ]
 ASPECT, TALL = 4 / 3, 192
 YAW, PITCH = 38, 13
@@ -57,12 +61,16 @@ POSE = {
     "flounder": (38, 26, 4),
     "twin_shark": (32, 24, 5),
     "shipwreck_turtle": (38, 16, 3),
+    "sphinx_ray": (34, 26, 0),
+    "scroll_ray": (34, 28, 0),
 }
 UPRIGHT = "crab seahorse jellyfish dock_kraken coral_golem bog_hydra mangrove_titan penguin ice_kraken magma_crab volcano_kraken rift_titan "
 UPRIGHT += "octopus crystal_octopus obsidian_octopus hermit_crab snow_crab yeti_crab crystal_seahorse giant_frog "
 UPRIGHT += "coal_urchin sea_otter treasure_clam nautilus squid sea_snail cinder_snail "
 UPRIGHT += "kissy_batfish knight_isopod mimic_chest vampire_squid ghost_captain cyclops_urchin "
-UPRIGHT += "baby_kraken abyss_angel kraken_queen"
+UPRIGHT += "baby_kraken abyss_angel kraken_queen "
+UPRIGHT += "column_crab temple_shrimp statue_seahorse gladiator_crab medusa_jelly clockwork_crab "
+UPRIGHT += "triton_guard royal_hydra pegasus_seahorse oracle_octopus poseidon_colossus"
 
 
 def scene_new():

@@ -41,7 +41,7 @@ type Look = {
 	decoGlow: boolean?,
 	shape: number?, -- узор какого биома взять, если своего в модели нет
 }
-Egg.Kraken = 7
+Egg.Kraken = 8 -- за всеми биомами Config.Zones
 -- По биомам из Config.Zones.
 local BIOMES: { Look } = {
 	{
@@ -81,6 +81,13 @@ local BIOMES: { Look } = {
 		shade = rgb(54, 42, 46),
 		pattern = rgb(255, 120, 26),
 		deco = rgb(30, 26, 32),
+		patternGlow = true,
+	},
+	{ -- мрамор, бирюзовый меандр, золотые трезубцы
+		shell = rgb(250, 240, 218),
+		shade = rgb(232, 216, 184),
+		pattern = rgb(30, 188, 180),
+		deco = rgb(255, 196, 62),
 		patternGlow = true,
 	},
 	{

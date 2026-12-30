@@ -19,7 +19,7 @@ export type Move = "swim" | "sit" | "walk"
 --         skip — короткими прыжками.
 export type Habit = { move: Move, style: string }
 
--- Все 117 видов. Новый вид без записи плавает.
+-- Все виды. Новый вид без записи плавает.
 local LISTS: { { any } } = {
 	{
 		"swim",
@@ -31,21 +31,23 @@ local LISTS: { { any } } = {
 			.. "angelfish triggerfish cuttlefish tadpole perch archerfish herring mackerel barracuda "
 			.. "sunfish dolphin mako_shark blue_whale thunder_manta krill arctic_char seal_pup beluga "
 			.. "ice_angler ember_guppy blaze_barracuda gulper rattlebones demon_fish twin_shark "
-			.. "shipwreck_turtle",
+			.. "shipwreck_turtle marble_minnow mosaic_guppy coin_fish harp_fish laurel_koi amphora_eel "
+			.. "hippocampus siren_fish golden_dolphin mosaic_whale minotaur_shark",
 	},
 	{
 		"swim",
 		"hover",
-		"seahorse jellyfish nautilus squid crystal_seahorse vampire_squid ghost_captain abyss_angel",
+		"seahorse jellyfish nautilus squid crystal_seahorse vampire_squid ghost_captain abyss_angel "
+			.. "statue_seahorse medusa_jelly pegasus_seahorse",
 	},
-	{ "swim", "low", "catfish flounder stingray obsidian_ray blobfish" },
+	{ "swim", "low", "catfish flounder stingray obsidian_ray blobfish scroll_ray sphinx_ray" },
 	{ "swim", "prone", "penguin sea_otter" },
 	{ "sit", "still", "treasure_clam coal_urchin" },
 	{ "sit", "flat", "starfish" },
 	{
 		"sit",
 		"turn",
-		"coral_golem mangrove_titan rift_titan sea_snail cinder_snail sea_slug moray_eel",
+		"coral_golem mangrove_titan rift_titan sea_snail cinder_snail sea_slug moray_eel poseidon_colossus",
 	},
 	{ "sit", "hop", "giant_frog inferno_dragon mimic_chest" },
 	{
@@ -53,9 +55,13 @@ local LISTS: { { any } } = {
 		"step",
 		"ghost_shrimp cleaner_shrimp ash_shrimp hermit_crab crayfish newt axolotl salamander "
 			.. "snapping_turtle lava_turtle moss_crocodile bog_hydra glacier_leviathan kissy_batfish "
-			.. "knight_isopod",
+			.. "knight_isopod temple_shrimp bronze_turtle triton_guard royal_hydra",
 	},
-	{ "walk", "side", "crab magma_crab snow_crab yeti_crab" },
+	{
+		"walk",
+		"side",
+		"crab magma_crab snow_crab yeti_crab column_crab gladiator_crab clockwork_crab",
+	},
 	{
 		"walk",
 		"crawl",

@@ -1,4 +1,4 @@
-"""Подробные накладки на удилища всех 12 удочек: короткие звенья, которые гнутся вместе с ним.
+"""Подробные накладки на удилища всех 14 удочек: короткие звенья, которые гнутся вместе с ним.
 Всё в одной модели rod_parts: детали R<тир>_<звено>_<деталь>. Расставляет и красит
 Shared/RodModel. Удилище — вдоль −Z от −1,15 до −6,3, ноль — кулак; толщина 0,29 → 0,14.
 
@@ -8,7 +8,6 @@ W<тир>_<деталь> — то же одной сеткой на всю дл�
 Детали: Body — основа накладки, Trim — отделка, Glow — светится (неон), Gem — камни и стекло.
 """
 
-import json
 import math
 import os
 import sys
@@ -18,6 +17,7 @@ from mathutils import Matrix, Vector
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import listing  # noqa: E402
 from toykit import ball, cone, curve, flat, gem, mesh_of, part, scene, tube  # noqa: E402
 
 TAU = math.tau
@@ -82,6 +82,64 @@ def scale(z, a, wide, long, lift=0.16):
     fwd = (Vector((0, 0, -1)) + way(a) * lift).normalized()
     shape = [(-wide, 0), (-wide * 0.94, long * 0.5), (-wide * 0.5, long * 0.86), (0, long), (wide * 0.5, long * 0.86), (wide * 0.94, long * 0.5), (wide, 0)]
     return flat(shape, 0.028, at(z, a, thick(z) * 1.06), side, fwd)
+
+
+def cog(r, wide, teeth, at, axis, hole=0.6, spokes=0):
+    """Шестерёнка: зубчатое кольцо, спицы и ступица; axis — куда смотрит её ось."""
+    axis = Vector(axis).normalized()
+    u = axis.cross(Vector((0, 0, 1)) if abs(axis.z) < 0.9 else Vector((0, 1, 0))).normalized()
+    v, at = axis.cross(u), Vector(at)
+    rim = [(TAU * (k + d) / teeth, q) for k in range(teeth) for d, q in ((-0.34, 0.8), (-0.19, 1), (0.19, 1), (0.34, 0.8))]
+    n, verts = len(rim), []
+    for h in (wide / 2, -wide / 2):
+        verts += [tuple(at + (u * math.cos(a) + v * math.sin(a)) * r * q + axis * h) for a, q in rim]
+        verts += [tuple(at + (u * math.cos(a) + v * math.sin(a)) * r * hole + axis * h) for a, _ in rim]
+    faces = []
+    for k in range(n):
+        j = (k + 1) % n
+        faces += [(k, j, n + j, n + k), (2 * n + k, 2 * n + j, 3 * n + j, 3 * n + k), (k, j, 2 * n + j, 2 * n + k), (n + k, n + j, 3 * n + j, 3 * n + k)]
+    out = [mesh_of(verts, faces)]
+    for k in range(spokes):
+        d = u * math.cos(TAU * k / spokes) + v * math.sin(TAU * k / spokes)
+        out.append(tube([at + d * r * 0.12, at + d * r * (hole + 0.04)], lambda _: (r * 0.09, wide * 0.36), 4))
+    if spokes:
+        out.append(cone(r * 0.27, wide * 1.3, at - axis * wide * 0.65, axis, 12, r * 0.23))
+    return out
+
+
+def fluted(z0, z1, q, count=11, deep=0.15):
+    """Каменный барабан колонны: желобки вдоль, чуть пузатый посередине."""
+    sides, verts, faces = count * 4, [], []
+    levels = ((0, 0.97), (0.5, 1.03), (1, 0.97))
+    for u, w in levels:
+        z = z0 + (z1 - z0) * u
+        for k in range(sides):
+            r = thick(z) * q * w * (1 - deep * abs(math.sin(math.pi * k / 4)))
+            verts.append(tuple(at(z, TAU * k / sides, r)))
+    for i in range(len(levels) - 1):
+        for k in range(sides):
+            j = (k + 1) % sides
+            faces.append((i * sides + k, i * sides + j, (i + 1) * sides + j, (i + 1) * sides + k))
+    faces += [tuple(range(sides)), tuple(range(2 * sides, 3 * sides))]
+    return mesh_of(verts, faces)
+
+
+def ripple(z, r, high, waves, thin, phase=0.0, steps=40):
+    """Кольцо-волна вокруг удилища."""
+    pts = [at(z + high * math.sin(waves * TAU * k / steps + phase), TAU * k / steps, r) for k in range(steps + 1)]
+    return tube(pts, lambda v: thin, 6)
+
+
+def scroll(at_, side, up, r, thin):
+    """Завиток: от внешнего края внутрь, полтора оборота."""
+    at_, side, up = Vector(at_), Vector(side).normalized(), Vector(up).normalized()
+    pts = [at_ + (side * math.cos(a) + up * math.sin(a)) * r * (1 - 0.8 * a / 9.5) for a in [9.5 * k / 22 for k in range(23)]]
+    return tube(pts, lambda v: thin * (1 - 0.35 * v), 7)
+
+
+def leaf(p, out, side, s, thin=0.016):
+    """Лавровый лист: растёт вдоль out, плоскость держит side."""
+    return flat([(0, 0), (-0.15 * s, 0.3 * s), (-0.17 * s, 0.55 * s), (0, s), (0.17 * s, 0.55 * s), (0.15 * s, 0.3 * s)], thin, p, side, out)
 
 
 def link(tier, i, z0, z1):
@@ -210,6 +268,46 @@ def link(tier, i, z0, z1):
                 G.append(ball(r * 0.36, at(z, a, thick(mid) * 1.75) + (way(a) * 0.86 + Vector((0, 0, -d))) .normalized() * r * 0.94, 0.8, 9, 6))
         T += [ball(0.03 * k + 0.006, at(z0 + length * (0.2 + 0.3 * j), i + j * 2.2, thick(mid) * 1.12), 1, 8, 6) for j in range(3)] + [band(z0 + 0.02, 0.05, 1.34)]
         S += [gem(0.055 * k + 0.006, at(z0 + 0.02, turns * TAU * (z0 - FROM) / (TO - FROM) + math.pi, thick(z0) * 1.4), way(turns * TAU * (z0 - FROM) / (TO - FROM) + math.pi))]
+    elif tier == 13:  # реликвия: шестерни, заклёпки, бирюзовый стержень в клетке
+        e = lambda v: z0 + length * v  # noqa: E731
+        B += [sleeve(e(0.02), e(0.24), [(0, 1.3), (0.12, 1.75), (0.8, 1.75), (1, 1.4)], 12), sleeve(e(0.8), e(0.95), [(0, 1.35), (0.2, 1.62), (0.8, 1.62), (1, 1.25)], 12)]
+        a = i * 1.15
+        for q in range(4):  # прутья клетки
+            c = a + TAU / 8 + TAU * q / 4
+            B.append(tube([at(e(0.2), c, thick(z0) * 1.55), at(e(0.32), c, thick(mid) * 1.95), at(e(0.7), c, thick(mid) * 1.95), at(e(0.84), c, thick(z1) * 1.5)], lambda v: 0.021 * k + 0.007, 6))
+        S += [sleeve(e(0.22), e(0.82), [(0, 1.15), (0.22, 1.5), (0.78, 1.5), (1, 1.15)], 6)]
+        T += cog(thick(z0) * 2.35, 0.055, 14, at(e(0.13), 0, 0), (0, 0, -1), 0.6)
+        T += [ball(0.02 * k + 0.006, at(e(0.875), TAU * q / 8, thick(z1) * 1.66), 1, 6, 4) for q in range(8)]
+        for s in (0, math.pi):  # большая шестерня с бирюзой и малая, зуб в зуб
+            r = 0.23 * k + 0.02
+            c = at(e(0.5), a + s, thick(mid) * 2.0)
+            T += cog(r, 0.05, 12, c, way(a + s), 0.66, 5)
+            S.append(gem(r * 0.25, c + way(a + s) * 0.05, way(a + s)))
+            c = at(e(0.5) + r * 1.42, a + s + 0.12, thick(mid) * 2.0)
+            B += cog(r * 0.56, 0.05, 8, c, way(a + s), 0.55, 4)
+        G += [band(e(0.27), 0.03, 1.62), band(e(0.77), 0.03, 1.62)]
+        G += [tube([at(e(0.05), c, thick(z0) * 1.78), at(e(0.09), c + 0.12, thick(z0) * 1.78)], lambda v: 0.012, 5) for c in [TAU * q / 7 for q in range(7)]]
+    elif tier == 14:  # атлантида: мраморная колонна, золотой лавровый венок, кольцо-волна
+        e = lambda v: z0 + length * v  # noqa: E731
+        B += [fluted(e(0.12), e(0.88), 1.66), band(e(0.095), 0.05, 1.96), band(e(0.9), 0.045, 1.84)]
+        T += [band(e(0.02), 0.06, 2.0), band(e(0.955), 0.03, 1.7)]
+        T += [ball(0.02 * k + 0.007, at(e(0.02), TAU * q / 10, thick(z0) * 2.05), 1, 8, 5) for q in range(10)]
+        if i % 2:  # венок: листья бегут по кругу двумя рядами
+            T.append(band(e(0.5), 0.03, 1.82))
+            for q in range(9):
+                for f in (-1, 1):
+                    a = TAU * (q + 0.25 * f) / 9
+                    side = Vector((math.cos(a), -math.sin(a), 0))
+                    out = (side + Vector((0, 0, 0.62 * f)) + way(a) * 0.3).normalized()
+                    T.append(leaf(at(e(0.5) - 0.012 * f, a, thick(mid) * 1.82), out, out.cross(way(a)), 0.2 * k + 0.02, 0.02))
+            S += [gem(0.07 * k + 0.012, at(e(0.5), a, thick(mid) * 1.95), way(a)) for a in (0.5, 0.5 + math.pi)]
+        else:  # волна парит вокруг колонны, гребни к кончику
+            G += [ripple(e(0.5 + d), thick(mid) * q, 0.036 * k, 5, 0.013 * k + 0.004, i, 60) for d, q in ((-0.09, 2.45), (0.09, 2.65))]
+            S += [gem(0.06 * k + 0.008, at(e(0.095), a, thick(z0) * 1.98), way(a)) for a in [TAU * q / 4 + 0.4 for q in range(4)]]
+        if i % 4 == 0:  # капитель с завитками
+            for s in (-1, 1):
+                for f in (-1, 1):
+                    T.append(scroll((s * thick(z0) * 1.9, f * thick(z0) * 1.15, -e(0.15)), (s, 0, 0), (0, 0, 1), 0.12 * k, 0.026 * k + 0.004))
     else:  # посейдон: золотые волны, камни, жемчуг, лента воды
         B += [sleeve(z0, z1, [(0, 1.5), (0.06, 1.62), (0.12, 1.3), (0.5, 1.14), (0.88, 1.3), (0.94, 1.5), (1, 1.4)])]
         for q in range(4):
@@ -246,6 +344,30 @@ def finial(tier):
         B.append(tube(curve([(-0.26, 0, -z - 0.16), (-0.2, 0, -z - 0.04), (0, 0, -z), (0.2, 0, -z - 0.04), (0.26, 0, -z - 0.16)], 4), lambda v: 0.04, 9))
         S += [gem(0.09, (0, s * 0.05, -z - 0.06), (0, s, 0)) for s in (-1, 1)]
         G += [ball(0.05, (x, 0, -z - 0.16), 1, 10, 7) for x in (-0.26, 0.26)]
+    elif tier == 13:  # армиллярная сфера: кольца вокруг бирюзового кристалла
+        c = Vector((0, 0, -z - 0.36))
+        B += [sleeve(z - 0.06, z + 0.06, [(0, 1.6), (0.3, 2.1), (0.7, 2.1), (1, 1.3)], 12)]
+        for a in (0, TAU / 4, TAU / 2, 3 * TAU / 4):  # лапки держат сферу
+            B.append(tube(curve([at(z, a, 0.09), at(z + 0.08, a, 0.2), at(z + 0.22, a, 0.3)], 3), lambda v: 0.034 - 0.014 * v, 7))
+        for u, v, r in (((1, 0, 0), (0, 0, 1), 0.3), ((0, 1, 0), (0, 0, 1), 0.33), ((1, 0.5, 0), (-0.5, 1, 0.8), 0.27)):
+            u, v = Vector(u).normalized(), Vector(v).normalized()
+            T.append(tube([c + (u * math.cos(a) + v * math.sin(a)) * r for a in [TAU * q / 32 for q in range(33)]], lambda _: 0.022, 7))
+        T += cog(0.4, 0.05, 18, c, (0, 0, -1), 0.78) + [cone(0.04, 0.2, (0, 0, -z - 0.68), (0, 0, -1), 8, 0.006)]
+        S += [tube([c + Vector((0, 0, d)) for d in (0.24, 0.07, -0.07, -0.26)], lambda v: (0.008, 0.115, 0.115, 0.008)[round(v * 3)], 6)]
+        G += [ball(0.036, c + Vector(p) * 0.33, 1, 10, 7) for p in ((0, 1, 0), (0, -1, 0))] + [ball(0.036, c + Vector(p) * 0.3, 1, 10, 7) for p in ((1, 0, 0), (-1, 0, 0))]
+    elif tier == 14:  # золотой трезубец лирой: завитки, изумруд, волна у основания
+        B += [sleeve(z - 0.1, z + 0.08, [(0, 1.7), (0.25, 2.4), (0.75, 2.4), (1, 1.5)])]
+        T += [band(z + 0.1, 0.05, 2.1)]
+        for s in (-1, 1):
+            T.append(tube(curve([(0, 0, -z - 0.12), (s * 0.24, 0, -z - 0.12), (s * 0.46, 0, -z - 0.32), (s * 0.44, 0, -z - 0.6), (s * 0.34, 0, -z - 0.8)], 5), lambda v: 0.06 - 0.022 * v, 9))
+            T.append(scroll((s * 0.4, 0, -z - 0.06), (s, 0, 0), (0, 0, 1), 0.14, 0.03))
+            T += [leaf((s * 0.05, d * 0.05, -z), Vector((s * 1.1, d, -0.9)), (0, 1, 0), 0.3, 0.024) for d in (0.6, -0.6)]
+        T.append(tube([(0, 0, -z - 0.05), (0, 0, -z - 1.0)], lambda v: 0.056 - 0.016 * v, 9))
+        for x, h, s in ((-0.34, 0.76, 0.32), (0, 0.96, 0.42), (0.34, 0.76, 0.32)):
+            # гранёный наконечник с двумя зубцами
+            T.append(tube([(x, 0, -z - h - s * d) for d in (-0.14, 0.0, 0.3, 1.0)], lambda v: ((0.03, 0.03), (0.38 * s, 0.11 * s), (0.24 * s, 0.12 * s), (0.006, 0.006))[round(v * 3)], 4))
+        S += [gem(0.13, (0, s * 0.05, -z - 0.22), (0, s, 0)) for s in (-1, 1)]
+        G += [ripple(z - 0.02, 0.3, 0.035, 5, 0.017, 0.0, 60)]
     elif tier == 6:
         G += [ball(0.085, (0, 0, -z - 0.16), 1, 16, 10)]
         T += [tube([(0, 0, -z), (0, 0, -z - 0.12)], lambda v: 0.04, 9)] + [cone(0.02, 0.2, (0, 0, -z - 0.04), (math.sin(a), math.cos(a), -0.8), 7, 0.006) for a in [TAU * q / 4 for q in range(4)]]
@@ -263,7 +385,7 @@ def finial(tier):
 
 made, whole = {}, {}
 step = (TO - FROM) / LINKS
-for tier in range(1, 13):
+for tier in range(1, 15):
     for i in range(LINKS + 1):
         parts = finial(tier) if i == LINKS else link(tier, i, FROM + step * i, FROM + step * (i + 1))
         for name, meshes in parts.items():
@@ -279,21 +401,17 @@ for key, meshes in whole.items():
 path = os.path.join(HERE, "models", "rod_parts.glb")
 bpy.ops.object.select_all(action="SELECT")
 bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", export_yup=True)
-listing = os.path.join(HERE, "models", "manifest.json")
-data = json.load(open(listing, encoding="utf-8"))
 size = made["R1_1_Body"].dimensions
-data["rod_parts"] = {**data.get("rod_parts", {}), "category": "social", "size": [round(size.x, 4), round(size.z, 4), round(size.y, 4)], "center": [0, 0, 0]}
-with open(listing, "w") as f:  # как в harborkit
-    json.dump(dict(sorted(data.items())), f, indent=1)
-per = {t: sum(len(p.vertices) - 2 for n, o in made.items() if n.startswith(f"R{t}_") for p in o.data.polygons) for t in range(1, 13)}
+listing.register("rod_parts", {"category": "social", "size": [round(size.x, 4), round(size.z, 4), round(size.y, 4)], "center": [0, 0, 0]})
+per = {t: sum(len(p.vertices) - 2 for n, o in made.items() if n.startswith(f"R{t}_") for p in o.data.polygons) for t in range(1, 15)}
 print("MODEL whole", {k: sum(len(p.vertices) - 2 for p in o.data.polygons) for k, o in made.items() if k[0] == "W" and k.endswith("Body")})
 print("MODEL rod_parts", len(made), "деталей", per)
 
 if sys.argv[-1].endswith(".png"):
-    BODY = [(206, 178, 96), (150, 122, 92), (214, 112, 62), (246, 96, 116), (24, 140, 186), (92, 104, 134), (168, 222, 252), (52, 40, 46), (92, 64, 190), (26, 44, 104), (152, 56, 184), (255, 196, 48)]
-    TRIM = [(150, 96, 52), (232, 208, 160), (255, 206, 120), (255, 236, 214), (150, 240, 232), (52, 58, 76), (240, 250, 255), (120, 92, 84), (220, 190, 255), (40, 150, 170), (255, 176, 96), (255, 236, 200)]
-    GLOW = [(190, 255, 90), (90, 240, 200), (120, 236, 255), (255, 226, 130), (120, 255, 250), (255, 230, 70), (150, 226, 255), (255, 110, 20), (210, 130, 255), (70, 255, 220), (255, 120, 210), (60, 200, 255)]
-    GEM = [(96, 200, 70), (80, 220, 190), (255, 255, 255), (255, 255, 255), (200, 250, 255), (255, 255, 255), (220, 246, 255), (255, 190, 40), (230, 170, 255), (120, 160, 255), (255, 220, 90), (30, 130, 255)]
+    BODY = [(206, 178, 96), (150, 122, 92), (214, 112, 62), (246, 96, 116), (24, 140, 186), (92, 104, 134), (168, 222, 252), (52, 40, 46), (92, 64, 190), (26, 44, 104), (152, 56, 184), (255, 196, 48), (58, 138, 118), (250, 246, 236)]
+    TRIM = [(150, 96, 52), (232, 208, 160), (255, 206, 120), (255, 236, 214), (150, 240, 232), (52, 58, 76), (240, 250, 255), (120, 92, 84), (220, 190, 255), (40, 150, 170), (255, 176, 96), (255, 236, 200), (226, 154, 66), (255, 200, 60)]
+    GLOW = [(190, 255, 90), (90, 240, 200), (120, 236, 255), (255, 226, 130), (120, 255, 250), (255, 230, 70), (150, 226, 255), (255, 110, 20), (210, 130, 255), (70, 255, 220), (255, 120, 210), (60, 200, 255), (90, 255, 236), (40, 255, 186)]
+    GEM = [(96, 200, 70), (80, 220, 190), (255, 255, 255), (255, 255, 255), (200, 250, 255), (255, 255, 255), (220, 246, 255), (255, 190, 40), (230, 170, 255), (120, 160, 255), (255, 220, 90), (30, 130, 255), (40, 220, 214), (0, 196, 140)]
     looks = {}
 
     def paint(c):
@@ -312,10 +430,10 @@ if sys.argv[-1].endswith(".png"):
         c = {"Body": BODY, "Trim": TRIM, "Glow": GLOW, "Gem": GEM}[key.split("_")[2]][t - 1]
         o.data.materials[0] = paint(c)
         # Удилище смотрит в −Z игры — это +Y Blender; кладём их рядами слева направо.
-        o.matrix_world = Matrix.Translation((((t - 1) // 6) * 6.6, 0, -((t - 1) % 6) * 1.35)) @ Matrix.Rotation(-0.5, 4, "X") @ Matrix.Rotation(-math.pi / 2, 4, "Z")
+        o.matrix_world = Matrix.Translation((((t - 1) // 7) * 6.6, 0, -((t - 1) % 7) * 1.35)) @ Matrix.Rotation(-0.5, 4, "X") @ Matrix.Rotation(-math.pi / 2, 4, "Z")
     cam = bpy.data.objects.new("Cam", bpy.data.cameras.new("Cam"))
-    cam.data.type, cam.data.ortho_scale = "ORTHO", 13.2
-    cam.location, cam.rotation_euler = (7.1, -30, -3.4), (math.pi / 2, 0, 0)
+    cam.data.type, cam.data.ortho_scale = "ORTHO", 13.8
+    cam.location, cam.rotation_euler = (7.35, -30, -4.05), (math.pi / 2, 0, 0)
     scene.collection.objects.link(cam)
     scene.camera = cam
     scene.world = bpy.data.worlds.new("World")
@@ -326,6 +444,6 @@ if sys.argv[-1].endswith(".png"):
     shading.show_cavity = shading.show_shadows = shading.show_specular_highlight = True
     scene.view_settings.view_transform = "Standard"
     scene.view_settings.exposure = 1.1
-    scene.render.resolution_x, scene.render.resolution_y = 1900, 1180
+    scene.render.resolution_x, scene.render.resolution_y = 1900, 1370
     scene.render.filepath = sys.argv[-1]
     bpy.ops.render.render(write_still=True)

@@ -619,6 +619,47 @@
    0
   ]
  },
+ "die_royal": {
+  "category": "dice",
+  "size": [
+   2.0,
+   2.0,
+   2.0
+  ],
+  "center": [
+   0,
+   0,
+   0
+  ]
+ },
+ "dive_cliff_atlantis_a": {
+  "category": "dive",
+  "size": [
+   48.3,
+   34.982,
+   15.993
+  ],
+  "center": [
+   1.159,
+   -0.491,
+   -2.704
+  ],
+  "triangles": 15870
+ },
+ "dive_cliff_atlantis_b": {
+  "category": "dive",
+  "size": [
+   46.844,
+   34.992,
+   18.706
+  ],
+  "center": [
+   -0.454,
+   -0.496,
+   -1.347
+  ],
+  "triangles": 17310
+ },
  "dive_cliff_frozen_a": {
   "category": "dive",
   "size": [
@@ -1039,6 +1080,20 @@
   ],
   "triangles": 10068
  },
+ "dive_nest_atlantis": {
+  "category": "dive",
+  "size": [
+   30.584,
+   31.538,
+   24.402
+  ],
+  "center": [
+   -0.161,
+   -3.169,
+   -0.18
+  ],
+  "triangles": 15578
+ },
  "dive_nest_frozen": {
   "category": "dive",
   "size": [
@@ -1291,6 +1346,34 @@
   ],
   "triangles": 13780
  },
+ "dive_shelf_atlantis_a": {
+  "category": "dive",
+  "size": [
+   20.393,
+   25.019,
+   14.656
+  ],
+  "center": [
+   0.154,
+   1.383,
+   4.488
+  ],
+  "triangles": 11488
+ },
+ "dive_shelf_atlantis_b": {
+  "category": "dive",
+  "size": [
+   22.516,
+   26.418,
+   15.014
+  ],
+  "center": [
+   -0.37,
+   2.076,
+   4.5
+  ],
+  "triangles": 16154
+ },
  "dive_shelf_frozen_a": {
   "category": "dive",
   "size": [
@@ -1458,6 +1541,48 @@
    4.124
   ],
   "triangles": 3582
+ },
+ "dive_spur_atlantis_1": {
+  "category": "dive",
+  "size": [
+   17.823,
+   21.068,
+   11.149
+  ],
+  "center": [
+   0.285,
+   1.496,
+   3.096
+  ],
+  "triangles": 4460
+ },
+ "dive_spur_atlantis_2": {
+  "category": "dive",
+  "size": [
+   18.549,
+   18.443,
+   10.251
+  ],
+  "center": [
+   -0.293,
+   0.102,
+   3.418
+  ],
+  "triangles": 8260
+ },
+ "dive_spur_atlantis_3": {
+  "category": "dive",
+  "size": [
+   18.62,
+   23.402,
+   10.899
+  ],
+  "center": [
+   -0.179,
+   2.457,
+   3.12
+  ],
+  "triangles": 9952
  },
  "dive_spur_frozen_1": {
   "category": "dive",
@@ -1780,6 +1905,62 @@
   ],
   "triangles": 5202
  },
+ "fountain_1": {
+  "category": "training",
+  "size": [
+   10.821,
+   4.981,
+   10.71
+  ],
+  "center": [
+   0.051,
+   2.318,
+   0.037
+  ],
+  "triangles": 17174
+ },
+ "fountain_2": {
+  "category": "training",
+  "size": [
+   10.5,
+   6.049,
+   10.5
+  ],
+  "center": [
+   0.0,
+   2.925,
+   -0.0
+  ],
+  "triangles": 21698
+ },
+ "fountain_3": {
+  "category": "training",
+  "size": [
+   10.56,
+   6.621,
+   10.789
+  ],
+  "center": [
+   0.0,
+   3.211,
+   0.114
+  ],
+  "triangles": 23220
+ },
+ "fountain_4": {
+  "category": "training",
+  "size": [
+   11.178,
+   7.2,
+   10.65
+  ],
+  "center": [
+   0.0,
+   3.5,
+   -0.0
+  ],
+  "triangles": 36212
+ },
  "gift_cash": {
   "category": "gift",
   "size": [
@@ -2046,6 +2227,20 @@
   ],
   "triangles": 4580
  },
+ "item_ancient_gear": {
+  "category": "items",
+  "size": [
+   2.21,
+   2.21,
+   0.596
+  ],
+  "center": [
+   0.05,
+   0.05,
+   -0.058
+  ],
+  "triangles": 2444
+ },
  "item_banana_peel": {
   "category": "items",
   "size": [
@@ -2087,6 +2282,20 @@
    0.58
   ],
   "triangles": 640
+ },
+ "item_bronze_shield": {
+  "category": "items",
+  "size": [
+   2.08,
+   2.08,
+   0.692
+  ],
+  "center": [
+   0.0,
+   0.0,
+   -0.058
+  ],
+  "triangles": 4024
  },
  "item_captain_hat": {
   "category": "items",
@@ -2157,6 +2366,48 @@
    0.0
   ],
   "triangles": 500
+ },
+ "item_golden_amphora": {
+  "category": "items",
+  "size": [
+   1.765,
+   2.06,
+   1.342
+  ],
+  "center": [
+   0.0,
+   0.03,
+   -0.031
+  ],
+  "triangles": 5508
+ },
+ "item_king_crown": {
+  "category": "items",
+  "size": [
+   2.16,
+   1.67,
+   2.16
+  ],
+  "center": [
+   0.0,
+   0.195,
+   0.0
+  ],
+  "triangles": 6176
+ },
+ "item_marble_bust": {
+  "category": "items",
+  "size": [
+   1.859,
+   2.19,
+   1.144
+  ],
+  "center": [
+   0.0,
+   0.035,
+   -0.042
+  ],
+  "triangles": 7036
  },
  "item_message_in_a_bottle": {
   "category": "items",
@@ -3646,6 +3897,20 @@
   ],
   "triangles": 5808
  },
+ "rod_atlantis": {
+  "category": "rods",
+  "size": [
+   0.883,
+   1.135,
+   2.65
+  ],
+  "center": [
+   0.089,
+   -0.32,
+   0.125
+  ],
+  "triangles": 5854
+ },
  "rod_bamboo": {
   "category": "rods",
   "size": [
@@ -3798,6 +4063,20 @@
    0.26
   ],
   "triangles": 4132
+ },
+ "rod_relic": {
+  "category": "rods",
+  "size": [
+   0.924,
+   1.219,
+   2.672
+  ],
+  "center": [
+   0.068,
+   -0.27,
+   0.116
+  ],
+  "triangles": 5650
  },
  "rod_storm": {
   "category": "rods",

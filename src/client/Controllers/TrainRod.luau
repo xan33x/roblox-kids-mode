@@ -24,7 +24,7 @@ local Ui = require(script.Parent.Parent.Ui)
 local TrainRod = {}
 
 local RANGE = 110 -- дальше камеры не рисуем
-local ITEM_SCALE = { 1.1, 1.5, 1.9 }
+local ITEM_SCALE = { 1.1, 1.5, 1.9, 2 }
 local LURE_SIZE = 0.62
 local HANG, HANG_MONEY = 0.58, 0.85 -- секунд предмет качается на леске
 local TAKE = 0.24 -- и столько летит с крючка к игроку

@@ -1,4 +1,4 @@
-"""Рукояти удочек с катушкой: 12 штук, по одной на удочку из src/shared/Config.luau (Rods).
+"""Рукояти удочек с катушкой: 14 штук, по одной на удочку из src/shared/Config.luau (Rods).
 
 Гнущееся удилище остаётся деталями в src/shared/RodModel.luau, модель заменяет только рукоять:
 от z = 1.1 (торец) до z = −1.2 (переход в удилище), кулак в нуле, кончик в −Z, катушка снизу.
@@ -7,8 +7,8 @@
 
 import math
 
-from harborkit import Model, Vector
-from props import TAU, gem, main, ring, spin
+from harborkit import Matrix, Model, Vector
+from props import TAU, frame, gem, main, ring, spin
 
 FORWARD = Vector((0, 0, -1))
 BUILD = {}
@@ -58,6 +58,17 @@ def reel(m, body, trim, knob, line="white", r=0.32, style="round"):
     m.tube([c + X * 0.3, c + Vector((0.31, 0.12, 0.2)), c + Vector((0.31, 0.16, 0.34))], [0.045, 0.036, 0.04], trim, 7)
     spin(m, c + Vector((0.31, 0.16, 0.34)), X, [(0.045, 0), (0.05, 0.04), (0.085, 0.08), (0.08, 0.2), (0.001, 0.22)], knob, 10)
     return c
+
+
+def cog(m, at, axis, r, wide, teeth, mat):
+    """Шестерёнка: сплошной диск с зубцами по кругу."""
+    a, side, up = frame(axis)
+    at = Vector(at)
+    spin(m, at - a * wide / 2, a, [(0.001, 0), (r * 0.84, 0), (r * 0.84, wide), (0.001, wide)], mat, teeth * 2, False)
+    for k in range(teeth):
+        t = k / teeth * TAU
+        d, s = side * math.cos(t) + up * math.sin(t), up * math.cos(t) - side * math.sin(t)
+        m.box(at + d * r * 0.9, (r * 0.24, r * 0.3, wide * 0.96), mat, Matrix((d, s, a)).transposed())
 
 
 def wrap(m, z, mat, n=4, r=0.17, t=0.026, step=0.05):
@@ -257,6 +268,73 @@ def rod_poseidon(m):
         gem(m, (0, 0.2, z), (0, 1, 0), 0.05, 0.1, "sea_gem")
     pts = [(math.cos(t * 12) * 0.185, math.sin(t * 12) * 0.185, 0.86 - 1.3 * t) for t in [i / 40 for i in range(41)]]
     m.tube(pts, 0.016, "gold", 5)
+
+
+@rod
+def rod_relic(m):
+    grip(m, "leather", "bronze_old", "bronze_old")
+    c = reel(m, "bronze_old", "bronze", "sea_gem", "screen_on", 0.38, "holes")
+    cog(m, c + Vector((0.3, 0, 0)), (1, 0, 0), 0.24, 0.05, 10, "bronze")
+    cog(m, c + Vector((-0.27, 0, 0)), (-1, 0, 0), 0.3, 0.06, 12, "bronze")
+    gem(m, c + Vector((-0.31, 0, 0)), (-1, 0, 0), 0.09, 0.14, "sea_gem")
+    for z, r in ((0.98, 0.33), (-0.56, 0.3)):  # шестерни-гарды у торца и у муфты
+        cog(m, (0, 0, z), FORWARD, r, 0.07, 14, "bronze")
+    for k in range(5):  # заклёпки и обмотка
+        ring(m, (0, 0, 0.62 - 0.22 * k), FORWARD, 0.168, 0.02, "bronze", 16, 6)
+    for k in range(4):  # лапки держат кристалл на торце
+        a = k / 4 * TAU + TAU / 8
+        d = Vector((math.cos(a), math.sin(a), 0))
+        m.tube([d * 0.16 + Vector((0, 0, 1.04)), d * 0.21 + Vector((0, 0, 1.18)), d * 0.1 + Vector((0, 0, 1.36))], [0.045, 0.04, 0.02], "bronze", 7)
+    gem(m, (0, 0, 1.2), (0, 0, 1), 0.13, 0.42, "sea_gem")
+    for k in range(6):
+        a = k / 6 * TAU
+        m.bolt((math.cos(a) * 0.145, math.sin(a) * 0.145, -0.86), (math.cos(a), math.sin(a), 0), 0.03, "bronze")
+
+
+@rod
+def rod_atlantis(m):
+    n = 10  # рукоять — мраморная колонна с желобками
+    for start, end, r0, r1 in ((0.88, -0.46, 0.165, 0.18), (-0.66, -1.14, 0.17, 0.15)):
+        verts, local, faces = [], [], []
+        levels = (0.0, 0.04, 0.5, 0.96, 1.0)
+        for i, u in enumerate(levels):
+            z = start + (end - start) * u
+            for k in range(n * 4):
+                a = k / (n * 4) * TAU
+                r = (r0 + (r1 - r0) * u + 0.012 * math.sin(u * math.pi)) * (1 - (0.0 if i in (0, 4) else 0.2) * abs(math.sin(math.pi * k / 4)))
+                verts.append(Vector((math.cos(a) * r, math.sin(a) * r, z)))
+                local.append((z, math.cos(a) * r, math.sin(a) * r))
+        for i in range(len(levels) - 1):
+            for k in range(n * 4):
+                q = (k + 1) % (n * 4)
+                faces.append((i * n * 4 + k, (i + 1) * n * 4 + k, (i + 1) * n * 4 + q, i * n * 4 + q))
+        m.add(verts, faces, "marble", local, None, True)
+    along(m, 1.1, [(0.001, 0), (0.2, 0), (0.25, 0.04), (0.25, 0.09), (0.2, 0.12), (0.22, 0.16), (0.22, 0.2), (0.17, 0.24), (0.001, 0.24)], "gold")  # база
+    along(m, -0.44, [(0.001, 0), (0.18, 0), (0.24, 0.04), (0.24, 0.09), (0.19, 0.12), (0.22, 0.16), (0.22, 0.2), (0.16, 0.24), (0.001, 0.24)], "gold")
+    along(m, -1.1, [(0.1, 0), (0.17, 0.02), (0.17, 0.07), (0.1, 0.1), (0.001, 0.1)], "gold")
+    c = reel(m, "marble", "gold", "emerald_gem", "screen_on", 0.38)
+    for s in (-1, 1):  # золотой обод и розетка на щеках
+        ring(m, c + Vector((s * 0.2, 0, 0)), (1, 0, 0), 0.36, 0.035, "gold", 26, 6)
+        for k in range(8):
+            a = k / 8 * TAU
+            d = Vector((0, math.cos(a), math.sin(a)))
+            m.tube([c + Vector((s * 0.25, 0, 0)) + d * 0.09, c + Vector((s * 0.245, 0, 0)) + d * 0.18, c + Vector((s * 0.225, 0, 0)) + d * 0.28], [0.03, 0.04, 0.008], "gold", 6)
+        spin(m, c + Vector((s * 0.25, 0, 0)), (s, 0, 0), [(0.1, 0), (0.1, 0.03), (0.06, 0.07), (0.001, 0.08)], "emerald_gem", 8, False)
+        for f in (-1, 1):  # завитки капители
+            pts = [Vector((s * 0.2, f * 0.1, -0.56)) + Vector((s * math.cos(a), 0, -math.sin(a))) * 0.13 * (1 - 0.8 * a / 9) for a in [9 * i / 18 for i in range(19)]]
+            m.tube(pts, 0.024, "gold", 6)
+    for f in (-1, 1):  # лавровая ветвь обвивает переднюю часть
+        for k in range(5):
+            a, z = f * (0.5 + 0.42 * k), -0.68 - 0.075 * k
+            d, t = Vector((math.sin(a), math.cos(a), 0)), Vector((f * math.cos(a), -f * math.sin(a), 0))
+            p = d * 0.17 + Vector((0, 0, z))
+            m.tube([p, p + (t * 0.6 + Vector((0, 0, -0.6)) + d * 0.25) * 0.1, p + (t * 0.7 + Vector((0, 0, -1.0)) + d * 0.35) * 0.18], [0.012, 0.034, 0.006], "gold", 5)
+    m.tube([(0, 0, 1.08), (0, 0, 1.18)], [0.09, 0.07], "gold", 10)
+    m.blob((0, 0, 1.3), (0.15, 0.15, 0.15), "pearl", 3)  # жемчужина в волнах
+    for k in range(5):
+        a = k / 5 * TAU
+        d, t = Vector((math.cos(a), math.sin(a), 0)), Vector((-math.sin(a), math.cos(a), 0))
+        m.tube([d * 0.1 + Vector((0, 0, 1.1)), d * 0.2 + Vector((0, 0, 1.2)), d * 0.21 + t * 0.06 + Vector((0, 0, 1.36)), d * 0.13 + t * 0.12 + Vector((0, 0, 1.42))], [0.04, 0.042, 0.03, 0.01], "gold", 7)
 
 
 if __name__ == "__main__":

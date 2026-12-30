@@ -146,13 +146,24 @@ local GLOW: { [string]: Color3 } = {
 	dive_nest_frozen = rgb(140, 232, 255),
 	dive_land_frozen = rgb(110, 214, 255),
 }
-for _, kind in { "cliff_%s_a", "cliff_%s_b", "shelf_%s_a", "shelf_%s_b" } do
-	GLOW["dive_" .. string.format(kind, "atlantis")] = rgb(48, 236, 176)
+-- Город светится бирюзой, а часы, рынок и врата — тёплым золотом.
+for _, name in
+	{
+		"cliff_%s_a",
+		"shelf_%s_a",
+		"shelf_%s_b",
+		"spur_%s_3",
+		"nest_%s",
+		"nest_%s_1",
+		"nest_%s_3",
+		"land_%s",
+		"land_%s_3",
+	}
+do
+	GLOW["dive_" .. string.format(name, "atlantis")] = rgb(52, 240, 186)
 end
-for _, kind in { "spur", "nest", "land" } do
-	for _, part in { "", "_1", "_2", "_3" } do
-		GLOW["dive_" .. kind .. "_atlantis" .. part] = rgb(48, 236, 176)
-	end
+for _, name in { "cliff_%s_b", "spur_%s_1", "spur_%s_2", "land_%s_1" } do
+	GLOW["dive_" .. string.format(name, "atlantis")] = rgb(255, 196, 84)
 end
 local LAVA = rgb(255, 98, 20)
 

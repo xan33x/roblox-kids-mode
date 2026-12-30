@@ -118,6 +118,22 @@ local LOOKS: { Look } = {
 		material = M.Metal,
 		glow = rgb(90, 226, 255),
 	},
+	{
+		handle = "rod_relic",
+		blank = rgb(96, 66, 44),
+		trim = rgb(226, 154, 66),
+		grip = rgb(92, 60, 44),
+		material = M.Metal,
+		glow = rgb(90, 255, 236),
+	},
+	{
+		handle = "rod_atlantis",
+		blank = rgb(70, 220, 200),
+		trim = rgb(255, 200, 60),
+		grip = rgb(250, 246, 236),
+		material = M.SmoothPlastic,
+		glow = rgb(40, 255, 186),
+	},
 }
 
 -- Краски подробных накладок (art/harbor/rod_parts.py) и поплавка (client/Lure): корпус, отделка,
@@ -231,6 +247,24 @@ local PALETTES: { Palette } = {
 		gem = rgb(30, 120, 255),
 		material = M.SmoothPlastic,
 		shine = 0.2,
+		spin = rgb(255, 206, 70),
+	},
+	{
+		body = rgb(58, 138, 118),
+		trim = rgb(226, 154, 66),
+		glow = rgb(90, 255, 236),
+		gem = rgb(40, 220, 214),
+		material = M.SmoothPlastic,
+		shine = 0.1,
+		spin = rgb(226, 154, 66),
+	},
+	{
+		body = rgb(250, 246, 236),
+		trim = rgb(255, 200, 60),
+		glow = rgb(40, 255, 186),
+		gem = rgb(0, 196, 140),
+		material = M.SmoothPlastic,
+		shine = 0.06,
 		spin = rgb(255, 206, 70),
 	},
 }
@@ -455,6 +489,8 @@ local FX: { Fx } = {
 	fx(SPARK, rgb(80, 255, 226), 16, 0.36, 2.2, 1.2, 1),
 	fx(SMOKE, rgb(230, 90, 200), 14, 0.7, 1, 1.1, 0.8),
 	fx(SPARK, rgb(255, 226, 120), 24, 0.42, 1.4, 1.1, 1),
+	fx(SPARK, rgb(110, 255, 236), 22, 0.32, 0.6, 0.9, 1),
+	fx(SPARK, rgb(120, 255, 206), 28, 0.42, 1.8, 1.3, 1),
 }
 
 -- Искры, снежинки, огонь или пузыри этой удочки; их же носит её поплавок. share — доля частоты.

@@ -6,8 +6,9 @@ blender --background --factory-startup --python-exit-code 1 --python art/harbor/
 Детали модели (цвет каждой задаёт игра):
   ShellA, ShellB — скорлупа двух близких оттенков, чтобы кубики читались;
   Gems — круглые пятна цвета редкости, у редких яиц они светятся;
-  Pattern1…6 и Deco1…6 — узор и украшения биома, порядок — Config.Zones: волны и морская
-    звезда, кораллы, листья, огни глубины, снег и лёд, лава и обсидиан;
+  Pattern1…7 и Deco1…7 — узор и украшения биома, порядок — Config.Zones: волны и морская
+    звезда, кораллы, листья, огни глубины, снег и лёд, лава и обсидиан, меандр затонувшего
+    города с золотыми трезубцами и лавровым венцом;
   Crack1…Crack3 — трещины, появляются по очереди, чуть выступают над скорлупой.
 """
 
@@ -134,7 +135,20 @@ def snow(at, turn, y):
     return y > edge or y < 5 + 2.5 * saw(turn * 11)
 
 
-PATTERNS = [waves, cells(26, 0.3, 2.0), vines, stars, snow, cells(18, 0.7, 1.7)]
+# Один завиток меандра, сверху вниз; по кругу яйца их KEYS, клетка рисунка — примерно кубик.
+KEY = ("#######.", "#.....#.", "#.###.#.", "#.#...#.", "#.#####.", "#.......", "########")
+KEYS = 12
+
+
+def meander(at, turn, y):
+    """Греческий меандр поясом по широкому месту, тонкие полосы у макушки и у низа."""
+    row = 21 - math.floor(y)
+    if 0 <= row < len(KEY):
+        return KEY[row][int(turn * KEYS * 8) % 8] == "#"
+    return math.floor(y) in (12, 24, 35, 38) or math.floor(y) == 9 and int(turn * KEYS * 4) % 2 == 0
+
+
+PATTERNS = [waves, cells(26, 0.3, 2.0), vines, stars, snow, cells(18, 0.7, 1.7), meander]
 
 
 # --- Украшения: кубики снаружи скорлупы -------------------------------------------------
@@ -206,8 +220,35 @@ def spikes(grid):
         stroke(grid, at, (out + Vector((0, 0.3, 0))).normalized(), 5.5, lambda u: 1.9 * (1 - u) + 0.4)
 
 
+def regalia(grid):
+    """Лавровый венец вокруг макушки и четыре трезубца на боках."""
+    up = Vector((0, 1, 0))
+    for k in range(22):  # венец: листья ёлочкой, вверх и вниз
+        at, out = point(k / 22, 0.8)
+        across = out.cross(up).normalized()
+        stroke(grid, at + out * 0.4, across, 2.2, lambda u: 0.6)
+        stroke(grid, at + out * 0.4, (out * 0.75 + across * 0.55 + up * (0.75 if k % 2 else -0.35)).normalized(), 4.4,
+               lambda u: 0.5 + 0.85 * math.sin(math.pi * min(1, u * 1.05)))
+
+    def dot(turn, high, thick):
+        at, out = point(turn, high)
+        stroke(grid, at + out * 0.9, out, 0.5, lambda u: thick)
+
+    wide = math.tau * radius(TALL * 0.5)
+    for k in range(4):
+        turn = (k + 0.5) / 4 + 0.03
+        for q in range(20):  # древко
+            dot(turn, 0.24 + q * 0.0135, 0.75)
+        for x in range(-9, 10):  # перекладина
+            dot(turn + x * 0.5 / wide, 0.5, 0.75)
+        for x, top in ((-9, 0.64), (0, 0.7), (9, 0.64)):  # зубья с остриём
+            for q in range(int((top - 0.5) / 0.0135)):
+                left = top - 0.5 - q * 0.0135
+                dot(turn + x * 0.5 / wide, 0.5 + q * 0.0135, 0.75 if left > 0.075 else 0.6 + 14 * left)
+
+
 faces = {"ShellA": [], "ShellB": [], "Gems": []}
-for k in range(1, 7):
+for k in range(1, 8):
     faces[f"Pattern{k}"] = []
     faces[f"Deco{k}"] = []
 for k in range(1, 4):
@@ -236,7 +277,7 @@ for x, y, z in np.argwhere(solid):
     line = crack(turn, high)
     if line:
         faces[f"Crack{line}"].append((*cube, 0.2))
-for k, build in enumerate((starfish, corals, leaves, lights, ice, spikes), 1):
+for k, build in enumerate((starfish, corals, leaves, lights, ice, spikes, regalia), 1):
     grid = np.zeros(SHAPE, bool)
     build(grid)
     grid &= ~solid
@@ -275,10 +316,11 @@ size = [round(float(v), 3) for v in (hi[0] - lo[0], hi[2] - lo[2], hi[1] - lo[1]
 listing = os.path.join(HERE, "models", "manifest.json")
 data = json.load(open(listing, encoding="utf-8"))
 data["egg"] = {**data.get("egg", {}), "category": "egg", "size": size, "center": [0, 0, 0]}
-with open(listing, "w") as f:  # как в harborkit
+with open(listing, "w", encoding="utf-8", newline="\n") as f:  # как в listing.py
     json.dump(dict(sorted(data.items())), f, indent=1)
+    f.write("\n")
 
-if sys.argv[-1].endswith(".png"):  # лист для проверки: все шесть яиц, цвета — как BIOMES в client/Egg
+if sys.argv[-1].endswith(".png"):  # лист для проверки: все яйца, цвета — как BIOMES в client/Egg
     LOOK = [  # скорлупа, её тень, узор, украшения, пятна
         ((255, 226, 158), (246, 208, 132), (52, 196, 214), (255, 122, 74), (120, 220, 110)),
         ((255, 150, 158), (246, 128, 142), (255, 214, 206), (190, 70, 200), (80, 160, 255)),
@@ -286,6 +328,7 @@ if sys.argv[-1].endswith(".png"):  # лист для проверки: все ш
         ((38, 74, 166), (30, 60, 146), (96, 236, 255), (110, 250, 230), (255, 180, 40)),
         ((176, 224, 250), (156, 208, 242), (250, 253, 255), (120, 206, 255), (255, 70, 120)),
         ((66, 52, 56), (54, 42, 46), (255, 120, 26), (30, 26, 32), (255, 40, 40)),
+        ((250, 240, 218), (232, 216, 184), (30, 188, 180), (255, 196, 62), (170, 90, 255)),
     ]
     scene = bpy.context.scene
     for o in made:
@@ -298,14 +341,14 @@ if sys.argv[-1].endswith(".png"):  # лист для проверки: все ш
             copy = by[name].copy()
             copy.data = by[name].data.copy()
             copy.data.materials[0] = m
-            copy.location = ((k % 3) * 8.4, 0, -(k // 3) * 8.4)
+            copy.location = ((k % 4) * 8.4, 0, -(k // 4) * 8.4)
             copy.rotation_euler = (0, 0, 0.5)
             copy.hide_render = False
             scene.collection.objects.link(copy)
     cam = bpy.data.objects.new("Cam", bpy.data.cameras.new("Cam"))
-    cam.data.type, cam.data.ortho_scale = "ORTHO", 25.5
-    cam.location = (8.4, -40, 6)
-    cam.rotation_euler = (Vector((8.4, 0, -4.2)) - cam.location).to_track_quat("-Z", "Y").to_euler()
+    cam.data.type, cam.data.ortho_scale = "ORTHO", 34
+    cam.location = (12.6, -40, 6)
+    cam.rotation_euler = (Vector((12.6, 0, -4.2)) - cam.location).to_track_quat("-Z", "Y").to_euler()
     scene.collection.objects.link(cam)
     scene.camera = cam
     scene.world = bpy.data.worlds.new("World")
@@ -316,6 +359,6 @@ if sys.argv[-1].endswith(".png"):  # лист для проверки: все ш
     shading.show_cavity = shading.show_shadows = True
     scene.view_settings.view_transform = "Standard"
     scene.view_settings.exposure = 1.0
-    scene.render.resolution_x, scene.render.resolution_y = 1500, 1000
+    scene.render.resolution_x, scene.render.resolution_y = 2000, 1000
     scene.render.filepath = sys.argv[-1]
     bpy.ops.render.render(write_still=True)

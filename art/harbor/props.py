@@ -54,6 +54,21 @@ def lava(n):
     return c, n.math("SUBTRACT", 0.75, n.math("MULTIPLY", crack, 0.5)), 0.0, n.math("SUBTRACT", 0.0, crack), 0.05
 
 
+def marble(n):
+    """Белый мрамор с бирюзовыми прожилками."""
+    vein = n.step(0.045, 0.0, n.math("ABSOLUTE", n.math("SUBTRACT", n.noise(n.pos, 1.7, 5, 0.6, 1.2), 0.5)))
+    c = n.mix(n.noise(n.pos, 2.4, 4), rgb(255, 252, 244), rgb(236, 232, 220))
+    return n.mix(n.math("MULTIPLY", vein, 0.6), c, rgb(112, 196, 188)), 0.22, 0.0, 0.0, 0.0
+
+
+def bronze_old(n):
+    """Старая бронза: в пятнах бирюзовой патины."""
+    c, r, m, h, d = bare_metal(n, rgb(196, 128, 62), rgb(112, 70, 38))
+    green = n.step(0.44, 0.6, n.noise(n.pos, 2.2, 6, 0.65))
+    c = n.mix(n.math("MULTIPLY", green, 0.9), c, rgb(76, 172, 146))
+    return c, n.math("ADD", r, n.math("MULTIPLY", green, 0.4)), 0.6, h, d
+
+
 def plain(r, g, b, rough=0.45, metal=0.0, dirt=0.2):
     return lambda n: flat(n, rgb(r, g, b), rough, metal, dirt)
 
@@ -67,6 +82,10 @@ MATERIALS.update({
     "rust_blue": lambda n: painted_metal(n, rgb(60, 116, 150), 1.0),
     "rust_iron": lambda n: painted_metal(n, rgb(88, 92, 100), 1.0),
     "ice_gem": crystal(110, 196, 246),
+    "marble": marble,
+    "bronze": lambda n: bare_metal(n, rgb(232, 158, 74), rgb(160, 98, 46)),
+    "bronze_old": bronze_old,
+    "emerald_gem": crystal(24, 206, 140, (214, 255, 232)),
     "sea_gem": crystal(48, 226, 214),
     "violet_gem": crystal(170, 104, 255, (246, 226, 255)),
     "fire_gem": crystal(255, 110, 36, (255, 238, 170)),

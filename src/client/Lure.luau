@@ -85,7 +85,7 @@ function Lure.build(tier: number, parent: Instance): Lure
 	if origin then
 		local yaw = origin:GetAttribute("Yaw")
 		local turn = CFrame.Angles(0, math.rad(if typeof(yaw) == "number" then yaw else 0), 0)
-		local prefix = "T" .. math.clamp(tier, 1, 12) .. "_"
+		local prefix = "T" .. math.clamp(tier, 1, 14) .. "_"
 		for _, inst in origin:GetDescendants() do
 			if not inst:IsA("BasePart") then
 				continue

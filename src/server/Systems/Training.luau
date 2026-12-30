@@ -78,7 +78,7 @@ local function inRing(player: Player, radius: number?): boolean
 end
 
 -- Вид места ---------------------------------------------------------------------------
--- Ведро собирает Game/Buckets, пруд и разлом — модели pond_1…4 и rift_1…4
+-- Ведро собирает Game/Buckets, остальное — модели pond_1…4, rift_1…4 и fountain_1…4
 -- (art/harbor/training_spots.py). Нет модели — остаётся простой круг.
 
 local function piece(model: Model, props: { [string]: any }): Part
@@ -146,6 +146,26 @@ local POND_WATER: { { any } } = {
 	{ rgb(56, 176, 232), M.SmoothPlastic, 0.36 },
 	{ rgb(40, 214, 170), M.Neon, 0.42 },
 	{ rgb(176, 128, 255), M.SmoothPlastic, 0.3 },
+}
+
+-- Вода фонтана по грейдам: зеленоватая, лазурная, такая же с монетами, светящаяся.
+local FOUNTAIN_WATER: { { any } } = {
+	{ rgb(70, 150, 140), M.SmoothPlastic, 0.25 },
+	{ rgb(40, 210, 220), M.SmoothPlastic, 0.35 },
+	{ rgb(50, 215, 215), M.SmoothPlastic, 0.35 },
+	{ rgb(40, 255, 205), M.Neon, 0.4 },
+}
+local FOUNTAIN_STONE: { { any } } = {
+	{ rgb(158, 154, 142), M.Slate },
+	{ rgb(250, 247, 238), M.Marble },
+	{ rgb(250, 244, 228), M.Marble },
+	{ rgb(252, 250, 244), M.Marble },
+}
+local FOUNTAIN_ACCENT = {
+	rgb(255, 214, 120), -- цветы
+	rgb(255, 190, 200), -- жемчуг
+	rgb(255, 110, 110), -- коралловая плитка
+	rgb(0, 206, 150), -- изумруды
 }
 
 local STAGE_BUILDERS: { [string]: Builder } = {
@@ -228,6 +248,41 @@ local STAGE_BUILDERS: { [string]: Builder } = {
 			spark.EmissionDirection = Enum.NormalId.Right -- цилиндр лежит на боку: вверх — это X
 			spark.Size = NumberSequence.new(0.35, 0)
 			spark.Parent = hole
+		end,
+	},
+	fountain = {
+		radius = 5.2,
+		label = 8.8, -- выше трезубца
+		build = function(model, base, tier)
+			local grade = tier.grade
+			local water = FOUNTAIN_WATER[grade]
+			local top = disc(model, base * CFrame.new(0, 0.56, 0), 0.12, 7.95, {
+				Name = "Water",
+				Color = water[1],
+				Material = water[2],
+				Transparency = water[3],
+				Reflectance = 0.12,
+			})
+			if grade >= 2 then
+				local light = Instance.new("PointLight")
+				light.Color = tier.color
+				light.Range = 8 + 2 * grade
+				light.Brightness = 0.6
+				Kit.nightLight(light)
+				light.Parent = top
+			end
+			dressSpot(model, base, "fountain_" .. grade, tier, {
+				Stone = FOUNTAIN_STONE[grade],
+				Bed = if grade == 1
+					then { rgb(96, 92, 80), M.Slate }
+					else { rgb(52, 150, 150), M.SmoothPlastic },
+				Moss = { rgb(98, 164, 70), M.Grass },
+				Gold = { rgb(255, 190, 46), M.SmoothPlastic },
+				Tile = { rgb(30, 190, 196), M.SmoothPlastic },
+				Jet = { rgb(150, 240, 250), M.Neon },
+				Dark = { rgb(30, 34, 50), M.SmoothPlastic },
+				Accent = { FOUNTAIN_ACCENT[grade], M.SmoothPlastic },
+			})
 		end,
 	},
 }

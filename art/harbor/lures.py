@@ -1,4 +1,4 @@
-"""Поплавки, по одному на каждую из 12 удочек, и коготь, которым они хватают яйцо.
+"""Поплавки, по одному на каждую из 14 удочек, и коготь, которым они хватают яйцо.
 Всё в одной модели lures: детали T<тир>_<деталь>, середина поплавка — ноль. Собирает и красит
 client/Lure по цветам удочки (Shared/RodModel).
 
@@ -364,6 +364,59 @@ L[12] = {
     "Spin": [m for k in range(3) for m in trident(TAU * k / 3)],
 }
 
+# 13. Реликвия: заводной шар с иллюминаторами, вокруг крутится большая шестерня.
+def cog(r, teeth, thick, at, out, up, hole=0.0):
+    """Шестерня: зубья трапецией; hole — вырез не нужен, середину закрывает ступица."""
+    pts = []
+    for k in range(teeth):
+        a = TAU * k / teeth
+        for d, q in ((-0.5, 0.8), (-0.26, 1.0), (0.26, 1.0), (0.5, 0.8)):
+            t = a + d * TAU / teeth * 0.86
+            pts.append((math.sin(t) * r * q, math.cos(t) * r * q))
+    out, up = Vector(out).normalized(), Vector(up)
+    side = up.cross(out).normalized()
+    return [flat(pts, thick, at, side, up)]
+
+
+def port(a, y=0.1, r=0.36):
+    d = Vector(off(a))
+    c = Vector(on(a, 0.86, y))
+    side = Vector((math.cos(a), 0, math.sin(a)))
+    ring = [c + (side * math.cos(TAU * k / 20) + Vector((0, 1, 0)) * math.sin(TAU * k / 20)) * r for k in range(21)]
+    return tube(ring, lambda u: 0.075, 9)
+
+
+L[13] = {
+    "Body": [lathe([(0.4, -0.86), (0.62, -0.8), (0.7, -0.66), (0.66, -0.58), (0.84, -0.4), (0.95, -0.12), (0.97, 0.12), (0.9, 0.4), (0.72, 0.62), (0.74, 0.7), (0.56, 0.86), (0.3, 0.96), (0.05, 0.98)], 40)],
+    "Trim": stem(0.12) + seat(0.4) + [torus(0.7, 0.055, (0, -0.62, 0), 34, 8), torus(0.74, 0.055, (0, 0.67, 0), 34, 8)]
+    + around(3, lambda a, k: port(a)) + around(14, lambda a, k: ball(0.045, on(a, 0.7, -0.62), 1, 8, 6)) + around(14, lambda a, k: ball(0.045, on(a, 0.76, 0.68), 1, 8, 6))
+    + [g for k in range(3) for g in cog(0.3, 9, 0.1, on(TAU * (k + 0.5) / 3, 0.9, 0.34), off(TAU * (k + 0.5) / 3, 0.3), (0, 1, 0))]
+    + [g for k in range(3) for g in cog(0.2, 7, 0.1, on(TAU * (k + 0.5) / 3 + 0.36, 0.86, -0.3), off(TAU * (k + 0.5) / 3 + 0.36, -0.3), (0, 1, 0))],
+    "Glow": around(3, lambda a, k: ball(0.36, on(a, 0.76, 0.1), 1, 20, 12, (1, 1, 1))) + [gem(0.12, on(TAU * (k + 0.5) / 3, 0.98, 0.37), off(TAU * (k + 0.5) / 3, 0.3)) for k in range(3)],
+    "Spin": [torus(1.2, 0.07, (0, -0.02, 0), 48, 8), torus(1.06, 0.045, (0, -0.02, 0), 44, 7)]
+    + around(16, lambda a, k: box((0.17, 0.13, 0.2), on(a, 1.31, -0.02), -math.degrees(a), 0.03, "y")) + around(8, lambda a, k: ball(0.055, on(a, 1.13, 0.04), 1, 8, 6)),
+}
+
+# 14. Атлантида: мраморный храм-ротонда, внутри горит жемчужина, вокруг бегут золотые волны.
+def surf(a):
+    side = Vector((math.cos(a), 0, math.sin(a)))
+    c, up = Vector(on(a, 1.16, -0.38)), Vector((0, 1, 0))
+    pts = [c - side * 0.36 - up * 0.16, c - side * 0.14 + up * 0.02, c + side * 0.02 + up * 0.26, c + side * 0.2 + up * 0.3, c + side * 0.26 + up * 0.14, c + side * 0.14 + up * 0.1]
+    return tube(curve(pts, 4), lambda u: 0.085 * (1 - u) ** 0.6 + 0.022, 9)
+
+
+L[14] = {
+    "Body": [lathe([(0.45, -0.92), (0.8, -0.9), (0.86, -0.8), (0.86, -0.7), (0.76, -0.68), (0.76, -0.56), (0.04, -0.55)], 40),
+             lathe([(0.04, 0.3), (0.74, 0.31), (0.8, 0.36), (0.8, 0.5), (0.72, 0.52), (0.68, 0.62), (0.5, 0.86), (0.24, 1.0), (0.04, 1.03)], 40)]
+    + around(7, lambda a, k: tube([on(a, 0.62, -0.58), on(a, 0.62, -0.1), on(a, 0.62, 0.34)], lambda u: 0.1 - 0.016 * u, 9)),
+    "Trim": stem(0.11) + seat(0.42) + [torus(0.86, 0.04, (0, -0.75, 0), 40, 7), torus(0.8, 0.045, (0, 0.43, 0), 40, 7)]
+    + around(7, lambda a, k: torus(0.105, 0.035, on(a, 0.62, 0.27), 12, 6)) + around(7, lambda a, k: torus(0.115, 0.035, on(a, 0.62, -0.52), 12, 6))
+    + around(7, lambda a, k: tube(curve([on(a, 0.74, 0.55), on(a, 0.64, 0.72), on(a, 0.42, 0.93), on(a, 0.12, 1.04)], 4), lambda u: 0.036, 7))
+    + around(14, lambda a, k: ball(0.045, on(a, 0.87, -0.75), 1, 8, 6)),
+    "Glow": [ball(0.36, (0, -0.13, 0), 1, 24, 16)] + around(7, lambda a, k: gem(0.09, on(a + TAU / 14, 0.82, 0.43), off(a + TAU / 14))),
+    "Spin": [torus(1.16, 0.05, (0, -0.56, 0), 48, 8)] + around(9, lambda a, k: surf(a)),
+}
+
 made = {}
 SHARP = {"Glow": 28, "White": 60, "Iris": 80, "Dark": 80}
 for tier, parts in L.items():
@@ -406,10 +459,10 @@ per = {t: sum(len(p.vertices) - 2 for n, o in made.items() if n.startswith(f"T{t
 print("MODEL lures", per, "claw", sum(len(p.vertices) - 2 for p in made["Claw"].data.polygons))
 
 if sys.argv[-1].endswith(".png"):
-    BODY = [(206, 178, 96), (150, 122, 92), (214, 112, 62), (246, 96, 116), (30, 150, 190), (104, 116, 144), (168, 222, 252), (58, 44, 50), (124, 92, 224), (30, 52, 112), (152, 56, 184), (255, 196, 48)]
-    TRIM = [(150, 96, 52), (232, 208, 160), (255, 206, 120), (255, 236, 214), (180, 250, 244), (60, 66, 84), (240, 250, 255), (30, 24, 30), (220, 190, 255), (40, 150, 170), (255, 176, 96), (255, 236, 170)]
-    GLOW = [(190, 255, 90), (90, 240, 200), (120, 236, 255), (255, 226, 130), (200, 255, 255), (255, 230, 70), (150, 226, 255), (255, 110, 20), (210, 160, 255), (90, 255, 226), (255, 130, 210), (60, 190, 255)]
-    SPIN = [(96, 200, 70), None, (255, 196, 110), None, (70, 210, 240), (255, 220, 50), (225, 248, 255), None, (190, 130, 255), None, None, (255, 214, 90)]
+    BODY = [(206, 178, 96), (150, 122, 92), (214, 112, 62), (246, 96, 116), (30, 150, 190), (104, 116, 144), (168, 222, 252), (58, 44, 50), (124, 92, 224), (30, 52, 112), (152, 56, 184), (255, 196, 48), (58, 138, 118), (250, 246, 236)]
+    TRIM = [(150, 96, 52), (232, 208, 160), (255, 206, 120), (255, 236, 214), (180, 250, 244), (60, 66, 84), (240, 250, 255), (30, 24, 30), (220, 190, 255), (40, 150, 170), (255, 176, 96), (255, 236, 170), (226, 154, 66), (255, 200, 60)]
+    GLOW = [(190, 255, 90), (90, 240, 200), (120, 236, 255), (255, 226, 130), (200, 255, 255), (255, 230, 70), (150, 226, 255), (255, 110, 20), (210, 160, 255), (90, 255, 226), (255, 130, 210), (60, 190, 255), (90, 255, 236), (40, 255, 186)]
+    SPIN = [(96, 200, 70), None, (255, 196, 110), None, (70, 210, 240), (255, 220, 50), (225, 248, 255), None, (190, 130, 255), None, None, (255, 214, 90), (226, 154, 66), (255, 206, 70)]
     looks = {}
 
     def paint(c, metal=0.0):
@@ -421,7 +474,7 @@ if sys.argv[-1].endswith(".png"):
         return looks[(c, metal)]
 
     for t in L:
-        x, y = ((6 - t) % 6) * 3.7, -((t - 1) // 6) * 5.0
+        x, y = 6 * 3.7 - ((t - 1) % 7) * 3.7, -((t - 1) // 7) * 5.0
         base = Matrix.Translation((x, 0, y)) @ Matrix.Rotation(-0.3, 4, "Z")
         for name in L[t]:
             o = made[f"T{t}_{name}"]
@@ -436,11 +489,11 @@ if sys.argv[-1].endswith(".png"):
                 o.matrix_world = base @ Matrix.Translation((0, 0, -1.05)) @ Matrix.Rotation(TAU * k / 3 + 0.5, 4, "Z") @ Matrix.Translation((0, 0.3, 0)) @ Matrix.Rotation(0.5, 4, "X") @ Matrix.Scale(0.72, 4)
     made["Claw"].hide_render = made["ClawGlow"].hide_render = True
     cam = bpy.data.objects.new("Cam", bpy.data.cameras.new("Cam"))
-    cam.data.type, cam.data.ortho_scale = "ORTHO", 22.6
-    cam.location = (9.25, 30, 4)
+    cam.data.type, cam.data.ortho_scale = "ORTHO", 26.4
+    cam.location = (11.1, 30, 4)
     if "close" in sys.argv:  # три персонажа крупно
         cam.data.ortho_scale = 11.4
-    cam.rotation_euler = ((Vector((7.4, 0, -5.4)) if 'close' in sys.argv else Vector((9.25, 0, -2.6))) - cam.location).to_track_quat("-Z", "Y").to_euler()
+    cam.rotation_euler = ((Vector((7.4, 0, -5.4)) if 'close' in sys.argv else Vector((11.1, 0, -2.6))) - cam.location).to_track_quat("-Z", "Y").to_euler()
     scene.collection.objects.link(cam)
     scene.camera = cam
     scene.world = bpy.data.worlds.new("World")
