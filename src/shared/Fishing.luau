@@ -20,13 +20,25 @@ function Fishing.barPhase(t: number): number
 	return if x < 0.5 then x * 2 else (1 - x) * 2
 end
 
--- Оценка скилл-теста по высоте маркера.
+-- Зона полосы по высоте маркера: её id. Точно на границе — уже верхняя.
 function Fishing.timing(phase: number): string
-	local cast = Config.Cast
-	return if phase >= cast.Perfect
-		then "perfect"
-		elseif phase >= cast.Great then "great"
-		else "good"
+	local bands = Config.Cast.Bands
+	for _, band in bands do
+		if phase < band.to then
+			return band.id
+		end
+	end
+	return bands[#bands].id
+end
+
+-- Сама зона и её номер снизу; незнакомый id — нижняя.
+function Fishing.band(id: string): (Types.CastBand, number)
+	for i, band in Config.Cast.Bands do
+		if band.id == id then
+			return band, i
+		end
+	end
+	return Config.Cast.Bands[1], 1
 end
 
 function Fishing.rod(tier: number): typeof(Config.Rods[1])
@@ -76,7 +88,7 @@ end
 -- Кубики на этот бросок: свои у удочки и ещё один за точный тап (последним).
 function Fishing.diceFor(rodTier: number, timing: string): { string }
 	local kinds = table.clone(Fishing.rod(rodTier).dice)
-	local bonus = Config.Cast.BonusDie[timing]
+	local bonus = Fishing.band(timing).die
 	if bonus then
 		table.insert(kinds, bonus)
 	end
@@ -131,6 +143,18 @@ function Fishing.zoneFor(depth: number): number
 	return index
 end
 
+-- Биом и секция внутри него (1 — начало, 2 — середина, 3 — конец). Глубина растёт по степени,
+-- поэтому и биом делим по степени: каждая секция — одинаковое число раз.
+function Fishing.sectionFor(depth: number): (number, number)
+	local zones, D = Config.Zones, Config.Dive
+	local index = Fishing.zoneFor(depth)
+	local top = math.max(zones[index].depth, D.SectionFrom)
+	local below = zones[index + 1]
+	local span = if below then below.depth / top else D.SectionLast
+	local k = math.log(math.max(depth, top) / top) / math.log(span)
+	return index, math.clamp(math.floor(k * 3 + 1e-6) + 1, 1, 3)
+end
+
 -- Игрок выбрал биом помельче (кнопка FISH HERE в индексе): глубина упирается в его дно.
 -- chosen = 0 — без выбора, самый глубокий.
 function Fishing.dive(depth: number, chosen: number): (number, number)
@@ -142,10 +166,11 @@ function Fishing.dive(depth: number, chosen: number): (number, number)
 end
 
 -- Путь крючка: пройденная доля (0…1) и скорость, когда прошла доля x времени. Рывок в начале и всё
--- медленнее к концу; глубокий биом — рывок резче. Скорость у самого конца — 1.
-function Fishing.rush(x: number, zone: number): (number, number)
+-- медленнее к концу; глубокий биом — рывок резче. Скорость у самого конца — 1. up — путь наверх:
+-- почти ровный, иначе все биомы мелькнут в первую секунду.
+function Fishing.rush(x: number, zone: number, up: boolean?): (number, number)
 	local D = Config.Dive
-	local extra = D.RushMin + D.RushPerZone * (zone - 1) - 1
+	local extra = if up then D.RiseRush else D.RushMin + D.RushPerZone * (zone - 1) - 1
 	local left = 1 - math.clamp(x, 0, 1)
 	return (1 - left + extra * (1 - left ^ 3) / 3) / (1 + extra / 3), 1 + extra * left ^ 2
 end
@@ -155,9 +180,9 @@ end
 function Fishing.giftTimes(
 	rng: Random,
 	seconds: number,
-	way: { First: number, Tail: number, Most: number }
+	way: { First: number, Tail: number, Most: number, Gap: number }
 ): { number }
-	local gap = Config.Gifts.Gap
+	local gap = way.Gap
 	local room = seconds - way.Tail - way.First
 	local count = math.clamp(math.floor(room / gap + 1e-6) + 1, 1, way.Most)
 	local every = if count > 1 then room / (count - 1) else 0

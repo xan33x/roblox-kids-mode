@@ -3,7 +3,7 @@
 -- кубиков (art/harbor/egg.py). Скорлупа, узор и украшения — под биом, где клюнуло: песок и
 -- волны, кораллы, листья, огни глубины, лёд, лава. Круглые пятна показывают редкость и меняют
 -- цвет, пока считаются иксы (client/HaulScene). В конце скорлупа трескается светом и
--- разлетается кубиками. Только вид: что внутри, уже решил сервер.
+-- разлетается мелкими осколками и искрами. Только вид: что внутри, уже решил сервер.
 -- Яйцо Кракена (зона Egg.Kraken) — не кубики, а своя модель (art/harbor/kraken_egg.py): кожистая
 -- скорлупа, вокруг неё щупальца, пузыри светятся цветом редкости. Глаз и веки — те же, что у
 -- большого Кракена, только меньше: он моргает и смотрит по сторонам.
@@ -12,6 +12,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local ModelInfo = require(ReplicatedStorage.Shared.ModelInfo)
 local Skins = require(ReplicatedStorage.Shared.Skins)
+local Sprites = require(script.Parent.Sprites)
 local Ui = require(script.Parent.Ui)
 
 local Egg = {}
@@ -93,7 +94,7 @@ local BIOMES: { Look } = {
 }
 
 local HEIGHT = 6
-local SHARDS = 230 -- кубиков разлетается
+local SHARDS = 30 -- осколков скорлупы: мелкие, остальное дорисовывают искры
 local PLAIN, NEON = Enum.Material.SmoothPlastic, Enum.Material.Neon
 
 type Piece = { part: BasePart, at: CFrame, size: Vector3 }
@@ -319,7 +320,7 @@ function Egg.build(parent: Instance, zone: number): Egg
 				local r = HEIGHT * 0.385 * math.sqrt(1 - s * s) * (1 - 0.16 * s)
 				local out = Vector3.new(math.cos(a) * r, s * HEIGHT / 2, math.sin(a) * r)
 				local which = (i * 7) % #tints + 1
-				sizes[i] = (0.16 + math.random() * 0.2) * scale
+				sizes[i] = (0.07 + math.random() * 0.08) * scale
 				local shard: BasePart = Ui.new("Part", {
 					Name = "Shard",
 					Size = shape * sizes[i],
@@ -334,20 +335,55 @@ function Egg.build(parent: Instance, zone: number): Egg
 				})
 				shards[i] = shard
 				places[i] = pivot * (out * scale)
+				-- В стороны, а не в объектив: у самой камеры осколок закрывал полкадра.
 				speeds[i] = (pivot.Rotation * out.Unit)
-						* (9 + math.random() * 13)
+						* Vector3.new(1, 1, 0.3)
+						* (7 + math.random() * 10)
 						* power
 						* scale ^ 0.5
-					+ Vector3.new(0, 4 + math.random() * 9, 0)
+					+ Vector3.new(0, 4 + math.random() * 7, 0)
 				spins[i] = Vector3.new(
 					math.random() * 18 - 9,
 					math.random() * 18 - 9,
 					math.random() * 18 - 9
 				)
 			end
+			-- Мягкая вспышка: волна, искры и пыль цвета скорлупы.
+			local center = pivot.Position
+			local bright = { look.deco, gemColor, look.shell }
+			local eye = workspace.CurrentCamera.CFrame.LookVector
+			Sprites.ring(center, eye, HEIGHT * scale * 2.3, look.deco, 0.55)
+			local function pop(
+				sprite: string,
+				count: number,
+				size: number,
+				speed: number,
+				drop: number
+			)
+				Sprites.pop(
+					CFrame.new(center),
+					Vector3.new(0.6, 0.8, 0.6) * HEIGHT * scale,
+					sprite,
+					count,
+					bright,
+					{
+						SpreadAngle = Vector2.new(180, 180),
+						Speed = NumberRange.new(speed * 0.4, speed),
+						Drag = 3,
+						Acceleration = Vector3.new(0, drop, 0),
+						Lifetime = NumberRange.new(0.6, 1.2),
+						Rotation = NumberRange.new(0, 360),
+						RotSpeed = NumberRange.new(-160, 160),
+						Size = Sprites.swell(size * scale),
+					}
+				)
+			end
+			pop("shard", 24, 0.24, 17 * power, -12)
+			pop("glint", 18, 0.34, 13 * power, 0)
+			pop("mote", 12, 0.6, 7 * power, 2)
 			task.spawn(function()
 				local t = 0
-				while t < 1.4 and folder.Parent do
+				while t < 1.1 and folder.Parent do
 					local dt = math.min(task.wait(), 0.05)
 					t += dt
 					local frames: { CFrame } = {}
@@ -356,8 +392,8 @@ function Egg.build(parent: Instance, zone: number): Egg
 						places[i] += speeds[i] * dt
 						local turn = spins[i] * t
 						frames[i] = CFrame.new(places[i]) * CFrame.Angles(turn.X, turn.Y, turn.Z)
-						if t > 0.8 then
-							shard.Size = shape * sizes[i] * math.max(0.03, (1.4 - t) / 0.6)
+						if t > 0.45 then
+							shard.Size = shape * sizes[i] * math.max(0.03, (1.1 - t) / 0.65)
 						end
 					end
 					workspace:BulkMoveTo(shards, frames, Enum.BulkMoveMode.FireCFrameChanged)

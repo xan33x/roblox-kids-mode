@@ -47,6 +47,7 @@ type CastState = {
 	character: Model,
 	from: Vector3,
 	timing: string,
+	band: number, -- множитель денег за зону полосы
 	streak: number, -- PERFECT подряд вместе с этим забросом
 	cash: number, -- множитель денег удочки, которой забросил
 	fish: Types.CaughtFish?, -- кого поймал
@@ -156,6 +157,7 @@ local function settle(profile: Types.Profile, state: CastState)
 		caught.income
 			* Config.Haul.CashSeconds
 			* state.cash
+			* state.band
 			* Fishing.streakMultiplier(state.streak)
 	)
 	-- Secret и Monster — объявление на весь сервер (раздел 3.4).
@@ -178,7 +180,7 @@ local function pay(player: Player, state: CastState): Types.HaulResult?
 		return nil
 	end
 	local H = Config.Haul
-	local rod = state.cash
+	local rod, cast = state.cash, state.band
 	local streak = Fishing.streakMultiplier(state.streak)
 	local mutation = Fishing.mutationById(fish.mutation)
 	local rarity = Config.RarityById[Config.FishById[fish.id].rarity].income
@@ -188,12 +190,13 @@ local function pay(player: Player, state: CastState): Types.HaulResult?
 		rarity = rarity,
 		size = size,
 		mutation = look,
+		cast = cast,
 		rod = rod,
 		streak = streak,
 		gifts = 1,
-		total = rarity * size * look * rod * streak,
+		total = rarity * size * look * cast * rod * streak,
 		-- Редкость, размер и мутация уже внутри дохода рыбы.
-		cash = math.max(1, math.floor(fish.income * H.CashSeconds * rod * streak + 0.5)),
+		cash = math.max(1, math.floor(fish.income * H.CashSeconds * cast * rod * streak + 0.5)),
 	}
 	state.haul = haul
 	profile.money += haul.cash
@@ -279,6 +282,7 @@ local function resolve(player: Player, state: CastState, t: number)
 	player:SetAttribute("Streak", streak)
 	local rod = Fishing.rod(profile.equipped)
 	state.timing, state.streak, state.cash = timing, streak, rod.cash
+	state.band = Fishing.band(timing).cash
 	local depth, zone =
 		Fishing.dive(Fishing.depth(Fishing.power(profile.level, profile.xp)), chosen[player] or 0)
 	-- Удачу решают кубики: свои у удочки и ещё один за точный тап.
@@ -388,7 +392,8 @@ function onStart(player: Player)
 		doneAt = 0,
 		character = character,
 		from = root.Position,
-		timing = "good",
+		timing = "soft",
+		band = 1,
 		streak = 0,
 		cash = 1,
 		fish = nil,

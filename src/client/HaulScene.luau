@@ -28,6 +28,7 @@ local ScreenFx = require(script.Parent.ScreenFx)
 local SeaFx = require(script.Parent.SeaFx)
 local Suspense = require(script.Parent.Suspense)
 local Types = require(ReplicatedStorage.Shared.Types)
+local Sprites = require(script.Parent.Sprites)
 local Ui = require(script.Parent.Ui)
 
 local HaulScene = {}
@@ -104,42 +105,48 @@ end
 
 -- Монеты -----------------------------------------------------------------------------------------
 
-type Coin = { part: BasePart, at: Vector3, speed: Vector3, spin: Vector3, floor: number }
+type Coin = {
+	part: BasePart,
+	image: ImageLabel,
+	at: Vector3,
+	speed: Vector3,
+	turn: number,
+	spin: number,
+	floor: number,
+}
 
 local function burst(folder: Instance, at: Vector3, count: number, floor: number): { Coin }
 	local coins: { Coin } = {}
 	for _ = 1, count do
-		local d = 0.55 + math.random() * 0.4
-		local part = Ui.new("Part", {
-			Name = "Coin",
-			Shape = Enum.PartType.Cylinder,
-			Size = Vector3.new(0.14, d, d),
-			Position = at,
-			Color = Color3.fromRGB(255, 200 + math.random(-20, 20), 54),
-			Material = Enum.Material.Metal,
-			Reflectance = 0.25,
-			Anchored = true,
-			CanCollide = false,
-			CanQuery = false,
-			CanTouch = false,
-			CastShadow = false,
-			Parent = folder,
+		local d = 0.5 + math.random() * 0.25
+		local part = Sprites.ghost(CFrame.new(at), Vector3.one * 0.2, folder)
+		local gui = Ui.new("BillboardGui", {
+			Size = UDim2.fromScale(d, d),
+			LightInfluence = 0,
+			Brightness = 1.1,
+			Parent = part,
+		})
+		local image = Ui.new("ImageLabel", {
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			Size = UDim2.fromScale(1, 1),
+			BackgroundTransparency = 1,
+			Image = Sprites.Id.coin,
+			Parent = gui,
 		})
 		local a = math.random() * math.pi * 2
 		local out = 3 + math.random() * 7
 		table.insert(coins, {
 			part = part,
+			image = image,
 			at = at,
 			speed = Vector3.new(
 				math.cos(a) * out,
 				9 + math.random() * 10,
 				math.sin(a) * out * 0.7 + 2
 			),
-			spin = Vector3.new(
-				math.random() * 14 - 7,
-				math.random() * 14 - 7,
-				math.random() * 14 - 7
-			),
+			turn = math.random() * 6,
+			spin = 7 + math.random() * 7,
 			floor = floor,
 		})
 	end
@@ -152,17 +159,16 @@ local function moveCoins(coins: { Coin }, dt: number)
 		coin.at += coin.speed * dt
 		if coin.at.Z > EDGE then
 			if coin.at.Y < WATER then
-				coin.part.Transparency = 1 -- улетела за край и утонула
+				coin.image.Visible = false -- улетела за край и утонула
 			end
 		elseif coin.at.Y < coin.floor and coin.speed.Y < 0 then
 			coin.at = Vector3.new(coin.at.X, coin.floor, coin.at.Z)
 			coin.speed *= Vector3.new(0.55, -0.38, 0.55)
 			coin.spin *= 0.6
 		end
-		local turn = coin.spin * dt
-		coin.part.CFrame = CFrame.new(coin.at)
-			* coin.part.CFrame.Rotation
-			* CFrame.Angles(turn.X, turn.Y, turn.Z)
+		coin.turn += coin.spin * dt
+		coin.part.Position = coin.at
+		coin.image.Size = UDim2.fromScale(math.max(0.14, math.abs(math.cos(coin.turn))), 1)
 	end
 end
 
@@ -239,6 +245,7 @@ function HaulScene.begin(gui: ScreenGui, caught: Types.CatchResult, haul: Types.
 	if mutation then
 		more(haul.mutation, mutation.color:Lerp(WHITE, 0.2))
 	end
+	more(haul.cast, Color3.fromRGB(196, 150, 255))
 	more(haul.rod, Color3.fromRGB(80, 236, 222))
 	more(haul.streak, Color3.fromRGB(255, 160, 70))
 
@@ -619,7 +626,7 @@ function HaulScene.play(stage: Stage, caught: Types.CatchResult, extra: any, sco
 	local rig = FishModel.rig(fish)
 	local top = Vector3.new(stand.X, HANDS + 0.7 + extents.Y / 2, stand.Z)
 	local hero, focus = shot(HANDS - 1, extents.Y * 1.16 + 2.5, long, ui.card.room(caught.oneIn))
-	local coins = burst(place, top, math.floor(16 + 34 * power), stand.Y + 0.1)
+	local coins = burst(place, top, math.floor(10 + 20 * power), stand.Y + 0.1)
 	local heroAt = os.clock()
 	local punch = 0.6 + hype
 	stage.view(function(dt: number)

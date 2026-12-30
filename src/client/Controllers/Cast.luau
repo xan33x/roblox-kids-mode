@@ -19,14 +19,18 @@ local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
 local AquariumSwim = require(script.Parent.AquariumSwim)
+local BandFx = require(script.Parent.Parent.BandFx)
 local BodyRig = require(script.Parent.Parent.BodyRig)
 local BackGear = require(script.Parent.Parent.BackGear)
 local CastFx = require(script.Parent.Parent.CastFx)
+local CastMeter = require(script.Parent.Parent.CastMeter)
 local CastPose = require(script.Parent.Parent.CastPose)
 local ClimbScene = require(script.Parent.Parent.ClimbScene)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Cutscene = require(script.Parent.Parent.Cutscene)
 local DiceScene = require(script.Parent.Parent.DiceScene)
+local DiveMoods = require(script.Parent.Parent.DiveMoods)
+local DiveRide = require(script.Parent.Parent.DiveRide)
 local DiveScene = require(script.Parent.Parent.DiveScene)
 local Egg = require(script.Parent.Parent.Egg)
 local Fishing = require(ReplicatedStorage.Shared.Fishing)
@@ -39,7 +43,9 @@ local Poses = require(script.Parent.Poses)
 local Flourish = require(script.Parent.Parent.Flourish)
 local RodBend = require(script.Parent.Parent.RodBend)
 local RodModel = require(ReplicatedStorage.Shared.RodModel)
+local ScreenBits = require(script.Parent.Parent.ScreenBits)
 local ScreenFx = require(script.Parent.Parent.ScreenFx)
+local Sprites = require(script.Parent.Parent.Sprites)
 local Types = require(ReplicatedStorage.Shared.Types)
 local Ui = require(script.Parent.Parent.Ui)
 
@@ -69,20 +75,6 @@ local HIDEABLE = {
 
 -- Общая удача: под кубиками, а на спуске ниже — середину занимает крючок с кольцами подарков.
 local LUCK_DICE, LUCK_DIVE = UDim2.fromScale(0.5, 0.62), UDim2.fromScale(0.5, 0.8)
-local BLACK = Color3.fromRGB(10, 12, 16)
--- Полоса снизу вверх: до какой высоты зона, её рисунок (art/ui/meter.py) и ширина плитки на
--- экране. Границы зон — из Config.Cast.
-local BANDS: { { to: number, image: string, tile: number } } = {
-	{ to = C.Great, image = "rbxassetid://77047642893974", tile = 84 },
-	{ to = C.Perfect, image = "rbxassetid://111878413874608", tile = 92 },
-	{ to = 1, image = "rbxassetid://119313225132058", tile = 78 },
-}
-local TIMING: { [string]: { text: string, color: Color3 } } = {
-	good = { text = "GOOD!", color = Color3.fromRGB(130, 240, 110) },
-	great = { text = "GREAT! +1 DIE", color = Color3.fromRGB(90, 210, 255) },
-	perfect = { text = "PERFECT! GOLD DIE", color = Color3.fromRGB(255, 120, 220) },
-}
-
 local function smooth(t: number): number
 	t = math.clamp(t, 0, 1)
 	return t * t * (3 - 2 * t)
@@ -183,132 +175,13 @@ local function buildUi(gui: ScreenGui)
 	charmText.Text = "EXTRA DIE!"
 	charmText.TextColor3 = Ui.ACCENT
 
-	-- Полоса скилл-теста.
-	local meter = Ui.new("Frame", {
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromOffset(700, 380),
-		BackgroundTransparency = 1,
-		Visible = false,
-		ZIndex = 4,
-		Parent = gui,
-	})
-	Ui.scaled(meter)
-	local track = Ui.new("Frame", {
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.new(1, -232, 0.5, 0),
-		Size = UDim2.fromOffset(74, 366),
-		BackgroundColor3 = BLACK, -- чёрная обводка вокруг зон
-		ZIndex = 4,
-		Parent = meter,
-	})
-	Ui.corner(track, 30)
-	-- Цветные зоны внутри скруглённого «градусника».
-	local tube = Ui.new("CanvasGroup", {
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.new(1, -12, 1, -12),
-		BackgroundTransparency = 1,
-		ZIndex = 4,
-		Parent = track,
-	})
-	Ui.corner(tube, 24)
-	local from = 0
-	local flows: { { image: ImageLabel, tile: number } } = {}
-	for i, band in BANDS do
-		local strip = Ui.new("Frame", {
-			Position = UDim2.fromScale(0, 1 - band.to),
-			Size = UDim2.fromScale(1, band.to - from),
-			BackgroundTransparency = 1,
-			ClipsDescendants = true,
-			ZIndex = 1,
-			Parent = tube,
-		})
-		-- Рисунок выше зоны на одну плитку: он ползёт вверх и повторяется без шва.
-		local image = Ui.new("ImageLabel", {
-			Size = UDim2.new(1, 0, 1, band.tile),
-			BackgroundTransparency = 1,
-			Image = band.image,
-			ScaleType = Enum.ScaleType.Tile,
-			TileSize = UDim2.fromOffset(band.tile, band.tile),
-			ZIndex = 1,
-			Parent = strip,
-		})
-		table.insert(flows, { image = image, tile = band.tile })
-		if i < #BANDS then
-			Ui.new("Frame", { -- черта между зонами
-				Size = UDim2.new(1, 0, 0, 4),
-				BackgroundColor3 = BLACK,
-				BorderSizePixel = 0,
-				ZIndex = 2,
-				Parent = strip,
-			})
-		end
-		from = band.to
-	end
-	-- Объём трубки: края темнее, слева блик.
-	local shade = Ui.new("Frame", {
+	-- Полоса скилл-теста и слой, по которому летят её частицы.
+	local meter = CastMeter.new(gui)
+	local bits = Ui.new("Frame", {
 		Size = UDim2.fromScale(1, 1),
-		BackgroundColor3 = Color3.new(),
-		BorderSizePixel = 0,
-		ZIndex = 3,
-		Parent = tube,
-	})
-	Ui.new("UIGradient", {
-		Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.6),
-			NumberSequenceKeypoint.new(0.28, 1),
-			NumberSequenceKeypoint.new(0.62, 1),
-			NumberSequenceKeypoint.new(1, 0.5),
-		}),
-		Parent = shade,
-	})
-	local glass = Ui.new("Frame", {
-		Position = UDim2.new(0.13, 0, 0, 12),
-		Size = UDim2.new(0.13, 0, 1, -24),
-		BackgroundColor3 = Ui.WHITE,
-		ZIndex = 4,
-		Parent = tube,
-	})
-	Ui.round(glass, UDim.new(0.5, 0))
-	Ui.new("UIGradient", {
-		Rotation = 90,
-		Transparency = NumberSequence.new(0.3, 0.82),
-		Parent = glass,
-	})
-	-- За точный тап — лишний кубик удачи на этот бросок.
-	for timing, kind in C.BonusDie do
-		local low = if timing == "perfect" then C.Perfect else C.Great
-		local high = if timing == "perfect" then 1 else C.Perfect
-		local _, text = Ui.pill("die_" .. kind, {
-			Name = timing,
-			AnchorPoint = Vector2.new(0, 0.5),
-			Position = UDim2.new(1, 46, 1 - (low + high) / 2, 0),
-			Size = UDim2.fromOffset(98, 40),
-			ZIndex = 5,
-			Parent = track,
-		})
-		text.Text = "+1"
-		text.TextColor3 = TIMING[timing].color
-	end
-	local marker = Ui.new("Frame", {
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 1),
-		-- Тонкая: сразу видно, в какой она зоне.
-		Size = UDim2.new(1, 34, 0, 6),
-		BackgroundColor3 = Ui.WHITE,
-		ZIndex = 6,
-		Parent = track,
-	})
-	Ui.corner(marker, 3)
-	Ui.border(marker, BLACK, 2.5)
-	Ui.icon("fish", {
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.new(0, -18, 0.5, 0),
-		Size = UDim2.fromOffset(56, 56),
-		Flip = true,
-		ZIndex = 7,
-		Parent = marker,
+		BackgroundTransparency = 1,
+		ZIndex = 21,
+		Parent = gui,
 	})
 
 	-- Обёртка сжимает надпись на маленьком экране, а UIScale внутри — пульсация и «прыжок».
@@ -372,8 +245,9 @@ local function buildUi(gui: ScreenGui)
 		})
 		return l
 	end
-	local zone, depth, extra = line(0, 60), line(64, 46), line(118, 26)
+	local zone, depth, extra = line(0, 60), line(100, 44), line(62, 36)
 	local zonePop = Ui.new("UIScale", { Parent = zone })
+	local extraPop = Ui.new("UIScale", { Parent = extra })
 
 	-- Крупная надпись посередине: оценка тапа.
 	local big = Ui.label({
@@ -388,7 +262,7 @@ local function buildUi(gui: ScreenGui)
 	-- Под кубиками: общий икс. Число каждого кубика прилетает и вливается в него (LuckCount).
 	local luckHolder = holder(Vector2.new(760, 150), Vector2.new(0.5, 0.5), LUCK_DICE, 7)
 	local luck = LuckCount.new(gui, luckHolder)
-	-- Всегда поверх: белая вспышка воды и чёрное затемнение.
+	-- Поверх всего, кроме частиц: пузыри нырка и чёрное затемнение.
 	local cover = Ui.new("Frame", {
 		Size = UDim2.fromScale(1, 1),
 		BackgroundColor3 = Ui.WHITE,
@@ -409,8 +283,9 @@ local function buildUi(gui: ScreenGui)
 		streakText = streakText,
 		charm = charm,
 		tapHand = tapHand,
-		meter = meter,
-		marker = marker,
+		meter = meter.frame,
+		gauge = meter,
+		bits = bits,
 		tapText = tapText,
 		tapScale = tapScale,
 		title = title,
@@ -418,12 +293,12 @@ local function buildUi(gui: ScreenGui)
 		zonePop = zonePop,
 		depth = depth,
 		extra = extra,
+		extraPop = extraPop,
 		big = big,
 		bigHolder = big.Parent :: Frame,
 		bigPop = bigPop,
 		luck = luck,
 		luckHolder = luckHolder,
-		flows = flows,
 		cover = cover,
 	}
 end
@@ -488,10 +363,11 @@ function Cast.start()
 	-- Рисунок шкалы нужен с первого кадра: пока он грузится, она чёрная.
 	task.spawn(function()
 		local list = {}
-		for _, band in BANDS do
-			table.insert(list, Ui.new("ImageLabel", { Image = band.image }))
+		for _, image in BandFx.images() do
+			table.insert(list, Ui.new("ImageLabel", { Image = image }))
 		end
 		game:GetService("ContentProvider"):PreloadAsync(list)
+		Sprites.warm()
 		GiftCatch.warm()
 	end)
 	ScreenFx.bind()
@@ -696,6 +572,7 @@ function Cast.start()
 		RunService:UnbindFromRenderStep(CAMERA_STEP)
 		HaulScene.clear()
 		ScreenFx.clear()
+		ScreenBits.clear()
 		DiveScene.hide()
 		if double then
 			double:Destroy() -- из Poses.actors его уберёт сам Poses вместе с памятью о позе
@@ -924,6 +801,7 @@ function Cast.start()
 			shaken = clean * ScreenFx.offset(dt)
 			camera.CFrame = shaken
 		end)
+		ui.gauge.reset()
 		ui.meter.Visible = true
 		ui.tapText.Visible = true
 		ui.catcher.Visible = true
@@ -953,10 +831,7 @@ function Cast.start()
 			else
 				markAt = Fishing.barPhase(phase + (tapAt or t))
 			end
-			ui.marker.Position = UDim2.fromScale(0.5, 1 - markAt)
-			for _, flow in ui.flows do
-				flow.image.Position = UDim2.fromOffset(0, -(t * 16 % flow.tile))
-			end
+			ui.gauge.step(markAt, t, dt)
 			ui.tapScale.Scale = 1 + 0.06 * math.sin(t * 7)
 			ui.tapHand.Rotation = -10 + 12 * math.sin(t * 7)
 			hook.hang(rodTip(), if trick and trick.short then 0.7 else 3.5, NEAR, dt)
@@ -984,27 +859,36 @@ function Cast.start()
 			trick.stop()
 		end
 		local caught = result :: Types.CatchResult
-		task.spawn(DiveScene.prepare, caught.zone)
+		local _, lastSection = Fishing.sectionFor(caught.depth)
+		task.spawn(DiveScene.prepare, caught.zone, lastSection)
 		local more = extra
 		ui.cancel.Visible = false
 		ui.tapText.Visible = false
 		ui.catcher.Visible = false
-		local mark = TIMING[caught.timing] or TIMING.good
-		if caught.timing == "perfect" and Fishing.timing(markAt) ~= "perfect" then
-			-- Первый заброс в жизни сервер всегда считает PERFECT: маркер доезжает туда же.
-			markGoal = (C.Perfect + 1) / 2
+		local band, rank = Fishing.band(caught.timing)
+		local look = BandFx.look(band.id)
+		if Fishing.timing(markAt) ~= band.id then
+			-- Первый заброс в жизни сервер всегда считает PERFECT, а сеть могла сдвинуть тап к соседней
+			-- зоне: маркер доезжает туда, где его засчитали.
+			markGoal = (band.to + (if rank > 1 then C.Bands[rank - 1].to else 0)) / 2
 			task.wait(0.35)
 			if not alive() then
 				return
 			end
 		end
-		shout(mark.text, mark.color, 0.75)
-		if caught.timing ~= "good" then
-			local best = caught.timing == "perfect"
-			boom.PlaybackSpeed = 1.1
+		shout(look.text, look.color, 0.75)
+		ui.gauge.hit(band.id)
+		BandFx.tap(ui.bits, ui.gauge.spot() - ui.bits.AbsolutePosition, band.id)
+		if rank > 1 then
+			boom.PlaybackSpeed = 1.3 - 0.05 * rank
 			boom:Play()
-			ScreenFx.flash(mark.color, if best then 0.55 else 0.25, 0.45)
-			ScreenFx.shake(if best then 1.1 else 0.4)
+			ScreenFx.flash(look.color, 0.1 + 0.32 * look.power ^ 2, 0.45)
+			ScreenFx.shake(1.1 * look.power ^ 3)
+		end
+		-- Зону надо успеть разглядеть: полоса уходит чуть позже, чем начинаются кубики.
+		task.wait(0.32)
+		if not alive() then
+			return
 		end
 
 		-- 2. Кубики удачи удочки вылетают, останавливаются и перемножаются; за точный тап к ним
@@ -1023,7 +907,7 @@ function Cast.start()
 		local rolled = DiceScene.new(
 			workspace,
 			dice,
-			C.BonusDie[caught.timing] ~= nil,
+			band.die ~= nil,
 			rodTip,
 			chest + Vector3.new(0, 2.95, 4.5),
 			{
@@ -1081,19 +965,9 @@ function Cast.start()
 		rolled.finish()
 		rolled.destroy()
 		roll = nil
-		-- Удача уходит в крючок: он летит в воду с её искрами.
-		local charm = Ui.new("ParticleEmitter", {
-			Texture = "rbxasset://textures/particles/sparkles_main.dds",
-			Color = ColorSequence.new(rolled.color:Lerp(Ui.WHITE, 0.3), rolled.color),
-			LightEmission = 0.6,
-			LightInfluence = 0,
-			Rate = 45,
-			Lifetime = NumberRange.new(0.3, 0.6),
-			Speed = NumberRange.new(1, 3),
-			SpreadAngle = Vector2.new(180, 180),
-			Size = NumberSequence.new(0.32, 0),
-			Parent = core,
-		})
+		-- Удача уходит в крючок: вокруг него загорается стихия той зоны, в которую попал.
+		local spirit = BandFx.aura(core, band.id)
+		spirit.power(0.5)
 
 		-- 3. Замах: шаг, вес назад, удочка далеко за спиной. Сила собирается на кончике, камера снизу,
 		-- со стороны моря, наезжает на рыбака.
@@ -1102,17 +976,11 @@ function Cast.start()
 		if rod then
 			rod.kick(9)
 		end
-		local glow = rolled.color
-		local _, vivid = glow:ToHSV()
-		if vivid < 0.25 then
-			glow = RodModel.palette(hookTier).glow
-		end
+		local glow = look.color
 		local fancy = CastFx.new({
 			color = glow,
-			power = if caught.timing == "perfect"
-				then 1
-				elseif caught.timing == "great" then 0.8
-				else 0.6,
+			ribbons = look.ribbons,
+			power = look.power,
 			stand = STAND,
 			tip = rodTip,
 			grip = function()
@@ -1149,6 +1017,7 @@ function Cast.start()
 			rod.kick(-24) -- хлыст: удочка отгибается назад и распрямляется
 		end
 		fancy.release()
+		spirit.power(1)
 		ScreenFx.darken(0, glow, 0.25)
 		if ScreenFx.spaced() then
 			ScreenFx.flash(glow:Lerp(Ui.WHITE, 0.5), 0.4, 0.3)
@@ -1205,53 +1074,34 @@ function Cast.start()
 			return
 		end
 
-		-- 5. Нырок: поплавок бьёт в воду, встаёт столб брызг и света.
-		local dropAt = os.clock()
-		local dropped = hung
-		local hit = false
-		view = function(dt: number)
-			local t = (os.clock() - dropAt) / 0.26
-			local at = dropped:Lerp(LAND - Vector3.new(0, 2, 0), math.min(t * t, 1))
-			hook.place(CFrame.new(at), 1)
-			if not hit then
+		-- 5. Нырок: поплавок бьёт в воду, встаёт столб брызг, и камера уходит в море вслед за ним.
+		DiveRide.plunge({
+			hook = hook,
+			from = hung,
+			land = LAND,
+			band = band.id,
+			bits = ui.bits,
+			cover = ui.cover,
+			alive = alive,
+			view = function(frame)
+				view = frame
+			end,
+			fall = function(at, dt)
 				fancy.fly(at, 1, dt)
-			end
-			-- После удара камера чуть отлетает: столб виден целиком.
-			local back = if hit then 6 else 0
-			local level = math.max(at.Y, 0)
-			camTo(
-				CFrame.lookAt(
-					Vector3.new(at.X, level + 4.5 + back * 0.3, at.Z - 10 - back),
-					Vector3.new(at.X, level + back * 0.8, at.Z + 3)
-				),
-				dt,
-				10
-			)
-			camera.FieldOfView += (66 - camera.FieldOfView) * (1 - math.exp(-9 * dt))
-		end
-		task.wait(0.22)
-		if not alive() then
-			return
-		end
-		hit = true
-		fancy.land(LAND)
-		plunge:Play()
-		ScreenFx.shake(1.2)
-		task.wait(0.34)
-		if not alive() then
-			return
-		end
-		ui.cover.BackgroundColor3 = Color3.fromRGB(214, 244, 255)
-		fade(ui.cover, 0, 0.16)
-		task.wait(0.2)
+			end,
+			hit = function()
+				fancy.land(LAND)
+				plunge:Play()
+				ScreenFx.shake(1.2)
+			end,
+		})
 		if not alive() then
 			return
 		end
 		fancy.destroy()
 		effects = nil
 
-		-- 6. Погружение.
-		charm:Destroy()
+		-- 6. Погружение (DiveRide): биомы, их секции и ворота между ними.
 		act("haul")
 		DiveScene.show()
 		local anchor = Ui.new("Attachment", { Parent = workspace.Terrain })
@@ -1260,57 +1110,38 @@ function Cast.start()
 		cord.Attachment0 = anchor
 		-- Яйцо уже лежит в гнезде на дне: к концу спуска оно выплывает снизу, и видно, за чем
 		-- опускается крючок.
-		local home = DiveScene.nest(caught.zone)
+		local home = DiveScene.nest(caught.zone, lastSection)
 		nest = home
 		local egg = Egg.build(hook.model, caught.zone)
 		local EGG = 1.2
 		local tall = egg.height * EGG
 		local GROUND = -13.5
-		local ground = -120
-		local eggTurn = 0
-		local function putNest()
-			home.place(ground)
-			egg.place(
-				CFrame.new(DiveScene.Origin + Vector3.new(0, ground + tall / 2 - 0.5, 0))
-					* CFrame.Angles(0, eggTurn, math.sin(os.clock() * 1.7) * 0.05),
-				EGG
-			)
-		end
-		local dived = 0 -- сколько секунд спускаемся
+		local ground = GROUND
 		local diveTime = tonumber(more.diveTime) or Fishing.diveTime(caught.zone)
-		local shown = 0
-		local settle = 0 -- 0 — летим, 1 — висим на месте
-		local zoneNow = 1
-		local function name(zone: number)
-			shown = zone
-			local info = Config.Zones[zone]
+		-- Название биома и под ним его секция: новое слово подпрыгивает.
+		local function name(zone: number, section: number, big: boolean)
+			local info, mood = Config.Zones[zone], DiveMoods.of(zone, section)
 			ui.zone.Text = string.upper(info.name)
 			ui.zone.TextColor3 = info.water:Lerp(Ui.WHITE, 0.62)
-			ui.zonePop.Scale = 1.5
+			ui.extra.Text = mood.name
+			ui.extra.TextColor3 = mood.accent:Lerp(Ui.WHITE, 0.35)
+			ui.extraPop.Scale = 1.7
 			TweenService
-				:Create(ui.zonePop, TweenInfo.new(0.35, Enum.EasingStyle.Back), { Scale = 1 })
+				:Create(ui.extraPop, TweenInfo.new(0.4, Enum.EasingStyle.Back), { Scale = 1 })
 				:Play()
-		end
-		local function flash()
-			if not ScreenFx.spaced() then
-				return
+			if big then
+				ui.zonePop.Scale = 1.7
+				TweenService
+					:Create(ui.zonePop, TweenInfo.new(0.45, Enum.EasingStyle.Back), { Scale = 1 })
+					:Play()
 			end
-			ui.cover.BackgroundTransparency = 0.3
-			fade(ui.cover, 1, 0.4)
-		end
-		local function enter(zone: number)
-			name(zone)
-			local below = Config.Zones[zone + 1]
-			ui.extra.Text = if below
-				then "NEXT: " .. string.upper(below.name) .. " · " .. Format.meters(below.depth)
-				else "BELOW: " .. Config.BelowOcean .. "  ???"
+			pulse.PlaybackSpeed = if big then 0.7 else 1
 			pulse:Play()
-			if zone > 1 then
-				DiveScene.cross(zone)
-				flash()
+			if big and zone > 1 then
+				whoosh.PlaybackSpeed = 0.9 + 0.06 * zone
+				whoosh:Play()
 			end
 		end
-		enter(1)
 		ui.title.Visible = true
 		-- Удача с кубиков едет вместе с крючком: каждый пойманный подарок её удваивает.
 		local fate = tonumber(more.luck) or 1
@@ -1329,47 +1160,29 @@ function Cast.start()
 		end)
 		gifts = falling
 		tapped = falling.tap
-		camera.CFrame = CFrame.lookAt(DiveScene.Origin + Vector3.new(0, 14, 36), DiveScene.Origin)
-		view = function(dt: number)
-			dived = math.min(dived + math.min(dt, 0.1), diveTime)
-			local t = dived
-			local u, rush = Fishing.rush(t / diveTime, caught.zone)
-			local depth = if u >= 1 then caught.depth else Fishing.depthAt(caught.depth, u)
-			ui.depth.Text = "▼ " .. Format.meters(depth)
-			zoneNow = math.min(Fishing.zoneFor(depth), caught.zone)
-			if zoneNow ~= shown then
-				enter(zoneNow)
-			end
-			settle = smooth((t - diveTime + 1.2) / 1.2)
-			if t > diveTime - 0.8 then
-				ui.luck.hide() -- последний подарок влился, дальше на экране гнездо и яйцо
-			end
-			DiveScene.step(dt, (45 + 29 * rush) * smooth(t / 0.4) * (1 - settle), zoneNow, t)
-			ground = -120 + (GROUND + 120) * smooth((t - diveTime + 1.7) / 1.7)
-			eggTurn += dt * 0.5
-			putNest()
-			DiveScene.mood(zoneNow, 1 - math.exp(-5 * dt))
-			local sway = Vector3.new(math.sin(t * 1.7) * 1.4, math.sin(t * 2.3) * 0.7, 0)
-			local at = DiveScene.Origin + sway * (1 - settle * 0.6)
-			hook.place(CFrame.new(at) * CFrame.Angles(
-				0,
-				math.pi + math.sin(t * 1.4) * 0.9 * (1 - settle), -- лицом к камере
-				math.sin(t * 3) * 0.2
-			), 1.9 - 0.9 * settle) -- издалека крупнее, у яйца — под его размер
-			local shake = (1 - settle) * 0.16
-			local eye = DiveScene.Origin
-				+ Vector3.new(math.sin(t * 0.6) * 5, 5 - 4 * settle, 34 - 7 * settle)
-				+ Vector3.new(math.noise(t * 9, 1), math.noise(t * 9, 5), 0) * shake
-			camTo(CFrame.lookAt(eye, DiveScene.Origin + Vector3.new(0, -5.5 * settle, 0)), dt, 6)
-			-- Рывок в начале: угол обзора шире, к дну сужается.
-			camera.FieldOfView = 70 + math.min(rush, 9) * smooth(t / 0.4) - 15 * settle
-			falling.step(t, at)
-		end
 		ui.catcher.Visible = true
-		fade(ui.cover, 1, 0.35)
-		while alive() and dived < diveTime do
-			task.wait()
-		end
+		local eggTurn = DiveRide.play({
+			hook = hook,
+			egg = egg,
+			size = EGG,
+			nest = home,
+			bottom = GROUND,
+			aura = spirit,
+			cover = ui.cover,
+			zone = caught.zone,
+			depth = caught.depth,
+			seconds = diveTime,
+			alive = alive,
+			view = function(frame)
+				view = frame
+			end,
+			enter = name,
+			meters = function(depth)
+				ui.depth.Text = "▼ " .. Format.meters(depth)
+			end,
+			near = ui.luck.hide, -- последний подарок влился, дальше на экране гнездо и яйцо
+			gifts = falling.step,
+		})
 		if not alive() then
 			return
 		end
@@ -1377,10 +1190,11 @@ function Cast.start()
 		falling.destroy()
 		gifts = nil
 		ui.luck.hide()
+		spirit.flow(0)
+		spirit.power(0.25)
 		if more.newZone and caught.zone > 1 then
 			ping.PlaybackSpeed = 1.3
 			ping:Play()
-			ui.extra.Text = ""
 			shout("NEW BIOME!", Ui.ACCENT, 0.75, 0.83) -- внизу: над яйцом уже когти
 			ScreenFx.confetti(60)
 			ScreenFx.flash(Ui.ACCENT, 0.4, 0.5)
@@ -1388,13 +1202,15 @@ function Cast.start()
 
 		-- 7. Поклёвка: когти раскрываются, поплавок опускается на яйцо, хвать — и вырывает его
 		-- из гнезда. Что внутри, пока не видно.
-		-- Погружение закончилось: биом, свет и глубина — конечные, даже если последний кадр не успел.
-		zoneNow = caught.zone
-		if shown ~= zoneNow then
-			enter(zoneNow)
-		end
 		ui.depth.Text = "▼ " .. Format.meters(caught.depth)
-		ground = GROUND
+		local function putNest()
+			home.place(ground)
+			egg.place(
+				CFrame.new(DiveScene.Origin + Vector3.new(0, ground + tall / 2 - 0.5, 0))
+					* CFrame.Angles(0, eggTurn, math.sin(os.clock() * 1.7) * 0.05),
+				EGG
+			)
+		end
 		local fromAt = core.Position
 		local eggAt = DiveScene.Origin + Vector3.new(0, GROUND + tall / 2 - 0.5, 0)
 		local above = eggAt + Vector3.new(0, tall / 2 + Lure.Seat, 0)
@@ -1407,9 +1223,9 @@ function Cast.start()
 		view = function(dt: number)
 			local t = os.clock() - grabAt
 			local eye = DiveScene.Origin + side
-			DiveScene.mood(zoneNow, 1 - math.exp(-5 * dt))
+			DiveScene.mood(1 - math.exp(-5 * dt))
 			if t < OPENING + SNAP then
-				DiveScene.step(dt, 0, zoneNow, diveTime + t)
+				DiveScene.step(dt, 0, diveTime + t)
 				local k = smooth(t / OPENING)
 				local down = math.clamp((t - OPENING) / SNAP, 0, 1)
 				local at = fromAt:Lerp(above + Vector3.new(0, 2.2, 0), k)
@@ -1426,7 +1242,7 @@ function Cast.start()
 			end
 			-- Держит и дрожит: сейчас рванёт.
 			local held = t - OPENING - SNAP
-			DiveScene.step(dt, 0, zoneNow, diveTime + t)
+			DiveScene.step(dt, 0, diveTime + t)
 			local tremble = Vector3.new(math.noise(t * 26, 3), math.noise(t * 26, 8), 0) * 0.35
 			local lift = 0.6 * smooth(held / HOLD)
 			local squash = math.exp(-9 * held) * math.cos(held * 24) * 0.1
@@ -1458,6 +1274,7 @@ function Cast.start()
 		boom.PlaybackSpeed = 1.15
 		boom:Play()
 		ui.extra.Text = "LUCK ×" .. Format.big(fate)
+		ui.extra.TextColor3 = Ui.ACCENT
 		shout("GOTCHA!", Ui.ACCENT, HOLD, 0.83)
 		tug(0.8)
 		task.wait(HOLD)
@@ -1492,9 +1309,7 @@ function Cast.start()
 		end)
 		gifts = rising
 		tapped = rising.tap
-		ui.extra.Text = if caught.zone > 1
-			then "NEXT: " .. string.upper(Config.Zones[caught.zone - 1].name)
-			else "ALMOST THERE!"
+		name(caught.zone, lastSection, false)
 		ClimbScene.play({
 			egg = egg,
 			size = EGG,
@@ -1520,13 +1335,7 @@ function Cast.start()
 					rod.kick(5 + 6 * power)
 				end
 			end,
-			enter = function(zone)
-				name(zone)
-				ui.extra.Text = if zone > 1
-					then "NEXT: " .. string.upper(Config.Zones[zone - 1].name)
-					else "ALMOST THERE!"
-				flash()
-			end,
+			enter = name,
 			meters = function(depth)
 				ui.depth.Text = "▲ " .. Format.meters(depth)
 			end,

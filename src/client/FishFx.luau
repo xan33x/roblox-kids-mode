@@ -5,15 +5,13 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local Sprites = require(script.Parent.Sprites)
 local Ui = require(script.Parent.Ui)
 local VoxFx = require(script.Parent.VoxFx)
 
 local FishFx = {}
 
-local SPARK = "rbxasset://textures/particles/sparkles_main.dds"
-local SMOKE = "rbxasset://textures/particles/smoke_main.dds"
-local FIRE = "rbxasset://textures/particles/fire_main.dds"
-local CUBE = "rbxassetid://108752145675009" -- крутящийся кубик, 4 × 4 кадра (art/voxel/cube_sheet.py)
+local SPARK, SMOKE, FIRE = Sprites.Id.glint, Sprites.Id.mote, Sprites.Id.ember
 
 local function rgb(r: number, g: number, b: number): Color3
 	return Color3.fromRGB(r, g, b)
@@ -203,7 +201,7 @@ function FishFx.attach(model: Model, outline: boolean?, rate: number?): Handle?
 	local body = bodyOf(model)
 	local extents = model:GetExtentsSize()
 	local size = math.max(extents.X, extents.Y, extents.Z)
-	-- Шоу из кубиков — только в кадре улова и над головой: в аквариуме рыб десяток.
+	-- Полное шоу — только в кадре улова и над головой: в аквариуме рыб десяток.
 	local show = if outline
 		then VoxFx.attach(model, size, if rate and rate > 1 then 1 else 0.5)
 		else nil
@@ -224,24 +222,27 @@ function FishFx.attach(model: Model, outline: boolean?, rate: number?): Handle?
 		table.insert(toggles, e)
 	end
 
-	-- Рыба из кубиков сыплет кубиками своих цветов: и в аквариуме, где полного шоу нет.
-	local bits = if typeof(id) == "string" then VoxFx.colors(id) else nil
-	if bits then
-		for _, color in bits do
+	-- Пыль стихии рыбы: и в аквариуме, где полного шоу нет. В кадре улова её рисует само шоу.
+	local bits, sprite = nil, "mote"
+	if typeof(id) == "string" then
+		bits, sprite = VoxFx.dust(id)
+	end
+	if bits and not show then
+		local spin = if sprite == "bubble" or sprite == "mote" or sprite == "ember" then 0 else 70
+		for i = 1, 2 do
 			emitter({
-				Texture = CUBE,
-				FlipbookLayout = Enum.ParticleFlipbookLayout.Grid4x4,
-				FlipbookMode = Enum.ParticleFlipbookMode.Loop,
-				FlipbookFramerate = NumberRange.new(10, 22),
-				FlipbookStartRandom = true,
-				Color = ColorSequence.new(color),
-				LightEmission = 0.35,
+				Texture = Sprites.Id[sprite],
+				Color = ColorSequence.new(bits[i]:Lerp(Ui.WHITE, 0.3), bits[i]),
+				LightEmission = if sprite == "leaf" or sprite == "petal" then 0.1 else 0.6,
 				LightInfluence = 0,
-				Rate = (2 + (if glow then glow.spark * 0.35 else 0)) * k,
-				Lifetime = NumberRange.new(1, 2),
-				Speed = NumberRange.new(0.2, 0.8),
-				Acceleration = Vector3.new(0, size * 0.12, 0),
-				Size = puff(size * 0.07),
+				Rate = (1.6 + (if glow then glow.spark * 0.14 else 0)) * k,
+				Lifetime = NumberRange.new(1.2, 2.2),
+				Speed = NumberRange.new(0.2, 0.7),
+				Acceleration = Vector3.new(0, size * 0.1, 0),
+				Rotation = NumberRange.new(0, spin * 5),
+				RotSpeed = NumberRange.new(-spin, spin),
+				Transparency = Sprites.Soft,
+				Size = puff(size * 0.05),
 			})
 		end
 	end
@@ -292,7 +293,7 @@ function FishFx.attach(model: Model, outline: boolean?, rate: number?): Handle?
 			Acceleration = Vector3.new(0, size * mutation.rise, 0),
 			RotSpeed = NumberRange.new(-200, 200),
 			Rotation = NumberRange.new(0, 360),
-			Size = puff(size * mutation.size),
+			Size = puff(size * mutation.size * 0.8),
 			ZOffset = size * 0.12,
 		})
 		if mutation.haze then
@@ -317,7 +318,7 @@ function FishFx.attach(model: Model, outline: boolean?, rate: number?): Handle?
 		end
 	end
 	if not (glow or mutation) then
-		-- У обычной рыбы света нет, только кубики.
+		-- У обычной рыбы света нет, только пыль.
 		return handle(made, toggles, show)
 	end
 	local light = Ui.new("PointLight", {

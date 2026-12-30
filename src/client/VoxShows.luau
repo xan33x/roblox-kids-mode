@@ -1,10 +1,6 @@
 --!strict
 -- Кто из рыб каким шоу окружён: цвета и набор действий. Рисует их client/VoxFx.
--- Чем реже рыба, тем больше действий и кубиков: число кубиков растёт с редкостью само.
-
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
-
-local Config = require(ReplicatedStorage.Shared.Config)
+-- Чем реже рыба, тем больше действий; сколько из них видно разом, решает VoxFx.
 
 local VoxShows = {}
 
@@ -18,14 +14,15 @@ export type Act = {
 	speed: number?,
 	tilt: number?,
 	size: number?,
-	power: number?, -- доля кубиков: 1 — кадр улова, меньше — рыба над головой
+	sprite: string, -- картинка пыли: стихия рыбы (client/Sprites)
+	rank: number?, -- место в списке рыбы
 }
 
 local function rgb(r: number, g: number, b: number): Color3
 	return Color3.fromRGB(r, g, b)
 end
 
--- Neon на солнце выбеливает светлые цвета, поэтому они взяты сочнее, чем должны выглядеть.
+-- Искры выбеливают светлые цвета, поэтому они взяты сочнее, чем должны выглядеть.
 local COLORS: { [string]: { Color3 } } = {
 	bubble = { rgb(130, 222, 255), rgb(70, 180, 255) },
 	water = { rgb(40, 140, 255), rgb(90, 216, 255), rgb(150, 236, 255) },
@@ -56,6 +53,31 @@ local COLORS: { [string]: { Color3 } } = {
 	},
 }
 
+-- Из чего пыль у каждой палитры.
+local DUST: { [string]: string } = {
+	bubble = "bubble",
+	water = "bubble",
+	deep = "bubble",
+	sand = "mote",
+	pink = "petal",
+	coral = "petal",
+	gold = "glint",
+	volt = "glint",
+	ghost = "mote",
+	ink = "mote",
+	leaf = "leaf",
+	swamp = "leaf",
+	toxic = "bubble",
+	snow = "flake",
+	ice = "flake",
+	aurora = "glint",
+	lava = "ember",
+	blood = "ember",
+	rock = "ember",
+	reef = "petal",
+	party = "glint",
+}
+
 type Preset = {
 	kind: string,
 	count: number,
@@ -66,19 +88,19 @@ type Preset = {
 	size: number?,
 }
 local PRESETS: { [string]: Preset } = {
-	rise = { kind = "drift", count = 12, size = 0.045, speed = 0.3 },
-	fall = { kind = "drift", count = 14, size = 0.045, speed = -0.22 },
-	low = { kind = "ring", count = 24, radius = 0.78, height = -0.32, speed = 0.2 },
-	halo = { kind = "ring", count = 16, radius = 0.34, height = 0.5, speed = -0.35 },
-	belt = { kind = "ring", count = 24, radius = 0.8, speed = 0.24, tilt = 0.32 },
-	counter = { kind = "ring", count = 24, radius = 0.84, speed = -0.26, tilt = -0.36 },
-	rays = { kind = "rays", count = 14, radius = 0.72, speed = 0.05 },
-	coins = { kind = "coins", count = 10, radius = 0.86, speed = 0.12, size = 0.13 },
-	bolts = { kind = "bolts", count = 4, radius = 0.98 },
-	helix = { kind = "helix", count = 56, radius = 0.46, height = 1, speed = 0.45 },
-	sonar = { kind = "sonar", count = 3, radius = 1.1, speed = 0.4 },
-	rocks = { kind = "rocks", count = 9, radius = 0.92, speed = 0.07, size = 0.1 },
-	storm = { kind = "storm", count = 26, radius = 0.42, height = 0.62 },
+	rise = { kind = "drift", count = 9, size = 0.055, speed = 1 },
+	fall = { kind = "drift", count = 10, size = 0.06, speed = -1 },
+	low = { kind = "ring", count = 2, radius = 0.66, height = -0.3, speed = 0.34 },
+	halo = { kind = "ring", count = 2, radius = 0.3, height = 0.44, speed = -0.45 },
+	belt = { kind = "ring", count = 2, radius = 0.68, speed = 0.36, tilt = 0.32 },
+	counter = { kind = "ring", count = 2, radius = 0.72, speed = -0.36, tilt = -0.36 },
+	rays = { kind = "rays", count = 1 },
+	coins = { kind = "coins", count = 6, radius = 0.7, speed = 0.1, size = 0.1 },
+	bolts = { kind = "bolts", count = 1 },
+	helix = { kind = "helix", count = 3, radius = 0.52, height = 0.95, speed = 0.42 },
+	sonar = { kind = "sonar", count = 1 },
+	rocks = { kind = "rocks", count = 6, radius = 0.7, speed = 0.08, size = 0.1 },
+	storm = { kind = "storm", count = 1, height = 0.58 },
 }
 
 -- «цвета: действия: рыбы». Первые цвета идут и частицам в аквариуме.
@@ -196,23 +218,14 @@ local SHOWS: { [string]: { Act } } = {}
 for _, line in LINES do
 	local paint, acts, ids = string.match(line, "^(%w+): ([%w ]+): ([%w_ ]+)$")
 	for id in string.gmatch(ids :: string, "%S+") do
-		local fish = Config.FishById[id]
-		local rank = 1
-		for i, rarity in Config.Rarities do
-			if fish and rarity.id == fish.rarity then
-				rank = i
-			end
-		end
 		local show: { Act } = {}
 		for name in string.gmatch(acts :: string, "%S+") do
 			local preset = PRESETS[name]
-			-- Монет, молний и волн больше не становится: их заметно и так.
-			local grows = preset.kind == "drift" or preset.kind == "ring" or preset.kind == "rays"
 			table.insert(show, {
 				kind = preset.kind,
-				count = if grows
-					then math.floor(preset.count * (0.7 + 0.1 * rank) + 0.5)
-					else preset.count,
+				count = preset.count,
+				sprite = DUST[paint :: string],
+				rank = #show,
 				colors = COLORS[paint :: string],
 				radius = preset.radius,
 				height = preset.height,
