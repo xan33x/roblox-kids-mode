@@ -65,7 +65,7 @@ local LISTS: { { any } } = {
 	{
 		"walk",
 		"crawl",
-		"octopus crystal_octopus obsidian_octopus dock_kraken ice_kraken volcano_kraken baby_kraken "
+		"octopus crystal_octopus obsidian_octopus oracle_octopus dock_kraken ice_kraken volcano_kraken baby_kraken "
 			.. "cyclops_urchin kraken_queen",
 	},
 	{ "walk", "skip", "mudskipper" },

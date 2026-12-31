@@ -418,10 +418,12 @@ function IndexUi.start()
 		refreshHere()
 	end
 
+	-- Вкладки стоят во всю высоту окна: новый биом делает их ниже, а не уводит за край экрана.
+	local step = math.min(64, 528 // #PAGES)
 	for i, page in PAGES do
 		local tab = Ui.button({
-			Position = UDim2.fromOffset(728, 84 + (i - 1) * 64),
-			Size = UDim2.fromOffset(166, 56),
+			Position = UDim2.fromOffset(728, 2 + (i - 1) * step),
+			Size = UDim2.fromOffset(166, step - 8),
 			TextHeight = 0.74,
 			Theme = Ui.theme(page.water),
 			Parent = window.frame,

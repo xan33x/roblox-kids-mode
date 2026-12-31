@@ -172,6 +172,7 @@ local function settle(profile: Types.Profile, state: CastState)
 	state.fish = caught
 	-- Над головой она появится, когда катсцена кончится (Systems/Carry ждёт атрибут Casting).
 	profile.carry = caught
+	profile.dueTwin = draw.twin or nil
 	-- И деньги за неё: заплатит pay() или следующий вход (PlayerData).
 	profile.due = math.floor(
 		caught.income
@@ -229,7 +230,7 @@ local function pay(player: Player, state: CastState): Types.HaulResult?
 		haul.twin = true
 	end
 	profile.money += haul.cash
-	profile.due = nil
+	profile.due, profile.dueTwin = nil, nil
 	PlayerData.changed(player)
 	return haul
 end

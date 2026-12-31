@@ -25,7 +25,7 @@
 - Рыбы из кубиков: сборка — `art/voxel`, шоу вокруг рыбы — `src/client/VoxFx.luau`, у какой рыбы какое — `src/client/VoxShows.luau`, тело и мутации — `src/shared/FishModel.luau`. Новой рыбе нужны модель, строка в `VoxShows`, портрет (`art/ui/portraits.py`) и профиль брюха (`art/voxel/belly.py`).
 - Тренировка: правила и места — `src/server/Systems/Training.luau`, табло, кружок и табличка следующего места — `src/client/Controllers/TrainingUi.luau`, числа над водой — `TrainNumbers`, шкала уровня — `LevelBar`, удочка — `TrainRod`. Игрок видит мелкие уровни (`Fishing.rank`), в сохранении крупные.
 - Числа баланса, зоны, редкости, рыбы и раскладка гавани — `src/shared/Config.luau`. Мир строит `src/server/Game/World.luau`, гавань и аквариумы игроков — `src/server/Systems/Harbor.luau`.
-- `art/` — модели и рендеры. Рыбы: `art/fish/<вид>/` (скрипт Blender `build.py`, модель, рендеры), 117 видов, из них 15 — монстры Кракена. Гавань, вёдра, предметы и удочки — `art/harbor/`. Картинки интерфейса и портреты рыб — `art/ui/`.
+- `art/` — модели и рендеры. Рыбы: `art/fish/<вид>/` (скрипт Blender `build.py`, модель, рендеры), 142 вида, из них 15 — монстры Кракена. Гавань, вёдра, предметы и удочки — `art/harbor/`. Картинки интерфейса и портреты рыб — `art/ui/`.
 - `docs/zadachi.md` — задачи между участниками и сессиями.
 - `docs/plan-realizm.md` — план перехода гавани к реалистичной 3D-графике: правило подмены набросков моделями (`src/shared/Models`), бюджеты треугольников и текстур, порядок задач 26–33.
 - Инструменты и их версии — в `rokit.toml`, проверки — `scripts/check.sh`, CI — `.github/workflows/ci.yml`.

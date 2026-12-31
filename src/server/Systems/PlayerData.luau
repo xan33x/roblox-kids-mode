@@ -149,7 +149,12 @@ local function sanitize(raw: { [string]: any }?): Profile
 	profile.carry = readFish(raw.carry)
 	profile.equipped = math.clamp(math.floor(num(raw.equipped, profile.rod)), 1, profile.rod)
 	-- До 22.12.2026 рекорд хранился как bestDistance (дальность заброса).
-	profile.bestDepth = math.max(0, num(raw.bestDepth, num(raw.bestDistance, 0)))
+	-- Рекорд не глубже, чем достаёт сила: с новым биомом шкала глубины растянулась (31.12.2026).
+	profile.bestDepth = math.clamp(
+		num(raw.bestDepth, num(raw.bestDistance, 0)),
+		0,
+		Fishing.depth(Fishing.power(profile.level, profile.xp))
+	)
 	profile.bestZone = math.clamp(math.floor(num(raw.bestZone, 1)), 1, #Config.Zones)
 	if typeof(raw.index) == "table" then
 		for id, value in raw.index do
@@ -160,6 +165,11 @@ local function sanitize(raw: { [string]: any }?): Profile
 	end
 	-- Улов не досмотрели до конца: деньги за него всё равно игрока.
 	profile.money += math.max(0, num(raw.due, 0))
+	if raw.dueTwin == true and profile.carry and #profile.bag < Config.Economy.Bag then
+		local twin = table.clone(profile.carry)
+		twin.uid = HttpService:GenerateGUID(false)
+		table.insert(profile.bag, twin)
+	end
 	if typeof(raw.dex) == "table" then
 		for id, bits in raw.dex do
 			if typeof(id) == "string" and Config.FishById[id] then

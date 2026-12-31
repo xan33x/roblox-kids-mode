@@ -987,7 +987,7 @@ function Cast.start()
 					local kind = dice[i].kind
 					local spot = camera:WorldToViewportPoint(at)
 					ui.luck.add(
-						dice[i].value,
+						dice[i].was or dice[i].value, -- новое число прилетит с молнией
 						product,
 						if kind == "gray" then Ui.WHITE else Config.Dice.Kinds[kind].color,
 						spot

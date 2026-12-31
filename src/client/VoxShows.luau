@@ -63,6 +63,7 @@ local DUST: { [string]: string } = {
 	pink = "petal",
 	coral = "petal",
 	gold = "glint",
+	city = "glint",
 	volt = "glint",
 	ghost = "mote",
 	ink = "mote",

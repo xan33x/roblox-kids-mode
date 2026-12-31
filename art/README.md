@@ -131,12 +131,21 @@ blender --background --factory-startup --python-exit-code 1 --python art/voxel/b
 | `thunder_manta` | 78695185206228 | `treasure_clam` | 81210246606993 | `triggerfish` | 107611922690583 |
 | `tuna` | 88605769422480 | `twin_shark` | 121411570998671 | `vampire_squid` | 104420048582701 |
 | `volcano_kraken` | 113732774350342 | `walrus` | 80927516065458 | `yeti_crab` | 103599260876081 |
+| `amphora_eel` | 75595682785228 | `bronze_turtle` | 127522883834989 | `clockwork_crab` | 106154972130334 |
+| `coin_fish` | 93243431360020 | `column_crab` | 112233081250184 | `gladiator_crab` | 110867134967278 |
+| `golden_dolphin` | 108831316121665 | `harp_fish` | 72937910341321 | `hippocampus` | 91497601425916 |
+| `laurel_koi` | 119723544250949 | `marble_minnow` | 135105139500179 | `medusa_jelly` | 71782914249181 |
+| `minotaur_shark` | 79065462189808 | `mosaic_guppy` | 93028602549163 | `mosaic_whale` | 81030708235770 |
+| `oracle_octopus` | 79439280873977 | `pegasus_seahorse` | 89564051374438 | `poseidon_colossus` | 136104414671356 |
+| `royal_hydra` | 73717507616259 | `scroll_ray` | 122737211062111 | `siren_fish` | 110948278160823 |
+| `sphinx_ray` | 76293067849133 | `statue_seahorse` | 127568286450112 | `temple_shrimp` | 123510036914979 |
+| `triton_guard` | 113619417273748 |  |  |  |  |
 
 Косяки в море (`Controllers/ReefFish`, семь десятков рыб) берут лёгкие копии, `FishModel.light`: 22 кубика в длину, 700–1700 треугольников, без серого тела. Собирает их тот же скрипт: `-- sardine:shoal`. ID: `sardine_shoal` 115861965154315, `clownfish_shoal` 139566803535800, `damselfish_shoal` 92496857244649, `angelfish_shoal` 86379642482485, `parrotfish_shoal` 77171339123547, `anchovy_shoal` 75306939358534, `seahorse_shoal` 86816962595337.
 
 Портреты в окнах FISHES и INDEX рендерятся с тех же моделей: сначала собери рыбу, потом `ui/portraits.py`, порядок листов — `client/FishArt`.
 
-Подарки ×2 (`voxel/gift.py`, `client/GiftCatch`): `gift_luck` 93467216645099, `gift_cash` 73530314161922. Светящаяся сетка — `<Имя>Glow`, шаги те же, что у рыб.
+Подарки ×2 (`voxel/gift.py`, `client/GiftCatch`): `gift_luck` 93467216645099, `gift_cash` 73530314161922, золотые ×3 — `gift_luck_3` 116393297232236, `gift_cash_3` 121906995181482. Светящаяся сетка — `<Имя>Glow`, шаги те же, что у рыб.
 
 Крутящийся кубик для частиц — 108752145675009 (`voxel/cube_sheet.png`, 4 × 4 кадра).
 
@@ -154,11 +163,11 @@ blender --background --factory-startup --python-exit-code 1 --python art/voxel/b
 | `aquarium_column` | 78796624633438 | `palm` | 107105568435659 |
 | `aquarium_door` | 134486105025067 | `pier_deck` | 137573595957161 |
 | `aquarium_rim` | 135766582097247 | `pier_pile` | 107860087243774 |
-| `aquarium_rim_long` | 126959080692199 | `egg` | 115549845987009 |
+| `aquarium_rim_long` | 126959080692199 | `egg` | 75660219347094 |
 | `die_gray` | 122457146305379 | `die_gold` | 80455037876944 |
 | `die_rainbow` | 80405107515792 | `order_board` | 103035774106378 |
 | `like_stand` | 136833926284003 | `crown` | 132044145098835 |
-| `lures` | 90996479017762 | `rod_parts` | 98337143868927 |
+| `lures` | 78627554163065 | `rod_parts` | 95515796503249 |
 | `pond_1` | 124144251212329 | `pond_2` | 132799804037069 |
 | `pond_3` | 122934138994766 | `pond_4` | 104333164341871 |
 | `rift_1` | 116255316227741 | `rift_2` | 82967660313990 |
@@ -364,6 +373,19 @@ blender --background --factory-startup --python-exit-code 1 --python art/voxel/b
 | `dive_spur_frozen_1` | 100869293728501 | `dive_spur_frozen_2` | 87815537208103 |
 | `dive_spur_frozen_3` | 116950459716251 | `dive_spur_volcanic_1` | 86713698864696 |
 | `dive_spur_volcanic_2` | 138668589270245 | `dive_spur_volcanic_3` | 79148725508902 |
+| `die_royal` | 130939445776934 | `dive_cliff_atlantis_a` | 95833932158342 |
+| `dive_cliff_atlantis_b` | 71070198223148 | `dive_land_atlantis` | 129957049640075 |
+| `dive_land_atlantis_1` | 136889764354699 | `dive_land_atlantis_3` | 100910308277075 |
+| `dive_nest_atlantis` | 88512206006843 | `dive_nest_atlantis_1` | 122972756161646 |
+| `dive_nest_atlantis_3` | 108273869183332 | `dive_shelf_atlantis_a` | 122227124999096 |
+| `dive_shelf_atlantis_b` | 113827747768221 | `dive_spur_atlantis_1` | 71033537630251 |
+| `dive_spur_atlantis_2` | 123470800643794 | `dive_spur_atlantis_3` | 82635794878714 |
+| `fountain_1` | 127824016184770 | `fountain_2` | 83088591304725 |
+| `fountain_3` | 80047742730269 | `fountain_4` | 91630151503670 |
+| `item_ancient_gear` | 104937757209087 | `item_bronze_shield` | 83819893586282 |
+| `item_golden_amphora` | 107302092292361 | `item_king_crown` | 91029281155633 |
+| `item_marble_bust` | 109889976240756 | `rod_atlantis` | 121637902302731 |
+| `rod_relic` | 139755286417286 |  |  |
 
 Картинки интерфейса (тип `Image`), исходники — `art/ui`, скрипты лежат рядом:
 
@@ -372,16 +394,16 @@ blender --background --factory-startup --python-exit-code 1 --python art/voxel/b
 | `icons.png` | 119303969434934 | значки, `client/Ui` |
 | `icons_small.png` | 98993914161260 | те же значки, клетки по 96: чёткие размеры 48 и 24 |
 | `fx.png` | 78942174966084 | свечение, лучи, искры, узоры |
-| `biomes.png` | 108127337446619 | фоны карточек, по одному на биом |
+| `biomes.png`, `biomes_2.png` | 108127337446619, 132328061178789 | фоны карточек, по шесть биомов на лист (`SHEET=2` — второй) |
 | `studs.png` | 135004689565062 | плитка со штырьками для кнопок и окон, `client/Ui` |
 | `stickers.png` | 90496710740794 | удочка, рыба, якорь, гантель с толстой обводкой |
-| `dice.png` | 93592060793155 | значки кубиков удачи (`art/harbor/dice.py -- icons`), `client/Ui` |
+| `dice.png` | 83498981505706 | значки кубиков удачи (`art/harbor/dice.py -- icons`), `client/Ui` |
 | `meter_calm.png`, `_leaves`, `_surf`, `_volt`, `_flame`, `_rainbow` | 135846084666853, 93596508043620, 129370942213889, 91676628676823, 103399320855307, 107982439547954 | шесть зон шкалы броска (`meter.py`), `client/BandFx` |
-| `ui/biomebar/*.png` (`biomebar.py`): полоска биома, `client/BiomeBar` | pier fill 139977498975887, dim 78019651126203, frame 127420273282953; reef fill 115018426079446, dim 114272802029902, frame 71694931677270; mangrove fill 129471593201547, dim 86272028365593, frame 77063084584883; ocean fill 89960694158996, dim 70535275196139, frame 121147640726259; frozen fill 121635451916135, dim 102248465914221, frame 133285719274436; volcanic fill 75561199032345, dim 110443463423416, frame 75911550039356; mark 113461980778163, glow 131936894251270, edge 125716212291339 | шесть нарядов и общие метка рекорда, сияние, кромка |
+| `ui/biomebar/*.png` (`biomebar.py`): полоска биома, `client/BiomeBar` | pier fill 139977498975887, dim 78019651126203, frame 127420273282953; reef fill 115018426079446, dim 114272802029902, frame 71694931677270; mangrove fill 129471593201547, dim 86272028365593, frame 77063084584883; ocean fill 89960694158996, dim 70535275196139, frame 121147640726259; frozen fill 121635451916135, dim 102248465914221, frame 133285719274436; volcanic fill 75561199032345, dim 110443463423416, frame 75911550039356; atlantis fill 95640859306632, dim 94298960409787, frame 122764205288162; mark 113461980778163, glow 131936894251270, edge 125716212291339 | наряд у каждого биома и общие метка рекорда, сияние, кромка |
 | `water/*.png` (`water.py`) | bubble 83165672442454, mote 122182709227085, streak 72930877298467, ring 90816327501428, glint 117337786995489, flake 92659735199896, ember 116312999070856, leaf 94338766523029, petal 74906877118541, coin 75855450170972, shard 86896242520076, caustic 129994486272421, ribbon 130856689053344, godray 119905305495381, halo 126155017562510, bolt 99604302285605, note 114801527602813, heart 101578153299945 | частицы: `client/Sprites` |
 | `harbor/textures/ground_*.png` (`harbor/ground.py`), кусочки из-под ног, 4 × 4, пыль 8 × 8 | ground_wood 127543105516312, ground_stone 80914300622617, ground_sand 88431514493306, ground_grass 100611393059810, ground_water 139742060766202, ground_dust 134662386509412 |
-| `fish_1` … `fish_8` | 109819498487236, 117130416463021, 93414390935627, 124288670035321, 120239229680421, 77412023865569, 107974087138363, 74125137364200 | портреты рыб, `client/FishArt` |
-| `clay_1` … `clay_8` | 122760583542557, 73508047496460, 121942070809485, 73772143839609, 100866348260221, 85059811368101, 95815728473810, 98336512721372 | тело для мутаций |
+| `fish_1` … `fish_10` | 109819498487236, 117130416463021, 93414390935627, 124288670035321, 120239229680421, 77412023865569, 107974087138363, 74125137364200, 136242989189580, 89435643664542 | портреты рыб, `client/FishArt` |
+| `clay_1` … `clay_10` | 122760583542557, 73508047496460, 121942070809485, 73772143839609, 100866348260221, 85059811368101, 95815728473810, 98336512721372, 90478625074424, 134438615625569 | тело для мутаций |
 
 Портреты — клетка 256×192. Старые, больше не нужные: первые значки 83206306602035 и 14 листов портретов с клеткой 256×256, их номера — в истории этого файла.
 

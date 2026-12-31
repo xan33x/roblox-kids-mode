@@ -740,7 +740,17 @@ local ModelInfo: { [string]: Info } = {
 		size = Vector3.new(1, 1.3, 1),
 		center = Vector3.new(0, -0.025, 0),
 	},
+	gift_cash_3 = {
+		category = "gift",
+		size = Vector3.new(1, 1.3, 1),
+		center = Vector3.new(0, -0.025, 0),
+	},
 	gift_luck = {
+		category = "gift",
+		size = Vector3.new(1, 1.3, 1),
+		center = Vector3.new(0, -0.025, 0),
+	},
+	gift_luck_3 = {
 		category = "gift",
 		size = Vector3.new(1, 1.3, 1),
 		center = Vector3.new(0, -0.025, 0),

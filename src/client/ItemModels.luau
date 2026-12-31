@@ -15,6 +15,7 @@ local SAME: { [string]: string } = {
 	["Tire"] = "Car Tire",
 	["Boat Anchor"] = "Rusty Anchor",
 	["Treasure Box"] = "Treasure Chest",
+	["King's Crown"] = "King Crown",
 }
 
 type Spec = { any }

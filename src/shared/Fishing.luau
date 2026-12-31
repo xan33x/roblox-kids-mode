@@ -114,9 +114,18 @@ function Fishing.combo(dice: { Types.Die }): (number, number, number)
 end
 
 -- Бросок кубиков: что выпало и общая удача — все числа, перемноженные, и комбо. again — худший кубик
--- бросается ещё раз, остаётся большее число.
+-- бросается ещё раз. Новое число остаётся, только если общая удача с ним больше: иначе молния могла бы
+-- разбить комбо и сделать хуже.
 function Fishing.rollDice(rng: Random, kinds: { string }, again: boolean?): ({ Types.Die }, number)
 	local dice: { Types.Die } = {}
+	local function total(): number
+		local luck = 1
+		for _, die in dice do
+			luck *= die.value
+		end
+		local _, _, times = Fishing.combo(dice)
+		return luck * times
+	end
 	local worst: Types.Die? = nil
 	local low = math.huge
 	for i, kind in kinds do
@@ -131,17 +140,14 @@ function Fishing.rollDice(rng: Random, kinds: { string }, again: boolean?): ({ T
 	if again and worst then
 		local faces = Config.Dice.Kinds[worst.kind].faces
 		local face = rng:NextInteger(1, #faces)
+		local was, before = worst.face, total()
 		worst.was = worst.value -- молнию показываем всегда, даже если число осталось прежним
-		if face > worst.face then
-			worst.face, worst.value = face, faces[face]
+		worst.face, worst.value = face, faces[face]
+		if total() < before then
+			worst.face, worst.value = was, faces[was]
 		end
 	end
-	local luck = 1
-	for _, die in dice do
-		luck *= die.value
-	end
-	local _, _, times = Fishing.combo(dice)
-	return dice, luck * times
+	return dice, total()
 end
 
 -- Сколько секунд кубики крутятся, останавливаются, показывают комбо и складываются в удачу.
