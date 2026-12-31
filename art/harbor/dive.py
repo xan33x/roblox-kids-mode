@@ -281,7 +281,8 @@ class Dive(Deco, Plant):
         mod.ratio = min(1, tris / max(1, len(me.polygons) * 2))
         me = self._apply(o, me)
         verts = [v.co.copy() for v in me.vertices]
-        faces = [tuple(q.vertices) for q in me.polygons]
+        # Упрощение сетки изредка оставляет две одинаковые грани: берём одну.
+        faces = list({frozenset(q.vertices): tuple(q.vertices) for q in me.polygons}.values())
         bpy.data.objects.remove(o)
         self.bm.clear()
         layers_ = self.bm.verts.layers

@@ -546,9 +546,9 @@ def trim():
     s.save("trim")
 
 
-def card():
+def card(names=("hull", "tech", "trim"), file="station_sheets"):
     """Модель с тремя квадратами: через неё картинки попадают в Roblox и заранее грузятся в игре."""
-    for i, name in enumerate(("hull", "tech", "trim")):
+    for i, name in enumerate(names):
         me = bpy.data.meshes.new("sheet_" + name)
         x = (i - 1) * 1.02
         me.from_pydata([(x - 0.5, 0, -0.5), (x + 0.5, 0, -0.5), (x + 0.5, 0, 0.5), (x - 0.5, 0, 0.5)], [], [(0, 1, 2, 3)])
@@ -576,7 +576,7 @@ def card():
         t.links.new(nm.outputs[0], bsdf.inputs["Normal"])
         me.materials.append(m)
         bpy.context.scene.collection.objects.link(bpy.data.objects.new("sheet_" + name, me))
-    path = os.path.join(HERE, "models", "station_sheets.glb")
+    path = os.path.join(HERE, "models", file + ".glb")
     bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", export_image_format="JPEG", export_image_quality=95, export_yup=True, export_animations=False)
     print("ГОТОВО", os.path.getsize(path) // 1024, "КБ", flush=True)
 

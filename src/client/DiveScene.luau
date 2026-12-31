@@ -6,16 +6,20 @@
 -- своё гнездо под яйцо, достопримечательность и житель вдали. Где и когда сменится секция, известно
 -- заранее (route), поэтому навстречу крючку успевают выехать ворота (client/DiveGate), и новый мир
 -- начинается ровно за ними.
--- Модели — art/harbor/dive.py и depths.py. Туман подменяет воду: даль тонет в цвете секции.
+-- В первых двух биомах на полках лежат находки (client/DiveFinds), а живность плавает по расписанию
+-- (client/DiveActors). Модели — art/harbor/reefs.py, nests.py, finds.py, остальных — dive.py и depths.py. Туман подменяет воду: даль тонет в цвете секции.
 
 local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local DiveActors = require(script.Parent.DiveActors)
+local DiveFinds = require(script.Parent.DiveFinds)
 local DiveGate = require(script.Parent.DiveGate)
 local DiveMoods = require(script.Parent.DiveMoods)
 local FishModel = require(ReplicatedStorage.Shared.FishModel)
 local Fishing = require(ReplicatedStorage.Shared.Fishing)
+local ModelInfo = require(ReplicatedStorage.Shared.ModelInfo)
 local Skins = require(ReplicatedStorage.Shared.Skins)
 local Sprites = require(script.Parent.Sprites)
 local Ui = require(script.Parent.Ui)
@@ -51,6 +55,13 @@ local GLOW: { [string]: Color3 } = {
 	dive_shelf_frozen_a = rgb(140, 232, 255),
 	dive_nest_frozen = rgb(140, 232, 255),
 	dive_land_frozen = rgb(110, 214, 255),
+	-- Гнёзда мелководья и рифа (art/harbor/nests.py): у каждого свой свет.
+	dive_nest_pier_1 = rgb(255, 214, 120),
+	dive_nest_pier = rgb(255, 236, 150),
+	dive_nest_pier_3 = rgb(255, 206, 90),
+	dive_nest_reef_1 = rgb(255, 190, 240),
+	dive_nest_reef = rgb(150, 255, 236),
+	dive_nest_reef_3 = rgb(90, 250, 255),
 }
 -- Город светится бирюзой, а часы, рынок и врата — тёплым золотом.
 for _, name in
@@ -157,13 +168,24 @@ end
 
 -- Ярусы: по две стены с каждой стороны, дальняя стена и убранство секции — уступы и отроги. Стены
 -- стоят лицом к крючку. Убранство всех трёх секций собрано заранее, в ярусе стоит только своё.
-type Band = { model: Model, decor: { Model }, zone: number, section: number, y: number }
-type Built = { model: Model, decor: { Model } }
+-- spot — полка под находку (DiveFinds): вещь на ней каждый раз новая.
+type Band = {
+	model: Model,
+	decor: { Model },
+	spot: CFrame?,
+	find: DiveFinds.Find?,
+	zone: number,
+	section: number,
+	y: number,
+}
+type Built = { model: Model, decor: { Model }, spot: CFrame? }
 local pool: { { Built } } = {}
 for i = 1, #Config.Zones do
 	pool[i] = {}
 end
 local built = 0
+local SHELVES = { "c", "a", "d", "b" }
+local PERCH = { x = 31, y = 10, z = -15, turn = 0.9, scale = 1.35 }
 
 local function buildBand(zone: number): Built
 	local id = Config.Zones[zone].id
@@ -181,16 +203,30 @@ local function buildBand(zone: number): Built
 	if odd and zone ~= 2 then
 		put(`dive_cliff_{id}_a`, CFrame.new(0, 3, -92), model, 1.5)
 	end
+	local near = if odd then 1 else -1 -- с какой стороны уступ ближе
+	-- Напротив уступа — полка с находкой.
+	local spot: CFrame? = nil
+	if Skins.has(`dive_perch_{id}`) then
+		local at = yaw(-near * PERCH.x, PERCH.y + rng:NextNumber(-1, 1), PERCH.z, near * PERCH.turn)
+		put(`dive_perch_{id}`, at, model, PERCH.scale)
+		spot = at * CFrame.new(0, 0.1, 4.2 * PERCH.scale)
+	end
 	model.WorldPivot = CFrame.new()
 
+	-- Четыре разных уступа по кругу: у соседних ярусов они не совпадают.
+	local kinds = if Skins.has(`dive_shelf_{id}_d`) then SHELVES else { "a", "b" }
+	local turnOf = built
 	local decor: { Model } = {}
 	for section = 1, 3 do
 		local set = Instance.new("Model")
 		set.Name = "Decor" .. section
-		local near = if odd then 1 else -1 -- с какой стороны уступ ближе
 		local function shelf(side: number, close: boolean, scale: number)
+			turnOf += 1
 			put(
-				`dive_shelf_{id}_{if close then "a" else "b"}`,
+				`dive_shelf_{id}_{if #kinds > 2
+					then kinds[turnOf % #kinds + 1]
+					elseif close then "a"
+					else "b"}`,
 				if close
 					then yaw(side * 35, rng:NextNumber(-8, 0), -4, -side * 1.05)
 					else yaw(side * 29, rng:NextNumber(4, 12), -31, -side * 0.8),
@@ -205,7 +241,7 @@ local function buildBand(zone: number): Built
 		end
 		if section == 3 then
 			put(
-				`dive_shelf_{id}_a`,
+				`dive_shelf_{id}_{kinds[turnOf % #kinds + 1]}`,
 				yaw(near * 27, rng:NextNumber(12, 18), -40, -near * 0.7),
 				set,
 				1.2
@@ -218,7 +254,7 @@ local function buildBand(zone: number): Built
 		set.WorldPivot = CFrame.new()
 		decor[section] = set
 	end
-	return { model = model, decor = decor }
+	return { model = model, decor = decor, spot = spot }
 end
 
 local bands: { Band } = {}
@@ -228,10 +264,25 @@ local function take(zone: number): Built
 	return free or buildBand(zone)
 end
 
+-- Кладёт на полку следующую вещь; прежняя уходит в запас.
+local function dropFind(band: Band)
+	if band.find then
+		band.find.free()
+		band.find = nil
+	end
+end
+local function layFind(band: Band)
+	dropFind(band)
+	if band.spot then
+		band.find = DiveFinds.draw(root)
+	end
+end
+
 local function putBack(band: Band)
+	dropFind(band)
 	band.decor[band.section].Parent = nil
 	band.model.Parent = nil
-	table.insert(pool[band.zone], { model = band.model, decor = band.decor })
+	table.insert(pool[band.zone], { model = band.model, decor = band.decor, spot = band.spot })
 end
 
 local function placeBand(band: Band)
@@ -255,10 +306,19 @@ local function swap(band: Band, zone: number, section: number)
 	end
 	putBack(band)
 	local fresh = take(zone)
-	band.zone, band.model, band.decor = zone, fresh.model, fresh.decor
+	band.zone, band.model, band.decor, band.spot = zone, fresh.model, fresh.decor, fresh.spot
 	placeBand(band)
+	layFind(band)
 	dressBand(band, section)
 	band.model.Parent = root
+end
+
+-- Ярус уехал за край и встаёт с другой стороны: на полке уже новая находка.
+local function recycle(band: Band, zone: number, section: number)
+	if band.zone == zone then
+		layFind(band)
+	end
+	swap(band, zone, section)
 end
 
 -- Модель секции, если она уже есть в игре: гнездо, достопримечательность. Середина биома — прежняя.
@@ -392,19 +452,7 @@ function DiveScene.nest(zone: number, section: number): Nest
 		end
 	end
 	-- У гнёзд начала и конца биома всё своё уже на модели.
-	local bare = if own then 0 else zone
-	if bare == 1 then
-		put("tank_chest", yaw(7.8, -0.35, 2, math.pi + 0.45), model, 1.05)
-		for _, at in
-			{ { -5.8, -7.2, 1.15 }, { -9.4, -5.2, 1.5 }, { 12.4, -3, 1.05 }, { -12.4, -1.6, 1.2 } }
-		do
-			plant("kelp", at[1], at[2], at[3], 0.07)
-		end
-	elseif bare == 2 then
-		put("tank_clam", yaw(8.4, -0.5, 1.4, math.pi + 0.5), model, 1)
-		plant("anemone", -6.8, 3.4, 1.5, 0.06)
-		plant("sea_fan", 3.6, -6.4, 1.5, 0.05)
-	elseif bare == 3 then
+	if zone == 3 and not own then
 		for _, at in { { -8.4, -5.4, 1.7 }, { -12, -2.4, 1.5 }, { 12.6, -3, 1.3 } } do
 			plant("kelp", at[1], at[2], at[3], 0.09)
 		end
@@ -476,7 +524,7 @@ function DiveScene.nest(zone: number, section: number): Nest
 	Ui.new("PointLight", {
 		Color = mood.accent:Lerp(rgb(255, 232, 170), 0.4),
 		Range = 22,
-		Brightness = 0.9,
+		Brightness = if zone <= 2 then 0.35 else 0.9, -- у новых гнёзд светлый песок: ярче он выгорает
 		Shadows = false,
 		Parent = fx,
 	})
@@ -621,17 +669,28 @@ end
 
 -- Кто плавает в этой секции. Крупный житель приплывает сбоку, а не возникает посреди кадра.
 local function school(zone: number, section: number)
-	if shown ~= zone then
+	local fresh = shown ~= zone
+	if fresh then
 		for _, s in if shoals[shown] then shoals[shown].fish else {} do
 			s.model.Parent = nil
 		end
 		shown = zone
+	end
+	if fresh and not DiveActors.schools(zone) then
 		for _, s in buildShoal(zone).fish do
 			s.at = nil
 			s.model.Parent = root
 		end
 	end
 	dance = DiveMoods.of(zone, section).shoal
+	if DiveActors.owns(zone, section) then
+		-- Здесь крупный житель плавает по расписанию (DiveActors.plan).
+		if giant then
+			giant.model.Parent = nil
+			giant = nil
+		end
+		return
+	end
 	-- Секции у поверхности мелькают быстро: жителя меняем, только если его уже успели рассмотреть.
 	local old = giant
 	if old and giantZone == zone and clock - giantAt < 1.3 then
@@ -849,9 +908,26 @@ local LIGHT = {
 local STASH = Vector3.new(0, -420, -60)
 local PIECES = { "cliff_%s_a", "cliff_%s_b", "shelf_%s_a", "shelf_%s_b", "nest_%s", "land_%s" }
 for _, extra in
-	{ "spur_%s_1", "spur_%s_2", "spur_%s_3", "nest_%s_1", "nest_%s_3", "land_%s_1", "land_%s_3" }
+	{
+		"spur_%s_1",
+		"spur_%s_2",
+		"spur_%s_3",
+		"nest_%s_1",
+		"nest_%s_3",
+		"land_%s_1",
+		"land_%s_3",
+		"shelf_%s_c",
+		"shelf_%s_d",
+		"perch_%s",
+	}
 do
 	table.insert(PIECES, extra)
+end
+local WARM: { string } = {}
+for name, info in ModelInfo :: { [string]: { category: string } } do
+	if info.category == "dive" and (name == "sea_octopus" or string.match(name, "^find_")) then
+		table.insert(WARM, name)
+	end
 end
 local stash: { [number]: Model } = {}
 
@@ -865,6 +941,10 @@ local function warmUp(zone: number)
 	for i, piece_ in PIECES do
 		local name = "dive_" .. string.format(piece_, Config.Zones[zone].id)
 		put(name, CFrame.new(STASH + Vector3.new(i * 45 - 160, 0, zone * 45 - 160)), model)
+	end
+	-- Живность и находки: своя копия каждой модели, чтобы текстуры успели приехать.
+	for i, name in if zone == 1 then WARM else {} do
+		Skins.place(name, CFrame.new(STASH + Vector3.new(i * 14 - 160, 0, 200)), model)
 	end
 	model.Parent = workspace
 end
@@ -898,17 +978,21 @@ function DiveScene.raise()
 		return
 	end
 	raised = true
+	DiveFinds.shuffle(BANDS - 1)
 	for i = 1, BANDS do
 		local fresh = take(1)
 		local band: Band = {
 			model = fresh.model,
 			decor = fresh.decor,
+			spot = fresh.spot,
+			find = nil,
 			zone = 1,
 			section = 1,
 			y = TOP - (i - 1) * BAND,
 		}
 		placeBand(band)
 		dressBand(band, 1)
+		layFind(band)
 		band.model.Parent = root
 		bands[i] = band
 	end
@@ -983,6 +1067,7 @@ function DiveScene.hide()
 	table.clear(bands)
 	raised, clearness, sunk = false, 1, 0
 	DiveScene.route(nil)
+	DiveActors.clear()
 	if passing then
 		passing.model.Parent = nil
 		passing = nil
@@ -1025,12 +1110,20 @@ function DiveScene.prepare(deepest: number, section: number)
 			table.insert(pool[zone], buildBand(zone))
 			task.wait()
 		end
-		buildShoal(zone)
+		if zone <= 2 then
+			DiveActors.prepare(zone)
+			DiveFinds.prepare()
+		end
+		if not DiveActors.schools(zone) then
+			buildShoal(zone)
+		end
 		task.wait()
 		for part = 1, if zone == deepest then section else 3 do
-			buildGiant(zone, part)
-			local _, own = sectioned("land", zone, part)
-			if own or part == 2 then
+			if not DiveActors.owns(zone, part) then
+				buildGiant(zone, part)
+			end
+			local _, land = sectioned("land", zone, part)
+			if land or part == 2 then
 				buildLand(zone, part)
 			end
 			task.wait()
@@ -1082,6 +1175,8 @@ function DiveScene.route(new: Route?)
 	end
 	place, placeSection = zone, section
 	local STEPS = 480
+	local legs: { DiveActors.Leg } =
+		{ { zone = zone, section = section, from = 0, to = new.seconds } }
 	for i = 1, STEPS do
 		local z, part = at(i / STEPS)
 		if i == STEPS and not new.up then
@@ -1091,6 +1186,8 @@ function DiveScene.route(new: Route?)
 			local stop: Stop =
 				{ at = i / STEPS * new.seconds, zone = z, section = part, big = z ~= zone }
 			zone, section = z, part
+			legs[#legs].to = stop.at
+			table.insert(legs, { zone = z, section = part, from = stop.at, to = new.seconds })
 			if new.up then
 				-- Наверх быстро: на каждый биом одни ворота и его самая нарядная секция.
 				if not stop.big then
@@ -1111,6 +1208,7 @@ function DiveScene.route(new: Route?)
 			end
 		end
 	end
+	DiveActors.plan(legs, new.seconds, new.up, ORIGIN)
 end
 
 -- Где сейчас крючок: биом и секция.
@@ -1331,12 +1429,18 @@ function DiveScene.step(dt: number, speed: number, t: number): number
 			band.y += speed * dt
 			if speed < 0 and band.y < TOP + BAND - span then
 				band.y += span -- тянем наверх: ярусы идут вниз и появляются сверху
-				swap(band, zone, section)
+				recycle(band, zone, section)
 			elseif speed >= 0 and band.y > TOP + BAND then
 				band.y -= span
-				swap(band, zone, section)
+				recycle(band, zone, section)
 			end
 			placeBand(band)
+		end
+	end
+	for _, band in bands do
+		local find, spot = band.find, band.spot
+		if find and spot then
+			find.step(CFrame.new(ORIGIN.X, band.y, ORIGIN.Z) * spot, t, math.abs(band.y - ORIGIN.Y))
 		end
 	end
 	if passing then
@@ -1349,6 +1453,7 @@ function DiveScene.step(dt: number, speed: number, t: number): number
 		end
 	end
 	swim(dt, speed, t)
+	DiveActors.step(t, dt, place, root)
 	-- Свечение «дышит»: медленно, без мигания.
 	for _, light in glowing do
 		local k = 0.86 + 0.14 * math.sin(t * 2 + light.phase)

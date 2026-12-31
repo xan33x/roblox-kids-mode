@@ -25,7 +25,9 @@
     "Lighting": {
       "$properties": {
         "Technology": "Future",
-        "LightingStyle": { "Enum": 0 },
+        "LightingStyle": {
+          "Enum": 0
+        },
         "PrioritizeLightingQuality": true
       }
     },
@@ -62,6 +64,61 @@
           "RoughnessMap": "rbxassetid://88327100099808",
           "StudsPerTile": 14,
           "MaterialPattern": "Organic"
+        }
+      },
+      "SeaRockPier": {
+        "$className": "MaterialVariant",
+        "$properties": {
+          "BaseMaterial": "Rock",
+          "ColorMap": "rbxassetid://92042960537666",
+          "NormalMap": "rbxassetid://125773286161059",
+          "RoughnessMap": "rbxassetid://84027193275213",
+          "StudsPerTile": 20,
+          "MaterialPattern": "Regular"
+        }
+      },
+      "SeaTurfPier": {
+        "$className": "MaterialVariant",
+        "$properties": {
+          "BaseMaterial": "Rock",
+          "ColorMap": "rbxassetid://109657072059439",
+          "NormalMap": "rbxassetid://85590502422788",
+          "RoughnessMap": "rbxassetid://105620062760039",
+          "StudsPerTile": 20,
+          "MaterialPattern": "Regular"
+        }
+      },
+      "SeaRockReef": {
+        "$className": "MaterialVariant",
+        "$properties": {
+          "BaseMaterial": "Rock",
+          "ColorMap": "rbxassetid://98925927818406",
+          "NormalMap": "rbxassetid://101908146255733",
+          "RoughnessMap": "rbxassetid://116067185164368",
+          "StudsPerTile": 20,
+          "MaterialPattern": "Regular"
+        }
+      },
+      "SeaTurfReef": {
+        "$className": "MaterialVariant",
+        "$properties": {
+          "BaseMaterial": "Rock",
+          "ColorMap": "rbxassetid://110476034107753",
+          "NormalMap": "rbxassetid://78489585190422",
+          "RoughnessMap": "rbxassetid://82765983277989",
+          "StudsPerTile": 20,
+          "MaterialPattern": "Regular"
+        }
+      },
+      "SeaSand": {
+        "$className": "MaterialVariant",
+        "$properties": {
+          "BaseMaterial": "Rock",
+          "ColorMap": "rbxassetid://81842651486943",
+          "NormalMap": "rbxassetid://81287991784880",
+          "RoughnessMap": "rbxassetid://75488741739960",
+          "StudsPerTile": 20,
+          "MaterialPattern": "Regular"
         }
       }
     }

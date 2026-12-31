@@ -8,6 +8,10 @@
 | `aquarium.py` | `aquarium_base`, `aquarium_column`, `aquarium_rim`, `aquarium_door`, `coral_branch`, `coral_brain`, `coral_tube`, `rock`, `kelp` |
 | `scenery.py` | `palm`, `buoy`, `fence` (секция 8) |
 | `dive.py` | подводный мир погружения: `dive_*`, категория `dive`; ставит `client/DiveScene.luau`. Вид без игры — `dive_preview.py` |
+| `searock.py`, `reefkit.py`, `reefs.py` | первые два биома: листы камня и дна (сшиты, 2048 точек на 20 студов), набор мелочи, стены и уступы `dive_cliff/shelf/spur/perch_pier/reef`. Сетки `Rock`, `Turf`, `Sand` своей картинки не имеют: при загрузке им ставят `Material = Rock` и вариант `SeaRockPier`, `SeaTurfPier`, `SeaRockReef`, `SeaTurfReef`, `SeaSand` (`default.project.json`) |
+| `nests.py` | шесть мест с яйцом для первых двух биомов: замок, цветок, золотой сундук, актиния, коралловая роза, неоновый моллюск |
+| `finds.py` | находки на уступах `find_*`: телефон, рюкзак с крабиком, робот и другие; двигает `client/DiveFinds.luau` |
+| `critter.py`, `octopus.py`, `reeflife.py` | жители первых двух биомов на скелете `sea_*`; позы и пути — `client/DiveActors.luau`, мимика — `client/SeaFace.luau`. Глаз из деталей на костях (`live_eye`): радужка, зрачок, блики, два века, бровь. В игре пока только осьминог |
 | `night.py` | фонарики ночи: `night_*`, категория `night`; ставит `client/Controllers/DayNight.luau` |
 | `nature.py` | растения, камни, водопад, облака, дорожки, обод люка Кракена, бортик пирса: `nature_*`, категория `nature`; расставляет `Game/Nature.luau` |
 | `creatures.py` | чайка и пеликан: тело, крыло из двух частей, сидящая птица; вертолёт, гидроплан с флажками, дирижабль-рыба |

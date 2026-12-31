@@ -747,58 +747,58 @@
  "dive_cliff_pier_a": {
   "category": "dive",
   "size": [
-   48.365,
-   51.017,
-   21.461
+   46.895,
+   49.811,
+   23.504
   ],
   "center": [
-   0.673,
-   5.516,
-   -2.35
+   0.071,
+   3.924,
+   -1.887
   ],
-  "triangles": 10542
+  "triangles": 15312
  },
  "dive_cliff_pier_b": {
   "category": "dive",
   "size": [
-   51.509,
-   53.848,
-   22.077
+   47.385,
+   50.873,
+   23.015
   ],
   "center": [
-   2.633,
-   6.376,
-   -2.123
+   0.402,
+   4.777,
+   -2.424
   ],
-  "triangles": 10540
+  "triangles": 15119
  },
  "dive_cliff_reef_a": {
   "category": "dive",
   "size": [
-   47.793,
-   46.164,
-   20.588
+   53.104,
+   51.108,
+   23.983
   ],
   "center": [
-   0.081,
-   2.416,
-   -2.938
+   3.198,
+   3.833,
+   -1.073
   ],
-  "triangles": 11860
+  "triangles": 17172
  },
  "dive_cliff_reef_b": {
   "category": "dive",
   "size": [
-   48.112,
-   46.308,
-   23.104
+   46.192,
+   47.347,
+   24.141
   ],
   "center": [
-   1.309,
-   2.314,
-   -2.136
+   -0.012,
+   2.652,
+   -1.797
   ],
-  "triangles": 11858
+  "triangles": 18320
  },
  "dive_cliff_volcanic_a": {
   "category": "dive",
@@ -1293,86 +1293,86 @@
  "dive_nest_pier": {
   "category": "dive",
   "size": [
-   32.071,
-   23.535,
-   24.823
+   31.261,
+   25.333,
+   24.261
   ],
   "center": [
-   0.006,
-   -6.96,
-   0.081
+   -0.106,
+   -6.389,
+   0.115
   ],
-  "triangles": 19418
+  "triangles": 34528
  },
  "dive_nest_pier_1": {
   "category": "dive",
   "size": [
-   31.76,
-   28.262,
-   23.969
+   31.222,
+   34.906,
+   25.055
   ],
   "center": [
-   0.168,
-   -4.33,
-   -0.475
+   0.18,
+   -1.231,
+   0.047
   ],
-  "triangles": 12728
+  "triangles": 41530
  },
  "dive_nest_pier_3": {
   "category": "dive",
   "size": [
-   31.525,
-   31.412,
-   25.129
+   31.174,
+   31.452,
+   24.829
   ],
   "center": [
-   -0.29,
-   -3.147,
-   -0.086
+   0.709,
+   -3.457,
+   -0.849
   ],
-  "triangles": 18372
+  "triangles": 53888
  },
  "dive_nest_reef": {
   "category": "dive",
   "size": [
-   30.846,
-   25.847,
-   24.672
+   32.971,
+   25.666,
+   23.819
   ],
   "center": [
-   -0.279,
-   -5.627,
-   0.23
+   0.376,
+   -5.901,
+   0.192
   ],
-  "triangles": 19690
+  "triangles": 41182
  },
  "dive_nest_reef_1": {
   "category": "dive",
   "size": [
-   33.041,
-   25.371,
-   24.649
+   30.964,
+   25.795,
+   24.687
   ],
   "center": [
-   0.167,
-   -5.931,
-   0.443
+   -0.245,
+   -5.831,
+   -0.224
   ],
-  "triangles": 17320
+  "triangles": 36082
  },
  "dive_nest_reef_3": {
   "category": "dive",
   "size": [
-   31.348,
-   26.705,
-   24.881
+   32.003,
+   27.046,
+   25.795
   ],
   "center": [
-   0.317,
-   -5.032,
-   0.423
+   -0.179,
+   -5.255,
+   -1.041
   ],
-  "triangles": 13142
+  "triangles": 40484
  },
  "dive_nest_volcanic": {
   "category": "dive",
@@ -1415,6 +1415,34 @@
    0.086
   ],
   "triangles": 13780
+ },
+ "dive_perch_pier": {
+  "category": "dive",
+  "size": [
+   13.07,
+   10.722,
+   8.511
+  ],
+  "center": [
+   -0.775,
+   -1.621,
+   2.045
+  ],
+  "triangles": 1660
+ },
+ "dive_perch_reef": {
+  "category": "dive",
+  "size": [
+   13.183,
+   8.749,
+   8.448
+  ],
+  "center": [
+   0.12,
+   -2.568,
+   2.337
+  ],
+  "triangles": 2604
  },
  "dive_shelf_atlantis_a": {
   "category": "dive",
@@ -1531,58 +1559,114 @@
  "dive_shelf_pier_a": {
   "category": "dive",
   "size": [
-   20.551,
-   18.231,
-   13.134
+   19.988,
+   15.279,
+   13.78
   ],
   "center": [
-   -0.212,
-   -1.941,
-   4.164
+   -0.322,
+   -3.805,
+   4.078
   ],
-  "triangles": 3730
+  "triangles": 12742
  },
  "dive_shelf_pier_b": {
   "category": "dive",
   "size": [
-   23.398,
-   20.252,
-   14.511
+   23.688,
+   20.14,
+   15.076
   ],
   "center": [
-   0.091,
-   -0.837,
-   4.29
+   0.249,
+   -0.78,
+   4.445
   ],
-  "triangles": 7504
+  "triangles": 11310
+ },
+ "dive_shelf_pier_c": {
+  "category": "dive",
+  "size": [
+   20.22,
+   15.091,
+   13.473
+  ],
+  "center": [
+   0.215,
+   -2.955,
+   3.71
+  ],
+  "triangles": 11648
+ },
+ "dive_shelf_pier_d": {
+  "category": "dive",
+  "size": [
+   19.66,
+   15.773,
+   13.393
+  ],
+  "center": [
+   0.119,
+   -2.523,
+   3.119
+  ],
+  "triangles": 11894
  },
  "dive_shelf_reef_a": {
   "category": "dive",
   "size": [
-   20.522,
-   18.441,
-   14.517
+   19.866,
+   18.768,
+   14.186
   ],
   "center": [
-   -0.16,
-   -2.056,
-   4.441
+   -0.253,
+   -2.205,
+   3.925
   ],
-  "triangles": 13056
+  "triangles": 12152
  },
  "dive_shelf_reef_b": {
   "category": "dive",
   "size": [
-   22.09,
-   18.224,
-   14.867
+   23.139,
+   17.652,
+   15.243
   ],
   "center": [
-   0.18,
-   -2.024,
-   4.572
+   0.502,
+   -2.358,
+   4.317
   ],
-  "triangles": 13854
+  "triangles": 11720
+ },
+ "dive_shelf_reef_c": {
+  "category": "dive",
+  "size": [
+   19.409,
+   15.484,
+   13.651
+  ],
+  "center": [
+   0.261,
+   -2.72,
+   3.429
+  ],
+  "triangles": 12614
+ },
+ "dive_shelf_reef_d": {
+  "category": "dive",
+  "size": [
+   19.263,
+   16.465,
+   13.191
+  ],
+  "center": [
+   0.248,
+   -2.188,
+   3.785
+  ],
+  "triangles": 11998
  },
  "dive_shelf_volcanic_a": {
   "category": "dive",
@@ -1783,86 +1867,86 @@
  "dive_spur_pier_1": {
   "category": "dive",
   "size": [
-   18.566,
-   16.177,
-   10.76
+   18.882,
+   13.677,
+   11.386
   ],
   "center": [
-   -0.374,
-   -1.008,
-   3.277
+   -0.047,
+   -1.998,
+   3.427
   ],
-  "triangles": 6936
+  "triangles": 10776
  },
  "dive_spur_pier_2": {
   "category": "dive",
   "size": [
-   17.646,
-   17.15,
-   10.321
+   18.067,
+   17.163,
+   10.55
   ],
   "center": [
-   -0.19,
-   -0.585,
-   2.933
+   0.15,
+   -0.25,
+   2.821
   ],
-  "triangles": 7644
+  "triangles": 11302
  },
  "dive_spur_pier_3": {
   "category": "dive",
   "size": [
-   19.592,
-   15.396,
-   11.596
+   19.701,
+   14.767,
+   11.706
   ],
   "center": [
-   -0.226,
-   -1.469,
-   2.94
+   -0.215,
+   -1.499,
+   2.859
   ],
-  "triangles": 9988
+  "triangles": 10216
  },
  "dive_spur_reef_1": {
   "category": "dive",
   "size": [
-   18.235,
-   12.782,
-   10.289
+   18.438,
+   12.128,
+   10.908
   ],
   "center": [
-   -0.432,
-   -2.704,
-   2.716
+   -0.028,
+   -2.59,
+   3.159
   ],
-  "triangles": 10356
+  "triangles": 13152
  },
  "dive_spur_reef_2": {
   "category": "dive",
   "size": [
-   18.411,
-   17.28,
-   11.633
+   18.434,
+   16.835,
+   11.838
   ],
   "center": [
-   0.05,
-   -0.509,
-   3.815
+   0.373,
+   -0.316,
+   3.792
   ],
-  "triangles": 8292
+  "triangles": 9164
  },
  "dive_spur_reef_3": {
   "category": "dive",
   "size": [
-   18.593,
-   16.776,
-   11.295
+   18.727,
+   16.107,
+   11.152
   ],
   "center": [
-   0.155,
-   -0.755,
-   3.206
+   0.122,
+   -0.981,
+   2.925
   ],
-  "triangles": 7072
+  "triangles": 10550
  },
  "dive_spur_volcanic_1": {
   "category": "dive",
@@ -1960,6 +2044,202 @@
    0.0
   ],
   "triangles": 440
+ },
+ "find_anchor": {
+  "category": "dive",
+  "size": [
+   6.915,
+   6.696,
+   3.683
+  ],
+  "center": [
+   -0.323,
+   2.898,
+   0.154
+  ],
+  "triangles": 7198
+ },
+ "find_backpack": {
+  "category": "dive",
+  "size": [
+   6.166,
+   7.258,
+   4.071
+  ],
+  "center": [
+   -0.069,
+   3.179,
+   0.114
+  ],
+  "triangles": 8754
+ },
+ "find_board": {
+  "category": "dive",
+  "size": [
+   5.799,
+   6.38,
+   3.932
+  ],
+  "center": [
+   -0.267,
+   2.74,
+   0.335
+  ],
+  "triangles": 5242
+ },
+ "find_bottle": {
+  "category": "dive",
+  "size": [
+   6.185,
+   3.914,
+   3.497
+  ],
+  "center": [
+   0.025,
+   1.371,
+   0.209
+  ],
+  "triangles": 3562
+ },
+ "find_camera": {
+  "category": "dive",
+  "size": [
+   6.273,
+   4.561,
+   3.865
+  ],
+  "center": [
+   -0.075,
+   1.831,
+   0.179
+  ],
+  "triangles": 5628
+ },
+ "find_clock": {
+  "category": "dive",
+  "size": [
+   5.11,
+   6.512,
+   3.534
+  ],
+  "center": [
+   -0.001,
+   2.806,
+   0.093
+  ],
+  "triangles": 5622
+ },
+ "find_crab": {
+  "category": "dive",
+  "size": [
+   1.58,
+   1.053,
+   0.809
+  ],
+  "center": [
+   0.0,
+   0.068,
+   0.085
+  ],
+  "triangles": 2120
+ },
+ "find_helmet": {
+  "category": "dive",
+  "size": [
+   6.282,
+   7.07,
+   4.565
+  ],
+  "center": [
+   0.045,
+   3.085,
+   0.075
+  ],
+  "triangles": 8810
+ },
+ "find_phone": {
+  "category": "dive",
+  "size": [
+   5.397,
+   7.529,
+   3.043
+  ],
+  "center": [
+   -0.184,
+   3.315,
+   0.07
+  ],
+  "triangles": 4647
+ },
+ "find_robot": {
+  "category": "dive",
+  "size": [
+   5.182,
+   6.465,
+   3.654
+  ],
+  "center": [
+   -0.056,
+   2.783,
+   0.208
+  ],
+  "triangles": 4800
+ },
+ "find_sneaker": {
+  "category": "dive",
+  "size": [
+   6.147,
+   4.922,
+   3.189
+  ],
+  "center": [
+   -0.085,
+   2.011,
+   0.091
+  ],
+  "triangles": 7538
+ },
+ "find_submarine": {
+  "category": "dive",
+  "size": [
+   7.197,
+   5.441,
+   3.61
+  ],
+  "center": [
+   0.011,
+   2.271,
+   0.065
+  ],
+  "triangles": 5154
+ },
+ "find_teapot": {
+  "category": "dive",
+  "size": [
+   6.922,
+   4.743,
+   4.254
+  ],
+  "center": [
+   -0.127,
+   1.922,
+   0.28
+  ],
+  "triangles": 5034
+ },
+ "find_ukulele": {
+  "category": "dive",
+  "size": [
+   5.83,
+   7.242,
+   3.722
+  ],
+  "center": [
+   -0.269,
+   3.171,
+   0.254
+  ],
+  "triangles": 6192
  },
  "flamingo": {
   "category": "beach",
@@ -4274,6 +4554,48 @@
   ],
   "triangles": 748
  },
+ "sea_angel": {
+  "category": "dive",
+  "size": [
+   1.167,
+   2.88,
+   2.926
+  ],
+  "center": [
+   0.0,
+   0.044,
+   0.087
+  ],
+  "triangles": 1130
+ },
+ "sea_anthias": {
+  "category": "dive",
+  "size": [
+   1.157,
+   1.378,
+   3.356
+  ],
+  "center": [
+   0.0,
+   0.029,
+   0.362
+  ],
+  "triangles": 1102
+ },
+ "sea_clown": {
+  "category": "dive",
+  "size": [
+   1.343,
+   1.679,
+   2.966
+  ],
+  "center": [
+   0.0,
+   0.072,
+   0.227
+  ],
+  "triangles": 1130
+ },
  "sea_crates": {
   "category": "sea",
   "size": [
@@ -4287,6 +4609,20 @@
    0.546
   ],
   "triangles": 2944
+ },
+ "sea_damsel": {
+  "category": "dive",
+  "size": [
+   1.243,
+   1.641,
+   2.886
+  ],
+  "center": [
+   0.0,
+   0.04,
+   0.277
+  ],
+  "triangles": 1102
  },
  "sea_fan": {
   "category": "aquarium",
@@ -4302,6 +4638,20 @@
   ],
   "triangles": 3730
  },
+ "sea_manta": {
+  "category": "dive",
+  "size": [
+   9.2,
+   0.995,
+   8.111
+  ],
+  "center": [
+   0.0,
+   0.103,
+   1.245
+  ],
+  "triangles": 4548
+ },
  "sea_mine": {
   "category": "sea",
   "size": [
@@ -4315,6 +4665,48 @@
    0.0
   ],
   "triangles": 5576
+ },
+ "sea_octopus": {
+  "category": "dive",
+  "size": [
+   12.073,
+   9.359,
+   12.073
+  ],
+  "center": [
+   0.0,
+   -0.51,
+   0.0
+  ],
+  "triangles": 25724
+ },
+ "sea_pup": {
+  "category": "dive",
+  "size": [
+   2.714,
+   1.798,
+   4.44
+  ],
+  "center": [
+   0.0,
+   0.349,
+   0.37
+  ],
+  "triangles": 1406
+ },
+ "sea_sardine": {
+  "category": "dive",
+  "size": [
+   1.072,
+   0.994,
+   3.21
+  ],
+  "center": [
+   0.0,
+   0.017,
+   0.155
+  ],
+  "triangles": 1070
  },
  "shell_fire": {
   "category": "gun",
