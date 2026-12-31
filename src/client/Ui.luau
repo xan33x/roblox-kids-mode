@@ -645,7 +645,7 @@ local ICONS: { { image: string, at: { [string]: Vector2 } } } = {
 }
 
 -- Кубики удачи (art/harbor/dice.py -- icons): die_gray, die_gold, die_rainbow, die_royal.
-local DICE = "rbxassetid://93592060793155"
+local DICE = "rbxassetid://83498981505706"
 local DICE_AT: { [string]: number } =
 	{ die_gray = 0, die_gold = 256, die_rainbow = 512, die_royal = 768 }
 

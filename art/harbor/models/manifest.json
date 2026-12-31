@@ -828,6 +828,48 @@
   ],
   "triangles": 7575
  },
+ "dive_land_atlantis": {
+  "category": "dive",
+  "size": [
+   41.881,
+   48.495,
+   21.536
+  ],
+  "center": [
+   0.173,
+   8.991,
+   4.56
+  ],
+  "triangles": 18716
+ },
+ "dive_land_atlantis_1": {
+  "category": "dive",
+  "size": [
+   49.56,
+   42.554,
+   20.015
+  ],
+  "center": [
+   0.069,
+   5.973,
+   5.256
+  ],
+  "triangles": 17560
+ },
+ "dive_land_atlantis_3": {
+  "category": "dive",
+  "size": [
+   39.528,
+   50.207,
+   19.464
+  ],
+  "center": [
+   0.583,
+   9.985,
+   4.668
+  ],
+  "triangles": 22170
+ },
  "dive_land_frozen": {
   "category": "dive",
   "size": [
@@ -1093,6 +1135,34 @@
    -0.18
   ],
   "triangles": 15578
+ },
+ "dive_nest_atlantis_1": {
+  "category": "dive",
+  "size": [
+   32.637,
+   32.781,
+   23.744
+  ],
+  "center": [
+   -0.012,
+   -2.489,
+   0.458
+  ],
+  "triangles": 18380
+ },
+ "dive_nest_atlantis_3": {
+  "category": "dive",
+  "size": [
+   31.657,
+   33.785,
+   24.988
+  ],
+  "center": [
+   -0.461,
+   -1.995,
+   -0.432
+  ],
+  "triangles": 15426
  },
  "dive_nest_frozen": {
   "category": "dive",

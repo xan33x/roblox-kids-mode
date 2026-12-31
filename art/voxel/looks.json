@@ -120,7 +120,7 @@
 "column_crab": {},
 "mosaic_guppy": {"scatter": 0.16, "colors": 14},
 "coin_fish": {"scatter": 0.18},
-"temple_shrimp": {},
+"temple_shrimp": {"colors": 14},
 "amphora_eel": {"colors": 13},
 "statue_seahorse": {"glow": [[0.44, 0.56]]},
 "harp_fish": {"scatter": 0.16, "colors": 15, "glow": [[0.44, 0.56]], "value": 0.8},

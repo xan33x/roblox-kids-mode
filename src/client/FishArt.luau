@@ -63,14 +63,14 @@ local SHEETS: { Sheet } = {
 			.. "ghost_captain twin_shark cyclops_urchin baby_kraken shipwreck_turtle abyss_angel kraken_queen",
 	},
 	{
-		fish = "FISH9",
-		clay = "CLAY9",
+		fish = "rbxassetid://136242989189580",
+		clay = "rbxassetid://90478625074424",
 		ids = "marble_minnow column_crab mosaic_guppy coin_fish temple_shrimp amphora_eel statue_seahorse harp_fish "
 			.. "scroll_ray laurel_koi gladiator_crab bronze_turtle medusa_jelly hippocampus clockwork_crab siren_fish",
 	},
 	{
-		fish = "FISH10",
-		clay = "CLAY10",
+		fish = "rbxassetid://89435643664542",
+		clay = "rbxassetid://134438615625569",
 		ids = "golden_dolphin triton_guard sphinx_ray mosaic_whale minotaur_shark royal_hydra pegasus_seahorse "
 			.. "oracle_octopus poseidon_colossus",
 	},

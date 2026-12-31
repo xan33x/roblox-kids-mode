@@ -37,8 +37,9 @@ def paint(which, p, n, colors):
     x, y, z = p.T
     color, height, rough = pk.base(p, colors["Main"], 0.16)
     fins = np.clip(step(0.42, 0.5, y) + step(0.37, 0.43, z) * step(-0.42, -0.36, y) + step(0.34, 0.4, np.abs(x)) * step(-0.36, -0.28, y) + step(-0.38, -0.43, z), 0, 1)
-    # Прожилки: крупная сетка и тонкие веточки.
-    vein = np.maximum(pk.glowline(noise(p * 2.5, 7), 0.12), pk.glowline(noise(p * 3.4, 21), 0.11) * 0.9) * step(-0.34, -0.24, z) * step(-0.58, -0.5, y)
+    # Прожилки: крупная сетка и тонкие веточки, одинаковые с обеих сторон.
+    q = np.stack([np.abs(x), y, z], 1)
+    vein = np.maximum(pk.glowline(noise(q * 2.5, 7), 0.12), pk.glowline(noise(q * 3.4, 21), 0.11) * 0.9) * step(-0.34, -0.24, z) * step(-0.58, -0.5, y)
     color = mix(color, rgb("#8FE6D6"), step(0.1, 0.35, vein) * 0.8)
     color = mix(color, rgb("#10B5A4"), step(0.35, 0.75, vein))
     height -= vein * 0.008
