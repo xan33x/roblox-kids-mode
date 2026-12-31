@@ -1,7 +1,8 @@
 --!strict
 -- Простые позы персонажей поворотом суставов (без анимаций-ассетов), видны всем:
 -- каждый клиент ставит позы всем игрокам рядом по их атрибутам.
---   Carrying (рыба над головой) — руки вверх;
+--   Carrying (рыба в руках) — обе ладони лежат на её брюхе (точки считает shared/FishHold);
+--   Poses.hatch — сценка у яйца всем телом (client/HatchAct, HatchPose);
 --   rod — просто стоит или идёт с удочкой: правая рука держит её перед собой;
 --   CastPose (Systems/Fishing): charge — замах, throw — бросок, hold — держит удочку, reel — тянет;
 --   haul — вытаскивает рыбу (client/HaulScene);
@@ -16,8 +17,10 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
+local BodyRig = require(script.Parent.Parent.BodyRig)
 local CastPose = require(script.Parent.Parent.CastPose)
 local GunPose = require(script.Parent.Parent.GunPose)
+local HatchPose = require(script.Parent.Parent.HatchPose)
 local TrainMotion = require(script.Parent.Parent.TrainMotion)
 local TrainPose = require(script.Parent.Parent.TrainPose)
 
@@ -37,6 +40,7 @@ local POSES: { [string]: Pose } = {
 	idle = { lean = 0, right = 0, left = 0, shake = 0, speed = 10 },
 	rod = { lean = 0, right = 1.15, left = 0, shake = 0, speed = 12, firm = true },
 	carry = { lean = 0.05, right = 2.95, left = 2.95, shake = 0, speed = 12 },
+	load = { lean = 0.07, right = 0, left = 0, shake = 0, speed = 12 },
 	charge = { lean = 0.2, right = 2.9, left = 0.5, shake = 0.02, speed = 10 },
 	throw = { lean = -0.3, right = 1.1, left = 0.2, shake = 0, speed = 30 },
 	wind = { lean = 0.35, right = 3.1, left = 0.6, shake = 0.02, speed = 9 },
@@ -59,6 +63,8 @@ type Current = { lean: number, right: number, left: number }
 Poses.actors = {} :: { [Model]: string }
 -- Стойка двойника всем телом, если он R15; у старого R6 остаётся поза из actors.
 Poses.bodies = {} :: { [Model]: CastPose.State }
+-- Сценка у яйца: и двойник, и настоящий игрок после Кракена.
+Poses.hatch = {} :: { [Model]: HatchPose.State }
 -- Поза поверх атрибутов, пока её не уберут.
 Poses.acts = {} :: { [Player]: string }
 -- Стойка с ружьём: каждый кадр ставит Controllers/KrakenFight, nil — опустить.
@@ -206,6 +212,96 @@ local function castStance(actor: Model): boolean
 	return true
 end
 
+-- Рыба в руках: руки сами тянутся к точкам на её брюхе, куда бы ни качнулось тело при ходьбе.
+local loaded: { [Model]: { w: number, left: Vector3, right: Vector3, over: boolean } } = {}
+
+local function carryStance(character: Model, on: boolean, dt: number)
+	local one = loaded[character]
+	local fish = if on then character:FindFirstChild("CarriedFish") else nil
+	local left, right =
+		if fish then fish:GetAttribute("PalmLeft") else nil,
+		if fish then fish:GetAttribute("PalmRight") else nil
+	if fish and typeof(left) == "Vector3" and typeof(right) == "Vector3" then
+		one = one or { w = 0, left = left, right = right, over = false }
+		one.left, one.right, one.over = left, right, fish:GetAttribute("Over") == true
+		one.w = math.min(1, one.w + dt / 0.2)
+		loaded[character] = one
+	elseif one then
+		one.w -= dt / 0.25
+		if one.w <= 0 then
+			loaded[character] = nil
+			return
+		end
+	else
+		return
+	end
+	local rig = BodyRig.of(character)
+	local rightHand = character:FindFirstChild("RightHand")
+	local leftHand = character:FindFirstChild("LeftHand")
+	if
+		not (
+			rig
+			and rightHand
+			and rightHand:IsA("BasePart")
+			and leftHand
+			and leftHand:IsA("BasePart")
+		)
+	then
+		return
+	end
+	local root, waist = rig.Root, rig.Waist
+	local hips = root.c0 * root.inst.Transform * root.c1:Inverse()
+	local chest = hips * waist.c0 * waist.inst.Transform * waist.c1:Inverse()
+	local out: BodyRig.Pose = {}
+	for side, hand in { Right = rightHand, Left = leftHand } :: { [string]: BasePart } do
+		local fingers, face, pole = BodyRig.cup(side, one.over)
+		BodyRig.palm(
+			rig,
+			out,
+			side,
+			hand,
+			chest,
+			chest * (if side == "Right" then one.right else one.left),
+			chest:VectorToWorldSpace(fingers),
+			chest:VectorToWorldSpace(face),
+			chest:VectorToWorldSpace(pole)
+		)
+	end
+	blend(out, one.w)
+end
+
+-- Сценка у яйца поверх всего остального. Рыбу ставит здесь же, чтобы ладонь и брюхо не
+-- расходились ни на кадр.
+local function hatchStance(character: Model, root: BasePart, actor: boolean, dt: number): boolean
+	local state = Poses.hatch[character]
+	if not state then
+		return false
+	end
+	state.w = math.clamp(state.w + (if state.on then dt / 0.18 else -dt / 0.2), 0, 1)
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	if (state.w <= 0 and not state.on) or not humanoid then
+		Poses.hatch[character] = nil
+		return false
+	end
+	local pose, fish =
+		HatchPose.solve(character, state, root.CFrame, -humanoid.HipHeight - root.Size.Y / 2, dt)
+	if not pose then
+		return false
+	end
+	if actor then
+		local k = state.w * state.w * (3 - 2 * state.w)
+		for j, goal in pose do
+			j.Transform = j.Transform:Lerp(goal, k)
+		end
+	else
+		blend(pose, state.w)
+	end
+	if fish and state.fish then
+		state.fish.model:PivotTo(root.CFrame * fish)
+	end
+	return true
+end
+
 -- Поворот на angle вокруг оси X туловища (а не сустава), поверх анимации.
 local function apply(j: Instance?, angle: number, still: boolean)
 	if not j then
@@ -269,6 +365,13 @@ function Poses.start()
 		current[player] = nil
 		jerkAt[player] = nil
 		stance[player] = nil
+		for _, list in { loaded :: any, Poses.hatch :: any } do
+			for character in list do
+				if not character.Parent then
+					list[character] = nil
+				end
+			end
+		end
 		armed[player], Poses.guns[player], Poses.held[player] = nil, nil, nil
 	end)
 
@@ -331,18 +434,30 @@ function Poses.start()
 			-- R15 тренируется всем телом: обычная поза под стойкой нужна только на вход и выход.
 			local jointed = character:FindFirstChild("LeftFoot") ~= nil
 			local whole = jointed and (name == "train" or name == "gun")
-			local under = if whole then "idle" else name
+			local held = if jointed and name == "carry"
+				then character:FindFirstChild("CarriedFish")
+				else nil
+			local arms = held ~= nil and held:GetAttribute("PalmLeft") ~= nil
+			local acting = Poses.hatch[character] ~= nil
+			local under = if whole or acting then "idle" elseif arms then "load" else name
 			step(player, character, under, dt, jerkAt[player] or -10)
 			trainStance(player, character, root, whole and name == "train", dt)
 			gunStance(player, character, root, dt)
+			carryStance(character, arms and not acting, dt)
+			hatchStance(character, root, false, dt)
 		end
 		for actor, name in Poses.actors do
 			if actor.Parent then
 				if not castStance(actor) then
 					step(actor, actor, name, dt, Poses.tugs[actor] or -10)
 				end
+				local root = actor:FindFirstChild("HumanoidRootPart")
+				if root and root:IsA("BasePart") then
+					hatchStance(actor, root, true, dt)
+				end
 			else
 				Poses.actors[actor], Poses.bodies[actor] = nil, nil
+				Poses.hatch[actor] = nil
 				current[actor] = nil
 			end
 		end

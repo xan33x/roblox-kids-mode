@@ -1,7 +1,7 @@
 --!strict
 -- Подъём с яйцом обратно сквозь все биомы (Controllers/Cast, сразу после поклёвки). Крючок рвётся
 -- вверх рывками: на каждый рывок мир дёргается вниз, а из яйца вылетает икс и вливается в общий счёт
--- (HaulScene.begin). Скорость сама: бросок в начале и всё медленнее к поверхности (Fishing.rush).
+-- (HaulScene.begin). Скорость сама: бросок в начале, дальше почти ровно (Fishing.rush).
 -- Навстречу летят подарки ×2 (client/GiftCatch). Счётчик метров бежит к нулю, биомы сменяются в
 -- обратном порядке. Кончается у самой поверхности, дальше — HaulScene.play.
 
@@ -33,7 +33,7 @@ export type Stage = {
 	alive: () -> boolean,
 	view: (frame: (dt: number) -> ()) -> (),
 	tug: (power: number) -> (), -- рывок
-	enter: (zone: number) -> (), -- название биома, вспышка
+	enter: (zone: number, section: number, big: boolean) -> (), -- новая секция или биом
 	meters: (depth: number) -> (),
 	gifts: (clock: number, at: Vector3) -> (), -- кадр подарков: сколько секунд поднимаемся, где яйцо
 }
@@ -49,7 +49,6 @@ function ClimbScene.play(stage: Stage)
 	local egg = stage.egg
 	local deep = stage.zone
 	local clock = 0
-	local zone = deep
 	local ground, turn = stage.ground, stage.turn
 	local chips = score.left()
 	-- Много иксов — подъём чуть длиннее: каждый нужно успеть прочесть.
@@ -65,13 +64,25 @@ function ClimbScene.play(stage: Stage)
 		stage.tug(power)
 	end
 	pull(0.6)
+	local lean, punch = 1, 0 -- ворота толкают камеру то вправо, то влево
+	DiveScene.route({
+		up = true,
+		depth = stage.depth,
+		zone = deep,
+		seconds = seconds,
+		entered = function(zone, section, big)
+			lean, punch = -lean, if big then 1 else 0.5
+			stage.enter(zone, section, big)
+			pull(if big then 0.6 else 0.3)
+		end,
+	})
 
 	stage.view(function(dt: number)
 		dt = math.min(dt, 0.1)
 		clock += dt
 		heave *= math.exp(-3.6 * dt)
 		local x = math.min(clock / seconds, 1)
-		local u, rush = Fishing.rush(x, deep)
+		local u, rush = Fishing.rush(x, deep, true)
 		-- Иксы вылетают через равное время; последний — чуть раньше поверхности.
 		local due = (0.02 + 0.86 * (fired + 1) / math.max(1, chips)) * seconds
 		if fired < chips and clock >= due and clock - chipAt >= H.ChipGap then
@@ -88,22 +99,14 @@ function ClimbScene.play(stage: Stage)
 
 		local depth = if u >= 1 then 0 else Fishing.depthAt(stage.depth, 1 - u)
 		stage.meters(depth)
-		local now = math.min(Fishing.zoneFor(depth), zone)
-		if now < zone then
-			zone = now
-			DiveScene.rise(zone)
-			stage.enter(zone)
-			pull(0.5)
-		end
-
 		local start = smooth(clock / 0.5)
-		local speed = (26 + 27 * rush + 90 * heave) * start
+		-- Наверх летим заметно быстрее, чем опускались.
+		local speed = -DiveScene.step(dt, -(80 + 60 * rush + 90 * heave) * start, clock)
 		ground -= speed * dt
 		if ground > -190 then
 			stage.nest.place(ground)
 		end
-		DiveScene.step(dt, -speed, zone, clock)
-		DiveScene.mood(zone, 1 - math.exp(-5 * dt))
+		DiveScene.mood(1 - math.exp(-6 * dt))
 
 		-- Яйцо рвётся вверх на каждый рывок и чуть отстаёт между ними.
 		turn += dt * (0.7 + 2.4 * heave)
@@ -125,8 +128,10 @@ function ClimbScene.play(stage: Stage)
 			+ Vector3.new(math.noise(clock * 9, 1), math.noise(clock * 9, 5), 0) * 0.5 * heave
 		-- Яйцо чуть выше середины: под ним общий икс.
 		local aim = CFrame.lookAt(eye, at + Vector3.new(0, 0.9, 0))
-		camera.CFrame = camera.CFrame:Lerp(aim, 1 - math.exp(-6 * dt))
-		camera.FieldOfView += (60 + 9 * heave + 1.3 * rush - camera.FieldOfView) * (1 - math.exp(
+		punch *= math.exp(-3.6 * dt)
+		aim *= CFrame.Angles(0, 0, 0.12 * punch * lean)
+		camera.CFrame = camera.CFrame:Lerp(aim, 1 - math.exp(-8 * dt))
+		camera.FieldOfView += (62 + 9 * heave + 4 * rush + 7 * punch - camera.FieldOfView) * (1 - math.exp(
 			-7 * dt
 		))
 		stage.gifts(clock, at)

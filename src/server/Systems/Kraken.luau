@@ -178,6 +178,7 @@ local function reward(player: Player, fighter: Fighter, won: boolean, lane: numb
 				rarity = rare,
 				size = big,
 				mutation = dyed,
+				cast = 1,
 				rod = 1,
 				streak = 1,
 				gifts = 1,

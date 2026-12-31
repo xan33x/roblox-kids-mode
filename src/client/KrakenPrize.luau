@@ -1,8 +1,9 @@
 --!strict
 -- Награда за Кракена (Controllers/KrakenFight): он прячется в люк, и вода выбивает оттуда его яйцо.
 -- Оно висит на струе над люком, моргает и озирается, пока считаются иксы редкости, размера и
--- мутации — те же, что у обычного улова (HaulScene). Потом падает победителю в руки, растёт,
--- трескается, и вылупляется монстр. Остальные видят то же яйцо без чисел (client/KrakenGuest). Кто внутри и сколько денег, уже решил сервер (Systems/Kraken).
+-- мутации — те же, что у обычного улова (HaulScene). Потом падает к победителю, он отскакивает и
+-- таращится на него (client/HatchAct), яйцо растёт, трескается, и вылупляется монстр, которого
+-- победитель ловит в прыжке. Остальные видят то же яйцо без чисел (client/KrakenGuest). Кто внутри и сколько денег, уже решил сервер (Systems/Kraken).
 
 local ContentProvider = game:GetService("ContentProvider")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -11,9 +12,11 @@ local CatchCard = require(script.Parent.CatchCard)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Egg = require(script.Parent.Egg)
 local FishFx = require(script.Parent.FishFx)
+local FishHold = require(ReplicatedStorage.Shared.FishHold)
 local FishModel = require(ReplicatedStorage.Shared.FishModel)
 local Fishing = require(ReplicatedStorage.Shared.Fishing)
 local Format = require(ReplicatedStorage.Shared.Format)
+local HatchAct = require(script.Parent.HatchAct)
 local KrakenStrike = require(script.Parent.KrakenStrike)
 local LuckCount = require(script.Parent.LuckCount)
 local ScreenFx = require(script.Parent.ScreenFx)
@@ -278,7 +281,7 @@ function KrakenPrize.play(stage: Stage)
 		return
 	end
 
-	-- 3. Струя пропала: яйцо испуганно таращится и падает прямо в руки.
+	-- 3. Струя пропала: яйцо испуганно таращится и падает прямо на победителя.
 	local power = math.clamp(math.log10(math.max(1, total)) / 6, 0, 1)
 	local palms = stage.head.Position.Y + stage.head.Size.Y / 2 + 1.1
 	local feet = stand.Y - 2.8
@@ -293,6 +296,29 @@ function KrakenPrize.play(stage: Stage)
 			Vector3.new(0, middle - 0.13 * away, 0) + flat(stand)
 		)
 	end
+	local fighter = root.Parent
+	local act = if fighter and fighter:IsA("Model")
+		then HatchAct.new(fighter, root, { sound = stage.play, shake = screen.shake })
+		else nil
+	if act then
+		place.Destroying:Connect(act.stop)
+	end
+	local under = if act then feet + HatchAct.BASE else palms -- где низ яйца
+	-- Кадр сценки: и рыбак, и яйцо или монстр рядом с ним. low — доля экрана под надписи.
+	local function framed(low: number): CFrame
+		local f = (act :: HatchAct.Act).frame()
+		local view = workspace.CurrentCamera.ViewportSize
+		local half = math.tan(math.rad(25))
+		local usable = 0.88 - low
+		local away = math.max(
+			f.high / (2 * half * usable),
+			f.wide / (2 * half * 0.8 * view.X / math.max(1, view.Y)),
+			11
+		) + f.wide * 0.08
+		local y = f.bottom + f.high / 2 - (0.38 - usable / 2) * 2 * away * half
+		local aim = Vector3.new(f.center.X, y, f.center.Z)
+		return CFrame.lookAt(aim + toward * away + side * away * 0.36 + Vector3.new(0, 1, 0), aim)
+	end
 	jet.Rate = 0
 	wake.Enabled = true
 	wake.Color = ColorSequence.new(tint:Lerp(Ui.WHITE, 0.5), tint)
@@ -301,10 +327,12 @@ function KrakenPrize.play(stage: Stage)
 	local grown = size
 	local start = lamp.Position
 	local caught = shot(egg.height * grown, egg.height * grown)
+	local scared = false
 	from = os.clock()
 	stage.view(function(dt: number)
 		local u = math.clamp((os.clock() - from) / LEAP, 0, 1)
-		local goal = Vector3.new(stand.X, palms + egg.height * grown / 2, stand.Z)
+		local high = egg.height * grown
+		local goal = Vector3.new(stand.X, under + high / 2, stand.Z)
 		-- На миг зависает наверху и рушится вниз.
 		local v = u * u
 		local at = start:Lerp(goal, v) + Vector3.new(0, 4 * 5 * u * (1 - u), 0)
@@ -315,6 +343,15 @@ function KrakenPrize.play(stage: Stage)
 		)
 		egg.eye(math.sin(u * 30) * 0.7, 0.4, false)
 		lamp.Position = at
+		if act then
+			act.watch(at, high * 0.4, high)
+			if u > 0.34 and not scared then
+				scared = true
+				act.startle()
+			end
+			act.step(dt)
+			caught = framed(0.3)
+		end
 		local watch = CFrame.lookAt(caught.Position + Vector3.new(0, 2, 0), at)
 		stage.look(watch:Lerp(caught, smooth((u - 0.6) / 0.4)), 56, dt, 7)
 	end)
@@ -325,10 +362,12 @@ function KrakenPrize.play(stage: Stage)
 
 	-- 4. Поймал. Трещина за трещиной: растёт, жмурится от каждой, дрожит.
 	wake.Enabled, drip.Rate = false, 0
-	stage.play("slam", 0.8)
-	screen.shake(0.6)
-	KrakenStrike.dust(Vector3.new(stand.X, feet, stand.Z), 1.2)
-	local final = grown * (1.12 + 1.6 * power)
+	if not act then
+		stage.play("slam", 0.8)
+	end
+	screen.shake(0.4)
+	KrakenStrike.dust(Vector3.new(stand.X, feet, stand.Z), 1)
+	local final = grown * (if act then 1.08 + 0.95 * power else 1.12 + 1.6 * power)
 	local crackTime = Suspense.seconds(fish)
 	local swell, cracked = grown, os.clock()
 	local bump = 0 -- толчок изнутри
@@ -344,8 +383,17 @@ function KrakenPrize.play(stage: Stage)
 			* tremble
 			* 0.36
 			* swell
-		local at = Vector3.new(stand.X, palms + high / 2, stand.Z)
-		local frame = shot(high, high)
+		local drift = if act then math.sin(t * 2.2) * 0.16 else 0
+		local at = Vector3.new(stand.X, under + high / 2 + drift, stand.Z)
+		local frame
+		if act then
+			act.watch(at, high * 0.4, high)
+			act.tension(k)
+			act.step(dt)
+			frame = framed(0.3)
+		else
+			frame = shot(high, high)
+		end
 		egg.place(
 			CFrame.lookAt(at, at + flat(frame.Position - at))
 					* CFrame.Angles(0, 0, math.sin(t * 28) * 0.06 * tremble + 0.16 * bump)
@@ -361,6 +409,9 @@ function KrakenPrize.play(stage: Stage)
 	local lean = 1
 	local whole = Suspense.run(crackTime, alive, function(i)
 		egg.crack(i)
+		if act then
+			act.crack()
+		end
 		cracked = os.clock()
 		stage.play("squish", 0.7 + i * 0.15)
 		stage.play("slam", 0.9 + i * 0.12)
@@ -371,6 +422,9 @@ function KrakenPrize.play(stage: Stage)
 	end, function(strong)
 		lean = -lean
 		bump = lean * (0.5 + 0.5 * strong)
+		if act then
+			act.knock(strong)
+		end
 		cracked = os.clock()
 		stage.play("squish", 0.5 + 0.3 * strong)
 		screen.shake(0.06 + 0.16 * strong)
@@ -389,17 +443,41 @@ function KrakenPrize.play(stage: Stage)
 	screen.darken(if hype > 0.5 then 0.3 else 0, tint, 0.5)
 	stage.play("slam", 1.1)
 	stage.play("win", 0.9 + 0.3 * hype)
+	local hold = if act and fighter then FishHold.of(model, fighter :: Model) else nil
+	model:PivotTo(CFrame.new(lamp.Position))
 	model.Parent = place
 	FishFx.attach(model, true, 1.6)
+	if act and hold then
+		act.release(model, hold, lamp.Position)
+	end
 	local spot = Vector3.new(stand.X, palms + 0.3 + extents.Y / 2, stand.Z)
 	local hero = shot(extents.Y * 1.1 + 0.3, math.max(extents.X, extents.Z))
 	from = os.clock()
 	local shownAt = from
+	local space = 0.3 -- доля экрана под надписями
+	local cuts = 0 -- сколько смен кадра уже было
 	stage.view(function(dt: number)
 		local t = os.clock() - shownAt
 		if t < 0.5 then
 			local u = t / 0.5
 			model:ScaleTo(full * math.max(0.2, 1 - (1 - u) ^ 3 + math.sin(u * math.pi) * 0.28))
+		end
+		FishModel.animate(rig, t * 1.6)
+		if act then
+			act.step(dt)
+			space += ((if act.caught() then 0.42 else 0.14) - space) * (1 - math.exp(-6 * dt))
+			local cut = act.cuts() ~= cuts
+			cuts = act.cuts()
+			local film, fov = act.shot()
+			if film then
+				stage.look(film, fov, dt, 1000)
+				return
+			end
+			if cut then
+				space = 0.42
+			end
+			stage.look(framed(space), 50, dt, if cut then 1000 else 7)
+			return
 		end
 		model:PivotTo(
 			CFrame.new(spot + Vector3.new(0, math.sin(t * 2.4) * 0.15, 0))
@@ -407,24 +485,31 @@ function KrakenPrize.play(stage: Stage)
 				* CFrame.lookAlong(Vector3.zero, toward + side * 0.45)
 				* CFrame.Angles(-tilt * smooth(t / 0.4), 0, 0)
 		)
-		FishModel.animate(rig, t * 1.6)
 		stage.look(hero * CFrame.new(math.sin(t * 0.5) * 0.8, 0, -t * 0.12), 50, dt, 8)
 	end)
+	-- Кто это и сколько стоит — в миг, когда он его поймал.
+	while act and alive() and not act.held() and os.clock() - shownAt < 5 do
+		task.wait()
+	end
+	if not alive() then
+		return
+	end
+	local countAt = os.clock()
 	stage.card.bottom.Text = "+$0"
 	-- У редкости «monster» это слово уже есть: «MONSTER KRAKEN», а не «MONSTER KRAKEN MONSTER».
 	local monster = Config.FishById[fish.id].rarity == "monster"
 	stage.card.show(fish, if monster then " KRAKEN" else " KRAKEN MONSTER", prize.isNew)
 	local done = false
-	task.delay(0.7, function()
+	task.delay(if act then 0.5 else 0.7, function()
 		if alive() then
 			stage.skip(function()
 				done = true
 			end)
 		end
 	end)
-	local lasts = 4 + 1.6 * hype
-	while alive() and not done and os.clock() - shownAt < lasts do
-		local t = os.clock() - shownAt
+	local lasts = (if act then 3.4 else 4) + 1.6 * hype
+	while alive() and not done and os.clock() - countAt < lasts do
+		local t = os.clock() - countAt
 		local k = smooth((t - 0.15) / 0.9)
 		-- Опыт и новый уровень — в той же строке: большая надпись закрывала бы монстра.
 		stage.card.bottom.Text = "+$"

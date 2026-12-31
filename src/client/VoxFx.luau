@@ -1,11 +1,13 @@
 --!strict
--- Шоу из кубиков вокруг рыбы («живые кубики», решение владельца от 29.12.2026). Чем реже рыба, тем
--- больше шоу: у обычных пузырьки, у редких кольца воды, дальше молнии, монеты с лучами, радуга.
--- Кубики — обычные светящиеся детали, их двигает только этот клиент. Полное шоу идёт в кадре улова
--- и над головой игрока; в аквариуме остаются только частицы (client/FishFx).
+-- Шоу вокруг рыбы (решение владельца от 30.12.2026: вместо крупных кубиков — мелкие и лёгкие).
+-- Правило кадра: главная — рыба. За ней мягкое сияние, вокруг пыль её стихии и не больше двух-трёх
+-- тонких украшений: кометы с лентами, спираль, лучи, монетки, молнии. Всё маленькое, появляется и
+-- тает плавно, цвета — три из палитры рыбы (client/VoxShows).
+-- Рисует и двигает только этот клиент; в аквариуме остаются одни частицы (client/FishFx).
 
 local RunService = game:GetService("RunService")
 
+local Sprites = require(script.Parent.Sprites)
 local Ui = require(script.Parent.Ui)
 local VoxShows = require(script.Parent.VoxShows)
 
@@ -19,373 +21,368 @@ function VoxFx.has(id: string): boolean
 	return VoxShows.of(id) ~= nil
 end
 
--- Цвета кубиков рыбы — для частиц в аквариуме.
-function VoxFx.colors(id: string): { Color3 }?
+-- Цвета и картинка пыли — для частиц в аквариуме.
+function VoxFx.dust(id: string): ({ Color3 }?, string)
 	local show = VoxShows.of(id)
-	return if show then show[1].colors else nil
+	if not show then
+		return nil, "mote"
+	end
+	return show[1].colors, show[1].sprite
 end
 
--- Места всех кубиков шоу за кадр: переносим их одним вызовом, это в разы дешевле.
-local moved: { BasePart } = {}
-local places: { CFrame } = {}
-local function move(part: BasePart, at: CFrame)
-	table.insert(moved, part)
-	table.insert(places, at)
+-- Стихия: крутится ли картинка и какая она по величине рядом с пылинкой.
+local SPINS: { [string]: boolean } =
+	{ petal = true, leaf = true, flake = true, shard = true, glint = true }
+local FLAT: { [string]: boolean } = { petal = true, leaf = true, flake = true }
+
+-- Сцена шоу стоит на месте рыбы и не вертится; всё остальное — точки и источники на ней.
+type Stage = { part: BasePart, shell: BasePart, rng: Random, whole: boolean }
+type Piece = {
+	step: ((t: number, long: number, back: Vector3) -> ())?, -- back — от камеры за рыбу
+	size: ((long: number) -> ())?, -- рыба выросла или сжалась
+}
+
+local function spot(stage: Stage): Attachment
+	return Ui.new("Attachment", { Parent = stage.part })
 end
 
-type Mover = (t: number, at: CFrame, long: number, face: CFrame) -> ()
-
-local function cube(place: Instance, color: Color3, shape: string?): BasePart
-	return Ui.new("Part", {
-		Name = "Vox",
-		Shape = if shape == "coin" then Enum.PartType.Cylinder else Enum.PartType.Block,
-		Material = Enum.Material.Neon,
-		Color = color,
-		Anchored = true,
-		CanCollide = false,
-		CanQuery = false,
-		CanTouch = false,
-		CastShadow = false,
-		Parent = place,
+-- Картинка в воздухе, лицом к камере.
+local function sticker(
+	at: Attachment,
+	sprite: string,
+	color: Color3,
+	clear: number
+): (BillboardGui, ImageLabel)
+	local gui = Ui.new("BillboardGui", {
+		Adornee = at,
+		Size = UDim2.fromScale(0.1, 0.1),
+		LightInfluence = 0,
+		Brightness = 1.2,
+		Parent = at,
 	})
+	local image = Ui.new("ImageLabel", {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		Image = Sprites.Id[sprite],
+		ImageColor3 = color,
+		ImageTransparency = clear,
+		Parent = gui,
+	})
+	return gui, image
 end
 
-local function pick(rng: Random, colors: { Color3 }): Color3
-	return colors[rng:NextInteger(1, #colors)]
+-- Комета: искра и тонкая лента за ней. Ширину и место задаёт тот, кто её ведёт.
+type Comet = { put: (at: Vector3, width: number) -> (), size: (long: number) -> () }
+local function comet(stage: Stage, color: Color3, life: number): Comet
+	local top, low, head = spot(stage), spot(stage), spot(stage)
+	Ui.new("Trail", {
+		Attachment0 = top,
+		Attachment1 = low,
+		Lifetime = life,
+		MinLength = 0.02,
+		FaceCamera = true,
+		LightEmission = 0.35,
+		LightInfluence = 0,
+		Texture = Sprites.Id.ribbon,
+		TextureMode = Enum.TextureMode.Stretch,
+		Color = ColorSequence.new(color:Lerp(Ui.WHITE, 0.2), color),
+		Transparency = Sprites.keys({ { 0, 0.1 }, { 0.5, 0.4 }, { 1, 1 } }),
+		WidthScale = Sprites.keys({ { 0, 1 }, { 1, 0.15 } }),
+		Parent = stage.part,
+	})
+	local gui, image = sticker(head, "glint", color:Lerp(Ui.WHITE, 0.6), 0.05)
+	local reach = 1
+	return {
+		put = function(at: Vector3, width: number)
+			local half = Vector3.new(0, 0.02 * reach * width, 0)
+			top.Position, low.Position, head.Position = at + half, at - half, at
+			image.ImageTransparency = 1 - 0.95 * width
+			image.Rotation += 2
+		end,
+		size = function(long: number)
+			reach = long
+			gui.Size = UDim2.fromScale(long * 0.15, long * 0.15)
+		end,
+	}
 end
 
-local MAKERS: { [string]: (Instance, Act, Random) -> Mover } = {}
+local MAKERS: { [string]: (Stage, Act) -> Piece } = {}
 
-function MAKERS.drift(place: Instance, act: Act, rng: Random): Mover
-	local bits = {}
-	for i = 1, act.count do
-		bits[i] = {
-			part = cube(place, pick(rng, act.colors)),
-			a = rng:NextNumber(0, TAU),
-			r = rng:NextNumber(0.3, 0.85),
-			phase = rng:NextNumber(),
-			size = rng:NextNumber(0.6, 1.5),
-			spin = rng:NextNumber(-3, 3),
-		}
+-- Пыль стихии: всплывает или падает вокруг рыбы.
+function MAKERS.drift(stage: Stage, act: Act): Piece
+	local list: { ParticleEmitter } = {}
+	local spin = SPINS[act.sprite] == true
+	for i, color in act.colors do
+		list[i] = Sprites.emitter(stage.shell, act.sprite, {
+			Color = ColorSequence.new(color:Lerp(Ui.WHITE, 0.35), color),
+			LightEmission = if FLAT[act.sprite] then 0.15 else 0.7,
+			Shape = Enum.ParticleEmitterShape.Sphere,
+			ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume,
+			EmissionDirection = if (act.speed or 1) > 0
+				then Enum.NormalId.Top
+				else Enum.NormalId.Bottom,
+			SpreadAngle = Vector2.new(24, 24),
+			Lifetime = NumberRange.new(1.3, 2.1),
+			Rate = act.count / #act.colors * (if stage.whole then 1 else 0.6),
+			Rotation = NumberRange.new(0, if spin then 360 else 0),
+			RotSpeed = NumberRange.new(if spin then -70 else 0, if spin then 70 else 0),
+		})
 	end
-	return function(t, at, long)
-		for _, b in bits do
-			local k = (b.phase + t * (act.speed or 0.3)) % 1
-			local a = b.a + k * 0.8
-			b.part.Size = Vector3.one
-				* math.max(0.02, long * (act.size or 0.03) * b.size * math.sin(k * math.pi))
-			move(
-				b.part,
-				CFrame.new(
-					at.Position
-						+ Vector3.new(math.cos(a) * b.r, (k - 0.5) * 1.2, math.sin(a) * b.r)
-							* long
-				) * CFrame.Angles(t * b.spin, t * b.spin * 0.7, 0)
-			)
-		end
-	end
-end
-
-function MAKERS.ring(place: Instance, act: Act, rng: Random): Mover
-	local bits = {}
-	for i = 1, act.count do
-		bits[i] = {
-			part = cube(place, pick(rng, act.colors)),
-			a = i / act.count * TAU + rng:NextNumber(-0.06, 0.06),
-			off = rng:NextNumber(-0.03, 0.03),
-			up = rng:NextNumber(-0.03, 0.03),
-			size = rng:NextNumber(0.6, 1.5),
-			beat = rng:NextNumber(0, TAU),
-		}
-	end
-	local radius, tilt = act.radius or 0.8, act.tilt or 0
-	local was = 0
-	return function(t, at, long)
-		for _, b in bits do
-			local a = b.a + t * (act.speed or 0.2) * TAU
-			local r = radius + b.off
-			local x, z = math.cos(a) * r, math.sin(a) * r
-			local y = (act.height or 0) + b.up + x * tilt + 0.02 * math.sin(t * 5 + b.beat)
-			if long ~= was then
-				b.part.Size = Vector3.one * long * 0.05 * b.size
+	return {
+		size = function(long: number)
+			for _, emitter in list do
+				emitter.Size = Sprites.swell(long * (act.size or 0.05))
+				emitter.Speed = NumberRange.new(long * 0.1, long * 0.24)
 			end
-			move(
-				b.part,
-				CFrame.new(at.Position + Vector3.new(x, y, z) * long) * CFrame.Angles(0, -a, 0)
-			)
-		end
-		was = long
-	end
+		end,
+	}
 end
 
--- Лучи всегда лицом к камере и за рыбой.
-function MAKERS.rays(place: Instance, act: Act, _: Random): Mover
-	local bits = {}
-	local each = 5
+-- Кометы бегут по кругу друг за другом.
+function MAKERS.ring(stage: Stage, act: Act): Piece
+	local comets: { Comet } = {}
 	for i = 1, act.count do
-		local color = act.colors[(i - 1) % #act.colors + 1]
-		for j = 1, each do
-			table.insert(bits, {
-				part = cube(place, color),
-				a = i / act.count * TAU,
-				j = j,
-				beat = i * 1.7,
-				long = if i % 2 == 0 then 1 else 0.72,
-			})
-		end
+		comets[i] = comet(stage, act.colors[(i - 1) % #act.colors + 1], 0.75)
 	end
-	return function(t, at, long, face)
-		for _, b in bits do
-			local reach = (act.radius or 0.7)
-				+ b.j * 0.085 * b.long * (1 + 0.12 * math.sin(t * 3 + b.beat))
-			local a = b.a + t * (act.speed or 0.05) * TAU
-			b.part.Size = Vector3.one * long * 0.08 * (1 - 0.14 * b.j)
-			move(
-				b.part,
-				CFrame.new(at.Position)
-					* face
-					* CFrame.new(
-						math.cos(a) * reach * long,
-						math.sin(a) * reach * long,
-						-0.55 * long
-					)
-					* CFrame.Angles(0, 0, a)
-			)
-		end
-	end
-end
-
-function MAKERS.coins(place: Instance, act: Act, rng: Random): Mover
-	local bits = {}
-	for i = 1, act.count do
-		local coin = cube(place, act.colors[1], "coin")
-		coin.Material = Enum.Material.SmoothPlastic
-		local core = cube(place, act.colors[2])
-		core.Material = Enum.Material.SmoothPlastic
-		bits[i] = {
-			coin = coin,
-			core = core,
-			a = i / act.count * TAU,
-			up = rng:NextNumber(-0.42, 0.42),
-			spin = rng:NextNumber(2.2, 4),
-			beat = rng:NextNumber(0, TAU),
-		}
-	end
-	local size = act.size or 0.12
-	return function(t, at, long)
-		for _, b in bits do
-			local a = b.a + t * (act.speed or 0.12) * TAU
-			local r = act.radius or 0.85
-			local cf = CFrame.new(
-				at.Position
-					+ Vector3.new(
-							math.cos(a) * r,
-							b.up + 0.05 * math.sin(t * 2 + b.beat),
-							math.sin(a) * r
-						)
-						* long
-			) * CFrame.Angles(0, t * b.spin + b.beat, 0)
-			b.coin.Size = Vector3.new(size * 0.2, size, size) * long
-			move(b.coin, cf)
-			b.core.Size = Vector3.new(size * 0.26, size * 0.42, size * 0.42) * long
-			move(b.core, cf)
-		end
-	end
-end
-
--- Молния — ломаная из кубиков: пробегает от рыбы наружу и тает. Все молнии вместе начинаются не
--- чаще трёх раз в секунду и ни одна не вспыхивает сразу целиком: мигание чаще вредно для глаз.
-function MAKERS.bolts(place: Instance, act: Act, rng: Random): Mover
-	local LINKS, RUN = 14, 0.55
-	local pace = math.min(1.6, 2.6 / act.count)
-	local grain = 0.06
-	local bolts = {}
-	for i = 1, act.count do
-		local links = {}
-		for j = 1, LINKS do
-			links[j] = cube(place, act.colors[(i - 1) % #act.colors + 1])
-		end
-		bolts[i] = { links = links, round = -1, path = {} :: { Vector3 }, shift = i / act.count }
-	end
-	return function(t, at, long)
-		for _, b in bolts do
-			local clock = t * pace + b.shift
-			local round, k = math.floor(clock), clock % 1
-			if round ~= b.round then
-				b.round = round
-				local way = rng:NextUnitVector()
-				local p = way * 0.3
-				for j = 1, LINKS do
-					b.path[j] = Vector3.new(
-						math.round(p.X / grain) * grain,
-						math.round(p.Y / grain) * grain,
-						math.round(p.Z / grain) * grain
-					)
-					p += way * ((act.radius or 1) - 0.3) / LINKS + rng:NextUnitVector() * 0.05
-				end
+	local radius, tilt = act.radius or 0.7, act.tilt or 0
+	return {
+		size = function(long: number)
+			for _, item in comets do
+				item.size(long)
 			end
-			for j, link in b.links do
-				-- Кубик проявляется, когда до него добежала молния, и тает к концу.
-				local come = (k - j / LINKS * RUN) / (1 - RUN)
-				local shown = math.sin(math.clamp(come, 0, 1) * math.pi)
-				link.Size = Vector3.one * math.max(0.02, long * grain * shown)
-				move(link, CFrame.new(at.Position + b.path[j] * long))
-			end
-		end
-	end
-end
-
--- Радужная лента вьётся вокруг рыбы снизу вверх.
-function MAKERS.helix(place: Instance, act: Act, _: Random): Mover
-	local bits = {}
-	for i = 1, act.count do
-		bits[i] = { part = cube(place, act.colors[1]), k = i / act.count }
-	end
-	return function(t, at, long)
-		for _, b in bits do
-			local a = b.k * TAU * 2.2 - t * (act.speed or 0.4) * TAU
-			local r = (act.radius or 0.5) * (0.8 + 0.35 * b.k)
-			b.part.Color = Color3.fromHSV((b.k * 1.5 - t * 0.4) % 1, 0.75, 1)
-			b.part.Size = Vector3.one * long * 0.068 * (0.35 + 0.65 * math.sin(b.k * math.pi))
-			move(
-				b.part,
-				CFrame.new(
-					at.Position
-						+ Vector3.new(
-								math.cos(a) * r,
-								(b.k - 0.5) * (act.height or 1),
-								math.sin(a) * r
-							)
-							* long
-				) * CFrame.Angles(0, -a, 0)
-			)
-		end
-	end
-end
-
--- Звуковые волны: кольца расходятся от рыбы и тают.
-function MAKERS.sonar(place: Instance, act: Act, _: Random): Mover
-	local EACH = math.floor(26 * (act.power or 1)) -- над головой колец столько же, кубиков меньше
-	local waves = {}
-	for i = 1, act.count do
-		local bits = {}
-		for j = 1, EACH do
-			bits[j] = cube(place, act.colors[(i - 1) % #act.colors + 1])
-		end
-		waves[i] = { bits = bits, phase = i / act.count }
-	end
-	return function(t, at, long)
-		for _, wave in waves do
-			local k = (wave.phase + t * (act.speed or 0.4)) % 1
-			local r = (0.25 + (act.radius or 1) * k) * long
-			local size = Vector3.one * math.max(0.02, long * 0.055 * math.sin(k * math.pi))
-			for j, bit in wave.bits do
-				local a = j / EACH * TAU
-				bit.Size = size
-				move(
-					bit,
-					CFrame.new(at.Position + Vector3.new(math.cos(a) * r, 0, math.sin(a) * r))
-						* CFrame.Angles(0, -a, 0)
+		end,
+		step = function(t: number, long: number)
+			for i, item in comets do
+				local a = (i / #comets + t * (act.speed or 0.3)) * TAU
+				local x = math.cos(a) * radius
+				item.put(
+					Vector3.new(
+						x,
+						(act.height or 0) + x * tilt + 0.03 * math.sin(t * 2.4 + i),
+						math.sin(a) * radius
+					) * long,
+					1
 				)
 			end
-		end
-	end
+		end,
+	}
 end
 
--- Глыбы кувыркаются по кругу: не светятся, на каждой один светящийся кубик.
-function MAKERS.rocks(place: Instance, act: Act, rng: Random): Mover
-	local rocks = {}
+-- Ленты вьются вокруг рыбы снизу вверх: внизу рождаются, наверху тают.
+function MAKERS.helix(stage: Stage, act: Act): Piece
+	local comets: { Comet } = {}
 	for i = 1, act.count do
-		local stone = cube(place, act.colors[1]:Lerp(Color3.fromRGB(44, 40, 54), 0.72))
-		stone.Material = Enum.Material.SmoothPlastic
-		rocks[i] = {
-			stone = stone,
-			spark = cube(place, act.colors[(i - 1) % #act.colors + 1]),
-			a = i / act.count * TAU,
-			up = rng:NextNumber(-0.4, 0.45),
-			far = rng:NextNumber(0.9, 1.15),
-			size = rng:NextNumber(0.7, 1.4),
-			spin = rng:NextNumber(-0.9, 0.9),
-		}
+		comets[i] = comet(stage, act.colors[(i - 1) % #act.colors + 1], 0.7)
 	end
-	local was = 0
-	return function(t, at, long)
-		for _, rock in rocks do
-			local a = rock.a + t * (act.speed or 0.07) * TAU
-			local r = (act.radius or 0.9) * rock.far
-			local size = (act.size or 0.1) * rock.size * long
-			if long ~= was then
-				rock.stone.Size = Vector3.one * size
-				rock.spark.Size = Vector3.one * size * 0.5
+	return {
+		size = function(long: number)
+			for _, item in comets do
+				item.size(long)
 			end
-			local spin = t * rock.spin
-			local cf = CFrame.new(
-				at.Position + Vector3.new(math.cos(a) * r, rock.up, math.sin(a) * r) * long
-			) * CFrame.Angles(spin, spin * 1.3, rock.a)
-			move(rock.stone, cf)
-			move(rock.spark, cf * CFrame.new(size * 0.4, size * 0.4, size * 0.2))
-		end
-		was = long
-	end
+		end,
+		step = function(t: number, long: number)
+			for i, item in comets do
+				local k = (t * (act.speed or 0.4) + i / #comets) % 1
+				local a = (k * 1.7 + i / #comets) * TAU
+				local r = (act.radius or 0.55) * (0.8 + 0.3 * math.sin(k * math.pi))
+				item.put(
+					Vector3.new(math.cos(a) * r, (k - 0.5) * (act.height or 1), math.sin(a) * r)
+						* long,
+					math.sin(k * math.pi)
+				)
+			end
+		end,
+	}
 end
 
--- Туча над рыбой, из неё идёт дождь и бьют молнии.
-function MAKERS.storm(place: Instance, act: Act, rng: Random): Mover
-	local cloud = {}
-	for i = 1, act.count do
-		local puff =
-			cube(place, Color3.fromRGB(96, 100, 128):Lerp(Color3.fromRGB(52, 54, 78), i % 4 / 3))
-		puff.Material = Enum.Material.SmoothPlastic
-		local a, r = rng:NextNumber(0, TAU), math.sqrt(rng:NextNumber()) * (act.radius or 0.4)
-		cloud[i] = {
-			part = puff,
-			at = Vector3.new(math.cos(a) * r, rng:NextNumber(-0.04, 0.07), math.sin(a) * r),
-			size = rng:NextNumber(0.13, 0.24) * (1.25 - r),
-			beat = rng:NextNumber(0, TAU),
-		}
-	end
-	local rain = {}
-	for i = 1, act.count do
-		local a, r = rng:NextNumber(0, TAU), math.sqrt(rng:NextNumber()) * (act.radius or 0.4)
-		rain[i] = {
-			part = cube(place, act.colors[1]),
-			at = Vector3.new(math.cos(a) * r, 0, math.sin(a) * r),
-			phase = rng:NextNumber(),
-		}
-	end
-	local top = act.height or 0.6
-	local strike = MAKERS.bolts(place, {
-		kind = "bolts",
-		count = 3,
-		colors = { act.colors[2], act.colors[3] },
-		radius = 1,
-	}, rng)
-	local was = 0
-	return function(t, at, long, face)
-		for _, puff in cloud do
-			if long ~= was then
-				puff.part.Size = Vector3.one * puff.size * long
-			end
-			local sway = Vector3.new(0, 0.012 * math.sin(t * 1.4 + puff.beat), 0)
-			move(puff.part, CFrame.new(at.Position + (puff.at + sway + Vector3.yAxis * top) * long))
-		end
-		for _, drop in rain do
-			if long ~= was then
-				drop.part.Size = Vector3.new(0.014, 0.075, 0.014) * long
-			end
-			local k = (drop.phase + t * 1.3) % 1
-			move(
-				drop.part,
-				CFrame.new(at.Position + (drop.at + Vector3.yAxis * (top - 0.08 - k * 1.05)) * long)
-			)
-		end
-		was = long
-		strike(t, at, long, face)
-	end
+-- Лучи за рыбой: два слоя медленно кружат навстречу друг другу.
+function MAKERS.rays(stage: Stage, act: Act): Piece
+	local at = spot(stage)
+	local wide, first = sticker(at, "halo", act.colors[1], 0.5)
+	local small, second = sticker(at, "halo", act.colors[2], 0.6)
+	return {
+		size = function(long: number)
+			wide.Size = UDim2.fromScale(long * 1.9, long * 1.9)
+			small.Size = UDim2.fromScale(long * 1.45, long * 1.45)
+		end,
+		step = function(t: number, long: number, back: Vector3)
+			at.Position = back * long * 0.55
+			first.Rotation, second.Rotation = t * 14, -t * 20
+			first.ImageTransparency = 0.5 + 0.08 * math.sin(t * 1.8)
+		end,
+	}
 end
 
--- Чужих рыб с шоу одновременно не больше NEAR и только рядом: у причала бывает толпа, а каждый
--- кубик двигает этот телефон. Дальше остаются частицы.
+-- Монетки и камешки плывут по кругу, каждая в своём ритме.
+local function carousel(stage: Stage, act: Act, sprite: string, flips: boolean): Piece
+	local items = {}
+	for i = 1, act.count do
+		local at = spot(stage)
+		local color = if flips then Ui.WHITE else act.colors[(i - 1) % #act.colors + 1]
+		local gui, image = sticker(at, sprite, color, 0)
+		items[i] = {
+			at = at,
+			gui = gui,
+			image = image,
+			up = stage.rng:NextNumber(-0.34, 0.38),
+			beat = stage.rng:NextNumber(0, TAU),
+			share = stage.rng:NextNumber(0.8, 1.2),
+		}
+	end
+	return {
+		size = function(long: number)
+			for _, item in items do
+				local size = long * (act.size or 0.08) * item.share
+				item.gui.Size = UDim2.fromScale(size, size)
+			end
+		end,
+		step = function(t: number, long: number)
+			for i, item in items do
+				local a = (i / #items + t * (act.speed or 0.12)) * TAU
+				local r = (act.radius or 0.72) * (0.92 + 0.08 * math.sin(t + item.beat))
+				item.at.Position = Vector3.new(
+					math.cos(a) * r,
+					item.up + 0.05 * math.sin(t * 1.8 + item.beat),
+					math.sin(a) * r
+				) * long
+				if flips then
+					item.image.Size =
+						UDim2.fromScale(math.max(0.12, math.abs(math.cos(t * 2.2 + item.beat))), 1)
+				else
+					item.image.Rotation = (t * 40 + item.beat * 57) % 360
+				end
+			end
+		end,
+	}
+end
+function MAKERS.coins(stage: Stage, act: Act): Piece
+	return carousel(stage, act, "coin", true)
+end
+function MAKERS.rocks(stage: Stage, act: Act): Piece
+	return carousel(stage, act, "shard", false)
+end
+
+-- Короткие молнии по краю рыбы: не чаще двух с половиной в секунду и небольшие, глазам не вредно.
+function MAKERS.bolts(stage: Stage, act: Act): Piece
+	local list: { ParticleEmitter } = {}
+	for i = 1, 2 do
+		local color = act.colors[i]
+		list[i] = Sprites.emitter(stage.shell, "bolt", {
+			Color = ColorSequence.new(color:Lerp(Ui.WHITE, 0.5), color),
+			Shape = Enum.ParticleEmitterShape.Sphere,
+			ShapeStyle = Enum.ParticleEmitterShapeStyle.Surface,
+			Speed = NumberRange.new(0.05),
+			Rate = 1.2,
+			Lifetime = NumberRange.new(0.32, 0.5),
+			Rotation = NumberRange.new(0, 360),
+			Transparency = Sprites.keys({ { 0, 1 }, { 0.2, 0 }, { 0.5, 0.2 }, { 1, 1 } }),
+		})
+	end
+	return {
+		size = function(long: number)
+			for _, emitter in list do
+				emitter.Size =
+					Sprites.keys({ { 0, long * 0.2 }, { 0.25, long * 0.32 }, { 1, long * 0.34 } })
+			end
+		end,
+	}
+end
+
+-- Звуковые волны: тонкие кольца расходятся от рыбы.
+function MAKERS.sonar(stage: Stage, act: Act): Piece
+	local emitter = Sprites.emitter(stage.part, "ring", {
+		Color = ColorSequence.new(act.colors[2]:Lerp(Ui.WHITE, 0.4), act.colors[1]),
+		Orientation = Enum.ParticleOrientation.VelocityPerpendicular,
+		EmissionDirection = Enum.NormalId.Top,
+		SpreadAngle = Vector2.zero,
+		Speed = NumberRange.new(0.02),
+		Rate = 0.9,
+		Lifetime = NumberRange.new(1.7),
+		LockedToPart = true,
+		Transparency = Sprites.keys({ { 0, 1 }, { 0.2, 0.35 }, { 0.6, 0.65 }, { 1, 1 } }),
+	})
+	return {
+		size = function(long: number)
+			emitter.Size = Sprites.keys({ { 0, long * 0.5 }, { 1, long * 2 } })
+		end,
+	}
+end
+
+-- Небольшая тучка над рыбой: мягкие клубы, косой дождик и редкая молния.
+function MAKERS.storm(stage: Stage, act: Act): Piece
+	local cloud = Sprites.ghost(CFrame.identity, Vector3.one, stage.part)
+	local puffs = Sprites.emitter(cloud, "mote", {
+		Color = ColorSequence.new(Color3.fromRGB(150, 160, 200), Color3.fromRGB(78, 84, 122)),
+		LightEmission = 0.1,
+		Shape = Enum.ParticleEmitterShape.Box,
+		ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume,
+		Speed = NumberRange.new(0.05),
+		Rate = 16,
+		Lifetime = NumberRange.new(1.4, 2),
+		Transparency = Sprites.keys({ { 0, 1 }, { 0.3, 0.35 }, { 0.7, 0.4 }, { 1, 1 } }),
+		LockedToPart = true,
+	})
+	local rain = Sprites.emitter(cloud, "streak", {
+		Color = ColorSequence.new(act.colors[1]:Lerp(Ui.WHITE, 0.4)),
+		Shape = Enum.ParticleEmitterShape.Box,
+		ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume,
+		EmissionDirection = Enum.NormalId.Bottom,
+		Orientation = Enum.ParticleOrientation.VelocityParallel,
+		SpreadAngle = Vector2.zero,
+		Rate = 18,
+		Lifetime = NumberRange.new(0.5, 0.7),
+		Transparency = Sprites.keys({ { 0, 1 }, { 0.2, 0.3 }, { 0.7, 0.4 }, { 1, 1 } }),
+	})
+	local strike = MAKERS.bolts(stage, act)
+	return {
+		size = function(long: number)
+			cloud.Size = Vector3.new(0.62, 0.08, 0.36) * long
+			puffs.Size = Sprites.swell(long * 0.3)
+			rain.Size = NumberSequence.new(long * 0.09)
+			rain.Speed = NumberRange.new(long * 1.3, long * 1.6)
+			if strike.size then
+				strike.size(long)
+			end
+		end,
+		step = function(_: number, long: number)
+			cloud.CFrame = stage.part.CFrame * CFrame.new(0, (act.height or 0.6) * long, 0)
+		end,
+	}
+end
+
+-- Сияние за рыбой: отделяет её от фона и собирает всё шоу в один цвет.
+local function glow(stage: Stage, colors: { Color3 }): Piece
+	local at = spot(stage)
+	local gui, image = sticker(at, "mote", colors[1], 0.55)
+	return {
+		size = function(long: number)
+			gui.Size = UDim2.fromScale(long * 1.7, long * 1.7)
+		end,
+		step = function(t: number, long: number, back: Vector3)
+			at.Position = back * long * 0.6
+			image.ImageTransparency = 0.58 + 0.07 * math.sin(t * 1.6)
+		end,
+	}
+end
+
+-- Чем занять кадр, если у рыбы задумано много: сначала самое особенное.
+local ORDER = { "drift", "storm", "helix", "bolts", "coins", "sonar", "rays", "rocks", "ring" }
+local function choose(show: { Act }, most: number): { Act }
+	local list = table.clone(show)
+	table.sort(list, function(a: Act, b: Act)
+		local x, y = table.find(ORDER, a.kind) or 99, table.find(ORDER, b.kind) or 99
+		return if x == y then (a.rank or 0) < (b.rank or 0) else x < y
+	end)
+	while #list > most + 1 do
+		table.remove(list)
+	end
+	return list
+end
+
+-- Чужих рыб с шоу одновременно не больше NEAR и только рядом: у причала бывает толпа, а шоу двигает
+-- этот телефон. Дальше остаются частицы.
 local NEAR, SIGHT = 3, 45
 local shows: { [Instance]: number } = {} -- папка шоу → расстояние до камеры
 
@@ -405,25 +402,32 @@ end
 
 export type Show = { destroy: () -> (), enable: (on: boolean) -> () }
 
--- power — сколько кубиков из полного набора показать: в кадре улова 1, над головой меньше.
+-- power: 1 — кадр улова, всё шоу; меньше — рыба над головой, пыль и одно украшение.
 function VoxFx.attach(model: Model, long: number, power: number): Show?
 	local id = model:GetAttribute("FishId")
 	local show = if typeof(id) == "string" then VoxShows.of(id) else nil
 	if not show then
 		return nil
 	end
-	local rng = Random.new()
+	local whole = power >= 1
 	local place = Instance.new("Folder")
 	place.Name = "VoxShow"
-	local movers: { Mover } = {}
-	for _, act in show do
-		local less = table.clone(act)
-		less.count = math.max(3, math.floor(act.count * power + 0.5))
-		less.power = power
-		table.insert(movers, MAKERS[act.kind](place, less, rng))
+	local stage: Stage = {
+		part = Sprites.ghost(CFrame.new(model:GetPivot().Position), Vector3.one * 0.2, place),
+		shell = Sprites.ghost(CFrame.new(model:GetPivot().Position), Vector3.one, place),
+		rng = Random.new(),
+		whole = whole,
+	}
+	local pieces: { Piece } = {}
+	if whole then
+		table.insert(pieces, glow(stage, show[1].colors))
+	end
+	for _, act in choose(show, if not whole then 1 elseif #show > 4 then 3 else 2) do
+		table.insert(pieces, MAKERS[act.kind](stage, act))
 	end
 	place.Parent = workspace
 	local scale = model:GetScale()
+	local was = 0
 	local on = true
 	local link: RBXScriptConnection
 	local function destroy()
@@ -436,9 +440,9 @@ function VoxFx.attach(model: Model, long: number, power: number): Show?
 			destroy()
 			return
 		end
-		local eye = workspace.CurrentCamera.CFrame
-		local at = model:GetPivot()
-		local visible = on and allowed(place, (at.Position - eye.Position).Magnitude, power >= 1)
+		local eye = workspace.CurrentCamera.CFrame.Position
+		local at = model:GetPivot().Position
+		local visible = on and allowed(place, (at - eye).Magnitude, whole)
 		local parent = if visible then workspace else nil
 		if place.Parent ~= parent then
 			place.Parent = parent
@@ -450,15 +454,24 @@ function VoxFx.attach(model: Model, long: number, power: number): Show?
 			return
 		end
 		local size = long * model:GetScale() / scale
-		-- Плоскость лучей: ось −Z смотрит от камеры, поэтому они встают за рыбой.
-		local face = CFrame.lookAt(Vector3.zero, at.Position - eye.Position)
-		local t = os.clock()
-		for _, act in movers do
-			act(t, at, size, face)
+		stage.part.CFrame, stage.shell.CFrame = CFrame.new(at), CFrame.new(at)
+		if math.abs(size - was) > was * 0.04 then
+			was = size
+			stage.shell.Size = Vector3.one * size * 1.05
+			for _, piece in pieces do
+				if piece.size then
+					piece.size(size)
+				end
+			end
 		end
-		workspace:BulkMoveTo(moved, places, Enum.BulkMoveMode.FireCFrameChanged)
-		table.clear(moved)
-		table.clear(places)
+		local way = at - eye
+		local back = if way.Magnitude > 0.01 then way.Unit else -Vector3.zAxis
+		local t = os.clock()
+		for _, piece in pieces do
+			if piece.step then
+				piece.step(t, size, back)
+			end
+		end
 	end)
 	return {
 		destroy = destroy,

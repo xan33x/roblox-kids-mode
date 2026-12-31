@@ -152,4 +152,47 @@ function BodyRig.arm(
 	BodyRig.set(rig, out, side .. "Wrist", lower, handTurn)
 end
 
+-- Рука с раскрытой ладонью: середина ладони в точке touch, пальцы вдоль fingers, сама ладонь
+-- смотрит в сторону face. Локоть — в сторону pole.
+function BodyRig.palm(
+	rig: Rig,
+	out: Pose,
+	side: string,
+	hand: BasePart,
+	chest: CFrame,
+	touch: Vector3,
+	fingers: Vector3,
+	face: Vector3,
+	pole: Vector3
+)
+	local f = if fingers.Magnitude > 1e-3 then fingers.Unit else -Vector3.yAxis
+	local n = face - f * face:Dot(f)
+	n = if n.Magnitude > 1e-3 then n.Unit else f:Cross(Vector3.xAxis).Unit
+	-- У R15 пальцы — вниз по оси Y кисти, а ладонь смотрит к телу: у правой это −X, у левой +X.
+	local sign = if side == "Right" then -1 else 1
+	local turn = CFrame.fromMatrix(Vector3.zero, n * sign, -f)
+	local wrist = rig[side .. "Wrist"]
+	local center = Vector3.new(sign * hand.Size.X * 0.42, -hand.Size.Y * 0.12, 0)
+	local upTurn, lowTurn = BodyRig.twoBones(
+		(chest * rig[side .. "Shoulder"].c0).Position,
+		touch - turn * (center - wrist.c1.Position),
+		rig[side .. "Elbow"].c0.Position - rig[side .. "Shoulder"].c1.Position,
+		wrist.c0.Position - rig[side .. "Elbow"].c1.Position,
+		pole,
+		false
+	)
+	local upper = BodyRig.set(rig, out, side .. "Shoulder", chest, upTurn)
+	local lower = BodyRig.set(rig, out, side .. "Elbow", upper, lowTurn)
+	BodyRig.set(rig, out, side .. "Wrist", lower, turn)
+end
+
+-- Как лежит ладонь под рыбой (shared/FishHold), в системе груди: пальцы, ладонь, локоть.
+function BodyRig.cup(side: string, over: boolean): (Vector3, Vector3, Vector3)
+	local s = if side == "Right" then 1 else -1
+	if over then
+		return Vector3.new(0.45 * s, 0, 1), Vector3.yAxis, Vector3.new(0.9 * s, -0.5, -0.5)
+	end
+	return Vector3.new(-0.3 * s, 0.1, -1), Vector3.yAxis, Vector3.new(0.7 * s, -1, 0.5)
+end
+
 return BodyRig

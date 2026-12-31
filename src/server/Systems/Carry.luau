@@ -1,5 +1,6 @@
 --!strict
--- Пойманную рыбу игрок держит над головой и несёт к своему аквариуму.
+-- Пойманную рыбу игрок держит в двух руках (shared/FishHold) и несёт к своему аквариуму: небольшую
+-- перед собой, крупную на поднятых ладонях. Руки к ней тянет клиент (Controllers/Poses).
 -- У двери аквариума сервер сам кладёт рыбу внутрь, а если мест нет — в запас (FISHES).
 -- Рыба в руках хранится в профиле (profile.carry), поэтому не пропадает при выходе.
 -- Кнопкой или шагом за линию заброса рыба убирается в рюкзак (profile.bag). Удочки в руках
@@ -11,6 +12,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local FishHold = require(ReplicatedStorage.Shared.FishHold)
 local FishModel = require(ReplicatedStorage.Shared.FishModel)
 local Types = require(ReplicatedStorage.Shared.Types)
 local Remotes = require(script.Parent.Parent.Game.Remotes)
@@ -25,7 +27,7 @@ local ASK_AGAIN = 6 -- через сколько секунд снова нап�
 local models: { [Player]: Model } = {}
 local askedAt: { [Player]: number } = {}
 
--- Рыба над головой: редкая и огромная видна всей гавани. Хвостом машет клиент
+-- Рыба в руках: редкая и огромная видна всей гавани. Хвостом машет клиент
 -- (Controllers/AquariumSwim).
 local function buildFish(fish: Types.CaughtFish): Model
 	local model = FishModel.held(fish)
@@ -44,7 +46,7 @@ local function drop(player: Player)
 	player:SetAttribute("CarryFish", nil)
 end
 
--- Прикрепить рыбу над головой персонажа.
+-- Дать рыбу в руки персонажу. У старого R6 рук из двух костей нет: у него она над головой.
 local function attach(player: Player, fish: Types.CaughtFish)
 	drop(player)
 	player:SetAttribute("Carrying", fish.id)
@@ -55,8 +57,19 @@ local function attach(player: Player, fish: Types.CaughtFish)
 		return
 	end
 	local model = buildFish(fish)
-	local extents = model:GetExtentsSize()
-	model:PivotTo(head.CFrame * CFrame.new(0, head.Size.Y / 2 + extents.Y / 2 + 1.4, 0))
+	local hold = FishHold.of(model, character)
+	local torso = character:FindFirstChild("UpperTorso")
+	local base = head
+	if hold and torso and torso:IsA("BasePart") then
+		base = torso
+		model:PivotTo(torso.CFrame * hold.at)
+		model:SetAttribute("PalmLeft", hold.left)
+		model:SetAttribute("PalmRight", hold.right)
+		model:SetAttribute("Over", hold.over)
+	else
+		local extents = model:GetExtentsSize()
+		model:PivotTo(head.CFrame * CFrame.new(0, head.Size.Y / 2 + extents.Y / 2 + 1.4, 0))
+	end
 	for _, part in model:GetDescendants() do
 		if part:IsA("BasePart") then
 			part.Anchored = false
@@ -65,7 +78,7 @@ local function attach(player: Player, fish: Types.CaughtFish)
 			part.CanTouch = false
 			part.Massless = true
 			local weld = Instance.new("WeldConstraint")
-			weld.Part0 = head
+			weld.Part0 = base
 			weld.Part1 = part
 			weld.Parent = part
 		end
@@ -161,7 +174,7 @@ function Carry.start()
 				if not profile or not fish or player:GetAttribute("Casting") then
 					continue
 				end
-				-- После возрождения или входа в игру вернуть рыбу над голову.
+				-- После возрождения или входа в игру вернуть рыбу в руки.
 				local model = models[player]
 				if not model or not model.Parent or model.Parent ~= player.Character then
 					attach(player, fish)

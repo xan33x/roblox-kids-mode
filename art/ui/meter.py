@@ -1,5 +1,5 @@
-"""Заливка шкалы броска: три бесшовные плитки 256×256, в игре они медленно ползут вверх.
-Зелёная — чешуя, голубая — волны с пеной, радужная — переливы со звёздами.
+"""Заливка шкалы броска: шесть бесшовных плиток 256×256, в игре они медленно ползут вверх.
+Снизу вверх: тихая вода, листья, волны, ток, пламя, перламутр (client/BandFx).
 
 blender --background --factory-startup --python-exit-code 1 --python art/ui/meter.py -- [кадр.png]
 """
@@ -44,66 +44,101 @@ def hue(h):
     return out
 
 
-def scales(across, paint):
-    """Черепица чешуи: ряды полукругов, верхний ряд лежит поверх нижнего."""
-    out = np.zeros((S, S, 3), np.float32)
-    done = np.zeros((S, S), bool)
-    rows = across * 3
-    for back in (2, 1, 0):  # сначала самая верхняя чешуя, что достаёт до точки
-        row = np.floor(y * rows) - back
-        shift = (row % 2) * 0.5
-        cx = (np.floor(x * across - shift) + 0.5 + shift) / across
-        cy = row / rows
-        dx, dy = (x - cx) * across, (y - cy) * across
-        r = np.hypot(dx, dy) / 0.63
-        inside = (r < 1) & ~done
-        color = paint(r, dx, dy, (row % rows), np.floor(x * across - shift) % across)
-        out[inside] = color[inside]
-        done |= inside
-    return out
+def noise(freq, seed):
+    """Плавные бесшовные волны: сумма синусов со случайными фазами."""
+    r = np.random.default_rng(seed)
+    out = np.zeros((S, S), np.float32)
+    for _ in range(5):
+        a, b = r.integers(-freq, freq + 1), r.integers(1, freq + 1)
+        out += np.sin(2 * np.pi * (a * x + b * y + r.uniform()))
+    return out / 5
 
 
-def green(r, dx, dy, row, col):
-    odd = ((row * 3 + col * 5) % 4) / 3
-    c = mix(rgb(52, 176, 62), rgb(132, 236, 84), 0.95 - 1.1 * np.clip(dy / 0.63, 0, 1) + 0.3 * odd)
-    c = mix(c, rgb(26, 118, 58), step(0.86, 0.97, r))
-    c = mix(c, rgb(206, 255, 140), step(0.07, 0.02, np.abs(r - 0.76)) * step(0.25, 0.5, dy) * 0.8)
-    return mix(c, rgb(240, 255, 210), step(0.13, 0.07, np.hypot((dx + 0.14) * 0.8, dy - 0.3)) * 0.85)
+def far(px, py):
+    """Расстояние до точки на плитке, которая повторяется."""
+    return np.hypot((x - px + 0.5) % 1 - 0.5, (y - py + 0.5) % 1 - 0.5)
 
 
-def blue():
-    c = mix(rgb(40, 140, 250), rgb(60, 208, 255), 0.5 + 0.5 * np.cos(y * 2 * np.pi * 4))
-    c = np.broadcast_to(c, (S, S, 3)).copy()
-    for k in range(4):
-        edge = (k + 0.5) / 4 + 0.034 * np.sin(2 * np.pi * (x * 2 + k * 0.5))
-        far = (y - edge + 0.5) % 1 - 0.5
-        c = mix(c, rgb(20, 96, 214), step(0.075, 0.0, far) * (far > 0) * 0.75)  # тень под гребнем
-        c = mix(c, rgb(228, 250, 255), step(0.026, 0.019, np.abs(far + 0.012)))  # пена
-        c = mix(c, rgb(150, 232, 255), step(0.012, 0.007, np.abs(far + 0.062)) * 0.8)
-    for bx, by, br in ((0.18, 0.05, 0.034), (0.62, 0.3, 0.028), (0.34, 0.55, 0.03), (0.86, 0.79, 0.036), (0.74, 0.06, 0.018), (0.1, 0.32, 0.018), (0.46, 0.81, 0.02)):
-        d = np.hypot((x - bx + 0.5) % 1 - 0.5, (y - by + 0.5) % 1 - 0.5) / br
-        c = mix(c, rgb(190, 242, 255), step(1.05, 0.9, d) * 0.55)
-        c = mix(c, rgb(240, 253, 255), step(0.24, 0.12, np.abs(d - 0.9)))
+def spots(c, list_, color, k, rim=0.0):
+    for px, py, pr in list_:
+        d = far(px, py) / pr
+        c = mix(c, color, step(1.0, 0.7 if not rim else 0.92, d) * k)
+        if rim:
+            c = mix(c, color, step(0.2, 0.05, np.abs(d - 0.88)) * rim)
+            hx, hy = (x - px + pr * 0.35 + 0.5) % 1 - 0.5, (y - py + pr * 0.4 + 0.5) % 1 - 0.5
+            c = mix(c, rgb(255, 255, 255), step(0.24, 0.1, np.hypot(hx, hy) / pr) * 0.85)
     return c
 
 
+# Шесть зон, шесть стихий. Правило палитры: тон растёт по кругу от воды к теплу, середина насыщенная,
+# тень — тот же тон темнее, блик — почти белый. Рисунок крупный и плавный, без резких линий.
+
+
+def calm():
+    """SOFT: тихая вода и пузырьки."""
+    c = mix(rgb(96, 186, 196), rgb(148, 220, 218), 0.5 + 0.5 * np.sin(2 * np.pi * y + 1.4 * noise(1, 3)))
+    return spots(c, ((0.22, 0.2, 0.085), (0.7, 0.42, 0.11), (0.36, 0.72, 0.065), (0.84, 0.86, 0.055), (0.52, 0.08, 0.045)), rgb(226, 252, 248), 0.24, 0.7)
+
+
+def leaves():
+    """GOOD: листья на ветру."""
+    c = mix(rgb(46, 172, 96), rgb(126, 220, 92), 0.5 + 0.5 * np.sin(2 * np.pi * (y + 0.12 * np.sin(2 * np.pi * x)) + noise(1, 5)))
+    for px, py, pr, turn in ((0.24, 0.2, 0.17, 0.7), (0.72, 0.46, 0.2, -0.5), (0.26, 0.74, 0.16, 0.3), (0.78, 0.92, 0.13, 1.1)):
+        dx, dy = (x - px + 0.5) % 1 - 0.5, (y - py + 0.5) % 1 - 0.5
+        u, v = (dx * np.cos(turn) + dy * np.sin(turn)) / pr, (-dx * np.sin(turn) + dy * np.cos(turn)) / pr
+        w = 0.42 * np.clip(1 - v * v, 0, 1)
+        inside = step(1.08, 0.9, np.abs(u) / np.maximum(w, 1e-3)) * (np.abs(v) < 1)
+        c = mix(c, mix(rgb(178, 244, 118), rgb(226, 255, 168), step(-0.3, 0.3, u)), inside * 0.9)
+        c = mix(c, rgb(74, 190, 92), step(0.05, 0.02, np.abs(u)) * inside * 0.7)
+    return c
+
+
+def surf():
+    """GREAT: волны с мягкой пеной."""
+    c = mix(rgb(34, 118, 236), rgb(70, 196, 255), 0.5 + 0.5 * np.cos(y * 2 * np.pi * 3))
+    for k in range(3):
+        line = (k + 0.5) / 3 + 0.045 * np.sin(2 * np.pi * (x + k / 3)) + 0.012 * np.sin(2 * np.pi * (3 * x + k * 0.4))
+        d = (y - line + 0.5) % 1 - 0.5
+        c = mix(c, rgb(18, 84, 206), step(0.13, 0.0, d) * (d > 0) * 0.55)
+        c = mix(c, rgb(236, 252, 255), step(0.034, 0.016, np.abs(d)))
+        c = mix(c, rgb(150, 228, 255), step(0.03, 0.012, np.abs(d + 0.07)) * 0.55)
+    return spots(c, ((0.2, 0.36, 0.035), (0.76, 0.03, 0.045), (0.6, 0.7, 0.03)), rgb(214, 246, 255), 0.4, 0.8)
+
+
+def volt():
+    """SUPER: фиолетовый ток."""
+    c = mix(rgb(98, 62, 220), rgb(176, 122, 255), 0.5 + 0.5 * noise(1, 8) + 0.3 * np.sin(2 * np.pi * y))
+    for k, (px, amp) in enumerate(((0.28, 0.1), (0.76, 0.085))):
+        saw = np.abs(((y * 3 + k * 0.5) % 1) * 2 - 1) * 2 - 1
+        d = np.abs((x - px - amp * saw + 0.5) % 1 - 0.5)
+        c = mix(c, rgb(214, 170, 255), step(0.12, 0.0, d) * 0.6)
+        c = mix(c, rgb(255, 246, 214), step(0.034, 0.018, d))
+    return spots(c, ((0.52, 0.2, 0.03), (0.06, 0.62, 0.026), (0.5, 0.78, 0.034)), rgb(255, 240, 255), 0.95)
+
+
+def flame():
+    """EPIC: золотое пламя языками."""
+    c = mix(rgb(244, 120, 26), rgb(255, 170, 40), 0.5 + 0.5 * np.sin(2 * np.pi * y))
+    for k, (count, color, k2, wide) in enumerate(((2, rgb(255, 196, 62), 0.95, 0.30), (3, rgb(255, 236, 140), 0.95, 0.15))):
+        for j in range(count):
+            px, py = (j + 0.5 * k + 0.25) / count, (0.18 + j * 0.47 + k * 0.23) % 1
+            dy = (y - py + 0.5) % 1 - 0.5
+            v = (dy + 0.27) / 0.54  # 0 — кончик, 1 — низ
+            w = wide * 0.62 * np.clip(v, 0, 1) ** 0.85 * np.sqrt(np.clip(1 - v ** 5, 0, 1))
+            dx = (x - px - 0.05 * np.sin(v * 5 + j) + 0.5) % 1 - 0.5
+            c = mix(c, color, step(1.1, 0.72, np.abs(dx) / np.maximum(w, 1e-3)) * (v > 0) * (v < 1) * k2)
+    return spots(c, ((0.5, 0.52, 0.024), (0.05, 0.86, 0.03), (0.9, 0.3, 0.022)), rgb(255, 252, 220), 0.95)
+
+
 def rainbow():
-    wave = 0.045 * np.sin(2 * np.pi * (x + y)) + 0.03 * np.sin(2 * np.pi * (2 * x - y))
-    c = hue(y + x * 1.0 + wave)
-    band = 0.5 + 0.5 * np.cos(2 * np.pi * (x * 3 + y * 3 + wave * 3))
-    c = mix(c, rgb(255, 255, 255), band ** 6 * 0.5)
-    for sx, sy, sr, turn in ((0.25, 0.2, 0.125, 0.2), (0.74, 0.46, 0.1, -0.25), (0.3, 0.74, 0.11, 0.1), (0.82, 0.92, 0.07, 0.4), (0.62, 0.12, 0.055, 0), (0.06, 0.48, 0.05, 0.3)):
-        dx, dy = (x - sx + 0.5) % 1 - 0.5, (y - sy + 0.5) % 1 - 0.5
-        a = np.arctan2(dx, -dy) + turn
-        a = np.abs((a + np.pi / 5) % (2 * np.pi / 5) - np.pi / 5)
-        # Край пятиконечной звезды: прямая между лучом и впадиной.
-        px, py = np.cos(a), np.sin(a)
-        q = 0.5
-        bx, by = q * np.cos(np.pi / 5), q * np.sin(np.pi / 5)
-        reach = by / (py * (1 - bx) + by * px)
-        d = np.hypot(dx, dy) / sr / reach
-        c = mix(c, rgb(120, 40, 150), step(1.36, 1.2, d) * 0.55)
-        c = mix(c, rgb(255, 255, 255), step(1.06, 0.98, d))
+    """PERFECT: перламутр — вся радуга, но мягкая, и четырёхлучевые блики."""
+    c = hue(y + x + 0.05 * noise(1, 2))
+    c = mix(c, rgb(255, 255, 255), 0.2 + 0.36 * (0.5 + 0.5 * np.cos(2 * np.pi * (x * 2 + y * 2 + 0.1 * noise(1, 9)))) ** 3)
+    for px, py, pr in ((0.25, 0.22, 0.2), (0.74, 0.5, 0.16), (0.3, 0.78, 0.15), (0.84, 0.94, 0.1), (0.64, 0.12, 0.08)):
+        dx, dy = np.abs((x - px + 0.5) % 1 - 0.5) / pr, np.abs((y - py + 0.5) % 1 - 0.5) / pr
+        star = np.sqrt(dx) + np.sqrt(dy)
+        c = mix(c, rgb(255, 255, 255), step(1.0, 0.86, star))
+        c = mix(c, rgb(255, 255, 255), np.clip(1 - np.hypot(dx, dy) * 1.1, 0, 1) ** 2 * 0.55)
     return c
 
 
@@ -112,7 +147,7 @@ def small(a):
     return np.dstack([a, np.ones((N, N))])[::-1]  # Blender хранит строки снизу вверх
 
 
-tiles = {"green": small(scales(4, green)), "blue": small(blue()), "rainbow": small(rainbow())}
+tiles = {f.__name__: small(f()) for f in (calm, leaves, surf, volt, flame, rainbow)}
 for name, tile in tiles.items():
     save(tile, os.path.join(HERE, f"meter_{name}.png"))
 if sys.argv[-1].endswith(".png"):

@@ -1,22 +1,22 @@
 --!strict
 -- Красота заброса (Controllers/Cast): сила закручивается вокруг кончика удочки, хлыст оставляет в
 -- воздухе дугу, поплавок летит кометой сквозь кольца и режет под собой воду, у воды вспыхивает
--- звездой и бьёт в неё столбом. Цвет — от кубиков удачи, сила — от того, как точно тапнули.
+-- звездой и бьёт в неё столбом. Цвет, ленты и сила — от зоны полоски, в которую попал тап (client/BandFx).
 -- Только вид: всё лежит в одной папке и пропадает вместе со сценой.
-
-local TweenService = game:GetService("TweenService")
 
 local Config = require(game:GetService("ReplicatedStorage").Shared.Config)
 local EpicSound = require(script.Parent.EpicSound)
 local KrakenFx = require(script.Parent.KrakenFx)
 local ScreenFx = require(script.Parent.ScreenFx)
 local SeaFx = require(script.Parent.SeaFx)
+local Sprites = require(script.Parent.Sprites)
 local Ui = require(script.Parent.Ui)
 
 local CastFx = {}
 
 export type Look = {
 	color: Color3,
+	ribbons: { Color3 }, -- три ленты вокруг поплавка
 	power: number, -- 0…1
 	stand: Vector3, -- где стоит рыбак, на досках
 	tip: () -> Vector3, -- кончик удочки
@@ -31,10 +31,8 @@ export type Fx = {
 	destroy: () -> (),
 }
 
-local TEXTURES = "rbxasset://textures/particles/"
-local SPARK = TEXTURES .. "sparkles_main.dds"
-local SMOKE = TEXTURES .. "smoke_main.dds"
-local WAVE = TEXTURES .. "explosion01_shockwave_main.dds"
+local SMOKE = "rbxasset://textures/particles/smoke_main.dds"
+local SPARK, WAVE = Sprites.Id.mote, Sprites.Id.ring
 local WATER = Config.Harbor.WaterLevel
 local ARMS = 3 -- сколько лент кружит вокруг силы
 local HOOPS = { 0.16, 0.36, 0.58, 0.8 } -- на каких долях пути поплавок пробивает кольца
@@ -93,13 +91,13 @@ function CastFx.new(look: Look): Fx
 			Parent = board,
 		})
 	end
-	local rays = layer("rays", color, 0.35)
-	layer("glow", color, 0.4)
-	local heart = layer("spark", Ui.WHITE, 0.15)
+	local rays = layer("rays", color, 0.5)
+	layer("glow", color, 0.55)
+	local heart = layer("spark", pale, 0.35)
 	local function glow(size: number, spin: number)
 		board.Size = UDim2.fromScale(size, size)
 		rays.Rotation = spin * 70
-		heart.Size = UDim2.fromScale(0.42, 0.42)
+		heart.Size = UDim2.fromScale(0.32, 0.32)
 		heart.Rotation = -spin * 40
 	end
 
@@ -134,13 +132,13 @@ function CastFx.new(look: Look): Fx
 		ribbons[i] = Ui.new("Trail", {
 			Attachment0 = a,
 			Attachment1 = b,
-			Lifetime = 0.32,
+			Lifetime = 0.42,
 			MinLength = 0.05,
 			LightEmission = 0.5,
 			LightInfluence = 0,
 			Brightness = 1.3,
 			FaceCamera = true,
-			Color = ColorSequence.new(pale, color),
+			Color = ColorSequence.new(look.ribbons[i]:Lerp(Ui.WHITE, 0.4), look.ribbons[i]),
 			Transparency = keys({ { 0, 0.05 }, { 0.6, 0.45 }, { 1, 1 } }),
 			WidthScale = NumberSequence.new(1, 0),
 			Parent = core,
@@ -161,7 +159,7 @@ function CastFx.new(look: Look): Fx
 				spot = CFrame.Angles(i * 1.05, i * 2.1, 0) * spot
 			end
 			arms[i * 2 - 1].Position = spot
-			arms[i * 2].Position = spot * (1 + 0.24 / math.max(radius, 0.3))
+			arms[i * 2].Position = spot * (1 + 0.34 / math.max(radius, 0.3))
 		end
 	end
 
@@ -186,17 +184,17 @@ function CastFx.new(look: Look): Fx
 
 	-- Комета: огненный хвост из клубов и искр.
 	local tail = Ui.new("ParticleEmitter", {
-		Texture = SMOKE,
+		Texture = SPARK,
 		Color = ColorSequence.new(color),
-		LightEmission = 0.45,
+		LightEmission = 0.35,
 		LightInfluence = 0,
 		Rate = 0,
 		Speed = NumberRange.new(0, 1.4),
 		SpreadAngle = Vector2.new(180, 180),
 		Rotation = NumberRange.new(0, 360),
 		Lifetime = NumberRange.new(0.3, 0.55),
-		Size = keys({ { 0, 1.1 }, { 1, 0.2 } }),
-		Transparency = keys({ { 0, 0.45 }, { 1, 1 } }),
+		Size = keys({ { 0, 1.9 }, { 1, 0.3 } }),
+		Transparency = keys({ { 0, 0.6 }, { 1, 1 } }),
 		Parent = core,
 	})
 	local embers = Ui.new("ParticleEmitter", {
@@ -216,17 +214,17 @@ function CastFx.new(look: Look): Fx
 	-- Ветер полёта: белые штрихи несутся мимо камеры.
 	local wind = ghost("Wind", Vector3.new(26, 16, 4))
 	local streaks = Ui.new("ParticleEmitter", {
-		Texture = SPARK,
+		Texture = Sprites.Id.streak,
 		Color = ColorSequence.new(Ui.WHITE),
 		LightEmission = 0.6,
 		LightInfluence = 0,
 		Orientation = Enum.ParticleOrientation.VelocityParallel,
-		Squash = NumberSequence.new(2.8),
+		Squash = NumberSequence.new(-1.2),
 		EmissionDirection = Enum.NormalId.Front,
 		SpreadAngle = Vector2.zero,
 		Speed = NumberRange.new(55, 80),
 		Lifetime = NumberRange.new(0.35, 0.5),
-		Size = NumberSequence.new(0.28),
+		Size = NumberSequence.new(1.1),
 		Transparency = keys({ { 0, 1 }, { 0.25, 0.35 }, { 1, 0.9 } }),
 		Rate = 0,
 		Parent = wind,
@@ -304,7 +302,7 @@ function CastFx.new(look: Look): Fx
 			for _, side in { -1, 1 } do
 				SeaFx.splash(look.stand + Vector3.new(9 * side, 0, 4), 0.8 + 0.5 * power)
 			end
-			tail.Rate, embers.Rate = 70, 40 + 50 * power
+			tail.Rate, embers.Rate = 40, 24 + 26 * power
 		end,
 		fly = function(at: Vector3, u: number, dt: number)
 			local tip = look.tip()
@@ -320,7 +318,7 @@ function CastFx.new(look: Look): Fx
 				then CFrame.lookAlong(at, way)
 				else CFrame.new(at) * core.CFrame.Rotation
 			orbit(frame, 1.15 + 0.25 * math.sin(u * 9), 24, true)
-			glow(3.6 + 1.2 * power, os.clock())
+			glow(3 + power, os.clock())
 			light.Range, light.Brightness = 22, 2.4
 			if speed > 1 and HOOPS[passed + 1] and u >= HOOPS[passed + 1] then
 				passed += 1
@@ -334,7 +332,7 @@ function CastFx.new(look: Look): Fx
 		end,
 		glint = function(at: Vector3)
 			streaks.Rate, spray.Rate = 0, 0
-			glow(8, os.clock())
+			glow(5.6, os.clock())
 			KrakenFx.sparks(at, Vector3.yAxis, 14, color, 20)
 			hoop(at, Vector3.yAxis, 9)
 			-- На воде загорается цель.
@@ -347,37 +345,18 @@ function CastFx.new(look: Look): Fx
 			board.Enabled = false
 			for _, ribbon in ribbons do
 				ribbon.Enabled = false
+				ribbon:Clear() -- камера летит сквозь них
 			end
-			SeaFx.geyser(spot, 1.25 + 0.55 * power)
+			-- Камера пикирует сюда же отвесно (DiveRide), поэтому вверх ничего не летит: столб воды
+			-- или света залил бы ей весь кадр. Всё расходится кругами по воде.
 			KrakenFx.ring(spot, 34 + 16 * power, color, 0.8)
 			KrakenFx.ring(spot + Vector3.new(0, 0.1, 0), 20, Ui.WHITE, 0.5)
-			KrakenFx.sparks(spot, Vector3.yAxis, 34, color, 58)
-			-- Столб света в небо: у воды яркий, кверху тает.
-			local mast = ghost("Pillar", Vector3.one * 0.2)
-			mast.Position = spot - Vector3.new(0, 1, 0)
-			local low = Ui.new("Attachment", { Parent = mast })
-			local high = Ui.new("Attachment", { Position = Vector3.new(0, 46, 0), Parent = mast })
-			for i, wide in { 5.2, 3, 1.1 } do
-				local beam = Ui.new("Beam", {
-					Attachment0 = low,
-					Attachment1 = high,
-					FaceCamera = true,
-					Width0 = wide,
-					Width1 = wide * 0.7,
-					LightEmission = 0.8,
-					LightInfluence = 0,
-					Color = ColorSequence.new(if i == 3 then Ui.WHITE else color),
-					Transparency = keys(
-						if i == 3
-							then { { 0, 0 }, { 0.5, 0.3 }, { 1, 1 } }
-							else { { 0, 0.55 }, { 0.5, 0.75 }, { 1, 1 } }
-					),
-					Parent = mast,
-				})
-				TweenService:Create(beam, TweenInfo.new(0.7, Enum.EasingStyle.Quad), {
-					Width0 = 0,
-					Width1 = 0,
-				}):Play()
+			for i = 1, 6 do
+				local a = i / 6 * math.pi * 2
+				SeaFx.splash(
+					spot + Vector3.new(math.cos(a), 0, math.sin(a)) * 6.5,
+					0.6 + 0.3 * power
+				)
 			end
 		end,
 		destroy = function()

@@ -707,11 +707,12 @@ function Ui.pattern(name: string, props: { [string]: any }): ImageLabel
 end
 
 -- Подводный фон биома (art/ui/biomes.py). shift 0…1 — какой кусок кадра показать.
-local BIOMES = "rbxassetid://108127337446619"
+local BIOMES = { "rbxassetid://108127337446619", "rbxassetid://132328061178789" } -- по шесть биомов на лист
 function Ui.biome(zone: number, radius: number, shift: number, props: { [string]: any }): ImageLabel
-	local column, row = (zone - 1) % 2, (zone - 1) // 2
+	local cell = (zone - 1) % 6
+	local column, row = cell % 2, cell // 2
 	props.BackgroundTransparency = 1
-	props.Image = BIOMES
+	props.Image = BIOMES[(zone - 1) // 6 + 1]
 	props.ImageRectSize = Vector2.new(440, 337)
 	props.ImageRectOffset = Vector2.new(column * 512 + (2 + 68 * shift) // 1, row * 341 + 2)
 	props.ScaleType = Enum.ScaleType.Crop

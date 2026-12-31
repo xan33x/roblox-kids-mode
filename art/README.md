@@ -77,6 +77,8 @@ return `FILE {model.Name} {buffer.len(bytes)} {text}`
 blender --background --factory-startup --python-exit-code 1 --python art/voxel/build.py -- sardine crab …
 ```
 
+`voxel/belly.py` снимает у всех рыб профиль брюха и пишет `src/shared/FishBelly.luau`: по нему ладони ложатся под рыбу, а не под рамку (`FishHold`). Добавил рыбу или поменял модель — запусти ещё раз, это полминуты.
+
 `voxel/build.py` берёт гладкую рыбу `fish/<вид>/<вид>.glb` и кладёт рыбу из кубиков в `voxel/out/` (в репозиторий не идёт, около 2 МБ на рыбу). Что светится и сильно ли рассыпается хвост — `voxel/looks.json`. Скелет остаётся прежним.
 
 После `LoadAsset`, кроме шагов из раздела 3:
@@ -341,6 +343,27 @@ blender --background --factory-startup --python-exit-code 1 --python art/voxel/b
 | `station_nose` | 78478307896941 | `station_aft` | 83961913954569 |
 | `station_ring` | 126643378338670 | `station_wing` | 120537378297172 |
 | `station_gun` | 107002221990519 | `station_sheets` | 113065660750128 |
+| `dive_land_mangrove_1` | 139934537690514 | `dive_land_mangrove_3` | 78761415351220 |
+| `dive_land_ocean_1` | 113295124005595 | `dive_land_ocean_3` | 114172016521962 |
+| `dive_land_pier_1` | 115377461643296 | `dive_land_pier_3` | 83301937379809 |
+| `dive_land_reef_1` | 136131974022053 | `dive_land_reef_3` | 132862618821237 |
+| `dive_nest_mangrove_1` | 122054046759264 | `dive_nest_mangrove_3` | 83396356870895 |
+| `dive_nest_ocean_1` | 89713309604631 | `dive_nest_ocean_3` | 135428715389670 |
+| `dive_nest_pier_1` | 134845932182559 | `dive_nest_pier_3` | 133528752481051 |
+| `dive_nest_reef_1` | 133785211957667 | `dive_nest_reef_3` | 118439380697925 |
+| `dive_spur_mangrove_1` | 118526055142544 | `dive_spur_mangrove_2` | 129110331757412 |
+| `dive_spur_mangrove_3` | 74658286578786 | `dive_spur_ocean_1` | 94957455130497 |
+| `dive_spur_ocean_2` | 108913008361448 | `dive_spur_ocean_3` | 102687009584993 |
+| `dive_spur_pier_1` | 122326411754169 | `dive_spur_pier_2` | 137551639587271 |
+| `dive_spur_pier_3` | 132904761758691 | `dive_spur_reef_1` | 112537167935600 |
+| `dive_spur_reef_2` | 96695078795064 | `dive_spur_reef_3` | 132169725199077 |
+| `dive_land_frozen_1` | 89912846336758 | `dive_land_frozen_3` | 119926132008350 |
+| `dive_land_volcanic_1` | 98329234332861 | `dive_land_volcanic_3` | 112704631120113 |
+| `dive_nest_frozen_1` | 127737901254102 | `dive_nest_frozen_3` | 140535637302439 |
+| `dive_nest_volcanic_1` | 139230025329678 | `dive_nest_volcanic_3` | 114690571892351 |
+| `dive_spur_frozen_1` | 100869293728501 | `dive_spur_frozen_2` | 87815537208103 |
+| `dive_spur_frozen_3` | 116950459716251 | `dive_spur_volcanic_1` | 86713698864696 |
+| `dive_spur_volcanic_2` | 138668589270245 | `dive_spur_volcanic_3` | 79148725508902 |
 
 Картинки интерфейса (тип `Image`), исходники — `art/ui`, скрипты лежат рядом:
 
@@ -353,7 +376,10 @@ blender --background --factory-startup --python-exit-code 1 --python art/voxel/b
 | `studs.png` | 135004689565062 | плитка со штырьками для кнопок и окон, `client/Ui` |
 | `stickers.png` | 90496710740794 | удочка, рыба, якорь, гантель с толстой обводкой |
 | `dice.png` | 93592060793155 | значки кубиков удачи (`art/harbor/dice.py -- icons`), `client/Ui` |
-| `meter_green.png`, `meter_blue.png`, `meter_rainbow.png` | 77047642893974, 111878413874608, 119313225132058 | заливка шкалы броска, `Controllers/Cast` |
+| `meter_calm.png`, `_leaves`, `_surf`, `_volt`, `_flame`, `_rainbow` | 135846084666853, 93596508043620, 129370942213889, 91676628676823, 103399320855307, 107982439547954 | шесть зон шкалы броска (`meter.py`), `client/BandFx` |
+| `ui/biomebar/*.png` (`biomebar.py`): полоска биома, `client/BiomeBar` | pier fill 139977498975887, dim 78019651126203, frame 127420273282953; reef fill 115018426079446, dim 114272802029902, frame 71694931677270; mangrove fill 129471593201547, dim 86272028365593, frame 77063084584883; ocean fill 89960694158996, dim 70535275196139, frame 121147640726259; frozen fill 121635451916135, dim 102248465914221, frame 133285719274436; volcanic fill 75561199032345, dim 110443463423416, frame 75911550039356; mark 113461980778163, glow 131936894251270, edge 125716212291339 | шесть нарядов и общие метка рекорда, сияние, кромка |
+| `water/*.png` (`water.py`) | bubble 83165672442454, mote 122182709227085, streak 72930877298467, ring 90816327501428, glint 117337786995489, flake 92659735199896, ember 116312999070856, leaf 94338766523029, petal 74906877118541, coin 75855450170972, shard 86896242520076, caustic 129994486272421, ribbon 130856689053344, godray 119905305495381, halo 126155017562510, bolt 99604302285605, note 114801527602813, heart 101578153299945 | частицы: `client/Sprites` |
+| `harbor/textures/ground_*.png` (`harbor/ground.py`), кусочки из-под ног, 4 × 4, пыль 8 × 8 | ground_wood 127543105516312, ground_stone 80914300622617, ground_sand 88431514493306, ground_grass 100611393059810, ground_water 139742060766202, ground_dust 134662386509412 |
 | `fish_1` … `fish_8` | 109819498487236, 117130416463021, 93414390935627, 124288670035321, 120239229680421, 77412023865569, 107974087138363, 74125137364200 | портреты рыб, `client/FishArt` |
 | `clay_1` … `clay_8` | 122760583542557, 73508047496460, 121942070809485, 73772143839609, 100866348260221, 85059811368101, 95815728473810, 98336512721372 | тело для мутаций |
 

@@ -25,6 +25,14 @@ export type Zone = {
 	water: Color3, -- цвет воды биома
 }
 
+-- Зона полосы броска.
+export type CastBand = {
+	id: string,
+	to: number, -- высота, 0…1, где зона кончается
+	cash: number, -- множитель денег за улов
+	die: string?, -- лишний кубик удачи
+}
+
 export type Fish = {
 	id: string,
 	name: string,
@@ -127,11 +135,12 @@ export type HaulResult = {
 	rarity: number,
 	size: number,
 	mutation: number,
+	cast: number, -- зона полосы броска
 	rod: number, -- деньги удочки
 	streak: number,
 	gifts: number, -- ×2 (или ×3) за каждый подарок, пойманный на подъёме
 	twin: boolean?, -- вторая такая же рыба уже в рюкзаке
-	total: number, -- все шесть, перемноженные
+	total: number, -- все семь, перемноженные
 	cash: number,
 }
 
@@ -143,7 +152,7 @@ export type Die = { kind: string, face: number, value: number, was: number? }
 export type CatchResult = {
 	fish: CaughtFish,
 	zone: number,
-	timing: string, -- good / great / perfect
+	timing: string, -- зона полосы, id из Config.Cast.Bands
 	depth: number,
 	oneIn: number, -- «1 из N» при удаче ×1: такая рыба, такой размер и облик (Fishing.odds)
 }

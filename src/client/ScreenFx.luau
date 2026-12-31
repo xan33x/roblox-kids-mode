@@ -140,17 +140,24 @@ function ScreenFx.darken(amount: number, tint: Color3, seconds: number)
 end
 
 -- Конфетти сыплется сверху вниз.
+local PARTY = {
+	Color3.fromRGB(255, 208, 84),
+	Color3.fromRGB(255, 132, 150),
+	Color3.fromRGB(96, 214, 255),
+	Color3.fromRGB(150, 236, 170),
+	Color3.fromRGB(255, 250, 236),
+}
 function ScreenFx.confetti(count: number)
 	build()
 	local screen = gui :: ScreenGui
 	for _ = 1, count do
 		local x = math.random()
-		local size = math.random(9, 18) * Ui.scale()
+		local size = math.random(7, 13) * Ui.scale()
 		local piece = Ui.new("Frame", {
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.fromScale(x, -0.05 - math.random() * 0.3),
 			Size = UDim2.fromOffset(size, size * (0.5 + math.random() * 0.6)),
-			BackgroundColor3 = Color3.fromHSV(math.random(), 0.72, 1),
+			BackgroundColor3 = PARTY[math.random(#PARTY)],
 			Rotation = math.random(0, 360),
 			BorderSizePixel = 0,
 			ZIndex = 4,

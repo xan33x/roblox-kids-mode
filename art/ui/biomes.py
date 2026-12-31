@@ -1,6 +1,6 @@
-"""Подводные фоны для карточек рыб: шесть биомов, атлас 1024×1024, клетки 512×341 (2×3).
+"""Подводные фоны для карточек рыб: по шесть биомов на лист 1024×1024, клетки 512×341 (2×3).
 
-blender --background --factory-startup --python-exit-code 1 --python art/ui/biomes.py
+SHEET=1 blender --background --factory-startup --python-exit-code 1 --python art/ui/biomes.py
 
 Середина кадра пустая и светлая — там стоит рыба. Порядок — как Config.Zones, в игре Ui.biome.
 Дымка: чем дальше предмет, тем ближе его цвет к цвету воды в этой точке кадра.
@@ -326,13 +326,65 @@ def volcanic():
     return b.shot(0, "FFC27A")
 
 
+def city():
+    b, rnd = Biome("148C8E", "34BDB0", "C8F5D8", 0.05, 3.0), random.Random(4)
+    b.floor(b.mat("E8CE98"), 0.35, 7)
+    marble, gold, teal = b.mat("F6F1E2", 0, 0.45), b.mat("FFC53A", 0.12, 0.3), b.mat("25B5A8", 0, 0.3)
+
+    def column(x, y, tall, r=0.34, whole=True):
+        b.tube(marble, [(x, y, 0), (x, y, tall)], r)
+        b.tube(marble, [(x, y, 0.02), (x, y, 0.28)], r * 1.5)
+        for k in range(7):  # желобки
+            a = math.pi + k * math.pi / 6
+            b.tube(b.mat("D9DCD6", 0, 0.5), [(x + math.cos(a) * r, y + math.sin(a) * r, 0.3), (x + math.cos(a) * r, y + math.sin(a) * r, tall)], r * 0.13)
+        if whole:
+            b.tube(gold, [(x, y, tall - 0.02), (x, y, tall + 0.14)], r * 1.25)
+            b.tube(marble, [(x, y, tall + 0.14), (x, y, tall + 0.44)], r * 1.65)
+
+    def shrine(x, y, s):  # круглая беседка под куполом
+        for k in range(6):
+            a = k * math.pi / 3 + 0.3
+            column(x + math.cos(a) * 1.25 * s, y + math.sin(a) * 1.25 * s, 2.5 * s, 0.17 * s)
+        b.tube(marble, [(x, y, 2.9 * s), (x, y, 3.2 * s)], 1.65 * s)
+        up = [k * math.pi / 20 for k in range(10)]  # купол: круги всё уже кверху
+        b.tube(teal, [(x, y, (3.2 + 1.25 * math.sin(a)) * s) for a in up], 1.5 * s, [math.cos(a) for a in up])
+        b.tube(gold, [(x, y, 3.14 * s), (x, y, 3.3 * s)], 1.56 * s)
+        b.tube(gold, [(x, y, 4.4 * s), (x, y, 4.95 * s)], 0.09 * s, [1, 0.6])
+        b.ball(gold, (x, y, 4.95 * s), 0.17 * s)
+
+    column(-3.5, -2.4, 3.3)
+    column(-5.4, 0.6, 4.6)
+    column(-3.7, 4.2, 4.2, 0.36)
+    column(3.3, -2.7, 1.25, 0.34, False)
+    shrine(5.0, 2.0, 1.0)
+    shrine(-7.2, 9, 1.35)
+    shrine(3.8, 11, 1.1)
+    b.tube(marble, [(3.1, -4.3, 0.34), (4.7, -3.6, 0.34)], 0.33)  # упавший барабан
+    for x, y, c in ((-2.5, -4.4, "D8703A"), (4.6, -1.4, "3E9AB0")):  # амфоры
+        b.ball(b.mat(c), (x, y, 0.5), (0.36, 0.36, 0.46))
+        b.tube(b.mat(c), [(x, y, 0.8), (x, y, 1.12)], 0.15, [1, 1.3])
+        b.tube(gold, [(x, y, 0.5), (x, y, 0.62)], 0.372)
+    for i in range(9):  # монеты
+        x, y = rnd.uniform(-2.2, -1.5) if i % 2 else rnd.uniform(2.0, 2.8), rnd.uniform(-4.7, -3.6)
+        b.tube(gold, [(x, y, 0.1), (x, y, 0.15)], 0.15)
+    b.coral(b.mat("FF6F8E"), (-4.9, -2.0, 0.1), 1.3, rnd)
+    b.coral(b.mat("B07BFF"), (6.0, -1.0, 0.1), 1.5, rnd)
+    for x, y in ((-4.4, -0.8), (6.2, 0.4), (-6.4, 2)):
+        b.weed(b.mat("3FBF7C"), (x, y, 0), 2.0, rnd)
+    b.bubbles(14, rnd, "FFF3C0")
+    return b.shot(0.4, "FFF2B8")
+
+
+# Листы по шесть биомов: biomes.png, biomes_2.png. SHEET — какой собрать, ONLY — пробный рендер.
+SHEET = int(os.environ.get("SHEET", "1"))
+SHEETS = ((shallows, reef, kelp, deep, frozen, volcanic), (city,))
 ONLY = os.environ.get("ONLY", "").split(",") if os.environ.get("ONLY") else None
 sheet = np.zeros((1024, 1024, 4), np.float32)
 sheet[..., 3] = 1
-for i, make in enumerate((shallows, reef, kelp, deep, frozen, volcanic)):
+for i, make in enumerate(SHEETS[SHEET - 1]):
     if ONLY and make.__name__ not in ONLY:
         continue
     top = 1024 - (i // 2 + 1) * H
     sheet[top : top + H, i % 2 * W : i % 2 * W + W] = make()
     print("BIOME", make.__name__, flush=True)
-save(sheet, os.path.join(os.environ.get("OUT", HERE), "biomes.png"))
+save(sheet, os.path.join(os.environ.get("OUT", HERE), "biomes.png" if SHEET == 1 else f"biomes_{SHEET}.png"))

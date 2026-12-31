@@ -13,13 +13,13 @@ local TweenService = game:GetService("TweenService")
 local Config = require(ReplicatedStorage.Shared.Config)
 local ScreenFx = require(script.Parent.ScreenFx)
 local Skins = require(ReplicatedStorage.Shared.Skins)
+local Sprites = require(script.Parent.Sprites)
 local Types = require(ReplicatedStorage.Shared.Types)
 local Ui = require(script.Parent.Ui)
 
 local GiftCatch = {}
 
 local G = Config.Gifts
-local CUBE = "rbxassetid://108752145675009" -- крутящийся кубик, 4×4 кадра (art/voxel/cube_sheet.py)
 local RING = 150 -- точек: кольцо, с которым встречается сжимающееся
 local FAR = 3.1 -- во сколько раз оно больше в начале
 local OUT = 0.8 -- секунд упущенный подарок ещё летит мимо
@@ -202,11 +202,9 @@ function GiftCatch.new(
 		table.insert(
 			pops,
 			Ui.new("ParticleEmitter", {
-				Texture = CUBE,
-				FlipbookLayout = Enum.ParticleFlipbookLayout.Grid4x4,
-				FlipbookMode = Enum.ParticleFlipbookMode.Loop,
-				FlipbookFramerate = NumberRange.new(14, 26),
-				FlipbookStartRandom = true,
+				Texture = if #pops % 2 == 0 then Sprites.Id.glint else Sprites.Id.petal,
+				Rotation = NumberRange.new(0, 360),
+				RotSpeed = NumberRange.new(-220, 220),
 				Color = ColorSequence.new(color),
 				LightEmission = 0.35,
 				LightInfluence = 0,
@@ -217,8 +215,8 @@ function GiftCatch.new(
 				Acceleration = Vector3.new(0, -way.size * 3, 0),
 				SpreadAngle = Vector2.new(180, 180),
 				Size = NumberSequence.new({
-					NumberSequenceKeypoint.new(0, way.size * 0.17),
-					NumberSequenceKeypoint.new(0.6, way.size * 0.12),
+					NumberSequenceKeypoint.new(0, way.size * 0.24),
+					NumberSequenceKeypoint.new(0.6, way.size * 0.17),
 					NumberSequenceKeypoint.new(1, 0),
 				}),
 				Parent = spark,
