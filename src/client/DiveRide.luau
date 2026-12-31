@@ -18,6 +18,7 @@ local Lure = require(script.Parent.Lure)
 local ScreenBits = require(script.Parent.ScreenBits)
 local ScreenFx = require(script.Parent.ScreenFx)
 local Sprites = require(script.Parent.Sprites)
+local Ui = require(script.Parent.Ui)
 
 local DiveRide = {}
 
@@ -54,9 +55,10 @@ local function wipe(bits: Frame, count: number)
 		sprite = "bubble",
 		count = count,
 		colors = FOAM,
-		size = { 40, 190 },
+		size = { 10, 64 },
 		speed = { 1100, 2300 },
 		life = { 0.4, 0.8 },
+		clear = 0.35,
 		angle = 90,
 		spread = 12,
 		drag = 0.7,
@@ -66,7 +68,7 @@ end
 
 -- Пена: мягкие хлопья и пузыри. Видна сразу в полный размер, поэтому годится и по ту, и по эту
 -- сторону поверхности. Хлопья голубые и не светятся: белая вспышка читалась бы как склейка.
-local SUDS = { Color3.fromRGB(126, 190, 232), Color3.fromRGB(176, 222, 244) }
+local SUDS = { Color3.fromRGB(70, 138, 176), Color3.fromRGB(116, 178, 206) }
 local function foam(at: Vector3, size: Vector3, count: number, up: number, life: number)
 	local frame = CFrame.new(at)
 	Sprites.pop(frame, size, "mote", count, SUDS, {
@@ -84,9 +86,52 @@ local function foam(at: Vector3, size: Vector3, count: number, up: number, life:
 		Drag = 0.5,
 		Lifetime = NumberRange.new(life * 0.7, life * 1.5),
 		LightEmission = 0.3,
-		Size = Sprites.keys({ { 0, 0.4, 0.3 }, { 1, 0.65, 0.35 } }),
-		Transparency = Sprites.keys({ { 0, 0.15 }, { 0.6, 0.35 }, { 1, 1 } }),
+		Size = Sprites.keys({ { 0, 0.16, 0.12 }, { 1, 0.26, 0.16 } }),
+		Transparency = Sprites.keys({ { 0, 0.3 }, { 0.6, 0.45 }, { 1, 1 } }),
 	})
+end
+
+-- Лучи солнца вокруг падающей камеры: от краёв экрана сходятся к темноте под поплавком и гаснут.
+-- По ним видно, что внизу глубина, а не цветной фон. Рисуем на экране: лучи в мире съела бы дымка.
+local SHAFTS = 11
+local SUN, MOON = Color3.fromRGB(120, 214, 232), Color3.fromRGB(134, 134, 236)
+type Shafts = { show: (power: number, t: number) -> (), destroy: () -> () }
+local function shafts(parent: Frame): Shafts
+	local night = tonumber(workspace:GetAttribute("NightLevel")) or 0
+	local images: { ImageLabel } = {}
+	for i = 1, SHAFTS do
+		images[i] = Ui.new("ImageLabel", {
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			BackgroundTransparency = 1,
+			Image = Sprites.Id.godray,
+			ImageColor3 = SUN:Lerp(MOON, night),
+			ImageTransparency = 1,
+			ZIndex = 1,
+			Parent = parent,
+		})
+	end
+	return {
+		show = function(power: number, t: number)
+			local size = parent.AbsoluteSize
+			local long = size.Magnitude * 0.52
+			for i, image in images do
+				local a = i / SHAFTS * math.pi * 2 + math.sin(t * 0.7 + i * 1.7) * 0.07
+				local far = long * 0.5 + size.Y * (0.1 + 0.03 * (i % 3))
+				local wide = long * (0.3 + 0.1 * (i % 3))
+				image.Position = UDim2.new(0.5, math.cos(a) * far, 0.5, math.sin(a) * far)
+				image.Size = UDim2.fromOffset(long, wide)
+				image.Rotation = math.deg(a) + 180 -- яркий конец у края экрана
+				local shine = power * (0.3 + 0.12 * math.sin(t * 1.6 + i * 2.1)) * (1 - 0.4 * night)
+				image.ImageTransparency = 1 - shine
+				image.Visible = power > 0.01
+			end
+		end,
+		destroy = function()
+			for _, image in images do
+				image:Destroy()
+			end
+		end,
+	}
 end
 
 -- Нырок --------------------------------------------------------------------------------------------
@@ -222,6 +267,7 @@ function DiveRide.play(stage: Ride): number
 			stage.enter(zone, section, big)
 		end,
 	})
+	local light = shafts(stage.bits)
 	-- Двойная спираль пузырей: два источника кружат вокруг поплавка, вода уносит след вверх.
 	local swirls: { BasePart } = {}
 	local emitters: { ParticleEmitter } = {}
@@ -266,7 +312,9 @@ function DiveRide.play(stage: Ride): number
 
 		local base = 60 + (29 * rush + 45 - 60) * smooth((since + 0.1) / 0.9)
 		local speed = DiveScene.step(dt, base * (1 - settle), t)
-		DiveScene.clear(smooth((since - 0.12) / 1.5))
+		-- Сначала вода темнеет, и только из темноты проступает ущелье.
+		DiveScene.clear(smooth((since - 0.5) / 1.7), smooth(since / 0.65))
+		light.show(smooth(since / 0.25) * (1 - smooth((since - 0.7) / 1.1)), since)
 		DiveScene.mood(1 - math.exp(-(5.5 + 8 * (1 - out)) * dt))
 		ground = -120 + (stage.bottom + 120) * smooth((t - seconds + 1.7) / 1.7)
 		turn += dt * 0.5
@@ -307,7 +355,8 @@ function DiveRide.play(stage: Ride): number
 			local radius = 1.9 + 0.5 * math.sin(t * 2)
 			part.Position = at + Vector3.new(math.cos(a) * radius, 1.2, math.sin(a) * radius)
 			emitters[i].Speed = NumberRange.new(math.clamp(math.abs(speed) * 0.42, 6, 52))
-			emitters[i].Rate = 46 * free
+			-- Пока камера летит отвесно, спираль прошла бы сквозь объектив.
+			emitters[i].Rate = 46 * free * smooth((out - 0.35) / 0.4)
 		end
 
 		-- Камера: курс, наклон и расстояние от поплавка. Дальше медленный полукруг; ворота
@@ -336,10 +385,10 @@ function DiveRide.play(stage: Ride): number
 	end
 
 	-- Подмена моря на ущелье: весь этот кадр — одна пена.
-	DiveScene.clear(0)
+	DiveScene.clear(0, 0)
 	DiveScene.show()
 	foam(DiveScene.Origin + Vector3.new(0, 5, 0), Vector3.new(15, 7, 15), 34, 20, 0.7)
-	wipe(stage.bits, 12)
+	wipe(stage.bits, 34)
 	ScreenFx.shake(0.5)
 	frame(0)
 	stage.view(frame)
@@ -349,6 +398,7 @@ function DiveRide.play(stage: Ride): number
 	for _, part in swirls do
 		part:Destroy()
 	end
+	light.destroy()
 	return turn
 end
 

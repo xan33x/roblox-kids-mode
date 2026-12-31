@@ -31,7 +31,7 @@ local function face(part: BasePart, side: Enum.NormalId): SurfaceGui
 		SizingMode = Enum.SurfaceGuiSizingMode.FixedSize,
 		CanvasSize = Vector2.new(CANVAS, CANVAS),
 		LightInfluence = 0,
-		Brightness = 1.7,
+		Brightness = 1.15,
 		Adornee = part,
 		Parent = part,
 	})
@@ -75,11 +75,11 @@ function DiveGate.new(parent: Instance, zone: number, section: number, big: bool
 			return label
 		end
 		if big then
-			-- Плёнка: подложка цвета новой воды, две сетки бликов кружат навстречу друг другу.
-			layer(Sprites.Id.mote, 2.4, mood.fog:Lerp(mood.top, 0.4), 0.25, 0)
-			layer(Sprites.Id.caustic, 1.3, mood.top, 0.25, 7, 0.24)
-			layer(Sprites.Id.caustic, 1.3, mood.accent, 0.5, -11, 0.17)
-			layer(Sprites.Id.ring, 0.42, mood.accent, 0.1, 0)
+			-- Плёнка: подложка темнее новой воды — под ней глубже, — и две тонкие сетки бликов.
+			layer(Sprites.Id.mote, 2.4, mood.fog:Lerp(mood.deep, 0.6), 0.35, 0)
+			layer(Sprites.Id.caustic, 1.3, mood.top, 0.74, 7, 0.24)
+			layer(Sprites.Id.caustic, 1.3, mood.accent, 0.84, -11, 0.17)
+			layer(Sprites.Id.ring, 0.42, mood.accent, 0.25, 0)
 		else
 			layer(Sprites.Id.ring, 0.94, mood.accent, 0.15, 0)
 			layer(Sprites.Id.ring, 0.66, mood.top, 0.45, 0)
@@ -206,7 +206,7 @@ function DiveGate.burst(at: Vector3, zone: number, section: number, big: boolean
 		})
 	end
 	if ScreenFx.spaced() then
-		ScreenFx.flash(mood.top, 0.32, 0.5)
+		ScreenFx.flash(mood.accent, 0.12, 0.5)
 	end
 	ScreenFx.shake(0.55)
 end

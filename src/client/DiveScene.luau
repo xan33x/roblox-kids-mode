@@ -712,7 +712,7 @@ local function build()
 			Speed = NumberRange.new(34, 52),
 			SpreadAngle = Vector2.new(6, 6),
 			Color = ColorSequence.new(rgb(235, 250, 255)),
-			Size = NumberSequence.new(1.2, 1.9),
+			Size = NumberSequence.new(0.4, 0.75), -- крупнее — мыльные
 			Transparency = Sprites.keys({ { 0, 1 }, { 0.2, 0.5 }, { 0.8, 0.55 }, { 1, 1 } }),
 		}
 	)
@@ -919,11 +919,20 @@ end
 
 -- Мутная вода у самой поверхности: 0 — видно только поплавок, 1 — обычная дымка секции.
 local clearness = 1
--- Её цвет — море гавани сверху, видно на десяток студов. Ночью море лиловое: в нём отражается небо.
-local MURK = { day = rgb(56, 134, 196), night = rgb(50, 40, 132), near = 5, far = 32 }
+-- Камера падает отвесно, и вода под ней темнеет: сверху цвет моря гавани (ночью он лиловый: в море
+-- отражается небо), ниже — густая синева. sunk: 0 — у самой поверхности, 1 — уже в темноте.
+local MURK = {
+	day = rgb(20, 84, 116),
+	night = rgb(18, 24, 60),
+	abyss = rgb(9, 42, 76),
+	near = 4,
+	far = 44,
+}
 local murky = MURK.day
-function DiveScene.clear(k: number)
+local sunk = 0
+function DiveScene.clear(k: number, deep: number?)
 	clearness = math.clamp(k, 0, 1)
+	sunk = math.clamp(deep or sunk, 0, 1)
 end
 
 -- Свет и дымка погружения вместо света гавани.
@@ -972,7 +981,7 @@ function DiveScene.hide()
 		putBack(band)
 	end
 	table.clear(bands)
-	raised, clearness = false, 1
+	raised, clearness, sunk = false, 1, 0
 	DiveScene.route(nil)
 	if passing then
 		passing.model.Parent = nil
@@ -1139,7 +1148,7 @@ function DiveScene.mood(k: number?)
 	local mood = DiveMoods.of(place, placeSection)
 	local e = k or 1
 	local murk = 1 - clearness
-	Lighting.FogColor = Lighting.FogColor:Lerp(mood.fog:Lerp(murky, murk), e)
+	Lighting.FogColor = Lighting.FogColor:Lerp(mood.fog:Lerp(murky:Lerp(MURK.abyss, sunk), murk), e)
 	Lighting.FogStart += (mood.near + (MURK.near - mood.near) * murk - Lighting.FogStart) * e
 	Lighting.FogEnd += (mood.far + (MURK.far - mood.far) * murk - Lighting.FogEnd) * e
 	Lighting.Ambient = Lighting.Ambient:Lerp(mood.ambient, e)
@@ -1172,10 +1181,10 @@ function DiveScene.mood(k: number?)
 			then ColorSequence.new(top:Lerp(mood.top, e), low:Lerp(mood.deep, e))
 			else ColorSequence.new(mood.top, mood.deep)
 		shade.Transparency = Sprites.keys({
-			{ 0, 1 - 0.38 * clearness },
-			{ 0.34, 1 - 0.06 * clearness },
-			{ 0.58, 1 - 0.03 * clearness },
-			{ 1, 1 - 0.58 * clearness },
+			{ 0, 1 - 0.3 * clearness },
+			{ 0.3, 1 - 0.05 * clearness },
+			{ 0.52, 1 - 0.05 * clearness },
+			{ 1, 1 - 0.74 * clearness },
 		})
 	end
 end

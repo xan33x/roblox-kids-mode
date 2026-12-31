@@ -293,9 +293,9 @@ function BandFx.splash(at: Vector3, id: string)
 				Acceleration = Vector3.new(0, -44, 0),
 				Drag = 0.8,
 				Lifetime = NumberRange.new(0.7, 1.35),
-				LightEmission = if kind.flat then 0.1 else 0.75,
-				Brightness = if kind.flat then 1.15 else 1.8,
-				Size = Sprites.swell(kind.size * 2.1),
+				LightEmission = if kind.flat then 0.1 else 0.55,
+				Brightness = if kind.flat then 1.1 else 1.25,
+				Size = Sprites.swell(kind.size * 1.5), -- камера летит сквозь них: крупнее — белый экран
 				Rotation = NumberRange.new(0, if kind.spin then 360 else 0),
 				RotSpeed = NumberRange.new(
 					if kind.spin then -240 else 0,
