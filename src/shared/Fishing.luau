@@ -236,6 +236,14 @@ end
 -- Все подарки заброса: вниз и вверх, с их иксами и поблажками удочки.
 function Fishing.giftPlan(rng: Random, zone: number, skill: Types.RodSkill): Types.GiftPlan
 	local G = Config.Gifts
+	if not G.On then
+		return {
+			dive = { at = {}, times = {} },
+			rise = { at = {}, times = {} },
+			window = 1,
+			auto = false,
+		}
+	end
 	local function way(seconds: number, rule: typeof(G.Dive), extra: number?): Types.GiftWay
 		local at = Fishing.giftTimes(rng, seconds, rule, extra)
 		return { at = at, times = table.create(#at, skill.times or G.Times) }
