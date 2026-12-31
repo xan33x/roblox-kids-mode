@@ -37,8 +37,8 @@ def make(fish, shoal=False):
         glow = vk.hues(art, eyes, look.get("glow", []), look.get("sat", 0.5), look.get("value", 0.72))
         whole = art
         art, bits = vk.scatter(art, eyes, look.get("scatter", 0))
-        air = vk.outside(vk.filled(art))
         full = vk.filled(art)
+        air = vk.seen(full, max(1, round(n / 52)), round(3 * n / 52))
         body, shine, look_eyes = (
             vk.seam(src, vk.quads(art, own, air), cube) for own in (full & ~eyes & ~glow, glow, eyes)
         )

@@ -134,6 +134,31 @@ def outside(full):
         air = grown
 
 
+def grow(a, times, free=True):
+    """Расширить область на times кубиков; free — где ей можно быть."""
+    for _ in range(times):
+        b = a.copy()
+        for x in range(3):
+            for s in (1, -1):
+                r = np.roll(a, s, x)
+                edge = [slice(None)] * 3
+                edge[x] = 0 if s == 1 else -1
+                r[tuple(edge)] = False
+                b |= r
+        a = b & free
+    return a
+
+
+def seen(full, hole=1, deep=3):
+    """Воздух, который видно снаружи. Рыба внутри пустая, и через дыры рассыпанного хвоста outside
+    доходит до внутренних стенок: их не видно, а треугольников от них до 45 %. Здесь щели до
+    2 * hole кубиков внутрь не пускают, стенки строятся только на deep кубиков вглубь дыры."""
+    pad = hole + 1
+    p = np.pad(full, pad)
+    near = grow(outside(grow(p, hole)), hole + deep, ~p)
+    return near[pad:-pad, pad:-pad, pad:-pad]
+
+
 def blur(a, times):
     a = a.astype(float)
     for _ in range(times):
