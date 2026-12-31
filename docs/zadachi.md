@@ -168,6 +168,14 @@
 
 Взята 31.12.2026 локальной сессией xan33x, владелец просил продолжать по плану. **Vladyslav и его сессия: пожалуйста, не начинайте то же самое.** Id биома `underworld`, сила 605. Сейчас собираем мир (13 моделей, `art/harbor/underworld.py`), яйцо, удочки 15–16, ступень тренировки «колодец» и её предметы. 25 рыб делает облачная сессия с 31.12.2026 по слову владельца: гладкие исходники `art/fish/<вид>/` от размера кубика не зависят. Кубики — после решения по задаче 92. **Мир, яйцо, удочки, колодцы и предметы остаются за локальной сессией: её черновик лежит в ветке `underworld-wip` на ПК xan33x, на GitHub его нет.**
 
+**Рыбы готовы 31.12.2026 (облачная сессия).** 25 гладких исходников с костями: `art/fish/<вид>/`, свечение и рассыпание — `art/voxel/looks.json`, снимок — `docs/screens/93/1-ryby.jpg` (на нём кубик мельче нынешнего в 1,4 раза).
+- Common: Ghost Guppy, Skull Crab, Candle Shrimp, Bat Minnow, Key Eel.
+- Uncommon: Lantern Carp, Cobweb Ray, Potion Puffer, Tombstone Turtle, Spellbook Clam.
+- Rare: Bone Seahorse, Hourglass Jelly, Mummy Moray, Raven Fish. Epic: Soul Dolphin, Reaper Crab, Cauldron Octopus.
+- Legendary: Cerberus Shark, Soul Angler, Gargoyle Ray. Mythic: Ferryman Turtle, Bone Dragon. Secret: Phantom Whale, Persephone Jelly. Monster: Hades Titan.
+- Проверено: сборка, состав GLB (две сетки, карты, кости), пробная сборка кубиками. В игре не проверено, в Roblox ничего не загружено, в `Config` видов ещё нет.
+- Дальше: после выбора размера кубика (задача 92) собрать `art/voxel/build.py`, загрузить, добавить строки в `Config`, `VoxShows`, `FishHabits`, портреты и `belly.py`.
+
 ### 94. Автоловля подарков за Robux
 
 Отложена 31.12.2026: сами подарки выключены до переделки, см. задачу 97.
