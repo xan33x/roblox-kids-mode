@@ -3032,6 +3032,20 @@
    -0.998
   ]
  },
+ "leaderboard": {
+  "category": "social",
+  "size": [
+   17.907,
+   18.691,
+   4.0
+  ],
+  "center": [
+   0.177,
+   8.543,
+   -0.0
+  ],
+  "triangles": 14962
+ },
  "life_raft": {
   "category": "sea",
   "size": [

@@ -167,6 +167,7 @@ blender --background --factory-startup --python-exit-code 1 --python art/voxel/b
 | `die_gray` | 122457146305379 | `die_gold` | 80455037876944 |
 | `die_rainbow` | 80405107515792 | `order_board` | 103035774106378 |
 | `like_stand` | 136833926284003 | `crown` | 132044145098835 |
+| `leaderboard` | 122017179818942 | | |
 | `lures` | 78627554163065 | `rod_parts` | 95515796503249 |
 | `pond_1` | 124144251212329 | `pond_2` | 132799804037069 |
 | `pond_3` | 122934138994766 | `pond_4` | 104333164341871 |

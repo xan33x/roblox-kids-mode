@@ -1095,6 +1095,11 @@ local ModelInfo: { [string]: Info } = {
 		size = Vector3.new(31.315, 70.308, 23.935),
 		center = Vector3.new(1.414, 26.514, -0.998),
 	},
+	leaderboard = {
+		category = "social",
+		size = Vector3.new(17.907, 18.691, 4),
+		center = Vector3.new(0.177, 8.543, -0),
+	},
 	life_raft = {
 		category = "sea",
 		size = Vector3.new(7.86, 6.469, 7.86),

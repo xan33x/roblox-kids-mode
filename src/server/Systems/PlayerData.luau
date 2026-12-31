@@ -6,6 +6,7 @@
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Fishing = require(ReplicatedStorage.Shared.Fishing)
@@ -33,6 +34,12 @@ PlayerData.Changed = changedEvent.Event
 function PlayerData.get(player: Player): Profile?
 	local entry = entries[player]
 	return if entry then entry.profile else nil
+end
+
+-- Прогресс загружен из хранилища, а не начат заново из-за сбоя. В Studio хранилища нет — верим всегда.
+function PlayerData.trusted(player: Player): boolean
+	local entry = entries[player]
+	return entry ~= nil and (entry.saveEnabled or RunService:IsStudio())
 end
 
 function PlayerData.toast(player: Player, text: string, kind: string?)

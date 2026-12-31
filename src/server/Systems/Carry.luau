@@ -1,7 +1,7 @@
 --!strict
 -- Пойманную рыбу игрок держит в двух руках (shared/FishHold) и несёт к своему аквариуму: небольшую
 -- перед собой, крупную на поднятых ладонях. Руки к ней тянет клиент (Controllers/Poses).
--- У двери аквариума сервер сам кладёт рыбу внутрь, а если мест нет — в запас (FISHES).
+-- У двери аквариума сервер сам кладёт рыбу внутрь; мест нет — меняет её на самую слабую (deposit).
 -- Рыба в руках хранится в профиле (profile.carry), поэтому не пропадает при выходе.
 -- Кнопкой или шагом за линию заброса рыба убирается в рюкзак (profile.bag). Удочки в руках
 -- в это время нет (Systems/Shop): руки заняты.
@@ -14,6 +14,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config)
 local FishHold = require(ReplicatedStorage.Shared.FishHold)
 local FishModel = require(ReplicatedStorage.Shared.FishModel)
+local Format = require(ReplicatedStorage.Shared.Format)
 local Types = require(ReplicatedStorage.Shared.Types)
 local Remotes = require(script.Parent.Parent.Game.Remotes)
 local Harbor = require(script.Parent.Harbor)
@@ -140,16 +141,42 @@ function Carry.stow(player: Player): boolean
 	return true
 end
 
--- Донёс: в аквариум, а если он полон — в рюкзак (кнопка FISHES), там можно поменять.
+-- Рыба, которая приносит меньше всех в аквариуме.
+local function weakest(list: { Types.CaughtFish }): number
+	local at = 1
+	for i, fish in list do
+		if fish.income < list[at].income then
+			at = i
+		end
+	end
+	return at
+end
+
+-- Донёс: в аквариум. Полон — новая встаёт на место самой слабой, если приносит больше неё, а та
+-- уходит в рюкзак. Новая не лучше — в рюкзак идёт она сама.
 local function deposit(player: Player, profile: Types.Profile, fish: Types.CaughtFish)
 	if #profile.fish < Config.Economy.Slots then
 		table.insert(profile.fish, fish)
 		finish(player, profile)
 		PlayerData.toast(player, "Added to your aquarium!", "good")
 	elseif #profile.bag < Config.Economy.Bag then
-		table.insert(profile.bag, fish)
-		finish(player, profile)
-		PlayerData.toast(player, "Aquarium is full: it's in your backpack", "good")
+		local at = weakest(profile.fish)
+		local old = profile.fish[at]
+		if fish.income > old.income then
+			profile.fish[at] = fish
+			table.insert(profile.bag, old)
+			finish(player, profile)
+			local more = Format.big(fish.income - old.income)
+			PlayerData.toast(
+				player,
+				`UPGRADE! +${more}/s. {Config.FishById[old.id].name} is in your backpack`,
+				"good"
+			)
+		else
+			table.insert(profile.bag, fish)
+			finish(player, profile)
+			PlayerData.toast(player, "Your aquarium fish are better: it's in your backpack", "info")
+		end
 	elseif os.clock() >= (askedAt[player] or 0) then
 		askedAt[player] = os.clock() + ASK_AGAIN
 		PlayerData.toast(player, "No room! Sell some fish in FISHES", "bad")

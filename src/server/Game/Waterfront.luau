@@ -7,6 +7,7 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Config = require(ReplicatedStorage.Shared.Config)
 local Skins = require(ReplicatedStorage.Shared.Skins)
 
 local Kit = require(script.Parent.Kit)
@@ -639,6 +640,82 @@ local function orderBoard(folder: Instance, at: CFrame)
 	prompt.Parent = panel
 end
 
+-- Табло мировых лидеров (модель — art/harbor/leaderboard.py). Строки рисует клиент
+-- (Controllers/Leaderboard) на детали BoardScreen. at: середина низа, −Z смотрит на игроков.
+local function leaderboard(folder: Instance, at: CFrame)
+	local K = 1.2 -- крупнее модели: строки читают с телефона
+	local m = Instance.new("Model")
+	m.Name = "Leaderboard"
+	m.Parent = folder
+	local skin = Skins.place("leaderboard", at, m, K)
+	if skin then
+		local looks: { [string]: { any } } = {
+			Wood = { Color3.fromRGB(128, 84, 50), Enum.Material.Wood },
+			Planks = { Color3.fromRGB(202, 148, 92), Enum.Material.Wood },
+			Gold = { Color3.fromRGB(255, 196, 40), Enum.Material.SmoothPlastic },
+			Rope = { Color3.fromRGB(226, 200, 150), Enum.Material.Fabric },
+			Iron = { Color3.fromRGB(52, 66, 92), Enum.Material.SmoothPlastic },
+			Screen = { Color3.fromRGB(16, 34, 78), Enum.Material.SmoothPlastic },
+			Sign = { Color3.fromRGB(24, 60, 128), Enum.Material.SmoothPlastic },
+			Tentacle = { Color3.fromRGB(142, 78, 200), Enum.Material.SmoothPlastic },
+			Cream = { Color3.fromRGB(255, 240, 214), Enum.Material.SmoothPlastic },
+			Coral = { Color3.fromRGB(255, 104, 84), Enum.Material.SmoothPlastic },
+			Waves = { Color3.fromRGB(40, 176, 214), Enum.Material.SmoothPlastic },
+		}
+		for _, inst in skin:GetDescendants() do
+			if inst:IsA("BasePart") then
+				local look = looks[inst.Name]
+				if look then
+					inst.Color, inst.Material = look[1], look[2]
+				elseif inst.Name == "Lamps" then
+					inst.Material = Enum.Material.Neon
+					inst.Color = Color3.fromRGB(255, 214, 120)
+					Kit.nightBulb(inst, Color3.fromRGB(255, 226, 140))
+				end
+			end
+		end
+		for _, s in { -1, 1 } do
+			Kit.perch(m, at * CFrame.new(s * 7.55 * K, 16.25 * K, 0), "leaders", true)
+		end
+	else
+		box(
+			m,
+			at * CFrame.new(0, 7.6, 0.4),
+			Vector3.new(14, 11, 0.8),
+			OAK,
+			Enum.Material.WoodPlanks
+		)
+		for _, s in { -1, 1 } do
+			cyl(m, at * CFrame.new(s * 7.4, 6.5, 0.4), 14, 1.2, OAK, Enum.Material.Wood, "Post")
+		end
+	end
+	Kit.body(m, at * CFrame.new(0, 7 * K, 0.4 * K), Vector3.new(16.4, 14, 1.6) * K)
+	-- Невидимые листы перед доской: у модели лицо развёрнуто импортом, а здесь оно всегда спереди.
+	local function pane(name: string, y: number, z: number, size: Vector3): BasePart
+		local part = box(
+			m,
+			at * CFrame.new(0, y * K, z * K),
+			size * K,
+			Color3.new(1, 1, 1),
+			Enum.Material.SmoothPlastic,
+			name
+		)
+		part.Transparency = 1
+		part.CanCollide = false
+		part.CanQuery = false
+		part.CastShadow = false
+		return part
+	end
+	pane("BoardScreen", 7.6, -0.45, Vector3.new(13, 10, 0.05))
+	local title = sign(
+		pane("BoardSign", 13.93, -1.25, Vector3.new(11, 1.9, 0.05)),
+		Enum.NormalId.Front,
+		"LEADERBOARD"
+	)
+	title.TextColor3 = Color3.fromRGB(255, 226, 96)
+	title.TextStrokeColor3 = Color3.fromRGB(74, 36, 12)
+end
+
 -- Ворота во всю ширину пирса: одна огромная арка с вывеской (владелец, 27.12.2026: раньше арок было две
 -- и название повторялось), толстые тумбы, гирлянда, сверху флаги с рыбой. Издалека видно, куда идти.
 local function gateway(folder: Instance, landY: number, deckStartZ: number, deckWidth: number)
@@ -740,6 +817,9 @@ function Waterfront.build(folder: Instance, landY: number, deckStartZ: number, d
 	-- Доска заказов справа от киоска, чуть повёрнута к середине гавани.
 	local boardAt = kioskAt + Vector3.new(17.8, 0, -3)
 	orderBoard(m, CFrame.lookAt(boardAt, boardAt + Vector3.new(-0.3, 0, -1)))
+	local B = Config.Harbor.Board
+	local topAt = Vector3.new(B.X, landY, B.Z)
+	leaderboard(m, CFrame.lookAt(topAt, topAt + Vector3.new(1, 0, -1)))
 end
 
 return Waterfront

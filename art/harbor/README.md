@@ -25,6 +25,7 @@
 | `buckets.py` | вёдра тренировки, категория `training`: `bucket_wooden`, `bucket_tin`, `bucket_copper`, `bucket_golden`, `bucket_diamond`; вода — отдельная деталь игры |
 | `items.py` | 29 предметов тренировки, категория `items`, имена `item_<имя>`; в списке команды имя без `item_` |
 | `dice.py` | кубики удачи, категория `dice`: `die_gray`, `die_gold`, `die_rainbow`; `-- icons` рисует `art/ui/dice.png`. Модели собирает `client/DiceScene.luau` |
+| `leaderboard.py` | стенд таблицы лидеров `leaderboard`, категория `social` |
 | `social.py` | доска заказов `order_board`, стойка с сердцем `like_stand`, корона `crown`, категория `social` |
 | `lures.py` | поплавки 12 удочек и коготь, одна модель `lures` (категория `social`), собирает `client/Lure.luau` |
 | `rod_parts.py` | подробные накладки на 12 удилищ, одна модель `rod_parts` (категория `social`), расставляет `RodModel.luau` |
