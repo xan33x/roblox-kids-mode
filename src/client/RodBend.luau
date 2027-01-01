@@ -15,8 +15,9 @@ export type Rod = {
 	aim: Vector3?, -- куда смотрит удочка в мире; nil — как лежит в руке
 	follow: number, -- как быстро поворачивается к aim, в секунду
 	direction: Vector3?, -- куда повернулась на самом деле
-	loose: CFrame?, -- удочка не в руке, а здесь (рукоять, −Z к кончику): client/Flourish
+	loose: CFrame?, -- удочка не в руке, а здесь (рукоять, −Z к кончику): client/PocketDice
 	held: () -> CFrame, -- где она была бы в кулаке
+	tuck: number, -- 0 — лежит на пальцах, 1 — глубоко в кулаке: держит одна рука
 	goal: number, -- к какому изгибу тянется, радиан на кончике; + вниз, к воде
 	kick: (power: number) -> (),
 	step: (dt: number) -> (),
@@ -77,6 +78,7 @@ function RodBend.new(rod: Instance?): Rod?
 		held = function(): CFrame
 			return CFrame.identity
 		end,
+		tuck = 0,
 		goal = 0,
 		kick = function(_: number) end,
 		step = function(_: number) end,
@@ -111,7 +113,7 @@ function RodBend.new(rod: Instance?): Rod?
 	end
 
 	self.held = function(): CFrame
-		local fist = palm.CFrame * base
+		local fist = palm.CFrame * (base + (RodModel.fist(palm) - base.Position) * self.tuck)
 		return if pointing then CFrame.lookAlong(fist.Position, pointing) else fist
 	end
 	self.kick = function(power: number)

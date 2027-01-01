@@ -1,5 +1,6 @@
 --!strict
--- Кубики удачи перед забросом: вылетают из удочки, крутятся над головой, останавливаются по
+-- Кубики удачи перед забросом: рыбак подбросил их из кармана (PocketDice), они растут, крутятся над
+-- головой, останавливаются по
 -- одному числом к камере, потом слетаются вместе и перемножаются в общую удачу. Модели —
 -- art/harbor/dice.py. Что выпало, уже решил сервер (Systems/Fishing): сцена только показывает.
 
@@ -15,9 +16,9 @@ local Ui = require(script.Parent.Ui)
 local DiceScene = {}
 
 local D = Config.Dice
-local MERGE = 0.42 -- сколько из D.Sum секунд кубики стоят на месте, прежде чем слететься
-local FLY = 0.26 -- и сколько летят друг к другу
-local COMBO_WAIT = 0.5 -- пауза после последнего кубика: его число ещё вливается в общее
+local MERGE = 0.34 -- сколько из D.Sum секунд кубики стоят на месте, прежде чем слететься
+local FLY = 0.24 -- и сколько летят друг к другу
+local COMBO_WAIT = 0.36 -- пауза после последнего кубика: его число ещё вливается в общее
 local SPARK = "rbxasset://textures/particles/sparkles_main.dds"
 local SMOKE = "rbxasset://textures/particles/smoke_main.dds"
 
@@ -80,7 +81,9 @@ local function faceTurn(face: number): CFrame
 end
 
 type Piece = { part: BasePart, at: CFrame, size: Vector3 }
-type Body = {
+export type Body = {
+	at: CFrame, -- где сейчас и какого размера
+	size: number,
 	core: BasePart,
 	kind: string,
 	pieces: { Piece },
@@ -212,8 +215,10 @@ local function build(parent: Instance, kind: string): Body
 		FaceCamera = true,
 		Parent = heart,
 	})
-	local scale = 0
-	return {
+	local self: Body
+	self = {
+		at = CFrame.identity,
+		size = 0,
 		core = heart,
 		kind = kind,
 		pieces = pieces,
@@ -223,8 +228,9 @@ local function build(parent: Instance, kind: string): Body
 		light = light,
 		trail = trail,
 		place = function(at: CFrame, size: number)
-			if math.abs(size - scale) > 0.001 then
-				scale = size
+			self.at = at
+			if math.abs(size - self.size) > 0.001 then
+				self.size = size
 				for _, piece in pieces do
 					piece.part.Size = piece.size * size
 				end
@@ -241,6 +247,24 @@ local function build(parent: Instance, kind: string): Body
 			folder:Destroy()
 		end,
 	}
+	return self
+end
+DiceScene.die = build
+
+-- Грани радужного переливаются, рубины золотого вспыхивают по очереди.
+function DiceScene.shine(body: Body, t: number, i: number)
+	for k, panel in body.panels do
+		panel.Color = shimmer(t, k / 6)
+	end
+	if body.kind == "rainbow" then
+		local hue = shimmer(t, 0.5)
+		body.light.Color = hue
+		if body.corner then
+			body.corner.Color = rgb(255, 226, 70):Lerp(hue, 0.35)
+		end
+	elseif body.kind == "gold" and body.corner then
+		body.corner.Reflectance = 0.05 + 0.35 * math.max(0, math.sin(t * 6 + i * 2)) ^ 4
+	end
 end
 
 -- Кольцо и искры в точке: кубик остановился или все сложились.
@@ -292,21 +316,32 @@ type Hooks = {
 }
 
 -- dice — что выпало; last — последний кубик дан за точный тап, он прилетает от шкалы справа.
--- from — кончик удочки, center — где кубики висят.
+-- given — кубики, которые уже летят: они идут первыми, остальные сцена делает сама. center — где
+-- кубики висят.
 function DiceScene.new(
 	parent: Instance,
 	dice: { Types.Die },
 	last: boolean,
-	from: () -> Vector3,
+	given: { Body },
 	center: Vector3,
 	hooks: Hooks
 ): Scene
 	local folder: Folder = Ui.new("Folder", { Name = "Dice", Parent = parent })
 	local bodies: { Body } = {}
 	local axes: { Vector3 } = {}
+	local starts: { { at: CFrame, size: number }? } = {}
 	local top = "gray"
 	for i, die in dice do
-		bodies[i] = build(folder, die.kind)
+		local flying = given[i]
+		if flying and flying.kind == die.kind then
+			bodies[i] = flying
+			starts[i] = { at = flying.at, size = flying.size }
+		else
+			if flying then
+				flying.destroy() -- заказ торговца мог смениться, пока ждали тапа
+			end
+			bodies[i] = build(folder, die.kind)
+		end
 		axes[i] = Vector3.new(math.random() - 0.5, math.random() + 0.4, math.random() - 0.5).Unit
 		if LOUD[die.kind] > LOUD[top] then
 			top = die.kind
@@ -314,7 +349,6 @@ function DiceScene.new(
 	end
 	local n = #dice
 	local startAt = os.clock()
-	local origin = from()
 	local landed, summed, gone = 0, false, false
 	local running = 1
 	local allAt = D.Toss + D.Step * (n - 1) -- остановился последний
@@ -372,21 +406,39 @@ function DiceScene.new(
 				local late = if last and i == n then 0.12 else (i - 1) * 0.05
 				local u = math.clamp((t - late) / (stop - late), 0, 1)
 				local slot = center + right * ((i - (n + 1) / 2) * gap)
-				local begin = if last and i == n
-					then center + right * (room * 0.62) - Vector3.new(0, 0.4, 0)
-					else origin
+				local began = starts[i]
+				local begin = if began
+					then began.at.Position
+					elseif last and i == n then center + right * (room * 0.62) - Vector3.new(
+						0,
+						0.4,
+						0
+					)
+					else center - Vector3.new(0, 1.5, 0)
 				-- Вылет с перелётом вверх и мягкая посадка на своё место.
-				local ease = 1 - (1 - u) ^ 3
+				-- Подброшенные висят в верхней точке: с неё они срываются плавно.
+				local ease = 1 - (1 - (if began then u ^ 1.4 else u)) ^ 3
 				local at = begin:Lerp(slot, ease)
 					+ Vector3.new(
 						0,
-						math.sin(math.min(1, u * 1.15) * math.pi) * 1.1 * (1 - u * 0.5),
+						math.sin(math.min(1, u * 1.15) * math.pi)
+							* (if began then 0.25 else 1.1)
+							* (1 - u * 0.5),
 						0
 					)
 				-- Чуть повёрнут, чтобы были видны бок и верх; числом всё равно к камере.
 				local lean = CFrame.Angles(0.18, -0.26 + math.sin(t * 2.2 + i) * 0.07, 0)
 				local spin = CFrame.fromAxisAngle(axes[i], (1 - u) ^ 1.5 * (17 + i))
-				local grow = math.min(1, u * 3)
+				if began and u < 0.2 then
+					spin = (began.at.Rotation * faceTurn(dice[i].face):Inverse()):Lerp(spin, u * 5)
+				end
+				-- Растут в полёте и проносятся ближе к экрану, чем встанут.
+				local grow = if began
+					then began.size / size + (1 - began.size / size) * math.min(1, u * 1.5) ^ 1.5
+					else math.min(1, u * 3)
+				if u < 1 then
+					at += (eye - at).Unit * 1.3 * math.sin(u * math.pi) * (if began then 1 else 0)
+				end
 				if u >= 1 then
 					-- «Прыжок» размера в момент остановки.
 					local since = t - stop
@@ -431,19 +483,7 @@ function DiceScene.new(
 					CFrame.lookAt(at, at * 2 - eye) * lean * spin * faceTurn(face),
 					math.max(0.02, size * grow)
 				)
-				for k, panel in body.panels do
-					panel.Color = shimmer(t, k / 6)
-				end
-				if body.kind == "rainbow" then
-					local hue = shimmer(t, 0.5)
-					body.light.Color = hue
-					if body.corner then
-						body.corner.Color = rgb(255, 226, 70):Lerp(hue, 0.35)
-					end
-				elseif body.kind == "gold" and body.corner then
-					-- Рубины вспыхивают по очереди.
-					body.corner.Reflectance = 0.05 + 0.35 * math.max(0, math.sin(t * 6 + i * 2)) ^ 4
-				end
+				DiceScene.shine(body, t, i)
 				if u >= 1 and landed < i then
 					landed = i
 					running *= dice[i].was or dice[i].value
@@ -489,6 +529,9 @@ function DiceScene.new(
 		end,
 		destroy = function()
 			gone = true
+			for _, body in bodies do
+				body.destroy()
+			end
 			folder:Destroy()
 		end,
 	}

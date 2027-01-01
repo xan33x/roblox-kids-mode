@@ -186,6 +186,115 @@ function BodyRig.palm(
 	BodyRig.set(rig, out, side .. "Wrist", lower, turn)
 end
 
+-- Живая рука (катсцена заброса, client/CastPose). Ладонь вокруг своей оси крутит предплечье, а не
+-- запястье: запястье только сгибается, и то не дальше BEND. want(forearm) — какой поворот кисти
+-- хочется, если предплечье смотрит туда-то; center — точка кисти, которая должна попасть в touch.
+local BEND = math.rad(38)
+local TWIST = 0.3 -- какую долю поворота берёт на себя плечо
+
+local function natural(
+	rig: Rig,
+	out: Pose,
+	side: string,
+	chest: CFrame,
+	touch: Vector3,
+	center: Vector3,
+	pole: Vector3,
+	want: (forearm: Vector3) -> CFrame
+)
+	local shoulder = (chest * rig[side .. "Shoulder"].c0).Position
+	local wrist = rig[side .. "Wrist"]
+	local upper = rig[side .. "Elbow"].c0.Position - rig[side .. "Shoulder"].c1.Position
+	local lower = wrist.c0.Position - rig[side .. "Elbow"].c1.Position
+	local arm = touch - shoulder
+	local forearm = if arm.Magnitude > 1e-3 then arm.Unit else -Vector3.yAxis
+	local hand, upTurn, lowTurn = CFrame.identity, CFrame.identity, CFrame.identity
+	-- Кисть зависит от предплечья, предплечье — от кисти: сходится за несколько шагов.
+	for _ = 1, 5 do
+		hand = want(forearm)
+		local fingers = -hand.YVector
+		local angle = math.acos(math.clamp(fingers:Dot(forearm), -1, 1))
+		local axis = fingers:Cross(forearm)
+		if angle > BEND and axis.Magnitude > 1e-4 then
+			hand = CFrame.fromAxisAngle(axis.Unit, angle - BEND) * hand
+		end
+		upTurn, lowTurn = BodyRig.twoBones(
+			shoulder,
+			touch - hand * (center - wrist.c1.Position),
+			upper,
+			lower,
+			pole,
+			false
+		)
+		forearm = forearm:Lerp((lowTurn * lower).Unit, 0.7).Unit
+	end
+	forearm = (lowTurn * lower).Unit
+	-- Разогнутая кисть: какой она была бы, продолжай она предплечье. Так же повёрнуто и предплечье.
+	local fingers = -hand.YVector
+	local axis = fingers:Cross(forearm)
+	local straight = if axis.Magnitude > 1e-4
+		then CFrame.fromAxisAngle(axis.Unit, math.asin(math.min(1, axis.Magnitude))) * hand
+		else hand
+	local hinge = lowTurn.XVector
+	hinge = (hinge - forearm * hinge:Dot(forearm)).Unit
+	local x = straight.XVector
+	local turned = math.atan2(hinge:Cross(x):Dot(forearm), hinge:Dot(x))
+	local bone = (upTurn * upper).Unit
+	upTurn = CFrame.fromAxisAngle(bone, turned * TWIST) * upTurn
+	lowTurn = CFrame.fromAxisAngle(forearm, turned) * lowTurn
+	local top = BodyRig.set(rig, out, side .. "Shoulder", chest, upTurn)
+	local low = BodyRig.set(rig, out, side .. "Elbow", top, lowTurn)
+	BodyRig.set(rig, out, side .. "Wrist", low, hand)
+end
+
+-- Раскрытая ладонь, как BodyRig.palm, но с живым запястьем.
+function BodyRig.offer(
+	rig: Rig,
+	out: Pose,
+	side: string,
+	hand: BasePart,
+	chest: CFrame,
+	touch: Vector3,
+	fingers: Vector3,
+	face: Vector3,
+	pole: Vector3
+)
+	local sign = if side == "Right" then -1 else 1
+	local f = if fingers.Magnitude > 1e-3 then fingers.Unit else -Vector3.yAxis
+	local n = face - f * face:Dot(f)
+	n = if n.Magnitude > 1e-3 then n.Unit else f:Cross(Vector3.xAxis).Unit
+	local turn = CFrame.fromMatrix(Vector3.zero, n * sign, -f)
+	local center = Vector3.new(sign * hand.Size.X * 0.42, -hand.Size.Y * 0.12, 0)
+	natural(rig, out, side, chest, touch, center, pole, function(): CFrame
+		return turn
+	end)
+end
+
+-- Кулак на рукояти, которая смотрит вдоль line, одной рукой. Кисть продолжает предплечье и только
+-- чуть наклоняется к рукояти, остальной наклон остаётся в самом кулаке: так держат удочку.
+function BodyRig.grip(
+	rig: Rig,
+	out: Pose,
+	side: string,
+	hand: BasePart,
+	chest: CFrame,
+	touch: Vector3,
+	line: Vector3,
+	pole: Vector3
+)
+	local center = Vector3.new(0, -hand.Size.Y * 0.3, 0)
+	natural(rig, out, side, chest, touch, center, pole, function(forearm: Vector3): CFrame
+		local across = line - forearm * line:Dot(forearm)
+		across = if across.Magnitude > 1e-3 then across.Unit else Vector3.yAxis
+		-- Насколько рукоять не поперёк предплечья: половину берёт кисть.
+		local slant = math.asin(math.clamp(line:Dot(forearm), -1, 1))
+		local tilt = math.clamp(slant * 0.5, -0.5, 0.5)
+		local down = forearm * math.cos(tilt) - across * math.sin(tilt)
+		local look = across * math.cos(tilt) + forearm * math.sin(tilt)
+		return CFrame.lookAlong(Vector3.zero, look, -down)
+	end)
+end
+
 -- Как лежит ладонь под рыбой (shared/FishHold), в системе груди: пальцы, ладонь, локоть.
 function BodyRig.cup(side: string, over: boolean): (Vector3, Vector3, Vector3)
 	local s = if side == "Right" then 1 else -1

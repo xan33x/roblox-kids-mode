@@ -48,6 +48,8 @@ local function frameOf(at: Vector3, yaw: number, pitch: number, dist: number): C
 	return turn + at - turn.LookVector * dist
 end
 
+DiveRide.frame = frameOf
+
 -- Пузыри поднимаются во весь экран: объектив ушёл под воду.
 local function wipe(bits: Frame, count: number)
 	local size = bits.AbsoluteSize
@@ -138,70 +140,63 @@ end
 
 export type Plunge = {
 	hook: Lure.Lure,
-	from: Vector3, -- где поплавок завис
-	land: Vector3, -- точка на воде
+	land: Vector3, -- точка, где поплавок вошёл в воду
+	speed: Vector3, -- с какой скоростью
 	band: string,
 	bits: Frame, -- слой частиц экрана
 	tip: () -> Vector3, -- кончик удочки
-	alive: () -> boolean,
-	view: (frame: (dt: number) -> ()) -> (),
-	fall: (at: Vector3, dt: number) -> (), -- комета летит до самой воды
-	hit: () -> (),
 }
 
-local DROP = 0.32 -- падает, с
-local STEEP, CLOSE = -1.42, 8.2 -- наклон и расстояние, с которыми камера входит в воду
+-- Наклон камеры и расстояние до поплавка, с которыми она входит в воду. К ним приводит уже полёт
+-- (Controllers/Cast), поэтому нырок — продолжение того же движения.
+local STEEP, CLOSE = -1.42, 8.2
+DiveRide.Steep, DiveRide.Close, DiveRide.Wide = STEEP, CLOSE, 84
 
-function DiveRide.plunge(stage: Plunge): Shot?
+-- Зовётся в тот кадр, когда поплавок коснулся воды. Возвращает кадр нырка: его зовут дальше, пока он
+-- не вернёт, где камера вошла в воду.
+function DiveRide.plunge(stage: Plunge): (dt: number) -> Shot?
 	local camera = workspace.CurrentCamera
 	local hook, land = stage.hook, stage.land
 	local clock = 0
-	local struck = false
 	local shot: Shot? = nil
+
+	local top = Vector3.new(land.X, WATER + 0.4, land.Z)
+	BandFx.splash(top, stage.band)
+	foam(top, Vector3.new(15, 0.6, 15), 34, 5, 0.9)
 
 	-- Откуда начинаем: прошлая сцена держала поплавок не в середине кадра, это сходит плавно.
 	local look = camera.CFrame.LookVector
 	local eye = camera.CFrame.Position
-	local dist0 = math.max((stage.from - eye):Dot(look), 4)
-	local aside = eye + look * dist0 - stage.from
+	local dist0 = math.max((land - eye):Dot(look), 4)
+	local aside = eye + look * dist0 - land
 	local pitch0 = math.asin(math.clamp(look.Y, -1, 1))
 	local yaw0 = math.atan2(-look.X, -look.Z)
 	yaw0 = yaw0 % (math.pi * 2) -- курс в море — около π
 	local fov0 = camera.FieldOfView
 
-	stage.view(function(dt: number)
+	return function(dt: number): Shot?
 		if shot then
-			return
+			return shot
 		end
 		clock += math.min(dt, 0.05)
-		local t = clock - DROP
-		local at: Vector3
-		if t < 0 then
-			local u = clock / DROP
-			at = stage.from:Lerp(land, u * u)
-			stage.fall(at, dt)
-		else
-			at = land - Vector3.new(0, 20 * (1 - math.exp(-2.1 * t)), 0)
-		end
-		local spin = 5 * math.max(t, 0)
+		local t = clock
+		-- Вниз идёт с той же скоростью, что и в воздухе, а вперёд вода его не пускает.
+		local sunk = 0.7 * (1 - math.exp(-t / 0.7))
+		local slid = 0.2 * (1 - math.exp(-t / 0.2))
+		local at = land
+			+ Vector3.new(stage.speed.X * slid, stage.speed.Y * sunk, stage.speed.Z * slid)
+		local spin = 5 * t
 		hook.place(CFrame.new(at) * CFrame.Angles(0, math.pi + spin, 0), 1)
-		if t >= 0 and not struck then
-			struck = true
-			stage.hit()
-			local top = Vector3.new(land.X, WATER + 0.4, land.Z)
-			BandFx.splash(top, stage.band)
-			foam(top, Vector3.new(15, 0.6, 15), 34, 5, 0.9)
-		end
 
-		-- Камера перелетает через поплавок и пикирует за ним отвесно.
-		local k = smooth(clock / (DROP + 0.2))
+		-- Камера уже пикирует за ним: довести её до середины кадра и отвеса.
+		local k = smooth(clock / 0.3)
 		local yaw = yaw0 + (math.pi - yaw0) * k
 		local pitch = pitch0 + (STEEP - pitch0) * k
 		local dist = dist0 + (CLOSE - dist0) * k
 		camera.CFrame = frameOf(at + aside * (1 - k), yaw, pitch, dist)
-		camera.FieldOfView = fov0 + (84 - fov0) * k
+		camera.FieldOfView = fov0 + (DiveRide.Wide - fov0) * k
 		local high = camera.CFrame.Position.Y - WATER
-		if struck and high < 0.7 then
+		if high < 0.7 then
 			shot = {
 				yaw = yaw,
 				pitch = pitch,
@@ -211,11 +206,8 @@ function DiveRide.plunge(stage: Plunge): Shot?
 				rope = CFrame.Angles(0, -yaw, 0) * (stage.tip() - at),
 			}
 		end
-	end)
-	while stage.alive() and not shot and clock < 3 do
-		task.wait()
+		return shot
 	end
-	return shot
 end
 
 -- Погружение ---------------------------------------------------------------------------------------
@@ -252,18 +244,29 @@ function DiveRide.play(stage: Ride): number
 	local course = -LEFT -- курс камеры в миг подмены: отсюда она поворачивает влево, до нуля
 	local shot = stage.shot
 	local opened = false
-	local punch, kick, lean = 0, 0, 1 -- ворота: толчок камеры, бочка поплавка, в какую сторону
+	local kick, lean = 0, 1 -- ворота: бочка поплавка, в какую сторону
 	local close = false
 
+	-- Скорость мира в секунду t: разогнались и плавно тормозим ко дну, без единой ступеньки.
+	local function settleAt(t: number): number
+		return smooth((t - seconds + 1.3) / 1.3) -- 0 — летим, 1 — висим на месте
+	end
+	local function pace(t: number): number
+		local _, rush = Fishing.rush(t / seconds, stage.zone)
+		local base = 60 + (29 * rush - 15) * smooth((t + SINK + 0.1) / 0.9)
+		return base * (1 - settleAt(t))
+	end
 	DiveScene.route({
 		up = false,
 		depth = stage.depth,
 		zone = stage.zone,
 		seconds = seconds,
+		pace = pace,
 		entered = function(zone, section, big)
-			punch = math.max(punch, if big then 1 else 0.5)
-			kick = 1
-			lean = -lean
+			-- Камера и скорость на воротах не меняются: спуск — одно цельное движение.
+			if kick <= 0 then
+				kick, lean = 1, -lean
+			end
 			stage.enter(zone, section, big)
 		end,
 	})
@@ -303,19 +306,18 @@ function DiveRide.play(stage: Ride): number
 			close = true
 			stage.near()
 		end
-		local settle = smooth((t - seconds + 1.3) / 1.3) -- 0 — летим, 1 — висим на месте
+		local settle = settleAt(t)
 		-- Отъезд, подъём взгляда и поворот влево идут вместе, одним движением.
 		local open = math.clamp((since - HOLD) / INTRO, 0, 1)
 		local out = open * open * open * (open * (open * 6 - 15) + 10)
-		punch *= math.exp(-3.4 * dt)
 		kick = math.max(0, kick - dt / 0.7)
 
-		local base = 60 + (29 * rush + 45 - 60) * smooth((since + 0.1) / 0.9)
-		local speed = DiveScene.step(dt, base * (1 - settle), t)
+		local speed = pace(t)
+		DiveScene.step(dt, speed, t)
 		-- Сначала вода темнеет, и только из темноты проступает ущелье.
 		DiveScene.clear(smooth((since - 0.5) / 1.7), smooth(since / 0.65))
 		light.show(smooth(since / 0.25) * (1 - smooth((since - 0.7) / 1.1)), since)
-		DiveScene.mood(1 - math.exp(-(5.5 + 8 * (1 - out)) * dt))
+		DiveScene.mood(1 - math.exp(-(3.6 + 10 * (1 - out)) * dt))
 		ground = -120 + (stage.bottom + 120) * smooth((t - seconds + 1.7) / 1.7)
 		turn += dt * 0.5
 		stage.nest.place(ground)
@@ -329,7 +331,7 @@ function DiveRide.play(stage: Ride): number
 		local free = 1 - settle
 		local sway = Vector3.new(
 			math.sin(t * 1.7) * 1.7 + math.sin(t * 3.1) * 0.5,
-			math.sin(t * 2.3) * 0.8 - 1.1 * punch,
+			math.sin(t * 2.3) * 0.8,
 			math.sin(t * 1.2) * 1.1 * free
 		)
 		local at = DiveScene.Origin + sway * out * (1 - settle * 0.6)
@@ -359,25 +361,23 @@ function DiveRide.play(stage: Ride): number
 			emitters[i].Rate = 46 * free * smooth((out - 0.35) / 0.4)
 		end
 
-		-- Камера: курс, наклон и расстояние от поплавка. Дальше медленный полукруг; ворота
-		-- подталкивают её вперёд.
+		-- Камера: курс, наклон и расстояние от поплавка. Дальше медленный полукруг.
 		local yaw = course * (1 - out) + math.sin(t * 0.55) * 0.17 * free * out
 		local pitch = shot.pitch + (-0.2 - 0.04 * settle - shot.pitch) * out
-		local dist = shot.dist + (33.6 - 5.5 * punch - 6 * settle - shot.dist) * out
+		local dist = shot.dist + (33.6 - 6 * settle - shot.dist) * out
 		local target = DiveScene.Origin
 			+ sway * 0.2 * out
 			+ Vector3.new(0, -1.6 * out * free - 5.5 * settle, 0)
 			+ Vector3.new(math.noise(t * 7, 1), math.noise(t * 7, 5), 0) * 0.22 * free
-		local roll = (0.13 * punch * lean - 0.012 * drift) * out - 0.16 * math.sin(open * math.pi) -- наклон в поворот
+		local roll = -0.012 * drift * out - 0.16 * math.sin(open * math.pi) -- наклон в поворот
 		camera.CFrame = frameOf(target, yaw, pitch, dist) * CFrame.Angles(0, 0, roll)
 		-- Леска уходила к пирсу, теперь — прямо вверх, к поверхности.
 		stage.rope.WorldPosition = DiveScene.Origin
 			+ (CFrame.Angles(0, course, 0) * shot.rope):Lerp(Vector3.new(0, 90, 6), out)
-		-- Рывок в начале и на воротах: угол обзора шире, ко дну сужается.
+		-- Рывок в начале: угол обзора шире, ко дну сужается.
 		camera.FieldOfView = 70
 			+ math.min(rush, 9) * out * free
 			+ (shot.fov - 70) * (1 - out)
-			+ 8 * punch
 			- 15 * settle
 		if t >= 0 then
 			stage.gifts(t, at)

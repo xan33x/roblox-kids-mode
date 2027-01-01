@@ -259,6 +259,11 @@ end
 
 local bands: { Band } = {}
 
+-- Граница секций на пути крючка: на какой секунде и что за ней.
+type Stop = { at: number, zone: number, section: number, big: boolean }
+-- Какие ярусы ещё переодеть: по одному за кадр, ближние первыми.
+local waiting: { [Band]: Stop } = {}
+
 local function take(zone: number): Built
 	local free = table.remove(pool[zone])
 	return free or buildBand(zone)
@@ -315,6 +320,7 @@ end
 
 -- Ярус уехал за край и встаёт с другой стороны: на полке уже новая находка.
 local function recycle(band: Band, zone: number, section: number)
+	waiting[band] = nil
 	if band.zone == zone then
 		layFind(band)
 	end
@@ -667,19 +673,29 @@ local function buildGiant(zone: number, section: number): Swimmer?
 	return shoal.giants[section]
 end
 
+-- Стайки меняются по несколько рыб за кадр: вся сразу — заметная заминка на телефоне. По порядку,
+-- чтобы рыба, которую убрали и тут же вернули, не потерялась.
+local traffic: { { model: Model, home: Instance? } } = {}
+local function ferry(count: number)
+	for _ = 1, math.min(count, #traffic) do
+		local one = table.remove(traffic, 1) :: { model: Model, home: Instance? }
+		one.model.Parent = one.home
+	end
+end
+
 -- Кто плавает в этой секции. Крупный житель приплывает сбоку, а не возникает посреди кадра.
 local function school(zone: number, section: number)
 	local fresh = shown ~= zone
 	if fresh then
 		for _, s in if shoals[shown] then shoals[shown].fish else {} do
-			s.model.Parent = nil
+			table.insert(traffic, { model = s.model, home = nil })
 		end
 		shown = zone
 	end
 	if fresh and not DiveActors.schools(zone) then
 		for _, s in buildShoal(zone).fish do
 			s.at = nil
-			s.model.Parent = root
+			table.insert(traffic, { model = s.model, home = root })
 		end
 	end
 	dance = DiveMoods.of(zone, section).shoal
@@ -998,6 +1014,7 @@ function DiveScene.raise()
 	end
 	pass(1, 1, ORIGIN.Y - 60)
 	school(1, 1)
+	ferry(#traffic) -- сцена ещё не видна: всех сразу
 	root.Parent = workspace
 end
 
@@ -1137,25 +1154,35 @@ export type Route = {
 	depth: number,
 	zone: number, -- самый глубокий биом пути
 	seconds: number,
+	-- С какой скоростью летит мир в секунду t. По ней видно, где сейчас ворота: они едут вместе со
+	-- скалами, а скорость под них никто не подгоняет — иначе крючок дёргается на каждой границе.
+	pace: (t: number) -> number,
 	-- Крючок вошёл в секцию; big — это ещё и новый биом.
 	entered: (zone: number, section: number, big: boolean) -> (),
 }
-type Stop = { at: number, zone: number, section: number, big: boolean }
-type Coming = { stop: Stop, gate: DiveGate.Gate, y: number }
+type Coming = { stop: Stop, gate: DiveGate.Gate, y: number, lead: number }
 
 local LEAD = 0.85 -- за сколько секунд до встречи показываются ворота
+local NEAREST = 36 -- и не ближе стольких студов: у дна крючок медленный
 local stops: { Stop } = {}
 local coming: { Coming } = {}
 local journey: Route? = nil
 local place, placeSection = 1, 1 -- где крючок сейчас
 local swapped: Stop? = nil -- какая вода уже приехала за воротами
+-- Ворота рисуются из сорока картинок, поэтому собраны заранее, по одним за кадр.
+local spare: { [Stop]: DiveGate.Gate } = {}
 
 function DiveScene.route(new: Route?)
 	for _, item in coming do
 		item.gate.destroy()
 	end
+	for _, gate in spare do
+		gate.destroy()
+	end
 	table.clear(coming)
 	table.clear(stops)
+	table.clear(spare)
+	table.clear(waiting)
 	journey, swapped = new, nil
 	if not new then
 		return
@@ -1209,6 +1236,29 @@ function DiveScene.route(new: Route?)
 		end
 	end
 	DiveActors.plan(legs, new.seconds, new.up, ORIGIN)
+	local list = table.clone(stops)
+	task.spawn(function()
+		for _, stop in list do
+			task.wait()
+			if journey ~= new then
+				return
+			end
+			if table.find(stops, stop) then
+				spare[stop] = DiveGate.new(root, stop.zone, stop.section, stop.big)
+			end
+		end
+	end)
+end
+
+-- Сколько студов мир проедет с секунды from до секунды to.
+local function stretch(way: Route, from: number, to: number): number
+	local STEPS = 12
+	local step = math.max(to - from, 0) / STEPS
+	local sum = 0
+	for i = 1, STEPS do
+		sum += way.pace(from + (i - 0.5) * step)
+	end
+	return sum * step
 end
 
 -- Где сейчас крючок: биом и секция.
@@ -1222,17 +1272,37 @@ local function reveal(stop: Stop, limit: number)
 	for _, band in bands do
 		local off = (band.y - ORIGIN.Y) * (if up then 1 else -1)
 		if off > limit then
-			swap(band, stop.zone, stop.section)
+			waiting[band] = stop
 		end
 	end
 	swapped = stop
 end
 
+-- Переодевает один ярус за кадр: все разом — это заметная заминка на телефоне.
+local function dress()
+	ferry(3)
+	local best: Band?, near = nil, math.huge
+	for band, stop in waiting do
+		local off = math.abs(band.y - ORIGIN.Y)
+		if band.zone == stop.zone and band.section == stop.section then
+			waiting[band] = nil
+		elseif off < near then
+			best, near = band, off
+		end
+	end
+	if best then
+		local stop = waiting[best]
+		waiting[best] = nil
+		swap(best, stop.zone, stop.section)
+	end
+end
+
 local function enter(stop: Stop)
 	local way = journey
 	place, placeSection = stop.zone, stop.section
-	-- На последней границе крючок уже почти стоит: новые ярусы сами не подъедут, меняем все.
-	local late = way ~= nil and way.seconds - stop.at < 2.4
+	-- На последней границе крючок уже почти стоит: новые ярусы сами не подъедут, меняем все. Внутри
+	-- биома скалы те же, и старые полки над головой никому не мешают.
+	local late = stop.big and way ~= nil and way.seconds - stop.at < 2.4
 	reveal(stop, if late then -math.huge else BAND * 0.4)
 	school(stop.zone, stop.section)
 	pass(stop.zone, stop.section, ORIGIN.Y + (if way and way.up then 70 else -70))
@@ -1351,44 +1421,34 @@ local function swim(dt: number, speed: number, t: number)
 	end
 end
 
--- Ворота: едут навстречу и встречаются с крючком ровно в свой миг. Возвращает скорость мира: на
--- подлёте её задают ворота.
-local function approach(dt: number, speed: number, t: number): number
+-- Ворота: едут навстречу вместе со скалами и встречаются с крючком ровно в свой миг. На рывках
+-- подъёма мир чуть обгоняет расчёт, и ворота плавно догоняют его сами.
+local function approach(dt: number, speed: number, t: number)
 	local way = journey
 	if not way then
-		return speed
+		return
 	end
 	local side = if way.up then 1 else -1
-	while stops[1] and stops[1].at - t <= LEAD do
+	while stops[1] and (stops[1].at - t <= LEAD or stretch(way, t, stops[1].at) <= NEAREST) do
 		local stop = table.remove(stops, 1) :: Stop
-		local left = math.max(stop.at - t, 0.05)
-		local far = math.clamp(math.abs(speed) * left, 34 * left / LEAD, 120)
+		local far = stretch(way, t, stop.at)
 		table.insert(coming, {
 			stop = stop,
 			y = far,
-			gate = DiveGate.new(root, stop.zone, stop.section, stop.big),
+			lead = math.max(stop.at - t, 0.05),
+			gate = spare[stop] or DiveGate.new(root, stop.zone, stop.section, stop.big),
 		})
+		spare[stop] = nil
 		if #coming == 1 then
 			reveal(stop, far + BAND * 0.5)
 		end
 	end
 	local first = coming[1]
-	if first then
-		local left = first.stop.at - t
-		if left > 0.02 then
-			-- Рывки подъёма остаются: ворота лишь подправляют скорость, чтобы встретиться вовремя.
-			local need = first.y / left
-			local pull = if left > 0.2 then math.clamp(math.abs(speed) / need, 0.75, 1.3) else 1
-			speed = math.min(need * pull, 260) * (if way.up then -1 else 1)
-		end
-	end
-	for i, item in coming do
+	for _, item in coming do
 		item.y -= math.abs(speed) * dt
-		local near = 1 - math.clamp((item.stop.at - t) / LEAD, 0, 1)
+		item.y += (stretch(way, t, item.stop.at) - item.y) * (1 - math.exp(-7 * dt))
+		local near = 1 - math.clamp((item.stop.at - t) / item.lead, 0, 1)
 		item.gate.place(ORIGIN + Vector3.new(0, side * item.y, 0), t, near)
-		if i == 1 and item.stop.at - t <= 0 and item.stop ~= nil then
-			item.y = math.min(item.y, 0)
-		end
 	end
 	if first and first.stop.at <= t then
 		table.remove(coming, 1)
@@ -1410,14 +1470,14 @@ local function approach(dt: number, speed: number, t: number): number
 			reveal(after.stop, after.y + BAND * 0.5)
 		end
 	end
-	return speed
+	dress()
 end
 
 -- Кадр: speed — студов в секунду вверх мимо крючка (минус — тянем наверх), t — секунд с начала
--- маршрута. Возвращает настоящую скорость: её могли поправить ворота.
-function DiveScene.step(dt: number, speed: number, t: number): number
+-- маршрута.
+function DiveScene.step(dt: number, speed: number, t: number)
 	clock = t
-	speed = approach(dt, speed, t)
+	approach(dt, speed, t)
 	local span = BAND * BANDS
 	local zone, section = place, placeSection
 	local ahead = swapped
@@ -1495,7 +1555,6 @@ function DiveScene.step(dt: number, speed: number, t: number): number
 		end
 	end
 	rush.Rate = 40 * fast
-	return speed
 end
 
 return DiveScene

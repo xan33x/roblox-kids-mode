@@ -40,8 +40,10 @@ end
 function DiveGate.new(parent: Instance, zone: number, section: number, big: boolean): Gate
 	local mood, theme = DiveMoods.of(zone, section), DiveMoods.theme(zone)
 	local wide = if big then 116 else 40
+	-- Собраны заранее, в мире появляются с первым place.
 	local plate = Sprites.ghost(CFrame.identity, Vector3.new(wide, 0.05, wide), parent)
 	plate.Name = "Gate"
+	plate.Parent = nil
 	local layers: { Layer } = {}
 	local wreaths: { { holder: Frame, spin: number } } = {}
 	local clears: { { image: ImageLabel, clear: number } } = {}
@@ -118,6 +120,9 @@ function DiveGate.new(parent: Instance, zone: number, section: number, big: bool
 	return {
 		place = function(at: Vector3, t: number, near: number)
 			plate.CFrame = CFrame.new(at)
+			if not plate.Parent then
+				plate.Parent = parent
+			end
 			local shown = math.clamp(near * 1.8, 0, 1)
 			for _, layer in layers do
 				layer.image.ImageTransparency = 1 - (1 - layer.clear) * shown
@@ -208,7 +213,6 @@ function DiveGate.burst(at: Vector3, zone: number, section: number, big: boolean
 	if ScreenFx.spaced() then
 		ScreenFx.flash(mood.accent, 0.12, 0.5)
 	end
-	ScreenFx.shake(0.55)
 end
 
 return DiveGate

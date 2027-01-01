@@ -727,6 +727,12 @@ function RodModel.grip(hand: BasePart): CFrame
 	return CFrame.new(0, -hand.Size.Y / 2, 0) * CFrame.Angles(math.rad(-14), 0, 0)
 end
 
+-- Середина кулака, в системе кисти: рукоять внутри согнутых пальцев, а не на их кончиках. Так держит
+-- удочку одна рука в катсцене заброса (client/RodBend, tuck).
+function RodModel.fist(hand: BasePart): Vector3
+	return hand.Size * Vector3.new(-0.09, -0.2, 0)
+end
+
 -- Вложить удочку рукоятью в кулак hand. Рука поднята вперёд (client/Poses, поза rod), удилище
 -- смотрит от игрока вперёд и вверх.
 function RodModel.weld(rod: Model, hand: BasePart)
